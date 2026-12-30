@@ -81,7 +81,7 @@ public static class BlastProteinSearch
     /// <param name="SubjectStart">First aligned subject residue.</param>
     /// <param name="SubjectEnd">Last aligned subject residue.</param>
     /// <param name="Identities">Columns with identical residues (of the unfiltered query).</param>
-    /// <param name="Positives">Columns with a positive BLOSUM62 score.</param>
+    /// <param name="Positives">Columns BLAST+ counts as positives: identical letters, or a positive BLOSUM62 score in a column without J.</param>
     /// <param name="Gaps">Gap columns.</param>
     /// <param name="Columns">Alignment length.</param>
     public sealed record Hit(int SubjectIndex, int Score, double BitScore, double EValue, int QueryStart, int QueryEnd,

@@ -36,7 +36,7 @@ public class BlastSpecialResidues_Tests
         var hit = BlastProteinSearch.Search(Left + q + Right, [Left + s + Right],
             new BlastProteinSearch.Options { CompositionBasedStatistics = (BlastCompositionAdjustment.Mode)mode }).Single();
 
-        Assert.That((hit.RawScore, hit.Identities, hit.Positives), Is.EqualTo((score, identities, positives)));
+        Assert.That((hit.Score, hit.Identities, hit.Positives), Is.EqualTo((score, identities, positives)));
     }
 
     // The "Lambda K H" block of blastp and tblastn (identical for both) for a 100-residue query followed by 40 copies of a
