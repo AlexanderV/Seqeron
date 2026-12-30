@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CallPeaks",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L250",
-  "description": "Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Optional --call-summits (sub-peaks a, b, ...), --broad (bdgbroadcall: broadPeak/gappedPeak regions, --broad-cutoff), --cutoff-analysis table and --down-sample with --seed (numpy RandomState parity); --ratio (custom treatment/control scaling; needs a control) and --SPMR (signal per million reads in the returned track; needs includeTrack); verified against macs3 3.1.0 output files. Not provided: FRAG/binary BAM input (use parse_alignment_reads for BED/BEDPE/SAM/ELAND/ELANDMULTI/ELANDEXPORT/BOWTIE text and BAMPE SAM text).",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L304",
+  "description": "Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Optional --call-summits (sub-peaks a, b, ...), --broad (bdgbroadcall: broadPeak/gappedPeak regions, --broad-cutoff), --cutoff-analysis table and --down-sample with --seed (numpy RandomState parity); --ratio (custom treatment/control scaling; needs a control) and --SPMR (signal per million reads in the returned track; needs includeTrack); verified against macs3 3.1.0 output files; outputFiles returns the text of the files macs3 writes (_peaks.xls, narrowPeak / summits.bed or broadPeak / gappedPeak, _model.r, bedGraph tracks, cutoff analysis) byte-equal. Not provided: FRAG/binary BAM input (use parse_alignment_reads for BED/BEDPE/SAM/ELAND/ELANDMULTI/ELANDEXPORT/BOWTIE text and BAMPE SAM text).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -246,6 +246,70 @@
         "description": "Signal per million reads (--SPMR): divide the returned track's treatment and lambda values by the depth in millions of the library both were scaled to; needs includeTrack; peaks and scores unchanged; default false",
         "type": "boolean",
         "default": false
+      },
+      "outputFiles": {
+        "description": "Also return the text of every file macs3 callpeak writes (files: file name -> text, byte-equal to macs3 3.1.0): <name>_peaks.xls, <name>_peaks.narrowPeak + <name>_summits.bed (or <name>_peaks.broadPeak + <name>_peaks.gappedPeak with broad), <name>_model.r when the fragment-size model was built, <name>_treat_pileup.bdg + <name>_control_lambda.bdg with includeTrack (-B) and <name>_cutoff_analysis.txt with cutoffAnalysis; default false",
+        "type": "boolean",
+        "default": false
+      },
+      "name": {
+        "description": "The -n name: prefix of the file names and of the peak names (<name>_peak_N); only used with outputFiles; default NA (the macs3 default)",
+        "type": "string",
+        "default": "NA"
+      },
+      "commandLine": {
+        "description": "Text recorded after '# Command line: ' in the _peaks.xls header (macs3 writes sys.argv[1:]); only used with outputFiles; default 'callpeak -n <name>'",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "treatmentFileNames": {
+        "description": "Treatment file names recorded in the _peaks.xls header ('# ChIP-seq file = [...]'); only used with outputFiles; default ['treatment.bed']",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "controlFileNames": {
+        "description": "Control file names recorded in the _peaks.xls header; required with outputFiles exactly when a control is given; default ['control.bed']",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "default": null
+      },
+      "inputFormat": {
+        "description": "The -f format name recorded in the _peaks.xls header (BED, BEDPE, SAM, ...); only used with outputFiles; default BED, or BEDPE with pairedEnd",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "trackLine": {
+        "description": "--trackline: UCSC track lines at the top of the peak / summit / bedGraph files; only used with outputFiles; default false",
+        "type": "boolean",
+        "default": false
+      },
+      "modelDotKernel": {
+        "description": "Summation order of the model cross-correlation: avx512 (OpenBLAS SKYLAKEX kernel inside NumPy, default) or avx2 (HASWELL / ZEN kernel); only the last digits of _model.r depend on it, so it matters for byte equality with macs3 on the CPU that wrote the file",
+        "type": "string",
+        "default": "avx512"
       }
     },
     "required": [
@@ -430,6 +494,15 @@
       },
       "usedControlTotal": {
         "type": "integer"
+      },
+      "files": {
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": {
+          "type": "string"
+        }
       }
     },
     "required": [

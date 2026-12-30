@@ -209,7 +209,7 @@
 | get_methylation_context | Annotation | EpigeneticsAnalyzer.GetMethylationContext | Annotation/EpigeneticsAnalyzer.cs#L264 | 0/0 | – | – | Build-Ready |
 | merge_methylation_strands | Annotation | EpigeneticsAnalyzer.MergeStrands | Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L214 | 0/0 | – | – | Build-Ready |
 | bisulfite_mbias | Annotation | EpigeneticsAnalyzer.ComputeMBias | Annotation/EpigeneticsAnalyzer.BisulfiteExtraction.cs#L135 | 0/0 | – | – | Build-Ready |
-| call_peaks | Annotation | EpigeneticsAnalyzer.CallPeaks | Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L250 | 0/0 | – | – | Build-Ready |
+| call_peaks | Annotation | EpigeneticsAnalyzer.CallPeaks | Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L304 | 0/0 | – | – | Build-Ready |
 | parse_alignment_reads | Annotation | EpigeneticsAnalyzer.ParseBedReads | Annotation/EpigeneticsAnalyzer.PeakCalling.Parsers.cs#L40 | 0/0 | – | – | Build-Ready |
 | compare_bedgraphs | Annotation | EpigeneticsAnalyzer.CompareBedGraphs | Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L99 | 0/0 | – | – | Build-Ready |
 | refine_peak_summits | Annotation | EpigeneticsAnalyzer.RefinePeakSummits | Annotation/EpigeneticsAnalyzer.BedGraphTools.cs#L334 | 0/0 | – | – | Build-Ready |
@@ -227,6 +227,11 @@
 | bismark_cytosine_report | Annotation | EpigeneticsAnalyzer.GenerateCytosineReport | Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L192 | 0/0 | – | – | Build-Ready |
 | bismark_methylation_calls | Annotation | EpigeneticsAnalyzer.BismarkMethylationCalls | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L223 | 0/0 | – | – | Build-Ready |
 | bismark_methylation_extractor_files | Annotation | EpigeneticsAnalyzer.ToBismarkCallFiles | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L616 | 0/0 | – | – | Build-Ready |
+| format_bismark_sam | Annotation | EpigeneticsAnalyzer.FormatBismarkSam | Annotation/EpigeneticsAnalyzer.BismarkSam.cs#L102 | 0/0 | – | – | Build-Ready |
+| bismark_alignment_report | Annotation | EpigeneticsAnalyzer.FormatBismarkAlignmentReport | Annotation/EpigeneticsAnalyzer.BismarkAlignmentReport.cs#L72 | 0/0 | – | – | Build-Ready |
+| bismark_nucleotide_coverage | Annotation | EpigeneticsAnalyzer.NucleotideCoverage | Annotation/EpigeneticsAnalyzer.BismarkNucleotideCoverage.cs#L43 | 0/0 | – | – | Build-Ready |
+| convert_bismark_genome | Annotation | EpigeneticsAnalyzer.ConvertGenomeFiles | Annotation/EpigeneticsAnalyzer.BismarkGenomePreparation.cs#L31 | 0/0 | – | – | Build-Ready |
+| bismark_summary_report | Annotation | EpigeneticsAnalyzer.FormatBismarkSummaryReport | Annotation/EpigeneticsAnalyzer.BismarkSummary.cs#L26 | 0/0 | – | – | Build-Ready |
 | add_md_tags | Annotation | EpigeneticsAnalyzer.AddMdTags | Annotation/EpigeneticsAnalyzer.CallVariants.cs#L435 | 0/0 | – | – | Build-Ready |
 | call_hmmratac | Annotation | EpigeneticsAnalyzer.CallHmmRatac | Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L315 | 0/0 | – | – | Build-Ready |
 | binarize_chromatin_reads | Annotation | EpigeneticsAnalyzer.BinarizeReads | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L194 | 0/0 | – | – | Build-Ready |

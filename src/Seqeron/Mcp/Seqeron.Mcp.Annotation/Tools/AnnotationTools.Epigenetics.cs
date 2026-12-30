@@ -477,9 +477,24 @@ public partial class AnnotationTools
         [Description("Down-sample the larger library to the size of the smaller (--down-sample; needs a control); default false")] bool downSample = false,
         [Description("Random seed of the down-sampling (--seed); default none (0)")] int? seed = null,
         [Description("Custom treatment-to-control scaling ratio (--ratio, > 0) replacing the library-size ratio; needs a control; default none (1 = library sizes)")] double? ratio = null,
-        [Description("Signal per million reads (--SPMR): divide the returned track's treatment and lambda values by the depth in millions of the library both were scaled to; needs includeTrack; peaks and scores unchanged; default false")] bool spmr = false)
+        [Description("Signal per million reads (--SPMR): divide the returned track's treatment and lambda values by the depth in millions of the library both were scaled to; needs includeTrack; peaks and scores unchanged; default false")] bool spmr = false,
+        [Description("Also return the text of every file macs3 callpeak writes (files: file name -> text, byte-equal to macs3 3.1.0): <name>_peaks.xls, <name>_peaks.narrowPeak + <name>_summits.bed (or <name>_peaks.broadPeak + <name>_peaks.gappedPeak with broad), <name>_model.r when the fragment-size model was built, <name>_treat_pileup.bdg + <name>_control_lambda.bdg with includeTrack (-B) and <name>_cutoff_analysis.txt with cutoffAnalysis; default false")] bool outputFiles = false,
+        [Description("The -n name: prefix of the file names and of the peak names (<name>_peak_N); only used with outputFiles; default NA (the macs3 default)")] string name = "NA",
+        [Description("Text recorded after '# Command line: ' in the _peaks.xls header (macs3 writes sys.argv[1:]); only used with outputFiles; default 'callpeak -n <name>'")] string? commandLine = null,
+        [Description("Treatment file names recorded in the _peaks.xls header ('# ChIP-seq file = [...]'); only used with outputFiles; default ['treatment.bed']")] IReadOnlyList<string>? treatmentFileNames = null,
+        [Description("Control file names recorded in the _peaks.xls header; required with outputFiles exactly when a control is given; default ['control.bed']")] IReadOnlyList<string>? controlFileNames = null,
+        [Description("The -f format name recorded in the _peaks.xls header (BED, BEDPE, SAM, ...); only used with outputFiles; default BED, or BEDPE with pairedEnd")] string? inputFormat = null,
+        [Description("--trackline: UCSC track lines at the top of the peak / summit / bedGraph files; only used with outputFiles; default false")] bool trackLine = false,
+        [Description("Summation order of the model cross-correlation: avx512 (OpenBLAS SKYLAKEX kernel inside NumPy, default) or avx2 (HASWELL / ZEN kernel); only the last digits of _model.r depend on it, so it matters for byte equality with macs3 on the CPU that wrote the file")] string modelDotKernel = "avx512")
     {
         ArgumentNullException.ThrowIfNull(treatment);
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        var kernel = modelDotKernel?.ToLowerInvariant() switch
+        {
+            "avx512" => EpigeneticsAnalyzer.NumpyDotKernel.Avx512,
+            "avx2" => EpigeneticsAnalyzer.NumpyDotKernel.Avx2,
+            _ => throw new ArgumentException("modelDotKernel must be 'avx512' or 'avx2'.", nameof(modelDotKernel)),
+        };
 
         var options = new EpigeneticsAnalyzer.PeakCallingOptions
         {
@@ -513,9 +528,21 @@ public partial class AnnotationTools
             Seed = seed,
             ScalingRatio = ratio,
             Spmr = spmr,
+            ModelDotKernel = kernel,
         };
 
         var result = EpigeneticsAnalyzer.CallPeaks(treatment.Select(ToInterval), control?.Select(ToInterval), options);
+
+        Dictionary<string, string>? files = null;
+        if (outputFiles)
+        {
+            var run = new EpigeneticsAnalyzer.PeakCallingRunInfo(
+                commandLine ?? $"callpeak -n {name}", treatmentFileNames ?? ["treatment.bed"], control is null ? null : controlFileNames ?? ["control.bed"])
+            {
+                InputFormat = inputFormat,
+            };
+            files = result.OutputFiles(name, run, trackLine).ToDictionary(f => f.FileName, f => f.Text);
+        }
 
         return new CallPeaksResult(
             result.Peaks.Select(p => new CalledPeakDto(
@@ -530,7 +557,7 @@ public partial class AnnotationTools
                 b.Score, b.ThickStart, b.ThickEnd, b.BlockSizes, b.BlockStarts)).ToList() : null,
             cutoffAnalysis ? result.CutoffAnalysis.Select(r => new CutoffAnalysisRowDto(
                 r.PValueScore, r.QValueScore, r.PeakCount, r.TotalLength, r.AverageLength)).ToList() : null,
-            result.UsedTreatmentTotal, result.UsedControlTotal);
+            result.UsedTreatmentTotal, result.UsedControlTotal, files);
     }
 
     /// <summary>Parse BED / BEDPE / SAM / ELAND / ELANDMULTI / ELANDEXPORT / BOWTIE / BAMPE text into call_peaks intervals (MACS3 parsers).</summary>

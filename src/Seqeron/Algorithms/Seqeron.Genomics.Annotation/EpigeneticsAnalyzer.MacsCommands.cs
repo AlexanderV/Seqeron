@@ -237,7 +237,7 @@ public static partial class EpigeneticsAnalyzer
         var tags = BuildTags(reads.Reads.ToList(), false, nameof(reads));
         long total = TagTotal(tags, false);
         int size = tagSize ?? reads.TagSize;
-        double d = ModelFragmentSize(tags, total, size, options, out var alternatives);
+        double d = ModelFragmentSize(tags, total, size, options, out var alternatives, out _);
         return new FragmentSizePrediction((int)d, alternatives, size, total, 0);
     }
 
@@ -768,7 +768,7 @@ public static partial class EpigeneticsAnalyzer
             n++;
             sb.Append(p.Chromosome).Append('\t').Append(p.Start.ToString(CultureInfo.InvariantCulture)).Append('\t').Append(p.End.ToString(CultureInfo.InvariantCulture))
                 .Append('\t').Append(namePrefix).Append(n.ToString(CultureInfo.InvariantCulture)).Append('\t')
-                .Append(((double)p.Score).ToString("G6", CultureInfo.InvariantCulture).Replace("E", "e", StringComparison.Ordinal)).Append('\n');
+                .Append(PerlNumberFormat.General(p.Score, 6)).Append('\n');
         }
         return sb.ToString();
     }

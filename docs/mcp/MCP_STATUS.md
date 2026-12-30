@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 907 MCP tools across 12 servers (recounted from the code and docs 2026-12-30). Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 913 MCP tools across 12 servers (recounted from the code and docs 2026-12-30). Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 907 | 907 |
-| Schema+Binding tests | 907 | 907 |
-| Docs (.md + .mcp.json) | 907 | 907 |
+| Gold-standard binding | 913 | 913 |
+| Schema+Binding tests | 913 | 913 |
+| Docs (.md + .mcp.json) | 913 | 913 |
 
 ## Per-server summary
 
@@ -21,8 +21,8 @@
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 62 | 62/62 | 62/62 | 62/62 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 112 | 112/112 | 112/112 | 112/112 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 177 | 177/177 | 177/177 | 177/177 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 211 | 211/211 | 211/211 | 211/211 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 178 | 178/178 | 178/178 | 178/178 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 216 | 216/216 | 216/216 | 216/216 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 88 | 88/88 | 88/88 | 88/88 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 45 | 45/45 | 45/45 | 45/45 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 94 | 94/94 | 94/94 | 94/94 | ✅ done |
@@ -244,7 +244,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 177 tools
+### Analysis (Seqeron.Mcp.Analysis) — 178 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -425,8 +425,9 @@
 | 175 | `percent_disorder` | ☑ | ☑ | ☑ |
 | 176 | `predict_disorder_metapredict_fasta` | ☑ | ☑ | ☑ |
 | 177 | `predict_plddt_fasta` | ☑ | ☑ | ☑ |
+| 178 | `assemble_spades_hmm` | ☑ | ☑ | ☑ |
 
-### Annotation (Seqeron.Mcp.Annotation) — 211 tools
+### Annotation (Seqeron.Mcp.Annotation) — 216 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -641,6 +642,11 @@
 | 209 | `grimage_acceleration` | ☑ | ☑ | ☑ |
 | 210 | `dunedin_pace` | ☑ | ☑ | ☑ |
 | 211 | `zhang_epigenetic_age` | ☑ | ☑ | ☑ |
+| 212 | `format_bismark_sam` | ☑ | ☑ | ☑ |
+| 213 | `bismark_alignment_report` | ☑ | ☑ | ☑ |
+| 214 | `bismark_nucleotide_coverage` | ☑ | ☑ | ☑ |
+| 215 | `convert_bismark_genome` | ☑ | ☑ | ☑ |
+| 216 | `bismark_summary_report` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 87 tools
 

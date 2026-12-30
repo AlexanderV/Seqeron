@@ -22,8 +22,8 @@ public record BismarkCytosineCallsDto(string Chromosome, int Position, int Methy
 /// <summary>One context file of the methylation extractor (CpG_context_*, CHG_context_*, CHH_context_*) as aggregated per-cytosine calls.</summary>
 public record BismarkCallFileDto(string Name, IReadOnlyList<BismarkCytosineCallsDto> Calls);
 
-/// <summary>Result of bismark_methylation_extractor_files: the context files in the order the extractor hands them to bismark2bedGraph (CpG, CHG, CHH; empty contexts omitted).</summary>
-public record BismarkExtractorFilesResult(IReadOnlyList<BismarkCallFileDto> Files);
+/// <summary>Result of bismark_methylation_extractor_files: the aggregated context files in the order the extractor hands them to bismark2bedGraph (CpG, CHG, CHH; empty contexts omitted), or with perRead the raw files of the script (per-read context files, splitting report, M-bias table) in RawFiles.</summary>
+public record BismarkExtractorFilesResult(IReadOnlyList<BismarkCallFileDto> Files, IReadOnlyList<BismarkOutputFileDto>? RawFiles = null);
 
 /// <summary>Result of add_md_tags: the SAM lines with the MD:Z tag of every mapped record.</summary>
 public record AddMdTagsResult(IReadOnlyList<string> Lines);
@@ -81,13 +81,40 @@ public partial class AnnotationTools
 
     /// <summary>The context files of bismark_methylation_extractor.</summary>
     [McpServerTool(Name = "bismark_methylation_extractor_files", Title = "Epigenetics — Bismark methylation extractor context files", ReadOnly = true)]
-    [Description("Builds the context files of bismark_methylation_extractor (CpG_context_<sample>.txt, CHG_context_<sample>.txt, CHH_context_<sample>.txt, in the order the extractor hands them to bismark2bedGraph) from per-chromosome methylation sites such as the output of methylation_from_bisulfite_reads: every site gives one aggregated call row (chromosome, 1-based position = 0-based site position + 1, methylated = round(level x coverage), unmethylated = coverage - methylated). Contexts without sites are omitted; other site types are ignored. Pass the files as callFiles to bismark_bedgraph.")]
+    [Description("Builds the context files of bismark_methylation_extractor. Without perRead (aggregated mode): CpG_context_<sample>.txt, CHG_context_<sample>.txt, CHH_context_<sample>.txt, in the order the extractor hands them to bismark2bedGraph, from per-chromosome methylation sites such as the output of methylation_from_bisulfite_reads: every site gives one aggregated call row (chromosome, 1-based position = 0-based site position + 1, methylated = round(level x coverage), unmethylated = coverage - methylated); contexts without sites are omitted; other site types are ignored; pass the files as callFiles to bismark_bedgraph. With perRead = true: the raw files of the script (v0.24.2) for reads (or pairs) aligned like align_bisulfite_reads / align_bisulfite_read_pairs against referenceChromosomes — the per-read context files (read id, + methylated / - unmethylated, chromosome, 1-based position, call Z/z X/x H/h, in sequencing order; header line 'Bismark methylation extractor version v0.24.2' unless noHeader; strand-specific CpG_OT_ ... files, one file per context with comprehensive, Non_CpG_* with mergeNonCpG; empty files are not produced; with gzip the file is gzip compressed, given as Base64), <input>_splitting_report.txt and <input>.M-bias.txt, with the --ignore / --ignore_3prime (and _r2) trims and --include_overlap. Give exactly one of reads or pairs.")]
     public static BismarkExtractorFilesResult BismarkMethylationExtractorFiles(
-        [Description("Methylation sites per chromosome (0-based positions)")] IReadOnlyList<ChromosomeMethylationSitesDto> chromosomes,
-        [Description("Sample part of the file names")] string sample = "sample")
+        [Description("Methylation sites per chromosome (0-based positions); aggregated mode")] IReadOnlyList<ChromosomeMethylationSitesDto>? chromosomes = null,
+        [Description("Sample part of the file names (aggregated mode)")] string sample = "sample",
+        [Description("Write the script's raw per-read files instead of the aggregated ones")] bool perRead = false,
+        [Description("perRead: reference chromosomes (unique names)")] IReadOnlyList<BisulfiteChromosomeDto>? referenceChromosomes = null,
+        [Description("perRead: unaligned single-end reads")] IReadOnlyList<BisulfiteReadInputDto>? reads = null,
+        [Description("perRead: unaligned read pairs")] IReadOnlyList<BisulfitePairInputDto>? pairs = null,
+        [Description("perRead: library Directional (default), NonDirectional or Pbat")] string library = "Directional",
+        [Description("perRead: Bismark --local")] bool local = false,
+        [Description("perRead: Bismark --phred64-quals")] bool phred64 = false,
+        [Description("perRead: name of the Bismark result file the extractor is given; the output names derive from it")] string inputFile = "reads_bismark_bt2.sam",
+        [Description("perRead: --comprehensive, one file per context")] bool comprehensive = false,
+        [Description("perRead: --merge_non_CpG, CHG and CHH in Non_CpG_* files")] bool mergeNonCpG = false,
+        [Description("perRead: --no_header")] bool noHeader = false,
+        [Description("perRead: --gzip")] bool gzip = false,
+        [Description("perRead: --ignore, first bases of read 1 ignored")] int ignoreFivePrime = 0,
+        [Description("perRead: --ignore_3prime")] int ignoreThreePrime = 0,
+        [Description("perRead: --ignore_r2 (pairs)")] int ignoreFivePrimeRead2 = 0,
+        [Description("perRead: --ignore_3prime_r2 (pairs)")] int ignoreThreePrimeRead2 = 0,
+        [Description("perRead: --include_overlap (pairs)")] bool includeOverlap = false)
     {
-        ArgumentNullException.ThrowIfNull(chromosomes);
         ArgumentNullException.ThrowIfNull(sample);
+        if (perRead)
+            return PerReadExtractorFiles(referenceChromosomes, reads, pairs, library, local, phred64, inputFile, comprehensive, mergeNonCpG, noHeader, gzip,
+                new EpigeneticsAnalyzer.BisulfiteCallingOptions
+                {
+                    IgnoreFivePrime = ignoreFivePrime,
+                    IgnoreThreePrime = ignoreThreePrime,
+                    IgnoreFivePrimeRead2 = ignoreFivePrimeRead2,
+                    IgnoreThreePrimeRead2 = ignoreThreePrimeRead2,
+                    IncludeOverlap = includeOverlap,
+                });
+        ArgumentNullException.ThrowIfNull(chromosomes);
         var sites = new Dictionary<string, IReadOnlyList<EpigeneticsAnalyzer.MethylationSite>>(StringComparer.Ordinal);
         foreach (var c in chromosomes)
         {
@@ -99,6 +126,30 @@ public partial class AnnotationTools
 
         return new BismarkExtractorFilesResult(EpigeneticsAnalyzer.ToBismarkCallFiles(sample, sites)
             .Select(f => new BismarkCallFileDto(f.Name, f.Calls.Select(k => new BismarkCytosineCallsDto(k.Chromosome, k.Position, k.Methylated, k.Unmethylated)).ToList())).ToList());
+    }
+
+    private static BismarkExtractorFilesResult PerReadExtractorFiles(
+        IReadOnlyList<BisulfiteChromosomeDto>? referenceChromosomes, IReadOnlyList<BisulfiteReadInputDto>? reads, IReadOnlyList<BisulfitePairInputDto>? pairs,
+        string library, bool local, bool phred64, string inputFile, bool comprehensive, bool mergeNonCpG, bool noHeader, bool gzip, EpigeneticsAnalyzer.BisulfiteCallingOptions calling)
+    {
+        if (referenceChromosomes is null)
+            throw new ArgumentException("perRead needs referenceChromosomes", nameof(referenceChromosomes));
+        RequireOneOf(reads, pairs);
+        var genome = ToGenome(referenceChromosomes);
+        var options = ToAlignmentOptions(library, null, null, local, phred64, null, 0, 15, 2, 5, 3, 5, 3);
+        var extractor = new EpigeneticsAnalyzer.BismarkExtractorOptions
+        {
+            InputFile = inputFile,
+            Comprehensive = comprehensive,
+            MergeNonCpG = mergeNonCpG,
+            NoHeader = noHeader,
+            Gzip = gzip,
+            Calling = calling,
+        };
+        var files = reads is not null
+            ? EpigeneticsAnalyzer.GenerateExtractorFiles(genome, EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), options), extractor)
+            : EpigeneticsAnalyzer.GenerateExtractorFiles(genome, EpigeneticsAnalyzer.AlignBisulfiteReadPairs(genome, ToPairInputs(pairs!), options), extractor);
+        return new BismarkExtractorFilesResult([], files.Select(ToDto).ToList());
     }
 
     /// <summary>samtools calmd.</summary>

@@ -124,8 +124,25 @@ public static partial class EpigeneticsAnalyzer
         /// <summary>Balance the libraries by random sampling instead of scaling (<c>--down-sample</c>); needs a control.</summary>
         public bool DownSample { get; init; }
 
+        /// <summary>
+        /// The summation order of the cross-correlation of the fragment-size model. MACS3 calls <c>numpy.correlate</c>, which sums each lag with the CPU-specific
+        /// <c>ddot</c> kernel of the OpenBLAS inside NumPy; the last digits of the correlation (visible in <c>_model.r</c>) therefore depend on the host CPU
+        /// (<c>OPENBLAS_CORETYPE=Haswell</c> versus <c>SkylakeX</c> changes 598 of 1200 values in the same run). The default reproduces AVX-512 hosts.
+        /// </summary>
+        public NumpyDotKernel ModelDotKernel { get; init; } = NumpyDotKernel.Avx512;
+
         /// <summary>Seed of <see cref="DownSample"/> (<c>--seed</c>, ≥ 0); <c>null</c> draws a random one (MACS3: not reproducible).</summary>
         public int? Seed { get; init; }
+    }
+
+    /// <summary>The OpenBLAS <c>ddot</c> kernel whose summation order <see cref="PeakCallingOptions.ModelDotKernel"/> reproduces.</summary>
+    public enum NumpyDotKernel
+    {
+        /// <summary>OpenBLAS SKYLAKEX / COOPERLAKE / SAPPHIRERAPIDS: 32 elements per step in four 8-lane accumulators folded to 4 lanes, then 16 per step in four 4-lane accumulators, FMA, scalar FMA tail.</summary>
+        Avx512,
+
+        /// <summary>OpenBLAS HASWELL / ZEN: 16 elements per step in four 4-lane FMA accumulators, scalar (non-fused) tail.</summary>
+        Avx2,
     }
 
     /// <summary>A narrow peak (MACS3 narrowPeak record); scores are single precision as in MACS3.</summary>
@@ -197,7 +214,7 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="ControlTotal">Control reads after duplicate filtering; 0 without control.</param>
     /// <param name="AlternativeFragmentSizes">Cross-correlation maxima of the model (empty without a model).</param>
     /// <param name="Track">The score track when <see cref="PeakCallingOptions.IncludeTrack"/> is set, else empty.</param>
-    public sealed record PeakCallingResult(
+    public sealed partial record PeakCallingResult(
         IReadOnlyList<CalledPeak> Peaks,
         double FragmentSize,
         int TagSize,
@@ -217,7 +234,44 @@ public static partial class EpigeneticsAnalyzer
 
         /// <summary>Control reads (fragments) that entered the scoring.</summary>
         public long UsedControlTotal { get; init; }
+
+        /// <summary>The options the peaks were called with (the files of <see cref="OutputFiles"/> depend on the cut-off type, the broad / summit mode and the library settings).</summary>
+        public PeakCallingOptions Options { get; init; } = new();
+
+        /// <summary>Whether a control library was given.</summary>
+        public bool HasControl { get; init; }
+
+        /// <summary>Treatment reads (fragments) before the duplicate filter (the <c># total tags in treatment</c> line of <c>_peaks.xls</c>).</summary>
+        public long TreatmentTotalBeforeFiltering { get; init; }
+
+        /// <summary>Control reads (fragments) before the duplicate filter.</summary>
+        public long ControlTotalBeforeFiltering { get; init; }
+
+        /// <summary>The maximum identical reads per position kept in the treatment (the <c>--keep-dup</c> value, or the binomial limit of <c>auto</c>); <c>null</c> for <c>--keep-dup all</c>.</summary>
+        public long? MaxDuplicatesTreatment { get; init; }
+
+        /// <summary>The maximum identical reads per position kept in the control; <c>null</c> for <c>--keep-dup all</c>.</summary>
+        public long? MaxDuplicatesControl { get; init; }
+
+        /// <summary>The paired-peak fragment-size model (the data of <c>_model.r</c>); <c>null</c> without a model (<c>--nomodel</c>, paired-end input, or <c>--fix-bimodal</c> after a failed model).</summary>
+        public PeakModelProfile? Model { get; init; }
     }
+
+    /// <summary>
+    /// The paired-peak model of <c>macs3 callpeak</c> (<c>PeakModel</c>): the tag pile-up around the paired peak centres on each strand and the
+    /// smoothed cross-correlation between them (the data <c>model2r_script</c> writes into <c>&lt;name&gt;_model.r</c>).
+    /// </summary>
+    /// <param name="PlusLine">Forward-strand tag counts around the paired-peak centres (<c>plus_line</c>, 2 × 2 × bandwidth + 11 positions).</param>
+    /// <param name="MinusLine">Reverse-strand tag counts (<c>minus_line</c>).</param>
+    /// <param name="Lags">The lags of the cross-correlation (<c>xcorr</c>: <c>numpy.linspace(-bw*2, bw*2, 4*bw)</c>-style grid of 2 × peak size points).</param>
+    /// <param name="CrossCorrelation">The smoothed cross-correlation (<c>ycorr</c>), one value per lag.</param>
+    /// <param name="AlternativeFragmentSizes">The lags of the local maxima above the minimum fragment size, ascending (<c>alternative_d</c>).</param>
+    public sealed record PeakModelProfile(
+        IReadOnlyList<int> PlusLine,
+        IReadOnlyList<int> MinusLine,
+        IReadOnlyList<double> Lags,
+        IReadOnlyList<double> CrossCorrelation,
+        IReadOnlyList<int> AlternativeFragmentSizes);
 
     // Per chromosome: single-end = sorted 5' ends per strand; paired-end = sorted fragments (Plus = starts, Minus = ends, paired by index).
     private sealed record TagSet(int[] Plus, int[] Minus);
@@ -268,21 +322,23 @@ public static partial class EpigeneticsAnalyzer
             ? (int)meanFragment
             : options.TagSize ?? (int)(treatmentList.Take(10).Sum(r => (long)r.End - r.Start) / (double)Math.Min(10, treatmentList.Count));
 
-        FilterDuplicates(treat, options);
-        if (ctrl is not null)
-            FilterDuplicates(ctrl, options);
+        long treatTotalBefore = TagTotal(treat, options.PairedEnd);
+        long controlTotalBefore = ctrl is null ? 0 : TagTotal(ctrl, options.PairedEnd);
+        long? maxDuplicatesTreatment = FilterDuplicates(treat, options);
+        long? maxDuplicatesControl = ctrl is null ? null : FilterDuplicates(ctrl, options);
 
         long treatTotal = TagTotal(treat, options.PairedEnd);
         long controlTotal = ctrl is null ? 0 : TagTotal(ctrl, options.PairedEnd);
 
         double d;
         IReadOnlyList<int> alternatives = Array.Empty<int>();
+        PeakModelProfile? model = null;
         if (options.PairedEnd)
             d = meanFragment;
         else if (options.NoModel)
             d = options.ExtensionSize;
         else
-            d = ModelFragmentSize(treat, treatTotal, tagSize, options, out alternatives);
+            d = ModelFragmentSize(treat, treatTotal, tagSize, options, out alternatives, out model);
 
         // --down-sample: the larger library is sampled down after the model is built; MACS then scales to the treatment (tocontrol = False).
         bool sampled = options.DownSample && ctrl is not null;
@@ -425,6 +481,13 @@ public static partial class EpigeneticsAnalyzer
             CutoffAnalysis = analysis,
             UsedTreatmentTotal = usedTreatTotal,
             UsedControlTotal = usedControlTotal,
+            Options = options,
+            HasControl = ctrl is not null,
+            TreatmentTotalBeforeFiltering = treatTotalBefore,
+            ControlTotalBeforeFiltering = controlTotalBefore,
+            MaxDuplicatesTreatment = maxDuplicatesTreatment,
+            MaxDuplicatesControl = maxDuplicatesControl,
+            Model = model,
         };
     }
 
@@ -494,7 +557,8 @@ public static partial class EpigeneticsAnalyzer
     private static long TagTotal(Dictionary<string, TagSet> tags, bool pairedEnd) =>
         tags.Values.Sum(t => (long)t.Plus.Length + (pairedEnd ? 0 : t.Minus.Length));
 
-    private static void FilterDuplicates(Dictionary<string, TagSet> tags, PeakCallingOptions options)
+    // Returns the maximum identical tags per position that was applied (null: --keep-dup all).
+    private static long? FilterDuplicates(Dictionary<string, TagSet> tags, PeakCallingOptions options)
     {
         long maximum;
         if (options.AutoKeepDuplicates)
@@ -502,9 +566,10 @@ public static partial class EpigeneticsAnalyzer
         else if (options.KeepDuplicates is { } keep)
             maximum = keep;
         else
-            return;
+            return null;
 
         LimitDuplicates(tags, options.PairedEnd, maximum);
+        return maximum;
     }
 
     // FWTrack.filter_dup / PETrackI.filter_dup: at most `maximum` tags (fragments) per strand and 5' position (per left/right pair).
@@ -765,8 +830,9 @@ public static partial class EpigeneticsAnalyzer
     // PeakModel.build: pair plus/minus strand enriched regions, pile the tags of both strands around the pair centres and take
     // the cross-correlation maximum.
     private static double ModelFragmentSize(
-        Dictionary<string, TagSet> treat, long total, int tagSize, PeakCallingOptions o, out IReadOnlyList<int> alternatives)
+        Dictionary<string, TagSet> treat, long total, int tagSize, PeakCallingOptions o, out IReadOnlyList<int> alternatives, out PeakModelProfile? model)
     {
+        model = null;
         int peakSize = 2 * o.BandWidth;
         float minTags = (float)Math.Round((double)total * o.ModelFoldLower * peakSize / o.EffectiveGenomeSize / 2, MidpointRounding.ToEven);
         float maxTags = (float)Math.Round((double)total * o.ModelFoldUpper * peakSize / o.EffectiveGenomeSize / 2, MidpointRounding.ToEven);
@@ -798,18 +864,19 @@ public static partial class EpigeneticsAnalyzer
                     $"The fragment-size model needs at least 100 paired peaks, found {pairs}; widen the fold range or use NoModel with ExtensionSize.");
         }
 
-        var plusLine = Normalise(plusDelta);
-        var minusLine = Normalise(minusDelta);
+        var plusCounts = Cumulative(plusDelta);
+        var minusCounts = Cumulative(minusDelta);
+        var plusLine = Normalise(plusCounts);
+        var minusLine = Normalise(minusCounts);
 
         // numpy.correlate(minus, plus, "full")[window - peakSize : window + peakSize]: lags 1 - peakSize … peakSize.
         var correlation = new double[2 * peakSize];
         for (int index = 0; index < correlation.Length; index++)
         {
             int lag = index + 1 - peakSize;
-            double sum = 0;
-            for (int m = Math.Max(0, -lag); m < window && m + lag < window; m++)
-                sum += minusLine[m + lag] * plusLine[m];
-            correlation[index] = sum;
+            int first = Math.Max(0, -lag);
+            int count = Math.Min(window, window - lag) - first;
+            correlation[index] = BlasDot(minusLine, first + lag, plusLine, first, count, o.ModelDotKernel);
         }
 
         var smooth = MovingAverage(correlation, 11);
@@ -830,6 +897,11 @@ public static partial class EpigeneticsAnalyzer
         }
 
         alternatives = maxima.Select(x => (int)x.Lag).Order().ToList();
+        var lags = new double[smooth.Length];
+        for (int i = 0; i < lags.Length; i++)
+            lags[i] = -peakSize + i * step;
+        lags[^1] = peakSize;
+        model = new PeakModelProfile(plusCounts, minusCounts, lags, smooth, alternatives);
         int d = (int)maxima.MaxBy(x => x.Height).Lag;
         return o.FixBimodal && d <= 2 * tagSize ? o.ExtensionSize : d;
     }
@@ -968,18 +1040,132 @@ public static partial class EpigeneticsAnalyzer
         }
     }
 
-    // Cumulative counts, centred and divided by (population standard deviation × length).
-    private static double[] Normalise(int[] delta)
+    // PeakModel.__count: the running sum of the start / end difference array = the tag counts per position (int32 in MACS3).
+    private static int[] Cumulative(int[] delta)
     {
-        var line = new double[delta.Length];
-        long running = 0;
+        var line = new int[delta.Length];
+        int running = 0;
         for (int i = 0; i < delta.Length; i++)
             line[i] = running += delta[i];
-        double mean = line.Average();
-        double sd = Math.Sqrt(line.Sum(v => (v - mean) * (v - mean)) / line.Length);
+        return line;
+    }
+
+    // Counts centred and divided by (population standard deviation × length).
+    private static double[] Normalise(int[] counts)
+    {
+        var line = new double[counts.Length];
+        for (int i = 0; i < counts.Length; i++)
+            line[i] = counts[i];
+        // numpy: mean = sum / n (exact for integer counts); std = sqrt(pairwise sum of (x - mean)^2 / n)
+        double mean = NumpyPairwiseSum(line, 0, line.Length) / line.Length;
+        var squares = new double[line.Length];
+        for (int i = 0; i < squares.Length; i++)
+            squares[i] = (line[i] - mean) * (line[i] - mean);
+        double sd = Math.Sqrt(NumpyPairwiseSum(squares, 0, squares.Length) / squares.Length);
         for (int i = 0; i < line.Length; i++)
             line[i] = (line[i] - mean) / (sd * line.Length);
         return line;
+    }
+
+    // numpy's pairwise summation of a contiguous float64 array (DOUBLE_pairwise_sum): blocks of 8 accumulators up to 128 elements, halves above.
+    private static double NumpyPairwiseSum(double[] a, int offset, int n)
+    {
+        if (n < 8)
+        {
+            double sum = 0;
+            for (int i = 0; i < n; i++)
+                sum += a[offset + i];
+            return sum;
+        }
+        if (n <= 128)
+        {
+            double r0 = a[offset], r1 = a[offset + 1], r2 = a[offset + 2], r3 = a[offset + 3];
+            double r4 = a[offset + 4], r5 = a[offset + 5], r6 = a[offset + 6], r7 = a[offset + 7];
+            int i = 8;
+            for (; i < n - (n % 8); i += 8)
+            {
+                r0 += a[offset + i];
+                r1 += a[offset + i + 1];
+                r2 += a[offset + i + 2];
+                r3 += a[offset + i + 3];
+                r4 += a[offset + i + 4];
+                r5 += a[offset + i + 5];
+                r6 += a[offset + i + 6];
+                r7 += a[offset + i + 7];
+            }
+            double res = ((r0 + r1) + (r2 + r3)) + ((r4 + r5) + (r6 + r7));
+            for (; i < n; i++)
+                res += a[offset + i];
+            return res;
+        }
+        int half = n / 2;
+        half -= half % 8;
+        return NumpyPairwiseSum(a, offset, half) + NumpyPairwiseSum(a, offset + half, n - half);
+    }
+
+    // cblas_ddot of OpenBLAS 0.3.x (kernel/x86_64/ddot.c): the first n & -16 elements through the architecture kernel, the rest sequentially.
+    private static double BlasDot(double[] x, int xo, double[] y, int yo, int n, NumpyDotKernel kernel)
+    {
+        int n1 = n & -16;
+        bool avx512 = kernel == NumpyDotKernel.Avx512;
+        double dot = 0.0;
+        if (n1 > 0)
+            dot = avx512 ? DotKernelAvx512(x, xo, y, yo, n1) : DotKernelAvx2(x, xo, y, yo, n1);
+        for (int i = n1; i < n; i++)
+            dot = avx512 ? Math.FusedMultiplyAdd(y[yo + i], x[xo + i], dot) : dot + y[yo + i] * x[xo + i];
+        return dot;
+    }
+
+    // ddot_microk_skylakex-2.c with AVX512CD: n32 = n & ~31 elements in four zmm accumulators (8 lanes, FMA), folded to ymm (low + high), then 16 per step in four ymm.
+    private static double DotKernelAvx512(double[] x, int xo, double[] y, int yo, int n)
+    {
+        var acc = new double[4, 4];
+        int i = 0;
+        int n32 = n & ~31;
+        if (n32 > 0)
+        {
+            var z = new double[4, 8];
+            for (; i < n32; i += 32)
+            {
+                for (int t = 0; t < 4; t++)
+                    for (int l = 0; l < 8; l++)
+                        z[t, l] = Math.FusedMultiplyAdd(x[xo + i + 8 * t + l], y[yo + i + 8 * t + l], z[t, l]);
+            }
+            for (int t = 0; t < 4; t++)
+                for (int l = 0; l < 4; l++)
+                    acc[t, l] = z[t, l] + z[t, l + 4];
+        }
+        for (; i < n; i += 16)
+        {
+            for (int t = 0; t < 4; t++)
+                for (int l = 0; l < 4; l++)
+                    acc[t, l] = Math.FusedMultiplyAdd(x[xo + i + 4 * t + l], y[yo + i + 4 * t + l], acc[t, l]);
+        }
+        var lane = new double[4];
+        for (int l = 0; l < 4; l++)
+            lane[l] = ((acc[0, l] + acc[1, l]) + acc[2, l]) + acc[3, l];
+        return (lane[0] + lane[2]) + (lane[1] + lane[3]);
+    }
+
+    // ddot_microk_haswell-2.c: 16 elements per step in four ymm FMA accumulators; high 128 bits added to the low ones, accumulators added 0+1, 2+3, then together; horizontal add.
+    private static double DotKernelAvx2(double[] x, int xo, double[] y, int yo, int n)
+    {
+        var acc = new double[4, 4];
+        for (int i = 0; i < n; i += 16)
+        {
+            for (int t = 0; t < 4; t++)
+                for (int l = 0; l < 4; l++)
+                    acc[t, l] = Math.FusedMultiplyAdd(x[xo + i + 4 * t + l], y[yo + i + 4 * t + l], acc[t, l]);
+        }
+        var half = new double[4, 2];
+        for (int t = 0; t < 4; t++)
+        {
+            half[t, 0] = acc[t, 0] + acc[t, 2];
+            half[t, 1] = acc[t, 1] + acc[t, 3];
+        }
+        double s0 = (half[0, 0] + half[1, 0]) + (half[2, 0] + half[3, 0]);
+        double s1 = (half[0, 1] + half[1, 1]) + (half[2, 1] + half[3, 1]);
+        return s0 + s1;
     }
 
     // PeakModel.smooth(window="flat"): moving average over the signal mirrored at both ends (fixed divisor `width`). Distinct from

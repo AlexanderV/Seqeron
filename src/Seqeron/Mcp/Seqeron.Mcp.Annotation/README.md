@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **211 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **216 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Annotation
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Annotation"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (211)
+## Tools (216)
 
 | Tool | Description |
 |------|-------------|
@@ -37,9 +37,14 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `call_variants` | Detect SNPs and indels between two DNA sequences using global alignment. |
 | `call_variants_from_alignment` | Detect variants from already-aligned reference and query strings (gaps as '-'). |
 | `bismark_methylation_calls` | Bismark XM:Z methylation call strings (Z/z, X/x, H/h) of unaligned reads / pairs (aligned like the Bismark aligner) or of already placed reads. |
-| `bismark_methylation_extractor_files` | Bismark methylation extractor context files (CpG / CHG / CHH) as aggregated per-cytosine calls from methylation sites; input of bismark_bedgraph (callFiles). |
+| `bismark_methylation_extractor_files` | Bismark methylation extractor context files: aggregated per-cytosine calls from methylation sites (input of bismark_bedgraph) or, with perRead, the script's raw per-read files (strand-specific, --comprehensive, --merge_non_CpG, --gzip), splitting report and M-bias table. |
 | `bismark_bedgraph` | Bismark bismark2bedGraph: methylation-extractor context files to bedGraph and coverage (cutoff, --CX, the script's chromosome order). |
 | `bismark_cytosine_report` | Bismark coverage2cytosine: genome-wide cytosine report with --CX, --zero_based, --ff, --nome-seq, --gc, --merge_CpG / --discordance, --drach and the context summary. |
+| `format_bismark_sam` | Bismark SAM output of aligned reads / pairs: FLAG, NM, MD, XM, XR, XG, XA/XB, RG, YS tags and the header (bismark --bowtie2 --sam). |
+| `bismark_alignment_report` | Bismark alignment report text (_SE_report.txt / _PE_report.txt): counts, mapping efficiency, per-strand counts, cytosine methylation report. |
+| `bismark_nucleotide_coverage` | Bismark bam2nuc: mono- and di-nucleotide coverage of the aligned reads against the genome, nucleotide_stats.txt and genomic_nucleotide_frequencies.txt. |
+| `convert_bismark_genome` | Bismark bismark_genome_preparation step II: the C->T and G->A converted genome FASTA files (multi-FASTA or --single_fasta, --slam). |
+| `bismark_summary_report` | Bismark bismark2summary: the tab-delimited summary table of the alignment, deduplication and splitting reports of several samples. |
 | `call_variants_in_peaks` | MACS3 callvar (--fermi auto|on|off): SNVs and small indels inside peak regions from treatment / control SAM alignments (MD tags or reference sequences), with the VCF text macs3 writes. |
 | `can_pair` | Test whether two RNA bases can pair (Watson-Crick A-U, G-C, or G-U wobble). |
 | `classify_mutation` | Classify a SNP as transition, transversion, or other. |
