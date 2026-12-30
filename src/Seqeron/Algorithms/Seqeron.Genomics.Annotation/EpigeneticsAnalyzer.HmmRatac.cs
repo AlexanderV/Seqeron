@@ -588,7 +588,7 @@ public static partial class EpigeneticsAnalyzer
             throw new ArgumentException("The fragment means and standard deviations must not be negative.", nameof(o));
         }
 
-        if (o.MinFragmentProbability <= 0 || o.MinFragmentProbability >= 1)
+        if (!(o.MinFragmentProbability > 0 && o.MinFragmentProbability < 1))
         {
             throw new ArgumentException("MinFragmentProbability must be larger than 0 and smaller than 1.", nameof(o));
         }
@@ -598,7 +598,7 @@ public static partial class EpigeneticsAnalyzer
             throw new ArgumentException("The bin size must be larger than 0.", nameof(o));
         }
 
-        if (o.LowerCutoff < 0 || o.UpperCutoff < 0 || o.LowerCutoff > o.UpperCutoff)
+        if (!(o.LowerCutoff >= 0 && o.UpperCutoff >= 0 && o.LowerCutoff <= o.UpperCutoff && double.IsFinite(o.UpperCutoff)))
         {
             throw new ArgumentException("The cut-offs must not be negative and the lower must not exceed the upper.", nameof(o));
         }
@@ -608,7 +608,12 @@ public static partial class EpigeneticsAnalyzer
             throw new ArgumentException("MaxTrainingRegions, DecodingSteps and CutoffAnalysisSteps must be positive.", nameof(o));
         }
 
-        if (o.PrescanCutoff <= 1)
+        if (!double.IsFinite(o.EmJump) || !double.IsFinite(o.CutoffAnalysisMax))
+        {
+            throw new ArgumentException("EmJump and CutoffAnalysisMax must be finite.", nameof(o));
+        }
+
+        if (!(o.PrescanCutoff > 1 && double.IsFinite(o.PrescanCutoff)))
         {
             throw new ArgumentException("The pre-scan cutoff must be larger than 1.", nameof(o));
         }

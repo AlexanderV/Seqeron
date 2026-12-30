@@ -611,6 +611,7 @@ public static partial class EpigeneticsAnalyzer
         double h3k4me3, double h3k4me1, double h3k27ac, double h3k36me3, double h3k27me3, double h3k9me3,
         double presenceThreshold, ChromHmmPrior prior)
     {
+        ArgumentGuard.ThrowIfNotFinite(presenceThreshold);
         var signal = new Dictionary<string, double>(StringComparer.Ordinal)
         {
             ["H3K4me3"] = h3k4me3, ["H3K4me1"] = h3k4me1, ["H3K27ac"] = h3k27ac,
@@ -661,7 +662,7 @@ public static partial class EpigeneticsAnalyzer
             throw new ArgumentOutOfRangeException(nameof(poissonThreshold), poissonThreshold, "The Poisson tail probability must lie in (0, 1).");
         ArgumentOutOfRangeException.ThrowIfLessThan(pseudocountControl, 0);
         ArgumentOutOfRangeException.ThrowIfLessThan(flankWidthControl, 0);
-        if (foldThreshold < 0 || signalThreshold < 0 || double.IsNaN(foldThreshold) || double.IsNaN(signalThreshold))
+        if (!(foldThreshold >= 0 && double.IsFinite(foldThreshold)) || !(signalThreshold >= 0 && double.IsFinite(signalThreshold)))
             throw new ArgumentOutOfRangeException(nameof(foldThreshold), "Fold and signal thresholds must be non-negative.");
         if (control != null && control.Count != counts.Count)
             throw new ArgumentException("The control track must have one count per bin.", nameof(control));

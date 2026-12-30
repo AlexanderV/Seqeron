@@ -143,6 +143,9 @@ public static partial class EpigeneticsAnalyzer
 
         if (options.MinAlternativeAlleleCount < 0)
             throw new ArgumentOutOfRangeException(nameof(options), "The alternative allele count must not be negative.");
+        if (!double.IsFinite(options.MinHeterozygousGenotypeQuality) || !double.IsFinite(options.MinHomozygousGenotypeQuality)
+            || !double.IsFinite(options.Top2AllelesMinRatio) || !double.IsFinite(options.MaxAlleleRatio))
+            throw new ArgumentOutOfRangeException(nameof(options), "The genotype-quality and allele-ratio thresholds must be finite.");
 
         var treatment = CallvarAlignments.Parse(treatmentSam);
         var control = controlSam == null ? null : CallvarAlignments.Parse(controlSam);

@@ -52,6 +52,7 @@ a region must be at least `minRegionLength` residues.
 | Code | Message |
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
+| — | `disorderThreshold` NaN or infinite is rejected (`ArgumentOutOfRangeException`, parameter `disorderThreshold`) |
 
 ## Examples
 

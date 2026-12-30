@@ -138,6 +138,7 @@ public static partial class EpigeneticsAnalyzer
         ArgumentOutOfRangeException.ThrowIfLessThan(options.MaxIterations, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(options.SequencesPerIteration);
         ArgumentOutOfRangeException.ThrowIfNegative(options.ZeroTransitionPower);
+        ArgumentGuard.ThrowIfNotFinite(options.ConvergenceDifference);
         ThrowIfNotFraction(options.InformationSmoothing, nameof(options.InformationSmoothing));
         ThrowIfNotFraction(options.LoadSmoothEmission, nameof(options.LoadSmoothEmission));
         ThrowIfNotFraction(options.LoadSmoothTransition, nameof(options.LoadSmoothTransition));

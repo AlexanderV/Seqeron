@@ -173,6 +173,7 @@ public static partial class EpigeneticsAnalyzer
         if (!(m1Init > 0 && m1Init < 1) || !(m2Init > 0 && m2Init < 1) || !(alpha1Init > 0 && alpha1Init < 1))
             throw new ArgumentException("Initial m1, m2 and alpha1 must lie in (0, 1).");
         ArgumentOutOfRangeException.ThrowIfLessThan(maxIterations, 1);
+        ArgumentGuard.ThrowIfNotFinite(tolerance);
 
         const double eps = 1e-9;
         static double Clamp(double v) => Math.Min(Math.Max(v, eps), 1 - eps);
@@ -307,6 +308,10 @@ public static partial class EpigeneticsAnalyzer
     {
         ArgumentNullException.ThrowIfNull(bins);
         options ??= new AimerExtensionOptions();
+        ArgumentGuard.ThrowIfNotFinite(options.ValidDiffScore);
+        ArgumentGuard.ThrowIfNotFinite(options.ValidMinorFraction);
+        ArgumentGuard.ThrowIfNotFinite(options.MinMeanDiffScore);
+        ArgumentGuard.ThrowIfNotFinite(options.MinMeanMinorFraction);
         var result = new List<AimerRegion>();
 
         foreach (var chr in bins.GroupBy(b => b.Chromosome, StringComparer.Ordinal))

@@ -527,6 +527,7 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="expectedModel">
     /// Expected-CpG model of the O/E criterion (default Gardiner-Garden &amp; Frommer; Saxonov et al. 2006 optional).
     /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minGc"/> or <paramref name="minCpGRatio"/> is NaN or infinite (checked when called, not when enumerated).</exception>
     public static IEnumerable<(int Start, int End, double GcContent, double CpGRatio)>
         FindCpGIslands(
             string sequence,
@@ -537,6 +538,15 @@ public static partial class EpigeneticsAnalyzer
             int? windowLength = null,
             int minWindowCpGCount = 0,
             CpGExpectedModel expectedModel = CpGExpectedModel.GardinerGardenFrommer)
+    {
+        ArgumentGuard.ThrowIfNotFinite(minGc);
+        ArgumentGuard.ThrowIfNotFinite(minCpGRatio);
+        return FindCpGIslandsIterator(sequence, minLength, minGc, minCpGRatio, joinGap, windowLength, minWindowCpGCount, expectedModel);
+    }
+
+    private static IEnumerable<(int Start, int End, double GcContent, double CpGRatio)> FindCpGIslandsIterator(
+        string sequence, int minLength, double minGc, double minCpGRatio, int joinGap, int? windowLength, int minWindowCpGCount,
+        CpGExpectedModel expectedModel)
     {
         int window = windowLength ?? Math.Min(minLength, TakaiJonesWindow);
         if (string.IsNullOrEmpty(sequence) || minLength < 1 || window < 1
@@ -1057,6 +1067,7 @@ public static partial class EpigeneticsAnalyzer
         ChromatinStateMethod method = ChromatinStateMethod.Roadmap18)
     {
         ArgumentNullException.ThrowIfNull(modifications);
+        ArgumentGuard.ThrowIfNotFinite(presenceThreshold);
         if (!Enum.IsDefined(method))
             throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown chromatin-state method.");
         return AnnotateHistoneModificationsCore(modifications, presenceThreshold, method);
@@ -1154,6 +1165,7 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="minWidth">Minimum peak length in bp (&gt;= 0); default 200 = <c>-l</c> (<see cref="MacsBdgPeakCallMinLength"/>).</param>
     /// <param name="maxGap">Maximum gap in bp between above-cutoff bins merged into one peak (&gt;= 0); default 30 = <c>-g</c> (<see cref="MacsBdgPeakCallMaxGap"/>).</param>
     /// <exception cref="ArgumentException">A score is NaN or two samples share a position.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="threshold"/> is NaN or infinite.</exception>
     public static IEnumerable<AccessibilityRegion> FindAccessibleRegions(
         IEnumerable<(int Position, double Signal)> accessibilitySignal,
         double threshold = MacsBdgPeakCallCutoff,
@@ -1176,8 +1188,7 @@ public static partial class EpigeneticsAnalyzer
         int binWidth)
     {
         ArgumentNullException.ThrowIfNull(accessibilitySignal);
-        if (double.IsNaN(threshold))
-            throw new ArgumentOutOfRangeException(nameof(threshold), "The threshold must not be NaN.");
+        ArgumentGuard.ThrowIfNotFinite(threshold);
         ArgumentOutOfRangeException.ThrowIfNegative(minWidth);
         ArgumentOutOfRangeException.ThrowIfNegative(maxGap);
         ArgumentOutOfRangeException.ThrowIfLessThan(binWidth, 1);
@@ -1637,6 +1648,7 @@ public static partial class EpigeneticsAnalyzer
     {
         ArgumentNullException.ThrowIfNull(methylationAtClockCpGs);
         ArgumentNullException.ThrowIfNull(coefficients);
+        ArgumentGuard.ThrowIfNotFinite(intercept);
         if (coefficients.Count == 0)
             throw new ArgumentException("Clock coefficient table cannot be empty.", nameof(coefficients));
         if (!Enum.IsDefined(missingHandling))

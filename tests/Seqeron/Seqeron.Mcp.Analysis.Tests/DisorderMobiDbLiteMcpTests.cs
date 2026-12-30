@@ -300,4 +300,15 @@ public class DisorderMobiDbLiteMcpTests
         Assert.That((v4[0].Start, v4[0].End, v4[0].Flavor), Is.EqualTo((0, 9, "Polyampholyte")));
         Assert.Throws<ArgumentException>(() => AnalysisTools.DisorderFlavorSubregions(seq, regions, mask, release: "V9"));
     }
+
+    // Audit R4-A4.3: a NaN / infinite agreement threshold is an error.
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity)]
+    public void PredictMobiDbLiteConsensus_NonFiniteThreshold_Throws(double threshold)
+    {
+        int n = ConsensusSeq.Length;
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.PredictMobiDbLiteConsensus(
+            ConsensusSeq, globplot: Synthetic(5, n), force: true, threshold: threshold, lowComplexityMask: new bool[n]));
+    }
 }

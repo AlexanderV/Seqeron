@@ -122,8 +122,10 @@ public static partial class DisorderPredictor
     /// <returns>One score in [0, 1] per residue.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="ensemble"/> is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="protein"/> is null or empty.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="atchleyScale"/> is NaN or infinite.</exception>
     public static double[] PredictEspritz(string protein, EspritzEnsemble ensemble, double atchleyScale = 1.0)
     {
+        ArgumentGuard.ThrowIfNotFinite(atchleyScale);
         ArgumentNullException.ThrowIfNull(ensemble);
         if (string.IsNullOrEmpty(protein))
             throw new ArgumentException("Protein sequence must be non-empty.", nameof(protein));

@@ -62,6 +62,7 @@ Scores of the eight predictors enter as arrays or are computed (GlobPlot always;
 | 1001 | Sequence cannot be null or empty |
 | 1001 | MobiDB-lite consensus: predictor(s) ... missing or of the wrong length; pass force = true to use the available subset |
 | 1001 | release must be V3 or V4 |
+| — | `threshold` NaN or infinite is rejected (`ArgumentOutOfRangeException`, parameter `threshold`) |
 
 ## Examples
 

@@ -295,7 +295,7 @@ public static partial class DisorderPredictor
     /// </remarks>
     /// <param name="minRegionLength">Minimum length of a reported region (default <see cref="CampenMinRegionLength"/> = 1: Campen 2008
     /// defines none; MobiDB-lite uses <see cref="MobiDbLiteMinRegionLength"/> = 20).</param>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> &lt; 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="windowSize"/> &lt; 1, or <paramref name="disorderThreshold"/> is NaN or infinite.</exception>
     public static DisorderPredictionResult PredictDisorder(
         string sequence,
         int windowSize = 21,
@@ -303,6 +303,7 @@ public static partial class DisorderPredictor
         int minRegionLength = CampenMinRegionLength)
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(windowSize, 1);
+        ArgumentGuard.ThrowIfNotFinite(disorderThreshold);
         if (string.IsNullOrEmpty(sequence))
         {
             return new DisorderPredictionResult(
@@ -854,7 +855,7 @@ public static partial class DisorderPredictor
     /// <param name="minLength">Report only segments of at least this length (default 1 = all SEG segments).</param>
     /// <returns>Non-overlapping (Start, End, Type) segments ordered by start, 0-based inclusive coordinates.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException"><paramref name="triggerWindow"/> is less than 1.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="triggerWindow"/> is less than 1, or a threshold is NaN or infinite.</exception>
     public static IEnumerable<(int Start, int End, string Type)> PredictLowComplexityRegions(
         string sequence,
         int triggerWindow = SegTriggerWindow,
@@ -864,6 +865,8 @@ public static partial class DisorderPredictor
     {
         ArgumentNullException.ThrowIfNull(sequence);
         ArgumentOutOfRangeException.ThrowIfLessThan(triggerWindow, 1);
+        ArgumentGuard.ThrowIfNotFinite(triggerThreshold);
+        ArgumentGuard.ThrowIfNotFinite(extensionThreshold);
         return PredictLowComplexityRegions(sequence, Seqeron.Genomics.Alignment.SegOptions.NcbiSeg with
         {
             Window = triggerWindow,
@@ -893,7 +896,7 @@ public static partial class DisorderPredictor
     /// <param name="minLength">Report only segments of at least this length (default 1 = all SEG segments).</param>
     /// <returns>(Start, End, Type) segments ordered by start, 0-based inclusive coordinates.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="sequence"/> or <paramref name="options"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A setting of <paramref name="options"/> is out of range.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A setting of <paramref name="options"/> is out of range (K1 and K2 must be finite).</exception>
     public static IEnumerable<(int Start, int End, string Type)> PredictLowComplexityRegions(
         string sequence,
         Seqeron.Genomics.Alignment.SegOptions options,
@@ -901,6 +904,8 @@ public static partial class DisorderPredictor
     {
         ArgumentNullException.ThrowIfNull(sequence);
         ArgumentNullException.ThrowIfNull(options);
+        ArgumentGuard.ThrowIfNotFinite(options.Locut);
+        ArgumentGuard.ThrowIfNotFinite(options.Hicut);
         string upper = SequenceCase.ToUpperAscii(sequence);
         var segments = Seqeron.Genomics.Alignment.BlastSeg.FindSegments(
             Seqeron.Genomics.Alignment.BlastCompositionAdjustment.Encode(upper), options);
