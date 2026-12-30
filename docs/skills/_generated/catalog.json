@@ -2174,7 +2174,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.BinarizeReads",
     "docPath": "docs/mcp/tools/annotation/binarize_chromatin_reads.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L193"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L194"
   },
   {
     "tool": "binarize_read_counts",
@@ -2496,7 +2496,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.ConvertGeneTable",
     "docPath": "docs/mcp/tools/annotation/convert_gene_table.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L935"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L936"
   },
   {
     "tool": "count_model_likelihood_ratio_test",
@@ -3105,7 +3105,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.MergeBinary",
     "docPath": "docs/mcp/tools/annotation/merge_chromatin_binary.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L786"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L787"
   },
   {
     "tool": "merge_methylation_strands",
@@ -3133,7 +3133,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReadPairs",
     "docPath": "docs/mcp/tools/annotation/methylation_from_bisulfite_read_pairs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs#L427"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs#L420"
   },
   {
     "tool": "methylation_from_bisulfite_reads",
@@ -3147,7 +3147,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.GenerateMethylationProfile",
     "docPath": "docs/mcp/tools/annotation/methylation_profile.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L814"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L820"
   },
   {
     "tool": "mirna_seed_sequence",

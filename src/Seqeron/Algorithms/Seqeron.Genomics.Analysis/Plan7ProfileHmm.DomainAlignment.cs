@@ -54,14 +54,17 @@ public sealed partial class Plan7ProfileHmm
     /// <param name="sequence">Target residues.</param>
     /// <param name="null2"><c>false</c> = <c>hmmsearch --nonull2</c>: no biased-composition correction (bias 0 in sequence and domain scores).</param>
     /// <returns>The hit, or <c>null</c> when no domain is found (HMMER then reports nothing).</returns>
-    public SequenceHit? SearchSequence(string sequence, bool null2 = true)
+    public SequenceHit? SearchSequence(string sequence, bool null2 = true) => SearchSequence(sequence, null2, rng: null);
+
+    // rng = null: re-seeded for every region (hmmsearch); otherwise the generator runs on across regions and targets (do_reseeding = FALSE)
+    private SequenceHit? SearchSequence(string sequence, bool null2, EslLcgRandom? rng)
     {
         ArgumentNullException.ThrowIfNull(sequence);
         int n = sequence.Length;
         if (n == 0) return null;
         var details = new List<DomainDetail>();
         var n2sc = new float[n + 1]; // ddef->n2sc: the region-wide values of multi-domain regions included
-        FindDomainsCore(sequence, true, details, n2sc, out float fwdsc, null2);
+        FindDomainsCore(sequence, true, details, n2sc, out float fwdsc, null2, rng);
         if (details.Count == 0) return null;
 
         float biasNats = null2 ? BiasNats(FSum(n2sc)) : 0f; // --nonull2: seqbias = 0
@@ -168,7 +171,7 @@ public sealed partial class Plan7ProfileHmm
 
     // Coordinates and display lines of p7_alidisplay_Create from the optimal-accuracy trace of envelope <env> (reverse order, envelope-relative positions):
     // from the first to the last match state of the first B..E segment.
-    private static DomainHit AlignEnvelope(List<TraceStep> trace, int[] dsq, DomainEnvelope env)
+    private DomainHit AlignEnvelope(List<TraceStep> trace, int[] dsq, DomainEnvelope env)
     {
         int offset = env.EnvelopeStart - 1;
         var (z1, z2, states, aseq) = AlignmentColumns(trace, dsq, offset);
@@ -176,7 +179,7 @@ public sealed partial class Plan7ProfileHmm
     }
 
     // Trace indices of the first and last match state (the trace is in reverse order) and the state path and target line between them.
-    private static (int First, int Last, string States, string Target) AlignmentColumns(List<TraceStep> trace, int[] dsq, int offset)
+    private (int First, int Last, string States, string Target) AlignmentColumns(List<TraceStep> trace, int[] dsq, int offset)
     {
         int z1 = trace.FindLastIndex(t => t.St == StM);
         if (z1 < 0) throw new InvalidOperationException("OA trace contains no match state.");
@@ -196,10 +199,9 @@ public sealed partial class Plan7ProfileHmm
     }
 
     // Residue letter of a digital code (SseDigitize) in the alignment display, which is the input letter as in hmmsearch; a character outside the alphabet is shown as 'X'.
-    private static char AlignedResidue(int code)
+    private char AlignedResidue(int code)
     {
-        if (code >= DegenerateFirst) return "BJZXOU"[code - DegenerateFirst];
-        if (code >= 0) return AminoAlphabet[code];
-        return code == NonResidue ? '*' : 'X';
+        if (code >= 0) return _abc.Symbols[code];
+        return code == NonResidue ? '*' : _abc.Unknown;
     }
 }

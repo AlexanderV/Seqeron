@@ -432,9 +432,8 @@ public static partial class SequenceAssembler
 
             public int Run(bool primary, double progress)
             {
-                var candidates = _g._out.Keys.Concat(_g._in.Keys).Distinct().Where(_g.VertexExists)
-                    .Where(v => _g.FindComplexTip(v, _relativeCoverage, _maxEdgeLength, _maxPathLength).Count > 0)
-                    .OrderBy(v => v, StringComparer.Ordinal).ToList();
+                var candidates = _g.InIdOrder(_g._out.Keys.Concat(_g._in.Keys).Distinct().Where(_g.VertexExists)
+                    .Where(v => _g.FindComplexTip(v, _relativeCoverage, _maxEdgeLength, _maxPathLength).Count > 0));
                 int triggered = 0;
                 foreach (string v in candidates)
                 {

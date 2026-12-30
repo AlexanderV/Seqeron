@@ -14,13 +14,17 @@ SPAdes assembly followed by the HMM-guided gene-cluster stage (`spades.py --cust
 
 ## Description
 
-Assembles the reads as SPAdes 3.15.5 does, breaks the final scaffolds at gaps, searches both strands in six frames with your
-HMMER3 profiles (gathering cutoffs, F1 0.02, F2 and F3 0.001, Z = 3 x the number of broken scaffolds), builds the domain graph
+Assembles the reads as SPAdes 3.15.5 does, breaks the final scaffolds at gaps, searches both strands with your HMMER3 profiles or
+query sequences (amino-acid models in three frames per strand, DNA models on the strand as it is; gathering cutoffs, F1 0.02,
+F2 and F3 0.001, Z = 3 x the number of broken scaffolds, one random generator per model that is never re-seeded), builds the domain graph
 (edges along the scaffolds and along short paths of the assembly graph) and writes every path through it as a gene cluster.
 Hits that cover less than a tenth of the model are skipped.
 
 - `hmmMode` `custom` (`--custom-hmms`, default; any `assemblyMode`), `corona` (rnaviral assembly, coronaSPAdes) or `bio`
   (meta assembly, biosyntheticSPAdes: an ordering needs the whole component, domains may repeat according to coverage).
+- `proteinQueries` / `dnaQueries` are the `.aa` and `.fa` / `.fna` files of `--custom-hmms`: every FASTA record becomes a
+  single-sequence model as HMMER's `p7_SingleBuilder` builds it (BLOSUM62 / DNA1, gap open 0.1, extend 0.4, calibrated with seed 42).
+  When several inputs are given the profiles come first, then the protein and the DNA queries.
 - The library ships no profiles. A SPAdes installation has its own under `share/spades/coronaspades_hmms` and
   `share/spades/biosynthetic_spades_hmms`; pass the texts concatenated (old `HMMER3/b` files must be converted with
   `hmmconvert` first).
@@ -38,19 +42,21 @@ Hits that cover less than a tenth of the model are skipped.
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `reads` | array of string | Yes | Reads of one library: consecutive mates when `insertSize` is given, unpaired otherwise |
-| `hmmText` | string | Yes | HMMER3 ASCII profiles (amino acids, calibrated), each ending with `//` |
+| `hmmText` | string | No | HMMER3 ASCII profiles (amino acids or DNA, calibrated), each ending with `//`; needed unless queries are given |
 | `insertSize` | number | No | Insert size of the paired library (checked only; SPAdes estimates it) |
 | `hmmMode` | string | No | `custom` (default), `corona` or `bio` |
 | `assemblyMode` | string | No | For `custom`: `default`, `sc`, `isolate`, `meta`, `plasmid`, `metaplasmid`, `metaviral`, `rnaviral`, `rna` |
 | `kSizes` | array of integer | No | Odd k sizes; default as `spades.py` for the mode |
 | `careful` | boolean | No | `spades.py --careful` (default false) |
+| `proteinQueries` | string | No | Protein query sequences in FASTA (`.aa` file of `--custom-hmms`) |
+| `dnaQueries` | string | No | DNA query sequences in FASTA (`.fa` / `.fna` file of `--custom-hmms`) |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
 | `contigs`, `scaffolds` | array of string | `raw_contigs.fasta` and `raw_scaffolds.fasta` of `spades.py` |
-| `geneClusters` | array | `{ name, sequence, cluster, candidate, domains }` of `gene_clusters.fasta` |
+| `geneClusters` | array | `{ name, sequence, cluster, candidate, domains, gfa }`: the record of `gene_clusters.fasta` and the text of `bgc_in_gfa/{cluster}_{candidate}.gfa` |
 | `hmmStatistics` | string | `hmm_statistics.txt` |
 | `domainGraphDot` | string | `domain_graph.dot` |
 | `matches` | array | `{ contig, model, start, end }` per accepted domain alignment |
@@ -65,4 +71,4 @@ Hits that cover less than a tenth of the model are skipped.
 | 1004 | hmmMode must be 'custom', 'corona' or 'bio' |
 | 1005 | assemblyMode applies to hmmMode custom only |
 | 1006 | assemblyMode must be default, sc, isolate, meta, plasmid, metaplasmid, metaviral, rnaviral or rna |
-| 1007 | The text is not a valid HMMER3 amino-acid profile, or a refusal of the assembly (as `spades.py`) |
+| 1007 | Not a valid HMMER3 profile or query FASTA, or a refusal of the assembly (as `spades.py`) |
