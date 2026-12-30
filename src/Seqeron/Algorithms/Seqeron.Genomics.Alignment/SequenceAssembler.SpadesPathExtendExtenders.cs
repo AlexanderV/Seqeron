@@ -141,6 +141,10 @@ public static partial class SequenceAssembler
             private readonly PeLib _lib;
             private readonly double _libCoverage;
             private readonly PeGraph? _coverageGraph;
+            private readonly bool _basic;
+
+            /// <summary><c>BasicIdealInfoProvider</c> (the default of a weight counter): the ideal pair info as it is, not scaled by a coverage.</summary>
+            public GlobalIdealProvider(PeLib lib) { _lib = lib; _basic = true; }
 
             /// <param name="coverageGraph">Not <c>null</c>: <c>CoverageAwareIdealInfoProvider</c> (the path coverage is the minimum edge coverage along the path, <see cref="EstimatePathCoverage"/>) instead of the library-wide value.</param>
             public GlobalIdealProvider(PeLib lib, double libCoverage, PeGraph? coverageGraph = null) { _lib = lib; _libCoverage = libCoverage; _coverageGraph = coverageGraph; }
@@ -163,6 +167,8 @@ public static partial class SequenceAssembler
                     double w = _lib.IdealPairedInfo(path.At(i), candidate, (int)path.LengthAt(i) + gap);
                     if (XMath.Gr(w, 0.0)) covered.Add((i, w));
                 }
+
+                if (_basic) return covered;
 
                 double est = Math.Max(EstimatePathCoverage(path), 1.0);
                 int rl = _lib.ReadLength, k = _lib.K;
@@ -316,6 +322,24 @@ public static partial class SequenceAssembler
                 double maxW = weights[^1].W;
                 var top = weights.Where(x => !(x.W < maxW / _priority)).Select(x => x.E).ToList();
                 return XMath.Ge(maxW, _threshold) ? top : new List<(int, int)>();
+            }
+        }
+
+        /// <summary><c>LongEdgeExtensionChooser</c> (moleculo): after the trivial part of the path, edges shorter than 200 are excluded when there are alternatives.</summary>
+        internal sealed class LongEdgeChooser : SimpleChooser
+        {
+            private const int MinPathEdgeLength = 200;
+
+            public LongEdgeChooser(PeGraph g, PathCoverWeightCounter wc, double threshold, double priority) : base(g, wc, threshold, priority) { }
+
+            protected override HashSet<int> Exclude(PePath path, List<(int Edge, int Distance)> edges)
+            {
+                var toExclude = new HashSet<int>();
+                ExcludeTrivialWithBulges(_g, path, toExclude);
+                if (edges.Count < 2) return toExclude;
+                for (int index = path.Size - 1; index >= 0; index--)
+                    if (_g.Length(path.At(index)) < MinPathEdgeLength) toExclude.Add(index);
+                return toExclude;
             }
         }
 

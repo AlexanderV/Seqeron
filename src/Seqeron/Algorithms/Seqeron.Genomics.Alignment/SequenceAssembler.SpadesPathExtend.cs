@@ -14,8 +14,9 @@ public sealed record SpadesPathExtendOptions
     public static SpadesPathExtendOptions ForMode(SpadesAssemblyMode mode)
         => mode switch
         {
+            SpadesAssemblyMode.Moleculo => SequenceAssembler.SpadesMoleculoPathExtendOptions(),
             SpadesAssemblyMode.SingleCell => new SpadesPathExtendOptions { SingleThreshold = 0.3, WeightThreshold = 0.6, OldScaffoldingMode = true, UnevenDepth = true },
-            SpadesAssemblyMode.Meta => SequenceAssembler.SpadesMetaPathExtendOptions(),
+            SpadesAssemblyMode.Meta or SpadesAssemblyMode.RnaViral => SequenceAssembler.SpadesMetaPathExtendOptions(),
             SpadesAssemblyMode.Rna => SequenceAssembler.SpadesRnaPathExtendOptions(),
             _ => new SpadesPathExtendOptions(),
         };
@@ -48,6 +49,10 @@ public sealed record SpadesPathExtendOptions
     /// instead of the <c>GlobalCoverageAwareIdealInfoProvider</c> (library coverage), and the <c>LongReadsUniqueEdgeAnalyzer</c> of the trusted-contig chooser skips <c>FindAllUniqueCoverageEdges</c>.
     /// </summary>
     public bool UnevenDepth { get; init; }
+
+    /// <summary><c>mode moleculo</c>: the paired-end extender of a library is <c>MakeLongEdgePEExtender</c> (<c>LongEdgeExtensionChooser</c>: path edges shorter than 200 are not counted; ideal pair info without coverage
+    /// scaling) and the short-loop extender uses the <c>CoverageAwareIdealInfoProvider</c>.</summary>
+    public bool LongEdgeExtension { get; init; }
 
     /// <summary><c>multi_path_extend</c> (<c>rna_mode.info</c>): the paired libraries also get the coverage extender and the <c>RNAExtensionChooser</c> <c>MultiExtender</c>, the unpaired and contig libraries the
     /// <c>LongReadsRNAExtensionChooser</c>, and the scaffolder is the <c>RNAScaffoldingPathExtender</c> over the unclustered paired index.</summary>
@@ -333,7 +338,10 @@ public static partial class SequenceAssembler
         {
             double libCov = (double)clus.TotalNucleotides / (double)totalNucl * avgCoverage;
             var wc = new PathCoverWeightCounter(clus, new GlobalIdealProvider(clus, libCov, options.UnevenDepth ? g : null), options.NormalizeWeight, options.SingleThreshold);
-            basic.Add(new SimpleExtender(g, map, new SimpleChooser(g, wc, options.WeightThreshold, options.PriorityCoefficient), false, clus.IsMax, options.WeightThreshold));
+            var chooser = options.LongEdgeExtension
+                ? new LongEdgeChooser(g, new PathCoverWeightCounter(clus, new GlobalIdealProvider(clus), options.NormalizeWeight, options.SingleThreshold), options.WeightThreshold, options.PriorityCoefficient)
+                : new SimpleChooser(g, wc, options.WeightThreshold, options.PriorityCoefficient);
+            basic.Add(new SimpleExtender(g, map, chooser, false, clus.IsMax, options.WeightThreshold));
             if (options.MultiPathExtend)
             {
                 // simple_coverage_resolver, then the RNA MultiExtender (both after the paired-end extender of the library)
@@ -369,7 +377,7 @@ public static partial class SequenceAssembler
                 });
             }
 
-            var wc2 = new PathCoverWeightCounter(clus, new GlobalIdealProvider(clus, libCov, options.UnevenDepth ? g : null), options.NormalizeWeight, options.SingleThreshold);
+            var wc2 = new PathCoverWeightCounter(clus, new GlobalIdealProvider(clus, libCov, options.UnevenDepth || options.LongEdgeExtension ? g : null), options.NormalizeWeight, options.SingleThreshold);
             loops.Add(new SimpleExtender(g, map, new SimpleChooser(g, wc2, options.WeightThreshold, options.PriorityCoefficient), true, clus.IsMax, options.WeightThreshold));
         }
 

@@ -1853,9 +1853,9 @@ public partial class AlignmentTools
             CoverageModelStopRule = systemNloptStopRule ? global::Seqeron.Genomics.Alignment.SpadesNloptStopRule.System27 : global::Seqeron.Genomics.Alignment.SpadesNloptStopRule.Bundled,
         };
         options = ApplySpadesMode(options, assemblyMode, careful);
-        var isRna = assemblyMode == global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Rna;
+        var isRna = assemblyMode is global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Rna or global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.RnaViral;
         if (isRna && bayesHammer == true)
-            throw new ArgumentException("spades.py --rna implies --only-assembler: BayesHammer does not run in RNA mode.", nameof(bayesHammer));
+            throw new ArgumentException("spades.py --rna / --rnaviral imply --only-assembler: BayesHammer does not run in RNA mode.", nameof(bayesHammer));
         if (!isRna && (bayesHammer ?? qualities is { Length: > 0 }))
         {
             var hammerOptions = new global::Seqeron.Genomics.Alignment.BayesHammerOptions { QualityOffset = qualityOffset };
@@ -1933,7 +1933,9 @@ public partial class AlignmentTools
             case "plasmid" or "plasmidspades": return global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Plasmid;
             case "meta" or "metaspades": return global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Meta;
             case "rna" or "rnaspades": return global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Rna;
-            default: throw new ArgumentException($"Unknown mode \"{mode}\" (default, sc, isolate, plasmid, meta or rna).", nameof(mode));
+            case "rnaviral" or "rnaviralspades": return global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.RnaViral;
+            case "truseq" or "moleculo" or "tslr": return global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Moleculo;
+            default: throw new ArgumentException($"Unknown mode \"{mode}\" (default, sc, isolate, plasmid, meta, rna, rnaviral or truseq).", nameof(mode));
         }
     }
 
@@ -1964,7 +1966,8 @@ public partial class AlignmentTools
             };
         }
 
-        if (mode is not (global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.SingleCell or global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Meta)) return user;
+        if (mode is not (global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.SingleCell or global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Meta
+            or global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.RnaViral or global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Moleculo)) return user;
         var preset = global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions.ForMode(mode, careful);
         var defaults = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions();
         return user with
@@ -1981,6 +1984,7 @@ public partial class AlignmentTools
             ComplexBulgeRemover = user.ComplexBulgeRemover || preset.ComplexBulgeRemover,
             // meta_mode.info (mda_mode.info has the simplification.info values here)
             ComplexTipClipper = user.ComplexTipClipper || preset.ComplexTipClipper,
+            SubspeciesBulgeRemover = user.SubspeciesBulgeRemover || preset.SubspeciesBulgeRemover,     // rnaviral_mode.info
             RelativeCoverageComponentLengthCoefficient = user.RelativeCoverageComponentLengthCoefficient == defaults.RelativeCoverageComponentLengthCoefficient
                 ? preset.RelativeCoverageComponentLengthCoefficient : user.RelativeCoverageComponentLengthCoefficient,
             RelativeCoverageComponentLengthWithTipsCoefficient = user.RelativeCoverageComponentLengthWithTipsCoefficient == defaults.RelativeCoverageComponentLengthWithTipsCoefficient
@@ -1990,6 +1994,7 @@ public partial class AlignmentTools
             RelativeCoverageComponentMaxEcLengthCoefficient = user.RelativeCoverageComponentMaxEcLengthCoefficient == defaults.RelativeCoverageComponentMaxEcLengthCoefficient
                 ? preset.RelativeCoverageComponentMaxEcLengthCoefficient : user.RelativeCoverageComponentMaxEcLengthCoefficient,
             RelativeEdgeDisconnector = user.RelativeEdgeDisconnector || preset.RelativeEdgeDisconnector,
+            RelativeEdgeDisconnectorEdgeSum = user.RelativeEdgeDisconnectorEdgeSum == defaults.RelativeEdgeDisconnectorEdgeSum ? preset.RelativeEdgeDisconnectorEdgeSum : user.RelativeEdgeDisconnectorEdgeSum,
             RelativeEdgeDisconnectorDiffMultiplier = user.RelativeEdgeDisconnectorDiffMultiplier == defaults.RelativeEdgeDisconnectorDiffMultiplier
                 ? preset.RelativeEdgeDisconnectorDiffMultiplier : user.RelativeEdgeDisconnectorDiffMultiplier,
             RelativeEdgeDisconnectorUnconditionalMultiplier = user.RelativeEdgeDisconnectorUnconditionalMultiplier == defaults.RelativeEdgeDisconnectorUnconditionalMultiplier
@@ -2002,7 +2007,7 @@ public partial class AlignmentTools
         global::Seqeron.Genomics.Alignment.SpadesPairInfoOptions user, global::Seqeron.Genomics.Alignment.SpadesAssemblyMode mode)
     {
         if (mode is not (global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.SingleCell or global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Meta
-            or global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Rna)) return user;
+            or global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Rna or global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.RnaViral)) return user;
         var preset = global::Seqeron.Genomics.Alignment.SpadesPairInfoOptions.ForMode(mode);
         return user with
         {
@@ -2380,7 +2385,7 @@ public partial class AlignmentTools
                 };
             }
 
-            if (assemblyMode == global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Meta)
+            if (assemblyMode is global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Meta or global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.RnaViral)
             {
                 // meta_mode.info pe.params (parameters still at the SPAdes defaults take the meta value)
                 var preset = global::Seqeron.Genomics.Alignment.SpadesPathExtendOptions.ForMode(assemblyMode);
@@ -2394,6 +2399,22 @@ public partial class AlignmentTools
                     MaxRepeatLength = preset.MaxRepeatLength,
                     OverlapRemovalCutAll = preset.OverlapRemovalCutAll,
                     MaxPathDifference = preset.MaxPathDifference,
+                };
+            }
+
+            if (assemblyMode == global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Moleculo)
+            {
+                // moleculo_mode.info pe.params (parameters still at the SPAdes defaults take the moleculo value)
+                var preset = global::Seqeron.Genomics.Alignment.SpadesPathExtendOptions.ForMode(assemblyMode);
+                peOptions = peOptions with
+                {
+                    SingleThreshold = singleThreshold == 0.1 ? preset.SingleThreshold : singleThreshold,
+                    WeightThreshold = weightThreshold == 0.5 ? preset.WeightThreshold : weightThreshold,
+                    OldScaffoldingMode = preset.OldScaffoldingMode,
+                    OverlapRemovalCutAll = preset.OverlapRemovalCutAll,
+                    ShortOverlap = preset.ShortOverlap,
+                    UseLocalAlignmentGapJoiner = preset.UseLocalAlignmentGapJoiner,
+                    LongEdgeExtension = preset.LongEdgeExtension,
                 };
             }
 
@@ -2418,7 +2439,7 @@ public partial class AlignmentTools
             r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesPathExtend(
                 reads ?? Array.Empty<string>(), kSizes, libs, coverageBound, meanCoverage, careful, ApplySpadesMode(options, assemblyMode, careful),
                 assemblyMode is global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.SingleCell or global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Meta
-                    or global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Rna ? global::Seqeron.Genomics.Alignment.SpadesPairInfoOptions.ForMode(assemblyMode) : null,
+                    or global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Rna or global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.RnaViral ? global::Seqeron.Genomics.Alignment.SpadesPairInfoOptions.ForMode(assemblyMode) : null,
                 global::Seqeron.Genomics.Alignment.SpadesDistanceEstimationOptions.ForMode(assemblyMode) with
                 {
                     AmbiguousPairInfoFilter = ambiguousPairInfoFilter, AmbiguousHaplomeThreshold = ambiguousHaplomeThreshold,

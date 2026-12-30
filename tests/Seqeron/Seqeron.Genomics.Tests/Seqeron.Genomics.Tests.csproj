@@ -181,6 +181,8 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r36_meta_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r36_incoming_order_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r34c_rna_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_f4400_rnaviral_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_f4420_moleculo_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_coverage_abort_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r35a_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r32a_*.jsonl.gz" />
