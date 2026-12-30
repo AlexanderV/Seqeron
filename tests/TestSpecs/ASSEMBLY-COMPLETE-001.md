@@ -402,3 +402,13 @@ MCP `BuscoProteinsToolTests`: `AssessBuscoProteinsCompleteness_Busco5_EqualsReal
 | `QueryWordsWithBZX_AreSeeded` | marker words with X, B, Z seed; raw scores 50, 55, 55 |
 | `AmbiguousCodons_AreScoredAsX` | RAY/SAR/MTH score as X (raw 83, E 7.72e-12) |
 | `RecordedTblastnRuns_AreReproduced` | 44 recorded `-db` and `-subject` runs reproduced (ambiguity codes, B/Z/X markers, linked weak HSPs) |
+
+## Word sizes 5, 6 and 7 of the protein searches (F4100-F4102)
+
+| Test (`BlastLongWords_Tests`) | Asserts |
+|------|---------|
+| `RecordedBlast212Runs_AreReproduced` | 40 recorded `tblastn -subject` / `blastp -db` 2.12.0 runs, word sizes 5 / 6 / 7 |
+| `WordSizes6And7_WithExplicitThreshold_DoNotDependOnTheRules` | the recorded 6 / 7 runs with `-threshold` hold under the current rules |
+| `WordSize5_WordsWithX_AreIndexedOnlyByBlast212` | `WWXDDDDWWW`: one HSP (23.9 bits) under 2.12.0 rules, none under the current ones |
+| `DefaultThreshold_FollowsWordSizeAndRules` | 13 / 19.3 / 21 / 20.25 and the 2.12.0 program defaults |
+| `Search_UnsupportedWordSize_Throws` | word sizes 2, 4, 8 are rejected |

@@ -18,6 +18,7 @@ foreach (string line in File.ReadLines(args[0]))
             {
                 WordSize = word,
                 Threshold = word == 3 ? 13 : 19.3,
+                WordRules = BlastLongWordRules.BlastPlus212, // the oracle program is BLAST+ 2.12.0
                 MaxEValue = root.GetProperty("evalue").GetDouble(),
                 EffectiveDatabaseLength = 1_000_000,
             });

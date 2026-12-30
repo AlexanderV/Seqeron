@@ -193,11 +193,14 @@ public static class BlastProteinExtension
     {
         var r = new byte[s.Length];
         for (int i = 0; i < s.Length; i++)
-        {
-            int k = ProteinAligner.Labels.IndexOf(SequenceCase.ToUpperAscii(s[i]));
-            r[i] = (byte)(k < 0 ? 22 : k);
-        }
+            r[i] = Codes(s[i]);
         return r;
+    }
+
+    internal static byte Codes(char residue)
+    {
+        int k = ProteinAligner.Labels.IndexOf(SequenceCase.ToUpperAscii(residue));
+        return (byte)(k < 0 ? 22 : k);
     }
 
     // ---------------- ungapped two-hit ----------------
