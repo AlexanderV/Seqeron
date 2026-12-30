@@ -21,6 +21,7 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
         "predict_iupred2_glob", "predict_iupred2_long", "predict_iupred2_short", "predict_iupred3",
         "predict_iupred3_glob", "predict_iupred3_redox", "predict_low_complexity_seg", "predict_mobidb_lite_consensus",
         "predict_morfchibi", "predict_morfs", "predict_morfs_anchor2", "predict_disorder_metapredict", "predict_espritz",
+        "predict_disorder_domains", "predict_plddt",
     };
 
     private SyntheticDisorderTables _tables = null!;
@@ -55,7 +56,7 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
             result["parametersDirectory"] = directory;
         if (tool == "predict_espritz")
             result["espritzDirectory"] = _tables.Espritz;
-        if (tool == "predict_disorder_metapredict")
+        if (tool is "predict_disorder_metapredict" or "predict_plddt" || (tool == "predict_disorder_domains" && arguments.ContainsKey("networkPath")))
             result["networkPath"] = _tables.Metapredict;
         return result;
     }
