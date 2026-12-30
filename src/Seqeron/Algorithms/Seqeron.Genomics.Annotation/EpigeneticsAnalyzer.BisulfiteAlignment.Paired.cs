@@ -206,7 +206,9 @@ public static partial class EpigeneticsAnalyzer
         BisulfiteGenome genome, BisulfitePairInput input, BisulfiteAlignmentOptions options,
         SequenceAssembler.ReadPlacementOptions placement, SequenceAssembler.Bowtie2PairedEndPolicy policy)
     {
-        string name = Regex.Replace(input.Name, "[ \t]+", "_");
+        string name = FixReadId(input.Name, options.Icpc);
+        if (options.Icpc)
+            input = input with { Name = name };
         string read1 = SequenceExtensions.ToUpperAscii(input.Sequence1);
         string read2 = SequenceExtensions.ToUpperAscii(input.Sequence2);
         string? q1 = ToPhred33(input.Qualities1, options.QualityEncoding);
@@ -224,8 +226,8 @@ public static partial class EpigeneticsAnalyzer
             if (options.Library == BisulfiteLibrary.Pbat && index is 0 or 3)
                 continue;
 
-            string mate1 = ctRead1 ? read1.Replace('C', 'T') : read1.Replace('G', 'A');
-            string mate2 = ctRead1 ? read2.Replace('G', 'A') : read2.Replace('C', 'T');
+            string mate1 = ctRead1 ? ConvertForward(read1, genome.Slam) : ConvertReverse(read1, genome.Slam);
+            string mate2 = ctRead1 ? ConvertReverse(read2, genome.Slam) : ConvertForward(read2, genome.Slam);
             // --norc for CT/GA vs CT genome and GA/CT vs GA genome (indices 0, 1); --nofw for the others.
             var instanceOptions = placement with { Heuristic = baseSearch with { NoForward = index >= 2, NoReverse = index < 2 } };
             var hit = genome.Index(ctGenome).AlignReadPair(
@@ -238,8 +240,8 @@ public static partial class EpigeneticsAnalyzer
             var (c2, l2) = genome.Locate(m2.Position);
             if (c1 != c2)
                 continue;
-            string conv1 = ctRead1 ? read1.Replace('C', 'T') : read1.Replace('G', 'A');
-            string conv2 = ctRead1 ? read2.Replace('G', 'A') : read2.Replace('C', 'T');
+            string conv1 = mate1;
+            string conv2 = mate2;
             instances.Add(new PairInstanceHit(
                 index, c1, l1, l2, l1 + (m1.ReferenceEnd - m1.Position), l2 + (m2.ReferenceEnd - m2.Position), m1.Reverse, m2.Reverse,
                 m1.Cigar, m2.Cigar, m1.Score, m2.Score, m1.XsScore, m2.XsScore,

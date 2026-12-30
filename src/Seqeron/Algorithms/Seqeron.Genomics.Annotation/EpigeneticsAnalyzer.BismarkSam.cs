@@ -114,7 +114,7 @@ public static partial class EpigeneticsAnalyzer
         {
             if (a.Status != BisulfiteAlignmentStatus.Unique || a.Read is not { } read || a.Chromosome is null || a.Strand is not { } strand)
                 continue;
-            var mate = BuildMate(genome.GetChromosome(a.Chromosome), strand, a.Position, a.Cigar!, read);
+            var mate = BuildMate(genome.GetChromosome(a.Chromosome), strand, a.Position, a.Cigar!, read, genome.Slam);
             lines.Add(SingleEndRecord(a, mate, options, readGroupId));
         }
 
@@ -145,8 +145,8 @@ public static partial class EpigeneticsAnalyzer
             if (a.Status != BisulfiteAlignmentStatus.Unique || a.Read1 is not { } read1 || a.Read2 is not { } read2 || a.Chromosome is null || a.Strand is not { } strand)
                 continue;
             string chromosome = genome.GetChromosome(a.Chromosome);
-            var mate1 = BuildMate(chromosome, strand, a.Position1, a.Cigar1!, read1);
-            var mate2 = BuildMate(chromosome, MateTwoStrand(strand), a.Position2, a.Cigar2!, read2);
+            var mate1 = BuildMate(chromosome, strand, a.Position1, a.Cigar1!, read1, genome.Slam);
+            var mate2 = BuildMate(chromosome, MateTwoStrand(strand), a.Position2, a.Cigar2!, read2, genome.Slam);
             AppendPairRecords(lines, a, mate1, mate2, options, readGroupId, dovetail);
         }
 
@@ -372,7 +372,7 @@ public static partial class EpigeneticsAnalyzer
         return IsCtRead(strand) ? "CT" : "GA";
     }
 
-    private static MateSam BuildMate(string chromosome, BisulfiteStrand strand, int position, string cigar, BisulfiteRead read)
+    private static MateSam BuildMate(string chromosome, BisulfiteStrand strand, int position, string cigar, BisulfiteRead read, bool slam = false)
     {
         string forwardRead = read.Sequence;
         var operations = GappedOperations(cigar, forwardRead.Length);
@@ -389,7 +389,7 @@ public static partial class EpigeneticsAnalyzer
             _ => genomic.Left + genomic.Aligned,
         };
 
-        var (call, counts) = BismarkMethylationCall(sequenced, unmodified, IsCtRead(strand));
+        var (call, counts) = slam ? SlamMethylationCall(sequenced, unmodified, IsCtRead(strand)) : BismarkMethylationCall(sequenced, unmodified, IsCtRead(strand));
         string xm = minus ? SequenceExtensions.ReverseSequence(call) : call;
         string xr = BismarkConversions(strand, out string xg);
 
@@ -471,6 +471,39 @@ public static partial class EpigeneticsAnalyzer
                 }
 
                 call[i] = ClassifyDownstream(genomic[i + 1], genomic[i], 'C', methylated, counts);
+            }
+        }
+
+        return (new string(call), counts);
+    }
+
+    // Bismark's methylation_call_slam (--slam): not cytosines but the T of the read's strand are counted. A T that stayed T is 'z' ("not newly synthesized", counted as unmethylated CpG), a T read as C is 'Z'
+    // (counted as methylated CpG); every other column is '.'. For a GA read the same on the A of the genomic string (read as G); the two context bases are not used.
+    private static (string Call, int[] Counts) SlamMethylationCall(string read, string genomic, bool ctRead)
+    {
+        var counts = new int[8];
+        var call = new char[read.Length];
+        char reference = ctRead ? 'T' : 'A', changed = ctRead ? 'C' : 'G';
+        for (int i = 0; i < read.Length; i++)
+        {
+            char g = genomic[ctRead ? i : i + 2];
+            if (g != reference)
+            {
+                call[i] = '.';
+            }
+            else if (read[i] == g)
+            {
+                call[i] = 'z';
+                counts[4]++;
+            }
+            else if (read[i] == changed)
+            {
+                call[i] = 'Z';
+                counts[0]++;
+            }
+            else
+            {
+                call[i] = '.';
             }
         }
 

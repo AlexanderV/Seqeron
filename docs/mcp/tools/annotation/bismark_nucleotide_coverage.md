@@ -14,7 +14,7 @@ bam2nuc: mono- and di-nucleotide coverage of the aligned reads against the genom
 
 ## Description
 
-bam2nuc (v0.24.2): the mono- and di-nucleotide composition of the genomic sequence under the uniquely aligned reads (gapped, soft-clipped alignments are skipped; bottom-strand reads reverse-complemented) against the whole genome: 4 + 16 rows with sample count, percent (%.2f), genome count, percent, coverage (%.3f), the text of *.nucleotide_stats.txt and of genomic_nucleotide_frequencies.txt (characters other than N and words without N, per chromosome, sorted). The reads (or pairs) are aligned like align_bisulfite_reads / align_bisulfite_read_pairs. Give exactly one of reads or pairs. An empty sample is an error (the script divides by zero).
+bam2nuc (v0.24.2): the mono- and di-nucleotide composition of the genomic sequence under the uniquely aligned reads (gapped, soft-clipped alignments are skipped; bottom-strand reads reverse-complemented) against the whole genome: 4 + 16 rows with sample count, percent (%.2f), genome count, percent, coverage (%.3f), the text of *.nucleotide_stats.txt and of genomic_nucleotide_frequencies.txt (characters other than N and words without N, per chromosome, sorted). The reads (or pairs) are aligned like align_bisulfite_reads / align_bisulfite_read_pairs. Give exactly one of reads or pairs. An empty sample is an error (the script divides by zero).  Options slam (--slam: SLAM-seq T->C / A->G conversion, genome prepared with --slam, calls of methylation_call_slam) and icpc (--icpc: read identifiers cut at the first space or tab) follow bismark.
 
 ## Core Documentation Reference
 
@@ -48,6 +48,8 @@ bam2nuc (v0.24.2): the mono- and di-nucleotide composition of the genomic sequen
 |------|---------|
 | 1003 | Give exactly one of reads or pairs |
 | 1003 | no uniquely aligned ungapped read (the script divides by zero) |
+| `slam` | boolean | No (default false) | Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam |
+| `icpc` | boolean | No (default false) | Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores |
 
 ## Examples
 

@@ -73,12 +73,14 @@ public partial class AnnotationTools
         [Description("Bismark --rg_id")] string? readGroupId = null,
         [Description("Bismark --rg_sample")] string? readGroupSample = null,
         [Description("Bismark --strandID: YS:Z strand tag on pairs")] bool strandId = false,
-        [Description("Bismark --old_flag: FLAG 67/131/115/179 and /1 /2 name suffixes (pairs, needs dovetail off)")] bool oldFlag = false)
+        [Description("Bismark --old_flag: FLAG 67/131/115/179 and /1 /2 name suffixes (pairs, needs dovetail off)")] bool oldFlag = false,
+        [Description("Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam")] bool slam = false,
+        [Description("Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores")] bool icpc = false)
     {
         RequireOneOf(reads, pairs);
-        var genome = ToGenome(chromosomes);
+        var genome = ToGenome(chromosomes, slam);
         var options = ToAlignmentOptions(library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds,
-            readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend, minFragmentLength, maxFragmentLength, dovetail);
+            readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend, minFragmentLength, maxFragmentLength, dovetail, icpc: icpc);
         var sam = new EpigeneticsAnalyzer.BismarkSamOptions
         {
             CommandLine = commandLine,
@@ -124,12 +126,14 @@ public partial class AnnotationTools
         [Description("Genome folder in the 'against the bisulfite genome of' line")] string genomeFolder = "genome/",
         [Description("The reads are FASTA (-f instead of -q in the option string)")] bool fastA = false,
         [Description("Print this aligner option string instead of the derived one")] string? alignerOptions = null,
-        [Description("Run time in seconds for the 'Bismark completed in' line")] long elapsedSeconds = 0)
+        [Description("Run time in seconds for the 'Bismark completed in' line")] long elapsedSeconds = 0,
+        [Description("Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam")] bool slam = false,
+        [Description("Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores")] bool icpc = false)
     {
         RequireOneOf(reads, pairs);
-        var genome = ToGenome(chromosomes);
+        var genome = ToGenome(chromosomes, slam);
         var options = ToAlignmentOptions(library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds,
-            readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend, minFragmentLength, maxFragmentLength, dovetail);
+            readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend, minFragmentLength, maxFragmentLength, dovetail, icpc: icpc);
         var report = new EpigeneticsAnalyzer.BismarkReportOptions
         {
             InputFile = inputFile,
@@ -156,11 +160,13 @@ public partial class AnnotationTools
         [Description("Bismark --score_min intercept; default 0 end-to-end, 20 local")] double? scoreMinIntercept = null,
         [Description("Bismark --score_min slope; default -0.2 end-to-end, 8 local")] double? scoreMinSlope = null,
         [Description("Bismark --local")] bool local = false,
-        [Description("Bismark --phred64-quals")] bool phred64 = false)
+        [Description("Bismark --phred64-quals")] bool phred64 = false,
+        [Description("Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam")] bool slam = false,
+        [Description("Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores")] bool icpc = false)
     {
         RequireOneOf(reads, pairs);
-        var genome = ToGenome(chromosomes);
-        var options = ToAlignmentOptions(library, scoreMinIntercept, scoreMinSlope, local, phred64, null, 0, 15, 2, 5, 3, 5, 3);
+        var genome = ToGenome(chromosomes, slam);
+        var options = ToAlignmentOptions(library, scoreMinIntercept, scoreMinSlope, local, phred64, null, 0, 15, 2, 5, 3, 5, 3, icpc: icpc);
         var rows = reads is not null
             ? EpigeneticsAnalyzer.NucleotideCoverage(genome, EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), options))
             : EpigeneticsAnalyzer.NucleotideCoverage(genome, EpigeneticsAnalyzer.AlignBisulfiteReadPairs(genome, ToPairInputs(pairs!), options));

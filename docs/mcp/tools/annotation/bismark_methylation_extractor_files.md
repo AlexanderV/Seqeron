@@ -14,11 +14,11 @@ Builds the context files of bismark_methylation_extractor (CpG_context_<sample>.
 
 ## Description
 
-Builds the context files of bismark_methylation_extractor. Without perRead (aggregated mode): CpG_context_<sample>.txt, CHG_context_<sample>.txt, CHH_context_<sample>.txt, in the order the extractor hands them to bismark2bedGraph, from per-chromosome methylation sites such as the output of methylation_from_bisulfite_reads: every site gives one aggregated call row (chromosome, 1-based position = 0-based site position + 1, methylated = round(level x coverage), unmethylated = coverage - methylated); contexts without sites are omitted; other site types are ignored; pass the files as callFiles to bismark_bedgraph. With perRead = true: the raw files of the script (v0.24.2) for reads (or pairs) aligned like align_bisulfite_reads / align_bisulfite_read_pairs against referenceChromosomes — the per-read context files (read id, + methylated / - unmethylated, chromosome, 1-based position, call Z/z X/x H/h, in sequencing order; header line 'Bismark methylation extractor version v0.24.2' unless noHeader; strand-specific CpG_OT_ ... files, one file per context with comprehensive, Non_CpG_* with mergeNonCpG; empty files are not produced; with gzip the file is gzip compressed, given as Base64), <input>_splitting_report.txt and <input>.M-bias.txt, with the --ignore / --ignore_3prime (and _r2) trims and --include_overlap. Give exactly one of reads or pairs.
+Builds the context files of bismark_methylation_extractor. Without perRead (aggregated mode): CpG_context_<sample>.txt, CHG_context_<sample>.txt, CHH_context_<sample>.txt, in the order the extractor hands them to bismark2bedGraph, from per-chromosome methylation sites such as the output of methylation_from_bisulfite_reads: every site gives one aggregated call row (chromosome, 1-based position = 0-based site position + 1, methylated = round(level x coverage), unmethylated = coverage - methylated); contexts without sites are omitted; other site types are ignored; pass the files as callFiles to bismark_bedgraph. With perRead = true: the raw files of the script (v0.24.2) for reads (or pairs) aligned like align_bisulfite_reads / align_bisulfite_read_pairs against referenceChromosomes — the per-read context files (read id, + methylated / - unmethylated, chromosome, 1-based position, call Z/z X/x H/h, in sequencing order; header line 'Bismark methylation extractor version v0.24.2' unless noHeader; strand-specific CpG_OT_ ... files, one file per context with comprehensive, Non_CpG_* with mergeNonCpG; empty files are not produced; with gzip the file is gzip compressed, given as Base64), <input>_splitting_report.txt and <input>.M-bias.txt, with the --ignore / --ignore_3prime (and _r2) trims and --include_overlap. Give exactly one of reads or pairs.  perRead options: yacht (--yacht, single-end: the single any_C_context_* file whose lines carry read start, read end and orientation, for nome_filtering), slam (SLAM-seq reads against a --slam genome; the call files hold the CpG-type Z / z calls of methylation_call_slam) and icpc (--icpc).
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L591](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L591)
+- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L749](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L749)
 - Algorithm: [Bisulfite_Sequencing_Analysis.md](../../../algorithms/Epigenetics/Bisulfite_Sequencing_Analysis.md)
 
 ## Input Schema
@@ -60,6 +60,9 @@ Builds the context files of bismark_methylation_extractor. Without perRead (aggr
 | 1003 | Duplicate chromosome |
 | 1003 | Unknown methylation type |
 | 1003 | perRead needs referenceChromosomes, and exactly one of reads or pairs |
+| `yacht` | boolean | No (default false) | perRead: --yacht (single-end only): one any_C_context_* file with the calls of every context and three more columns per line, read start, read end and read orientation; implies comprehensive and mergeNonCpG; the input of nome_filtering |
+| `slam` | boolean | No (default false) | perRead: Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam |
+| `icpc` | boolean | No (default false) | perRead: Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores |
 
 ## Examples
 

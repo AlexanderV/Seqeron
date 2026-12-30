@@ -96,12 +96,18 @@ public static partial class EpigeneticsAnalyzer
         /// (<see cref="BisulfiteAlignmentOptions.MaxFragmentLength"/>, <c>-X</c>), so that no pair can span two chromosomes; build the genome with a larger spacer for a larger <c>-X</c>.</param>
         /// <exception cref="ArgumentNullException"><paramref name="chromosomes"/> is null.</exception>
         /// <exception cref="ArgumentException">A name is empty or duplicated, or no chromosome has bases.</exception>
+        /// <param name="slam">
+        /// <c>bismark_genome_preparation --slam</c> / <c>bismark --slam</c> (SLAM-seq): the two converted genomes are T-&gt;C (instead of C-&gt;T) and A-&gt;G (instead of G-&gt;A), the reads are converted the same way and the
+        /// methylation call counts T that stayed T (<c>z</c>) and T read as C (<c>Z</c>) instead of the cytosine contexts (<c>methylation_call_slam</c>). As in Bismark a genome prepared in this mode is not
+        /// distinguishable from a bisulfite one by its files; here the mode is a property of the genome object and every downstream step (alignment, SAM, report, extractor files) follows it.
+        /// </param>
         /// <exception cref="ArgumentOutOfRangeException"><paramref name="spacerLength"/> is not positive.</exception>
-        public BisulfiteGenome(IEnumerable<KeyValuePair<string, string>> chromosomes, int spacerLength = DefaultSpacerLength)
+        public BisulfiteGenome(IEnumerable<KeyValuePair<string, string>> chromosomes, int spacerLength = DefaultSpacerLength, bool slam = false)
         {
             ArgumentNullException.ThrowIfNull(chromosomes);
             ArgumentOutOfRangeException.ThrowIfLessThan(spacerLength, 1);
             SpacerLength = spacerLength;
+            Slam = slam;
             var names = new List<string>();
             var sequences = new List<string>();
             var seen = new HashSet<string>(StringComparer.Ordinal);
@@ -131,8 +137,8 @@ public static partial class EpigeneticsAnalyzer
                     ga.Append('N', SpacerLength);
                 }
                 _offsets[i] = ct.Length;
-                ct.Append(_sequences[i].Replace('C', 'T'));
-                ga.Append(_sequences[i].Replace('G', 'A'));
+                ct.Append(ConvertForward(_sequences[i], slam));
+                ga.Append(ConvertReverse(_sequences[i], slam));
             }
 
             CtConverted = ct.ToString();
@@ -146,6 +152,9 @@ public static partial class EpigeneticsAnalyzer
         public BisulfiteGenome(string name, string sequence) : this([new KeyValuePair<string, string>(name, sequence)])
         {
         }
+
+        /// <summary>Whether the genome was prepared for SLAM-seq (<c>--slam</c>): T-&gt;C and A-&gt;G converted references; see the constructor.</summary>
+        public bool Slam { get; }
 
         /// <summary>Length of the N run between two chromosomes of the joined reference.</summary>
         public int SpacerLength { get; }
@@ -204,6 +213,13 @@ public static partial class EpigeneticsAnalyzer
         /// Available for single-end reads and for pairs (<see cref="AlignBisulfiteReadPairs"/>, Bowtie 2 pair mode with local scoring).
         /// </summary>
         public bool Local { get; init; }
+
+        /// <summary>
+        /// Bismark <c>--icpc</c>: truncate read identifiers at the first space or tab (the comment of a FastQ header) instead of replacing runs of spaces and tabs by <c>_</c> (the default).
+        /// The reported <see cref="BisulfiteReadAlignment.ReadName"/> / <see cref="BisulfitePairAlignment.PairName"/> is the truncated name. It is meant for mates that were mapped separately in single-end mode and
+        /// re-paired afterwards, which need the identical identifier.
+        /// </summary>
+        public bool Icpc { get; init; }
 
         internal SequenceAssembler.BowtieFunction EffectiveScoreMin => ScoreMin ?? (Local ? new('G', 20.0, 8.0) : new('L', 0.0, -0.2));
 
@@ -451,17 +467,28 @@ public static partial class EpigeneticsAnalyzer
         return new BisulfiteReadRouting(un, amb);
     }
 
+    // The in-silico conversions of bismark / bismark_genome_preparation: C->T (CT) and G->A (GA); with --slam T->C and A->G.
+    private static string ConvertForward(string sequence, bool slam) => slam ? sequence.Replace('T', 'C') : sequence.Replace('C', 'T');
+
+    private static string ConvertReverse(string sequence, bool slam) => slam ? sequence.Replace('A', 'G') : sequence.Replace('G', 'A');
+
     private readonly record struct InstanceHit(
         int Index, int Chromosome, int Local, int End, bool Reverse, string Cigar, int Score, int? Second, BisulfiteBowtieRecord Record);
+
+    // fix_IDs of bismark: --icpc truncates the identifier at the first space or tab, otherwise runs of spaces and tabs become one underscore.
+    private static string FixReadId(string name, bool icpc) =>
+        icpc ? Regex.Replace(name, "[ \t].*$", string.Empty) : Regex.Replace(name, "[ \t]+", "_");
 
     private static BisulfiteReadAlignment AlignOneRead(
         BisulfiteGenome genome, BisulfiteReadInput input, BisulfiteAlignmentOptions options, SequenceAssembler.ReadPlacementOptions placement)
     {
-        string name = Regex.Replace(input.Name, "[ \t]+", "_");
+        string name = FixReadId(input.Name, options.Icpc);
+        if (options.Icpc)
+            input = input with { Name = name };
         string read = SequenceExtensions.ToUpperAscii(input.Sequence);
         string? quality = ToPhred33(input.Qualities, options.QualityEncoding);
-        string ctRead = read.Replace('C', 'T');
-        string gaRead = read.Replace('G', 'A');
+        string ctRead = ConvertForward(read, genome.Slam);
+        string gaRead = ConvertReverse(read, genome.Slam);
         var baseSearch = options.Search ?? new SequenceAssembler.Bowtie2SearchOptions();
 
         // Instances in Bismark's index order; --norc for CT/CT and GA/GA, --nofw for CT/GA and GA/CT.
@@ -755,7 +782,7 @@ public static partial class EpigeneticsAnalyzer
 
         var result = new Dictionary<string, IReadOnlyList<MethylationSite>>(StringComparer.Ordinal);
         foreach (var name in genome.ChromosomeNames)
-            result[name] = CalculateMethylationFromBisulfite(genome.GetChromosome(name), byChromosome[name], contexts, options).ToList();
+            result[name] = CalculateMethylationFromBisulfite(genome.GetChromosome(name), byChromosome[name], contexts, options with { Slam = genome.Slam }).ToList();
         return result;
     }
 

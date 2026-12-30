@@ -26,6 +26,13 @@ public static partial class EpigeneticsAnalyzer
         /// <summary><c>--gzip</c>: the context files are gzip compressed and carry a <c>.gz</c> suffix (the reports are not).</summary>
         public bool Gzip { get; init; }
 
+        /// <summary>
+        /// <c>--yacht</c> (Yet Another Context Hunting Tool; single-end only): one <c>any_C_context_*</c> file holds the calls of every context, each line carrying three more columns, the read start, the read end and the
+        /// read orientation (<c>+</c> / <c>-</c>); for <c>+</c> reads the start is the left-most genomic position, for <c>-</c> reads the right-most. It implies <c>--comprehensive</c> and <c>--merge_non_CpG</c>
+        /// (the splitting report says so) and is the input of <see cref="FilterNomeSeq"/>.
+        /// </summary>
+        public bool Yacht { get; init; }
+
         /// <summary>The <c>--ignore</c>, <c>--ignore_3prime</c> (and <c>_r2</c>) trims and <c>--include_overlap</c>; the base-quality threshold does not exist in the extractor and must be 0.</summary>
         public BisulfiteCallingOptions Calling { get; init; } = new();
     }
@@ -64,8 +71,11 @@ public static partial class EpigeneticsAnalyzer
         {
             if (a.Status != BisulfiteAlignmentStatus.Unique || a.Read is not { } read || a.Chromosome is null || a.Strand is not { } strand)
                 continue;
-            var calls = SingleReadCalls(genome.GetChromosome(a.Chromosome), ContextsOf(genome, a.Chromosome, contextsCache), read, options.Calling, extractorSoftClipShift: true).ToList();
-            perRead.Add(new ExtractedRead(SamName(a.ReadName), strand, a.Chromosome, calls));
+            var calls = SingleReadCalls(genome.GetChromosome(a.Chromosome), ContextsOf(genome, a.Chromosome, contextsCache), read, options.Calling with { Slam = genome.Slam }, extractorSoftClipShift: true).ToList();
+            var extent = options.Yacht
+                ? YachtExtent(read.StartPosition + 1, read.Cigar, read.Sequence.Length, read.ReverseStrand ^ read.ComplementaryStrand, options.Calling.IgnoreFivePrime, options.Calling.IgnoreThreePrime)
+                : default;
+            perRead.Add(new ExtractedRead(SamName(a.ReadName), strand, a.Chromosome, calls, extent));
         }
 
         return ExtractorFiles(perRead, options, paired: false, lines: perRead.Count);
@@ -81,6 +91,8 @@ public static partial class EpigeneticsAnalyzer
         ArgumentNullException.ThrowIfNull(genome);
         ArgumentNullException.ThrowIfNull(alignments);
         options ??= new BismarkExtractorOptions();
+        if (options.Yacht)
+            throw new ArgumentException("The option '--yacht' requires single end files.", nameof(options));
         RequireExtractorOptions(options, paired: true);
         var contextsCache = new Dictionary<string, (MethylationType?[] Top, MethylationType?[] Bottom)>();
         var perRead = new List<ExtractedRead>();
@@ -88,14 +100,103 @@ public static partial class EpigeneticsAnalyzer
         {
             if (a.Status != BisulfiteAlignmentStatus.Unique || a.Read1 is not { } read1 || a.Read2 is not { } read2 || a.Chromosome is null || a.Strand is not { } strand)
                 continue;
-            var calls = PairCalls(genome.GetChromosome(a.Chromosome), ContextsOf(genome, a.Chromosome, contextsCache), new BisulfiteReadPair(read1, read2), options.Calling, extractorSoftClipShift: true).ToList();
+            var calls = PairCalls(genome.GetChromosome(a.Chromosome), ContextsOf(genome, a.Chromosome, contextsCache), new BisulfiteReadPair(read1, read2), options.Calling with { Slam = genome.Slam }, extractorSoftClipShift: true).ToList();
             perRead.Add(new ExtractedRead(SamName(a.PairName), strand, a.Chromosome, calls));
         }
 
         return ExtractorFiles(perRead, options, paired: true, lines: perRead.Count);
     }
 
-    private sealed record ExtractedRead(string Id, BisulfiteStrand Strand, string Chromosome, List<ReadCall> Calls);
+    private sealed record ExtractedRead(string Id, BisulfiteStrand Strand, string Chromosome, List<ReadCall> Calls, (int Start, int End, char Orientation) Extent = default);
+
+    // The read start / read end / orientation columns of --yacht, computed as the script does: the start of the SAM record after the --ignore / --ignore_3prime adjustments of the composite CIGAR
+    // (print_individual_C_methylation_states_single_end and the block in the SAM loop of bismark_methylation_extractor), `end` the left-most position of a '-' read and start + M/D/N - 1 of a '+' read.
+    private static (int Start, int End, char Orientation) YachtExtent(int samPosition, string? cigar, int readLength, bool minusStrand, int ignore5, int ignore3)
+    {
+        var comp = new List<char>();
+        if (cigar is null)
+            comp.AddRange(Enumerable.Repeat('M', readLength));
+        else
+            foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(cigar, "([0-9]+)([A-Z=])"))
+                comp.AddRange(Enumerable.Repeat(m.Groups[2].Value[0], int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture)));
+
+        char Take(bool front)
+        {
+            if (comp.Count == 0)
+                return '\0';
+            int i = front ? 0 : comp.Count - 1;
+            char op = comp[i];
+            comp.RemoveAt(i);
+            return op;
+        }
+
+        // `my $op = shift/pop; while ($op eq 'D') {...; $op = shift/pop} while ($op eq 'N') {...}` : returns the final op and the D / N counts
+        (char Op, int D, int N) TakeOne(bool front)
+        {
+            char op = Take(front);
+            int d = 0, n = 0;
+            while (op == 'D') { d++; op = Take(front); }
+            while (op == 'N') { n++; op = Take(front); }
+            return (op, d, n);
+        }
+
+        int MdnCount() => comp.Count(o => o is 'M' or 'D' or 'N');
+        int start = samPosition;
+        if (ignore5 > 0)
+        {
+            if (!minusStrand)
+            {
+                int dCount = 0, nCount = 0, iCount = 0;
+                for (int k = 0; k < ignore5; k++)
+                {
+                    var (op, d, n) = TakeOne(front: true);
+                    dCount += d;
+                    nCount += n;
+                    if (op == 'I')
+                        iCount++;
+                }
+
+                start += ignore5 + dCount + nCount - iCount;
+            }
+            else
+            {
+                for (int k = 0; k < ignore5; k++)
+                    TakeOne(front: false);
+                start += MdnCount() - 1;
+            }
+        }
+
+        if (ignore3 > 0)
+        {
+            if (!minusStrand)
+            {
+                for (int k = 0; k < ignore3; k++)
+                    TakeOne(front: false);
+            }
+            else
+            {
+                int dCount = 0, nCount = 0, iCount = 0;
+                for (int k = 0; k < ignore3; k++)
+                {
+                    var (op, d, n) = TakeOne(front: true);
+                    dCount += d;
+                    nCount += n;
+                    if (op == 'I')
+                        iCount++;
+                }
+
+                if (ignore5 == 0)
+                    start += ignore3 + dCount + nCount - iCount;
+            }
+        }
+
+        int end = start;
+        if (!minusStrand)
+            end += MdnCount() - 1;
+        else if (ignore5 == 0)
+            start += MdnCount() - 1;
+        return (start, end, minusStrand ? '-' : '+');
+    }
 
     private static void RequireExtractorOptions(BismarkExtractorOptions options, bool paired)
     {
@@ -109,6 +210,8 @@ public static partial class EpigeneticsAnalyzer
 
     private static List<BismarkOutputFile> ExtractorFiles(List<ExtractedRead> reads, BismarkExtractorOptions options, bool paired, int lines)
     {
+        if (options.Yacht)
+            options = options with { Comprehensive = true, MergeNonCpG = true }; // the script sets $full and $merge_non_CpG for --yacht
         // name of the result file as the script derives it: s/sam$/txt/ (bam, cram), then ".txt" appended unless it ends in .txt.
         string stem = options.InputFile.Replace('\\', '/').Split('/')[^1];
         string output = System.Text.RegularExpressions.Regex.Replace(stem, "(sam|bam|cram)$", "txt");
@@ -119,6 +222,8 @@ public static partial class EpigeneticsAnalyzer
         var order = new List<string>();
         string Route(string context, BisulfiteStrand strand)
         {
+            if (options.Yacht)
+                return "any_C_context_" + output;
             bool merged = options.MergeNonCpG && context != "CpG";
             string kind = merged ? "Non_CpG" : context;
             string part = options.Comprehensive ? "context" : strand.ToString();
@@ -145,7 +250,11 @@ public static partial class EpigeneticsAnalyzer
                     (0, true) => 'Z', (0, false) => 'z', (1, true) => 'X', (1, false) => 'x', (_, true) => 'H', _ => 'h',
                 };
                 text.Append(read.Id).Append('\t').Append(call.Methylated ? '+' : '-').Append('\t').Append(read.Chromosome).Append('\t')
-                    .Append((call.Position + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\t').Append(letter).Append('\n');
+                    .Append((call.Position + 1).ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\t').Append(letter);
+                if (options.Yacht)
+                    text.Append('\t').Append(read.Extent.Start.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\t')
+                        .Append(read.Extent.End.ToString(System.Globalization.CultureInfo.InvariantCulture)).Append('\t').Append(read.Extent.Orientation);
+                text.Append('\n');
             }
         }
 

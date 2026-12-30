@@ -14,7 +14,7 @@ The alignment report of bismark (v0.24.2): _SE_report.txt / _PE_report.txt.
 
 ## Description
 
-The Final Alignment report text of bismark --bowtie2 (v0.24.2), <input>_bismark_bt2_SE_report.txt or _PE_report.txt: header with the strand option and the aligner option string, sequences analysed, unique best hits and mapping efficiency (%.1f), no alignments, not unique, genomic sequence not extractable, the per-strand counts, and the Final Cytosine Methylation Report (counts per context and unknown context, percentages) over the methylation calls of the unique alignments. The reads (or pairs) are aligned like align_bisulfite_reads / align_bisulfite_read_pairs. The aligner option string is derived from the options (an option equal to its default cannot be told from an unset one: pass alignerOptions to print another string); the run time is the caller's. Give exactly one of reads or pairs.
+The Final Alignment report text of bismark --bowtie2 (v0.24.2), <input>_bismark_bt2_SE_report.txt or _PE_report.txt: header with the strand option and the aligner option string, sequences analysed, unique best hits and mapping efficiency (%.1f), no alignments, not unique, genomic sequence not extractable, the per-strand counts, and the Final Cytosine Methylation Report (counts per context and unknown context, percentages) over the methylation calls of the unique alignments. The reads (or pairs) are aligned like align_bisulfite_reads / align_bisulfite_read_pairs. The aligner option string is derived from the options (an option equal to its default cannot be told from an unset one: pass alignerOptions to print another string); the run time is the caller's. Give exactly one of reads or pairs.  Options slam (--slam: SLAM-seq T->C / A->G conversion, genome prepared with --slam, calls of methylation_call_slam) and icpc (--icpc: read identifiers cut at the first space or tab) follow bismark.
 
 ## Core Documentation Reference
 
@@ -62,6 +62,8 @@ The Final Alignment report text of bismark --bowtie2 (v0.24.2), <input>_bismark_
 | Code | Message |
 |------|---------|
 | 1003 | Give exactly one of reads or pairs |
+| `slam` | boolean | No (default false) | Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam |
+| `icpc` | boolean | No (default false) | Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores |
 
 ## Examples
 

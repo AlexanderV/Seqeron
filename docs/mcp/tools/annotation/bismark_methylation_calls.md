@@ -14,13 +14,13 @@ Bismark XM:Z methylation call strings.
 
 ## Description
 
-The XM:Z methylation call string Bismark writes into the SAM line of an aligned read: one character per read base in forward-reference orientation, Z/z (CpG), X/x (CHG), H/h (CHH) for a methylated / unmethylated cytosine and '.' for every other base (and for a cytosine position that carries another base than C/T). Give exactly one input: reads (unaligned single-end reads, aligned like align_bisulfite_reads), pairs (unaligned pairs, aligned like align_bisulfite_read_pairs; returns the strings of both mates) or placedReads (reads that are already aligned: chromosome, 0-based start on the forward strand, strand, optional CIGAR). Reads that do not align uniquely get a null string and their status. The strings feed filter_non_converted_reads.
+The XM:Z methylation call string Bismark writes into the SAM line of an aligned read: one character per read base in forward-reference orientation, Z/z (CpG), X/x (CHG), H/h (CHH) for a methylated / unmethylated cytosine and '.' for every other base (and for a cytosine position that carries another base than C/T). Give exactly one input: reads (unaligned single-end reads, aligned like align_bisulfite_reads), pairs (unaligned pairs, aligned like align_bisulfite_read_pairs; returns the strings of both mates) or placedReads (reads that are already aligned: chromosome, 0-based start on the forward strand, strand, optional CIGAR). Reads that do not align uniquely get a null string and their status. The strings feed filter_non_converted_reads.  Options slam (--slam: SLAM-seq T->C / A->G conversion, genome prepared with --slam, calls of methylation_call_slam) and icpc (--icpc: read identifiers cut at the first space or tab) follow bismark.
 
 On the 256-read single-end and 201-pair corpora (directional and non-directional libraries) the strings equal the `XM:Z` tags of the SAM files written by the Bismark v0.24.2 aligner (`bismark_postalign_xm_oracle.tsv`); the alignment options other than library, local, phred64 and score_min keep the Bismark defaults (use align_bisulfite_reads to change them and pass the result as placedReads).
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L223](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L223)
+- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L224](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L224)
 - Algorithm: [Bisulfite_Sequencing_Analysis.md](../../../algorithms/Epigenetics/Bisulfite_Sequencing_Analysis.md)
 
 ## Input Schema
@@ -52,6 +52,8 @@ On the 256-read single-end and 201-pair corpora (directional and non-directional
 | 1003 | Give at least one reference chromosome |
 | 1003 | Unknown chromosome in placedReads |
 | 1003 | Unknown library: use Directional, NonDirectional or Pbat |
+| `slam` | boolean | No (default false) | Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam |
+| `icpc` | boolean | No (default false) | Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores |
 
 ## Examples
 

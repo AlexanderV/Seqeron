@@ -204,6 +204,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "deduplicate_bisulfite_alignments",
         "filter_non_converted_reads",
         "bismark_bedgraph",
+        "nome_filtering",
         "bismark_cytosine_report",
         "bismark_methylation_calls",
         "bismark_methylation_extractor_files",

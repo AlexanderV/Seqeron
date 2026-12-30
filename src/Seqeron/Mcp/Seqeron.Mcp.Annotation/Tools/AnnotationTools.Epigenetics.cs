@@ -986,11 +986,13 @@ public partial class AnnotationTools
         [Description("Bismark --rfg extend; default 3")] int referenceGapExtend = 3,
         [Description("Return the --ambig_bam record (Bowtie 2 line) of reads ambiguous within one instance")] bool includeAmbiguousRecords = false,
         [Description("Bismark --un: route unaligned (and, without writeAmbiguous, ambiguous) reads to the unmapped list")] bool writeUnmapped = false,
-        [Description("Bismark --ambiguous: route ambiguous reads to the ambiguous list")] bool writeAmbiguous = false)
+        [Description("Bismark --ambiguous: route ambiguous reads to the ambiguous list")] bool writeAmbiguous = false,
+        [Description("Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam")] bool slam = false,
+        [Description("Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores")] bool icpc = false)
     {
-        var genome = ToGenome(chromosomes);
+        var genome = ToGenome(chromosomes, slam);
         var alignments = EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), ToAlignmentOptions(
-            library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds, readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend));
+            library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds, readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend, icpc: icpc));
         var routing = EpigeneticsAnalyzer.RouteBisulfiteAlignments(alignments, writeUnmapped, writeAmbiguous);
         return new AlignBisulfiteReadsResult(
             alignments.Select(a => new BisulfiteAlignmentDto(
@@ -1024,9 +1026,11 @@ public partial class AnnotationTools
         [Description("Bismark --rdg open; default 5")] int readGapOpen = 5,
         [Description("Bismark --rdg extend; default 3")] int readGapExtend = 3,
         [Description("Bismark --rfg open; default 5")] int referenceGapOpen = 5,
-        [Description("Bismark --rfg extend; default 3")] int referenceGapExtend = 3)
+        [Description("Bismark --rfg extend; default 3")] int referenceGapExtend = 3,
+        [Description("Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam")] bool slam = false,
+        [Description("Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores")] bool icpc = false)
     {
-        var genome = ToGenome(chromosomes);
+        var genome = ToGenome(chromosomes, slam);
         var contextSet = ParseCytosineContexts(contexts is { Count: > 0 } ? contexts : new[] { "CpG" }, nameof(contexts));
         var options = new EpigeneticsAnalyzer.BisulfiteCallingOptions
         {
@@ -1036,7 +1040,7 @@ public partial class AnnotationTools
         };
 
         var alignments = EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), ToAlignmentOptions(
-            library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds, readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend));
+            library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds, readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend, icpc: icpc));
         var sites = EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteAlignments(genome, alignments, contextSet, options);
         return new MethylationFromBisulfiteReadsResult(
             sites.Select(kv => new ChromosomeMethylationSitesDto(kv.Key, kv.Value.Select(ToDto).ToList())).ToList(),
@@ -1067,12 +1071,14 @@ public partial class AnnotationTools
         [Description("Bismark --rfg extend; default 3")] int referenceGapExtend = 3,
         [Description("Return the --ambig_bam records of pairs ambiguous within one instance")] bool includeAmbiguousRecords = false,
         [Description("Bismark --un")] bool writeUnmapped = false,
-        [Description("Bismark --ambiguous")] bool writeAmbiguous = false)
+        [Description("Bismark --ambiguous")] bool writeAmbiguous = false,
+        [Description("Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam")] bool slam = false,
+        [Description("Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores")] bool icpc = false)
     {
-        var genome = ToGenome(chromosomes);
+        var genome = ToGenome(chromosomes, slam);
         var alignments = EpigeneticsAnalyzer.AlignBisulfiteReadPairs(genome, ToPairInputs(pairs), ToAlignmentOptions(
             library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds, readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend,
-            minFragmentLength, maxFragmentLength, dovetail));
+            minFragmentLength, maxFragmentLength, dovetail, icpc: icpc));
         var routing = EpigeneticsAnalyzer.RouteBisulfitePairAlignments(alignments, writeUnmapped, writeAmbiguous);
         return new AlignBisulfiteReadPairsResult(
             alignments.Select(a =>
@@ -1115,9 +1121,11 @@ public partial class AnnotationTools
         [Description("Bismark --rdg open; default 5")] int readGapOpen = 5,
         [Description("Bismark --rdg extend; default 3")] int readGapExtend = 3,
         [Description("Bismark --rfg open; default 5")] int referenceGapOpen = 5,
-        [Description("Bismark --rfg extend; default 3")] int referenceGapExtend = 3)
+        [Description("Bismark --rfg extend; default 3")] int referenceGapExtend = 3,
+        [Description("Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam")] bool slam = false,
+        [Description("Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores")] bool icpc = false)
     {
-        var genome = ToGenome(chromosomes);
+        var genome = ToGenome(chromosomes, slam);
         var contextSet = ParseCytosineContexts(contexts is { Count: > 0 } ? contexts : new[] { "CpG" }, nameof(contexts));
         var options = new EpigeneticsAnalyzer.BisulfiteCallingOptions
         {
@@ -1130,18 +1138,18 @@ public partial class AnnotationTools
         };
         var alignments = EpigeneticsAnalyzer.AlignBisulfiteReadPairs(genome, ToPairInputs(pairs), ToAlignmentOptions(
             library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds, readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend,
-            minFragmentLength, maxFragmentLength, dovetail));
+            minFragmentLength, maxFragmentLength, dovetail, icpc: icpc));
         var sites = EpigeneticsAnalyzer.CalculateMethylationFromBisulfitePairAlignments(genome, alignments, contextSet, options);
         return new MethylationFromBisulfiteReadsResult(
             sites.Select(kv => new ChromosomeMethylationSitesDto(kv.Key, kv.Value.Select(ToDto).ToList())).ToList(),
             ToReportDto(EpigeneticsAnalyzer.SummarizeBisulfitePairAlignments(alignments)));
     }
 
-    private static EpigeneticsAnalyzer.BisulfiteGenome ToGenome(IReadOnlyList<BisulfiteChromosomeDto> chromosomes)
+    private static EpigeneticsAnalyzer.BisulfiteGenome ToGenome(IReadOnlyList<BisulfiteChromosomeDto> chromosomes, bool slam = false)
     {
         if (chromosomes is not { Count: > 0 })
             throw new ArgumentException("Give at least one reference chromosome", nameof(chromosomes));
-        return new EpigeneticsAnalyzer.BisulfiteGenome(chromosomes.Select(c => new KeyValuePair<string, string>(c.Name, c.Sequence)));
+        return new EpigeneticsAnalyzer.BisulfiteGenome(chromosomes.Select(c => new KeyValuePair<string, string>(c.Name, c.Sequence)), slam: slam);
     }
 
     private static List<EpigeneticsAnalyzer.BisulfiteReadInput> ToReadInputs(IReadOnlyList<BisulfiteReadInputDto> reads)
@@ -1158,7 +1166,7 @@ public partial class AnnotationTools
 
     private static EpigeneticsAnalyzer.BisulfiteAlignmentOptions ToAlignmentOptions(
         string library, double? intercept, double? slope, bool local, bool phred64, int? seedLength, int seedMismatches, int maxDpFailures, int reseeds,
-        int readGapOpen, int readGapExtend, int referenceGapOpen, int referenceGapExtend, int minFragmentLength = 0, int maxFragmentLength = 500, bool dovetail = true)
+        int readGapOpen, int readGapExtend, int referenceGapOpen, int referenceGapExtend, int minFragmentLength = 0, int maxFragmentLength = 500, bool dovetail = true, bool icpc = false)
     {
         if (intercept is { } i && !double.IsFinite(i) || slope is { } s && !double.IsFinite(s))
             throw new ArgumentException("The score_min intercept and slope must be finite numbers", nameof(intercept));
@@ -1184,6 +1192,7 @@ public partial class AnnotationTools
             MinFragmentLength = minFragmentLength,
             MaxFragmentLength = maxFragmentLength,
             Dovetail = dovetail,
+            Icpc = icpc,
         };
     }
 

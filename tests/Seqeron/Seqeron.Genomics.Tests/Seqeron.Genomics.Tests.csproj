@@ -96,6 +96,16 @@
     <EmbeddedResource Include="TestData\Epigenetics\bismark_genome_conversion_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_bam2nuc_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_extractor_files_oracle.tsv.gz" />
+    <!-- EPIGEN-BISULF-001 (B15 R6-A3): yacht, NOMe_filtering, bedGraph ucsc, scaffolds, remove_spaces, slam, icpc oracles (tools/review/oracles/B15) -->
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_yacht_nome_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_bedgraph_extras_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_slam_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_slam_reads.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_slam_pairs_1.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_slam_pairs_2.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_icpc_reads.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_icpc_pairs_1.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_icpc_pairs_2.fq" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge_genome.fa" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge.cov" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge_clean.cov" />
