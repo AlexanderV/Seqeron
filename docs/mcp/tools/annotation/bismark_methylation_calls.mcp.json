@@ -1,0 +1,308 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bismark_methylation_calls",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.BismarkMethylationCalls",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L223",
+  "description": "The XM:Z methylation call string Bismark writes into the SAM line of an aligned read: one character per read base in forward-reference orientation, Z/z (CpG), X/x (CHG), H/h (CHH) for a methylated / unmethylated cytosine and '.' for every other base (and for a cytosine position that carries another base than C/T). Give exactly one input: reads (unaligned single-end reads, aligned like align_bisulfite_reads), pairs (unaligned pairs, aligned like align_bisulfite_read_pairs; returns the strings of both mates) or placedReads (reads that are already aligned: chromosome, 0-based start on the forward strand, strand, optional CIGAR). Reads that do not align uniquely get a null string and their status. The strings feed filter_non_converted_reads.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "chromosomes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "sequence"
+          ]
+        },
+        "description": "Reference chromosomes (unique names)"
+      },
+      "reads": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "qualities": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "sequence"
+          ]
+        },
+        "description": "Unaligned single-end reads (name, sequence, optional Phred+33 qualities)",
+        "default": null
+      },
+      "pairs": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence1": {
+              "type": "string"
+            },
+            "sequence2": {
+              "type": "string"
+            },
+            "qualities1": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "qualities2": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "sequence1",
+            "sequence2"
+          ]
+        },
+        "description": "Unaligned read pairs (name, mate 1 and mate 2 sequences, optional qualities)",
+        "default": null
+      },
+      "placedReads": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "read": {
+              "type": "object",
+              "properties": {
+                "readSequence": {
+                  "type": "string"
+                },
+                "startPosition": {
+                  "type": "integer"
+                },
+                "reverseStrand": {
+                  "type": "boolean"
+                },
+                "complementaryStrand": {
+                  "type": "boolean"
+                },
+                "qualities": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                },
+                "cigar": {
+                  "type": [
+                    "string",
+                    "null"
+                  ]
+                }
+              },
+              "required": [
+                "readSequence",
+                "startPosition"
+              ]
+            },
+            "name": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "chromosome",
+            "read"
+          ]
+        },
+        "description": "Reads that are already aligned (chromosome, read with 0-based StartPosition on the forward strand, ReverseStrand, ComplementaryStrand, optional CIGAR)",
+        "default": null
+      },
+      "library": {
+        "type": "string",
+        "description": "Library of the alignment (reads / pairs): Directional (default), NonDirectional or Pbat",
+        "default": "Directional"
+      },
+      "local": {
+        "type": "boolean",
+        "description": "Bismark --local (reads / pairs)",
+        "default": false
+      },
+      "phred64": {
+        "type": "boolean",
+        "description": "Bismark --phred64-quals (reads / pairs)",
+        "default": false
+      },
+      "scoreMinIntercept": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Bismark --score_min intercept; default 0 end-to-end, 20 local (reads / pairs)"
+      },
+      "scoreMinSlope": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Bismark --score_min slope; default -0.2 end-to-end, 8 local (reads / pairs)"
+      }
+    },
+    "required": [
+      "chromosomes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "methylationCall": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "status"
+          ]
+        }
+      },
+      "pairs": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "status": {
+              "type": "string"
+            },
+            "mate1": {
+              "type": [
+                "string",
+                "null"
+              ]
+            },
+            "mate2": {
+              "type": [
+                "string",
+                "null"
+              ]
+            }
+          },
+          "required": [
+            "name",
+            "status"
+          ]
+        }
+      }
+    },
+    "required": []
+  },
+  "errors": [
+    {
+      "code": 1003,
+      "message": "Give exactly one of reads, pairs or placedReads"
+    },
+    {
+      "code": 1003,
+      "message": "Give at least one reference chromosome"
+    },
+    {
+      "code": 1003,
+      "message": "Unknown chromosome in placedReads"
+    },
+    {
+      "code": 1003,
+      "message": "Unknown library: use Directional, NonDirectional or Pbat"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Placed read: CpG kept, CHH kept, CHG and CHH converted",
+      "input": {
+        "chromosomes": [
+          {
+            "name": "c",
+            "sequence": "AACGTCCCGATCAAGTTT"
+          }
+        ],
+        "placedReads": [
+          {
+            "chromosome": "c",
+            "read": {
+              "readSequence": "AACGTCTCGATT",
+              "startPosition": 0
+            }
+          }
+        ]
+      },
+      "output": {
+        "reads": [
+          {
+            "name": "read1",
+            "status": "Unique",
+            "methylationCall": "..Z..HxZ...h"
+          }
+        ]
+      }
+    }
+  ]
+}

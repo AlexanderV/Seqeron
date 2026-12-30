@@ -9,8 +9,8 @@ namespace Seqeron.Genomics.Tests.Unit.Chromosome;
 /// ASSEMBLY-REPEAT-001 (R33a): WindowMasker counts of unit size above 12 (hash-only files can be converted and used), the
 /// optimised formats without a 28-bit key limit. All hashes and intervals are the output of the installed
 /// <c>windowmasker</c> (BLAST+ 2.12.0; <c>-mk_counts -unit u -smem m -sformat f</c>, <c>-convert</c>, <c>-ustat</c>) on the
-/// deterministic corpus below; units 15/16 and keys of 28/29 bits are checked by
-/// <c>tools/review/oracles/B10/windowmasker_large_units.py</c> (files up to 1 GB).
+/// deterministic corpus below; units 15/16 and keys of 28/29 bits (30/31 with
+/// <c>--huge</c>) are checked by <c>tools/review/oracles/B10/windowmasker_large_units.py</c>.
 /// </summary>
 [TestFixture]
 public class GenomeAssemblyAnalyzer_WindowMaskerLargeUnits_Tests
@@ -76,6 +76,79 @@ public class GenomeAssemblyAnalyzer_WindowMaskerLargeUnits_Tests
                     Is.EqualTo(new[] { "s0:1500-2079", "s1:1500-2279", "s2:1500-2479" }), $"-ustat {source}");
             });
         }
+    }
+
+    /// <summary>
+    /// Unit 16 where the writer picks <c>roff = 32 - k</c>: units that differ only in the first or last base collide
+    /// under every smaller offset.
+    /// </summary>
+    private static List<(string Id, string Sequence)> OffsetWrapCorpus(bool quad)
+    {
+        long x = 33;
+        string Run(int n) => new(Enumerable.Range(0, n).Select(_ =>
+        {
+            x = (x * 1103515245 + 12345) % (1L << 31);
+            return "ACGT"[(int)((x >> 16) & 3)];
+        }).ToArray());
+
+        string head = Run(600), repeat = Run(100), mid = Run(14);
+        string[] units = quad
+            ? ["A" + mid + "A", "G" + mid + "A", "C" + mid + "A", "A" + mid + "C"]
+            : ["A" + mid + "A", "G" + mid + "A"];
+        return
+        [
+            ("s0", head + repeat + repeat + repeat),
+            ("s1", string.Join("N", units.SelectMany(u => new[] { u, u, u }))),
+        ];
+    }
+
+    private static string ShaOfFile(WindowMaskerCounts counts, WindowMaskerCountsFormat format, int smem)
+    {
+        using var sha = SHA256.Create();
+        using (var hashing = new CryptoStream(Stream.Null, sha, CryptoStreamMode.Write))
+        using (var buffered = new BufferedStream(hashing, 1 << 20))
+            counts.WriteTo(buffered, format, smem);
+        return Convert.ToHexString(sha.Hash!).ToLowerInvariant();
+    }
+
+    /// <summary>
+    /// F4150: at <c>roff + k = 32</c> the toolkit's <c>hash_code</c> shifts a 32-bit unit by 32, which the binary runs
+    /// as a shift by 0. Hashes are the files of <c>windowmasker -mk_counts -unit 16 -smem 129</c> (key 25 bits, offset 7,
+    /// 2 collision bits; a 128 MiB table).
+    /// </summary>
+    [Test]
+    public void OffsetPlusKeyOf32Bits_SmallSmem_MatchesWindowMasker()
+    {
+        var corpus = OffsetWrapCorpus(quad: true);
+        var counts = GenerateWindowMaskerCounts(corpus, 16);
+        using var file = new MemoryStream();
+        counts.WriteTo(file, OAscii, 129);
+        Assert.That(Sha(file.ToArray()), Is.EqualTo("9920f4522c00b185a1d3c6b7ca9c5a4fcdbdbcead13fcbd5b5078a1ceea0fdeb"));
+
+        file.Position = 0;
+        var read = ReadWindowMaskerCounts(file);
+        Assert.Multiple(() =>
+        {
+            Assert.That(counts.UnitCount, Is.EqualTo(89));
+            // The values table keeps 7 bits of the secondary key: -convert of the real tool writes 88 of the 89 units.
+            Assert.That(read.UnitCount, Is.EqualTo(88));
+            Assert.That(read.Entries(), Is.SubsetOf(counts.Entries()));
+            Assert.That(FindRepetitiveRegions(corpus, counts: read).Select(h => $"{h.SequenceId}:{h.Start}-{h.End}"),
+                Is.EqualTo(new[] { "s0:600-899" }), "-ustat");
+        });
+    }
+
+    /// <summary>F4150 at the default <c>-smem 512</c> (key 27 bits, offset 5); a 512 MiB table.</summary>
+    [Test]
+    [Explicit("512 MiB hash table, about 270 MB of oascii text")]
+    public void OffsetPlusKeyOf32Bits_DefaultSmem_MatchesWindowMasker()
+    {
+        var counts = GenerateWindowMaskerCounts(OffsetWrapCorpus(quad: false), 16);
+        Assert.Multiple(() =>
+        {
+            Assert.That(ShaOfFile(counts, OAscii, 512), Is.EqualTo("366340f51ee3c84ed088007707b264cbd9970822e4f35cc5792248c771788437"));
+            Assert.That(ShaOfFile(counts, OBinary, 512), Is.EqualTo("a2143acb32558646d378fee268e24bc87774b8029d047e8fbad87b1111763caf"));
+        });
     }
 
     [Test]

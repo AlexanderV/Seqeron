@@ -1,0 +1,5 @@
+bq11 2750 container comparisons; 0 differ; {'L': 28746, 'M': 17145, 'U': 11430, 'K': 250}
+bq12 2750 container comparisons; 0 differ; {'L': 29367, 'M': 17280, 'U': 11520, 'K': 250}
+bq13 2750 container comparisons; 0 differ; {'L': 27057, 'M': 16695, 'U': 11130, 'K': 250}
+bq14 2750 container comparisons; 0 differ; {'L': 28419, 'M': 17487, 'U': 11658, 'K': 250}
+done

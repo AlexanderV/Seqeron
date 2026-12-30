@@ -115,13 +115,14 @@ public partial class AnnotationTools
 
     /// <summary>biolearn hybrid_impute for a sample matrix.</summary>
     [McpServerTool(Name = "hybrid_impute_clock_matrix", Title = "Epigenetics — Hybrid Impute Clock Matrix", ReadOnly = true)]
-    [Description("Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (present, not NaN) in at least threshold of the samples takes the cohort mean where missing; every other clock CpG takes the reference mean in all samples (default: Sesame 450K medians). Returns one complete map per sample over the clock's CpGs; feed it to epigenetic_age.")]
+    [Description("Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (present, not NaN) in at least threshold of the samples takes the cohort mean where missing; every other clock CpG takes the reference mean in all samples (default: Sesame 450K medians; referenceSet 'sesame_epic' = Sesame EPIC medians). Returns one complete map per sample over the clock's CpGs; feed it to epigenetic_age.")]
     public static HybridImputeClockMatrixResult HybridImputeClockMatrix(
         [Description("One CpG ID → β map per sample")] IReadOnlyList<Dictionary<string, double>> samples,
         [Description("Clock whose CpGs are completed: 'horvath2013', 'skin_blood', 'phenoage' or 'custom' (requiredCpGs)")] string model = "horvath2013",
         [Description("CpG IDs to complete (model 'custom' only)")] string[]? requiredCpGs = null,
-        [Description("Reference mean β per CpG; default: Sesame 450K medians of the embedded clocks")] Dictionary<string, double>? referenceMeans = null,
-        [Description("Minimum observed fraction (0, 1] to use the cohort mean (biolearn default 0.8)")] double threshold = 0.8)
+        [Description("Reference mean β per CpG (overrides referenceSet)")] Dictionary<string, double>? referenceMeans = null,
+        [Description("Minimum observed fraction (0, 1] to use the cohort mean (biolearn default 0.8)")] double threshold = 0.8,
+        [Description("Built-in reference when referenceMeans is absent: 'sesame450k' (default, as biolearn) or 'sesame_epic' (Sesame EPIC blood medians)")] string referenceSet = "sesame450k")
     {
         ArgumentNullException.ThrowIfNull(samples);
         if (samples.Any(s => s is null))
@@ -139,7 +140,11 @@ public partial class AnnotationTools
             _ => requiredCpGs!
         };
         return new HybridImputeClockMatrixResult(EpigeneticsAnalyzer.HybridImputeClockMatrix(
-            samples, referenceMeans ?? EpigeneticsAnalyzer.Sesame450kClockMedians, required, threshold));
+            samples,
+            referenceMeans ?? ParseDmrChoice(referenceSet, nameof(referenceSet),
+                ("sesame450k", EpigeneticsAnalyzer.GetClockReferenceMedians(EpigeneticsAnalyzer.ClockReferencePlatform.Hm450)),
+                ("sesame_epic", EpigeneticsAnalyzer.GetClockReferenceMedians(EpigeneticsAnalyzer.ClockReferencePlatform.Epic))),
+            required, threshold));
     }
 
     /// <summary>Horvath BMIQcalibration against a caller gold standard.</summary>
@@ -935,7 +940,7 @@ public partial class AnnotationTools
 
     /// <summary>Align bisulfite reads to a reference (Bismark scheme).</summary>
     [McpServerTool(Name = "align_bisulfite_reads", Title = "Epigenetics — Align Bisulfite Reads (Bismark)", ReadOnly = true)]
-    [Description("Align single-end bisulfite reads like bismark --bowtie2 (Krueger & Andrews 2011): reads and the reference are converted C->T / G->A in silico, aligned with the library's Bowtie 2 port to the four strands (OT, OB; with library NonDirectional also CTOT, CTOB; Pbat = CTOT/CTOB only) and the unique best hit is kept (Bismark check_results_single_end; defaults --score_min L,0,-0.2, gaps 5+3n, mismatch 6, --ignore-quals; local=true is --local with --score_min G,20,8 and Bismark's local MAPQ table). Returns per read status (Unique / Unaligned / Ambiguous / ContextUnavailable), chromosome, 0-based position, strand, CIGAR, alignment score, second-best score, Bismark MAPQ and the --non_bs_mm count, optionally the --ambig_bam record of ambiguous reads, plus the mapping-report counts and the --un / --ambiguous read routing. Bowtie 2 parameters -L -N -D -R, --rdg and --rfg and --phred64-quals are exposed. The index is rebuilt per read and instance, so keep the reference to a few hundred kb.")]
+    [Description("Align single-end bisulfite reads like bismark --bowtie2 (Krueger & Andrews 2011): reads and the reference are converted C->T / G->A in silico, aligned with the library's Bowtie 2 port to the four strands (OT, OB; with library NonDirectional also CTOT, CTOB; Pbat = CTOT/CTOB only) and the unique best hit is kept (Bismark check_results_single_end; defaults --score_min L,0,-0.2, gaps 5+3n, mismatch 6, --ignore-quals; local=true is --local with --score_min G,20,8 and Bismark's local MAPQ table). Returns per read status (Unique / Unaligned / Ambiguous / ContextUnavailable), chromosome, 0-based position, strand, CIGAR, alignment score, second-best score, Bismark MAPQ and the --non_bs_mm count, optionally the --ambig_bam record of ambiguous reads, plus the mapping-report counts and the --un / --ambiguous read routing. Bowtie 2 parameters -L -N -D -R, --rdg and --rfg and --phred64-quals are exposed. The two converted genomes are indexed once and shared by every read (the index is not rebuilt per read).")]
     public static AlignBisulfiteReadsResult AlignBisulfiteReads(
         [Description("Reference chromosomes (unique names)")] IReadOnlyList<BisulfiteChromosomeDto> chromosomes,
         [Description("Single-end reads (name, sequence, optional Phred+33 qualities; Phred+64 with phred64)")] IReadOnlyList<BisulfiteReadInputDto> reads,
@@ -1013,7 +1018,7 @@ public partial class AnnotationTools
 
     /// <summary>Align bisulfite read pairs to a reference (Bismark paired-end).</summary>
     [McpServerTool(Name = "align_bisulfite_read_pairs", Title = "Epigenetics — Align Bisulfite Read Pairs (Bismark -1/-2)", ReadOnly = true)]
-    [Description("Align paired-end bisulfite reads like bismark --bowtie2 -1 -2 (v0.24.2): Bowtie 2 in pair mode (--no-mixed --no-discordant --dovetail, -I/-X) on up to four converted instances (directional OT+OB, PBAT CTOT+CTOB, non-directional all four), the pair kept by the best sum of the mates' scores (Bismark check_results_paired_end, equal to the real tool on 359 pairs x 3 library modes) with Bismark's pair MAPQ. Returns per pair status, chromosome, both 0-based positions and CIGARs, both scores, the pair score sum, second-best sum, MAPQ and the --non_bs_mm counts of both mates, optionally the two --ambig_bam records of ambiguous pairs, the mapping report and the --un / --ambiguous routing. Local alignment (--local), --phred64-quals, -L -N -D -R, --rdg and --rfg, -I and -X and --no_dovetail are exposed. The index is rebuilt per pair and instance, so keep the reference to a few hundred kb.")]
+    [Description("Align paired-end bisulfite reads like bismark --bowtie2 -1 -2 (v0.24.2): Bowtie 2 in pair mode (--no-mixed --no-discordant --dovetail, -I/-X) on up to four converted instances (directional OT+OB, PBAT CTOT+CTOB, non-directional all four), the pair kept by the best sum of the mates' scores (Bismark check_results_paired_end, equal to the real tool on 359 pairs x 3 library modes) with Bismark's pair MAPQ. Returns per pair status, chromosome, both 0-based positions and CIGARs, both scores, the pair score sum, second-best sum, MAPQ and the --non_bs_mm counts of both mates, optionally the two --ambig_bam records of ambiguous pairs, the mapping report and the --un / --ambiguous routing. Local alignment (--local), --phred64-quals, -L -N -D -R, --rdg and --rfg, -I and -X and --no_dovetail are exposed. The two converted genomes are indexed once and shared by every pair (the index is not rebuilt per pair).")]
     public static AlignBisulfiteReadPairsResult AlignBisulfiteReadPairs(
         [Description("Reference chromosomes (unique names)")] IReadOnlyList<BisulfiteChromosomeDto> chromosomes,
         [Description("Read pairs (name, mate 1 and mate 2 sequences in sequencing orientation, optional qualities)")] IReadOnlyList<BisulfitePairInputDto> pairs,

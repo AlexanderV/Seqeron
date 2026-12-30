@@ -316,6 +316,12 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - Library result: every case equal (text byte for byte; bdgdiff scores at the printed `%.6g`).
 - Open (superseded): `macs3 callvar` was added afterwards (10c4); `--fermi auto|on` was added in 10c5.
 
+## B10 p5 (2026-12-29): one `ks_introsort` port
+
+- `FermiLiteAssembler` used its own port of `ks_introsort`/`ks_combsort`, identical to `BwaKsort` (Alignment) but over `IList<T>`; it now calls `BwaKsort` on the list's span.
+- Oracle `tools/review/oracles/B10/ksort_shared_htslib_oracle.c` (`htslib/ksort.h`, apt `libhts-dev` 1.19): 9,867 key arrays (n 0-20,000, 1 to 2^31 distinct keys, sorted / reversed / organ-pipe, McIlroy adversaries with and without ties), 18,686,007 comparisons. Old fermi-lite port, shared port over an array and over a list span: 0 differences in the comparator-call sequence and the output order; the comb sort branch ran 135 times per port.
+- Test: `BwaKsort_SharedIntroSort_Tests` (5 golden cases from the C oracle).
+
 ## Change History
 
 - **2026-12-26 (B15 audit R3-A3)**: `filterdup`, `randsample`, `predictd`, `pileup`, `bdgopt`, `cmbreps`, `bdgdiff` (`MacsCommands` API + 7 MCP tools); MACS3 3.1.0 `p2q` regression recorded.
@@ -356,3 +362,7 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - **`FindAccessibleRegions` defaults** `threshold = 5`, `minWidth = 200`, `maxGap = 30` = `macs3 bdgpeakcall --help` (MACS 3.1.0): `-c` "DEFAULT: 5", `-l` "DEFAULT: 200", `-g` "DEFAULT: 30". Oracle: `macs3 bdgpeakcall -i track.bdg` with no options on a 12,382-sample 1-bp track (`macs3_bdgpeakcall_defaults_simulate.py`) -> 20 peaks, start-end-summit equal to the default call. The former 0.5/100/50 had no source.
 - **`presenceThreshold`**: ChromHMM manual (`ChromHMM.jar` v1.28 + `manual.txt`, BinarizeBed/BinarizeSignal): "`-g signalthresh` - a threshold for the signal that must be met or exceeded by the observed count in a bin for a present call ... By default this parameter value is 0 meaning effectively it is not used." The same "met or exceeded" semantics is implemented (`signal >= threshold`); the default would make every non-negative signal present, so no default is supplied (required parameter). The former 0.5 ("midpoint of the normalized scale") had no source.
 - **Nine-class collapse** (`ChromatinState`, `CollapseRoadmap18/15Mnemonic`): the Roadmap files carry state number, mnemonic, description and colour only (opened: Kundaje-lab visualizer `index.html` copy of the 18-state table, `raw.githubusercontent.com/kundajelab/visualizer/master/index.html`: `stateno`, `mnemonics`, `desc`, `color`, `rgb`, `hex`; `egg2.wustl.edu` was unreachable this round, the colormaps were opened in audit A9/A10). No nine-class grouping is published, so the table is documented as an API-level summary, not a result of the model; `RoadmapStateCall.Mnemonic` is the published state.
+
+## Audit R4-A4 (B15): non-finite thresholds
+
+No external numeric source applies: the sourced cut-offs are finite (MACS3 bdgpeakcall -c 5, ChromHMM -p 0.0001, HMMRATAC cut-offs, CpG-island 0.5 / 0.6). The guard is an API contract (a NaN / infinite cut-off cannot be compared meaningfully; before it NaN silently produced empty output). Oracle = the exception contract, asserted per parameter; reference implementations were not consulted because none defines behaviour for a NaN threshold.

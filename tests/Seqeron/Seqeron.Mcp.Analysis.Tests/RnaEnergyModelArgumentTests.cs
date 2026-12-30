@@ -33,6 +33,39 @@ public class RnaEnergyModelArgumentTests
     }
 
     [Test]
+    public void Turner1999_SelectsThe1999Ensemble()
+    {
+        var t99 = RnaEnergyParameters.Turner1999;
+        var pf = AnalysisTools.RnaPartitionFunction(Hairpin, model: "turner1999");
+        var region = AnalysisTools.RnaRegionAccessibility(Hairpin, 7, 4, model: "Turner1999");
+        var window = AnalysisTools.RnaWindowedAccessibility(Hairpin, 12, 12, 4, model: "turner1999");
+        Assert.Multiple(() =>
+        {
+            Assert.That(pf.EnsembleFreeEnergy,
+                Is.EqualTo(RnaSecondaryStructure.CalculatePartitionFunction(Hairpin, t99).EnsembleFreeEnergy));
+            Assert.That(pf.MfeFreeEnergy, Is.EqualTo(-7.2).Within(1e-9));
+            Assert.That(region.UnpairedProbability,
+                Is.EqualTo(RnaSecondaryStructure.CalculateRegionUnpairedProbability(Hairpin, t99, 7, 4)));
+            Assert.That(region.OpeningEnergy,
+                Is.EqualTo(RnaSecondaryStructure.CalculateRegionOpeningEnergy(Hairpin, t99, 7, 4)));
+            Assert.That(window.UnpairedProbabilities[7][3],
+                Is.EqualTo(RnaSecondaryStructure.CalculateWindowedUnpairedProbabilities(Hairpin, t99, 12, 12, 4)[7][3]));
+            Assert.That(pf.EnsembleFreeEnergy, Is.Not.EqualTo(AnalysisTools.RnaPartitionFunction(Hairpin).EnsembleFreeEnergy));
+        });
+    }
+
+    [Test]
+    public void UnknownModel_IsRejectedByTheEnsembleTools()
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(() => AnalysisTools.RnaPartitionFunction(Hairpin, model: "turner1989"), Throws.ArgumentException);
+            Assert.That(() => AnalysisTools.RnaRegionAccessibility(Hairpin, 7, 4, model: "turner1989"), Throws.ArgumentException);
+            Assert.That(() => AnalysisTools.RnaWindowedAccessibility(Hairpin, model: "turner1989"), Throws.ArgumentException);
+        });
+    }
+
+    [Test]
     public void DefaultModel_IsTurner2004()
     {
         Assert.That(AnalysisTools.RnaStructureEnergy(Hairpin, Structure).Energy,

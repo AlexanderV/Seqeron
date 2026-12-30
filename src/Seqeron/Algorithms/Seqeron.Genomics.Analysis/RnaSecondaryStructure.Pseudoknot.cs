@@ -426,7 +426,7 @@ public static partial class RnaSecondaryStructure
             double constant = Pseudoknot_InitiationPenalty + 3 * Pseudoknot_UnpairedLoopPenalty;
 
             int[] ends = _aEnds[i];
-            for (int ke = LowerBound(ends, i + 5); ke < ends.Length && ends[ke] <= j - 4; ke++)
+            for (int ke = SortedSearch.LowerBound<int>(ends, i + 5); ke < ends.Length && ends[ke] <= j - 4; ke++)
             {
                 int k = ends[ke];
                 for (int ao = 0; ao < (_relaxed ? 2 : 1); ao++)
@@ -438,7 +438,7 @@ public static partial class RnaSecondaryStructure
                                 + _m.ExteriorStem(_s, i, k) + _m.InnerStemEnd(_s, i + alpha - 1, aPrime);
 
                     int[] starts = _bStarts[j];
-                    for (int le = LowerBound(starts, i + alpha + 1); le < starts.Length && starts[le] <= aPrime - Pseudoknot_MinHelixPairs; le++)
+                    for (int le = SortedSearch.LowerBound<int>(starts, i + alpha + 1); le < starts.Length && starts[le] <= aPrime - Pseudoknot_MinHelixPairs; le++)
                     {
                         int l = starts[le];
                         for (int bo = 0; bo < (_relaxed ? 2 : 1); bo++)
@@ -457,18 +457,6 @@ public static partial class RnaSecondaryStructure
                 }
             }
             return choice.E;
-        }
-
-        // Index of the first element of the ascending array that is ≥ value (Length when none).
-        private static int LowerBound(int[] sorted, int value)
-        {
-            int lo = 0, hi = sorted.Length;
-            while (lo < hi)
-            {
-                int mid = (lo + hi) >>> 1;
-                if (sorted[mid] < value) lo = mid + 1; else hi = mid;
-            }
-            return lo;
         }
 
         // Adds the pairs of a helix with outer pair (p,q).

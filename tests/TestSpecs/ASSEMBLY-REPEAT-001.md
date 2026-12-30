@@ -206,3 +206,7 @@ Evidence: `docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md` (R4-WP4 addendum).
 ## R33a addendum (2026-12-25): unit 13-16 counts files
 
 `GenomeAssemblyAnalyzer_WindowMaskerLargeUnits_Tests`: `LargeUnit_MkCounts_Convert_AndUstat_MatchWindowMasker` (unit 13 and 14, real-binary SHA-256 of 4 formats, convert from oascii and obinary, `-ustat` intervals), `ReadWindowMaskerCounts_Stream_ReadsEveryFormat_AndWriteToEqualsToBytes`, `Smem_WrapsAtSixteenBits_AsTheToolkit`, `TruncatedOptimisedFiles_Throw`. Evidence: `docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md` (R33a).
+
+## F4150 (2026-12-30): unit 16, offset + key = 32 bits
+
+`GenomeAssemblyAnalyzer_WindowMaskerLargeUnits_Tests`: `OffsetPlusKeyOf32Bits_SmallSmem_MatchesWindowMasker` (`-smem 129`, 128 MiB table: real-binary SHA-256 of the oascii file, unit counts, `-ustat` interval), `OffsetPlusKeyOf32Bits_DefaultSmem_MatchesWindowMasker` ([Explicit], `-smem 512`). Keys of 30-31 bits: `windowmasker_large_units.py --huge` only. Evidence: `docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md` (F4150).

@@ -121,6 +121,9 @@
 | `predict_coiled_coils` | Analysis | `ProteinMotifFinder.PredictCoiledCoils` | [doc](../../../../docs/mcp/tools/analysis/predict_coiled_coils.md) |
 | `predict_disembl` | Analysis | `DisorderPredictor.PredictDisEmbl` | [doc](../../../../docs/mcp/tools/analysis/predict_disembl.md) |
 | `predict_disorder` | Analysis | `DisorderPredictor.PredictDisorder` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder.md) |
+| `predict_disorder_domains` | Analysis | `DisorderPredictor.PredictDisorderDomains` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder_domains.md) |
+| `predict_disorder_metapredict` | Analysis | `DisorderPredictor.PredictMetapredict` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder_metapredict.md) |
+| `predict_espritz` | Analysis | `DisorderPredictor.PredictEspritz` | [doc](../../../../docs/mcp/tools/analysis/predict_espritz.md) |
 | `predict_globplot` | Analysis | `DisorderPredictor.PredictGlobPlot` | [doc](../../../../docs/mcp/tools/analysis/predict_globplot.md) |
 | `predict_iupred1` | Analysis | `DisorderPredictor.PredictIupred1` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred1.md) |
 | `predict_iupred2_glob` | Analysis | `DisorderPredictor.PredictIupred2Glob` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred2_glob.md) |
@@ -134,6 +137,7 @@
 | `predict_morfchibi` | Analysis | `DisorderPredictor.PredictMoRFchibi` | [doc](../../../../docs/mcp/tools/analysis/predict_morfchibi.md) |
 | `predict_morfs` | Analysis | `DisorderPredictor.PredictMoRFs` | [doc](../../../../docs/mcp/tools/analysis/predict_morfs.md) |
 | `predict_morfs_anchor2` | Analysis | `DisorderPredictor.PredictMoRFsAnchor2` | [doc](../../../../docs/mcp/tools/analysis/predict_morfs_anchor2.md) |
+| `predict_plddt` | Analysis | `DisorderPredictor.PredictPlddt` | [doc](../../../../docs/mcp/tools/analysis/predict_plddt.md) |
 | `predict_replication_origin` | Analysis | `GcSkewCalculator.PredictReplicationOrigin` | [doc](../../../../docs/mcp/tools/analysis/predict_replication_origin.md) |
 | `predict_rna_structure` | Analysis | `RnaSecondaryStructure.PredictStructure` | [doc](../../../../docs/mcp/tools/analysis/predict_rna_structure.md) |
 | `predict_sigma70_promoters` | Analysis | `MotifFinder.PredictSigma70Promoters` | [doc](../../../../docs/mcp/tools/analysis/predict_sigma70_promoters.md) |
@@ -173,6 +177,7 @@
 | `validate_dot_bracket` | Analysis | `RnaSecondaryStructure.ValidateDotBracket` | [doc](../../../../docs/mcp/tools/analysis/validate_dot_bracket.md) |
 | `windowed_complexity` | Analysis | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../../../docs/mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | Analysis | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../../../docs/mcp/tools/analysis/windowed_gc_skew.md) |
+| `add_md_tags` | Annotation | `EpigeneticsAnalyzer.AddMdTags` | [doc](../../../../docs/mcp/tools/annotation/add_md_tags.md) |
 | `aimer_bin_extension` | Annotation | `EpigeneticsAnalyzer.ExtendAimerBins` | [doc](../../../../docs/mcp/tools/annotation/aimer_bin_extension.md) |
 | `aimer_get_amr` | Annotation | `EpigeneticsAnalyzer.ScoreAimerRegions` | [doc](../../../../docs/mcp/tools/annotation/aimer_get_amr.md) |
 | `aimer_get_bin` | Annotation | `EpigeneticsAnalyzer.CallAimerBin` | [doc](../../../../docs/mcp/tools/annotation/aimer_get_bin.md) |
@@ -196,6 +201,8 @@
 | `binarize_read_counts` | Annotation | `EpigeneticsAnalyzer.BinarizeReadCounts` | [doc](../../../../docs/mcp/tools/annotation/binarize_read_counts.md) |
 | `bismark_bedgraph` | Annotation | `EpigeneticsAnalyzer.ConvertBismarkToBedGraph` | [doc](../../../../docs/mcp/tools/annotation/bismark_bedgraph.md) |
 | `bismark_cytosine_report` | Annotation | `EpigeneticsAnalyzer.GenerateCytosineReport` | [doc](../../../../docs/mcp/tools/annotation/bismark_cytosine_report.md) |
+| `bismark_methylation_calls` | Annotation | `EpigeneticsAnalyzer.BismarkMethylationCalls` | [doc](../../../../docs/mcp/tools/annotation/bismark_methylation_calls.md) |
+| `bismark_methylation_extractor_files` | Annotation | `EpigeneticsAnalyzer.ToBismarkCallFiles` | [doc](../../../../docs/mcp/tools/annotation/bismark_methylation_extractor_files.md) |
 | `bisulfite_mbias` | Annotation | `EpigeneticsAnalyzer.ComputeMBias` | [doc](../../../../docs/mcp/tools/annotation/bisulfite_mbias.md) |
 | `bmiq_calibrate` | Annotation | `EpigeneticsAnalyzer.BmiqCalibrate` | [doc](../../../../docs/mcp/tools/annotation/bmiq_calibrate.md) |
 | `build_coexpression_network` | Annotation | `TranscriptomeAnalyzer.BuildCoExpressionNetwork` | [doc](../../../../docs/mcp/tools/annotation/build_coexpression_network.md) |

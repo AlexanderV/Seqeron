@@ -79,7 +79,7 @@ public static partial class EpigeneticsAnalyzer
         options ??= new DuplicateFilterOptions();
         if (options.KeepDuplicates is < 0)
             throw new ArgumentException("--keep-dup must be 0 or more.", nameof(options));
-        if (options.AutoKeepDuplicates && (!(options.EffectiveGenomeSize > 0) || !(options.PValue > 0) || options.PValue > 1))
+        if (options.AutoKeepDuplicates && (!(options.EffectiveGenomeSize > 0 && double.IsFinite(options.EffectiveGenomeSize)) || !(options.PValue > 0) || options.PValue > 1))
             throw new ArgumentException("--keep-dup auto needs a positive genome size and a p-value in (0, 1].", nameof(options));
 
         var tags = BuildTags(reads.Reads.ToList(), reads.PairedEnd, nameof(reads), validate: false);
@@ -385,6 +385,7 @@ public static partial class EpigeneticsAnalyzer
     public static IReadOnlyList<BedGraphRecord> OperateBedGraph(IEnumerable<BedGraphRecord> track, BedGraphOperation operation, double parameter = 0)
     {
         ArgumentNullException.ThrowIfNull(track);
+        ArgumentGuard.ThrowIfNotFinite(parameter);
         var data = BedGraphTrackOf(track);
         if (data.Count == 0)
             throw new ArgumentException("The bedGraph track has no rows.", nameof(track));
@@ -631,8 +632,9 @@ public static partial class EpigeneticsAnalyzer
         ArgumentNullException.ThrowIfNull(control1);
         ArgumentNullException.ThrowIfNull(treatment2);
         ArgumentNullException.ThrowIfNull(control2);
-        if (!(depth1 > 0) || !(depth2 > 0))
-            throw new ArgumentException("The sequencing depths must be positive.", nameof(depth1));
+        ArgumentGuard.ThrowIfNotFinite(cutoff);
+        if (!(depth1 > 0 && double.IsFinite(depth1)) || !(depth2 > 0 && double.IsFinite(depth2)))
+            throw new ArgumentException("The sequencing depths must be positive and finite.", nameof(depth1));
         if (maxGap >= minLength)
             throw new ArgumentException($"MAXGAP should be smaller than MINLEN: maxGap = {maxGap}, minLength = {minLength}.", nameof(maxGap));
 

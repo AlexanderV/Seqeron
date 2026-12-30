@@ -3920,6 +3920,88 @@ public class AnalysisTools
         return new MetapredictResult(DisorderPredictor.PredictMetapredict(sequence, network, normalized), network.DefaultThreshold);
     }
 
+    [McpServerTool(Name = "predict_disorder_domains", Title = "Disorder — metapredict domain decomposition", ReadOnly = true)]
+    [Description("metapredict predict_disorder_domains: splits a per-residue disorder score into disordered regions (IDRs) and folded domains (0-based, half-open, complementary): cubic Savitzky-Golay smoothing (window 2 x minimumIdrSize), threshold, closing of gaps up to gapClosure, removal of IDRs shorter than minimumIdrSize, relaxed re-evaluation (0.75 / 0.35 / 0.25 x threshold) of folded gaps shorter than minimumFoldedDomain / 35 / 20. Give either 'scores' (any predictor; predict_disorder_domains_from_external_scores) or 'sequence' (the metapredict network score rounded to 4 decimals, network file from networkPath / " + MetapredictDataVariable + ").")]
+    public static DisorderDomainsToolResult PredictDisorderDomains(
+        [Description("Protein sequence of the 20 standard amino acids: scores come from the metapredict network. Exactly one of sequence / scores.")] string? sequence = null,
+        [Description("Per-residue disorder scores from any predictor. Exactly one of sequence / scores.")] double[]? scores = null,
+        [Description("Network generation for the sequence mode: V1, V2 or V3 (default).")] string version = "V3",
+        [Description("Server-side path to the metapredict network file or directory (sequence mode); default: environment variable " + MetapredictDataVariable + ".")] string? networkPath = null,
+        [Description("Score above which a residue can belong to an IDR, in [0,1]; default: 0.5 for scores, the network's own (V1 0.42, V2/V3 0.5) for a sequence.")] double? disorderThreshold = null,
+        [Description("Shortest possible IDR, also the smoothing window / 2 (default 12).")] int minimumIdrSize = 12,
+        [Description("Gaps shorter than this are re-evaluated with the relaxed threshold (default 50).")] int minimumFoldedDomain = 50,
+        [Description("Largest gap between two disordered stretches that is closed (default 10).")] int gapClosure = 10,
+        [Description("Scores mode only: use minimumFoldedDomain instead of the fixed 35 / 20 residue limits of the relaxed re-evaluation.")] bool overrideFoldedDomainMinSize = false)
+    {
+        if (string.IsNullOrEmpty(sequence) == (scores is null))
+            throw new ArgumentException("Give exactly one of sequence or scores.", nameof(sequence));
+
+        DisorderPredictor.DisorderDomainsResult result;
+        double threshold;
+        if (scores is not null)
+        {
+            threshold = disorderThreshold ?? 0.5;
+            result = DisorderPredictor.PredictDisorderDomains(scores, threshold, minimumIdrSize, minimumFoldedDomain, gapClosure, overrideFoldedDomainMinSize);
+        }
+        else
+        {
+            if (overrideFoldedDomainMinSize)
+                throw new ArgumentException("overrideFoldedDomainMinSize applies to the scores mode only (metapredict's predict_disorder_domains has no such option).", nameof(overrideFoldedDomainMinSize));
+            if (!Enum.TryParse<DisorderPredictor.MetapredictVersion>(version?.Trim(), ignoreCase: true, out var v) || !Enum.IsDefined(v))
+                throw new ArgumentException($"Unknown metapredict version '{version}': use V1, V2 or V3.", nameof(version));
+            var network = LoadWithDirectory(networkPath, MetapredictDataVariable, "metapredict network", nameof(networkPath),
+                p => DisorderPredictor.MetapredictNetwork.LoadFromPath(p, v));
+            threshold = disorderThreshold ?? network.DefaultThreshold;
+            result = DisorderPredictor.PredictMetapredictDomains(sequence!, network, threshold, minimumIdrSize, minimumFoldedDomain, gapClosure);
+        }
+        return new DisorderDomainsToolResult(result.Scores, result.SmoothedScores,
+            result.Disordered.Select(d => new DisorderSpanItem(d.Start, d.End)).ToArray(),
+            result.Folded.Select(d => new DisorderSpanItem(d.Start, d.End)).ToArray(), threshold);
+    }
+
+    [McpServerTool(Name = "predict_plddt", Title = "pLDDT — metapredict predict_pLDDT", ReadOnly = true)]
+    [Description("metapredict predict_pLDDT: per-residue predicted AlphaFold2 pLDDT from sequence (one-hot bidirectional LSTM regressor: V1 'alphaPredict' 100 x 2, V2 29 x 1 + LayerNorm), on the 0-100 scale by default, clipped; returnDecimals gives the 0-1 fraction, asDisorderScore the inverse rescaled disorder score 1 - (pLDDT - plddtBase) / (plddtTop - plddtBase). Needs the caller's network file from the metapredict PyPI package (backend/ppLDDT/networks; the weights are not bundled).")]
+    public static PlddtResult PredictPlddt(
+        [Description("Protein sequence of the 20 standard amino acids (case-insensitive).")] string sequence,
+        [Description("Network generation: V1 or V2 (default).")] string version = "V2",
+        [Description("Server-side path to the network file, or to a directory holding it (a metapredict checkout/install root also works); default: environment variable " + MetapredictDataVariable + ".")] string? networkPath = null,
+        [Description("Return the 0-1 fraction instead of the 0-100 pLDDT scale.")] bool returnDecimals = false,
+        [Description("Return the disorder score derived from pLDDT (implies returnDecimals).")] bool asDisorderScore = false,
+        [Description("pLDDT fraction mapped to disorder 1 (default 0.35).")] double plddtBase = 0.35,
+        [Description("pLDDT fraction mapped to disorder 0 (default 0.95).")] double plddtTop = 0.95,
+        [Description("Clip to the valid range as metapredict does (default); false returns the unclipped values.")] bool normalized = true,
+        [Description("Round to 4 decimals in single precision as metapredict's default round_values=True (default false: full precision).")] bool roundValues = false)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (!Enum.TryParse<DisorderPredictor.PlddtVersion>(version?.Trim(), ignoreCase: true, out var v) || !Enum.IsDefined(v))
+            throw new ArgumentException($"Unknown pLDDT network version '{version}': use V1 or V2.", nameof(version));
+
+        var network = LoadWithDirectory(networkPath, MetapredictDataVariable, "metapredict pLDDT network", nameof(networkPath),
+            p => DisorderPredictor.MetapredictNetwork.LoadFromPath(p, v));
+        string scale = returnDecimals ? "pLDDT fraction 0-1" : "pLDDT 0-100";
+        if (asDisorderScore) scale = "disorder score 0-1";
+        return new PlddtResult(DisorderPredictor.PredictPlddt(sequence, network, returnDecimals, asDisorderScore, plddtBase, plddtTop, normalized, roundValues), scale);
+    }
+
+    [McpServerTool(Name = "predict_espritz", Title = "Disorder — ESpritz (D / N / X)", ReadOnly = true)]
+    [Description("ESpritz (Walsh 2012) per-residue disorder score: mean over the flavour's ensemble of the BRNN 3.01 second-stage disorder probability (D = DisProt, N = NMR, X = X-ray), with the MobiDB-lite threshold of the flavour (D 0.5072, N 0.3089, X 0.1434) and the per-residue state (score > threshold). Needs the caller's copy of the ESpritz files (MobiDB-lite bin/ESpritz: model_definition/ensembleD|N|X, models, atchley; third-party, not bundled).")]
+    public static EspritzResult PredictEspritz(
+        [Description("Protein sequence (case-insensitive); letters other than the 20 amino acids are encoded as zero vectors.")] string sequence,
+        [Description("Flavour: D (default), N or X.")] string flavor = "D",
+        [Description("Server-side ESpritz directory; default: environment variable " + EspritzDataVariable + ".")] string? espritzDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (!Enum.TryParse<DisorderPredictor.EspritzFlavor>(flavor?.Trim(), ignoreCase: true, out var f) || !Enum.IsDefined(f) || int.TryParse(flavor, out _))
+            throw new ArgumentException($"Unknown ESpritz flavor '{flavor}': use D, N or X.", nameof(flavor));
+
+        var ensemble = LoadWithDirectory(espritzDirectory, EspritzDataVariable, "ESpritz files", nameof(espritzDirectory),
+            d => DisorderPredictor.EspritzEnsemble.LoadFromDirectory(d, f));
+        return new EspritzResult(f.ToString(), DisorderPredictor.PredictEspritz(sequence, ensemble),
+            DisorderPredictor.EspritzThreshold(f), DisorderPredictor.PredictEspritzStates(sequence, f, ensemble));
+    }
+
     [McpServerTool(Name = "predict_globplot", Title = "Disorder — GlobPlot", ReadOnly = true)]
     [Description("GlobPlot (Linding 2003) disorder score as run by MobiDB-lite: Russell/Linding propensity running sum differentiated by a TISEAN Savitzky-Golay filter (+-10); positive = disorder. Empty scores for a 1-residue sequence.")]
     public static ResidueScoresResult PredictGlobPlot(
@@ -4567,18 +4649,19 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "rna_partition_function", Title = "RNA — Partition Function (McCaskill)", ReadOnly = true)]
-    [Description("McCaskill equilibrium partition function on the Turner 2004 model (ViennaRNA RNAfold -p, dangles d2): Z, ensemble free energy -RT ln Z, base-pair probabilities (pairs with probability >= minProbability), per-base unpaired probabilities, MFE structure and its Boltzmann probability, ensemble diversity (mean base-pair distance) and centroid structure. Temperature rescales every Turner parameter with its enthalpy; matrices are scaled per nucleotide (pf_scale) so long sequences do not overflow. T read as U, case-insensitive; N/IUPAC never pair.")]
+    [Description("McCaskill equilibrium partition function (Turner 2004 by default, see model; ViennaRNA RNAfold -p, dangles d2): Z, ensemble free energy -RT ln Z, base-pair probabilities (pairs with probability >= minProbability), per-base unpaired probabilities, MFE structure and its Boltzmann probability, ensemble diversity (mean base-pair distance) and centroid structure. Temperature rescales every Turner parameter with its enthalpy; matrices are scaled per nucleotide (pf_scale) so long sequences do not overflow. T read as U, case-insensitive; N/IUPAC never pair.")]
     public static RnaPartitionFunctionResult RnaPartitionFunction(
         [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
         [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
         [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15,
-        [Description("Report only base pairs with probability >= this value (default 0.001; 0 lists every pair with P > 0).")] double minProbability = 0.001)
+        [Description("Report only base pairs with probability >= this value (default 0.001; 0 lists every pair with P > 0).")] double minProbability = 0.001,
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 as in ViennaRNA's rna_turner1999.par, bundled under the ViennaRNA licence; ViennaRNA 2.x loop rules).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
         if (!(minProbability >= 0 && minProbability <= 1))
             throw new ArgumentOutOfRangeException(nameof(minProbability), "minProbability must be in [0,1].");
 
-        var r = RnaSecondaryStructure.CalculatePartitionFunction(rnaSequence, minLoopSize, temperature);
+        var r = RnaSecondaryStructure.CalculatePartitionFunction(rnaSequence, ParseEnergyModel(model), minLoopSize, temperature);
         var pairs = r.BasePairProbabilities
             .Where(kv => kv.Value >= minProbability)
             .OrderBy(kv => kv.Key.I).ThenBy(kv => kv.Key.J)
@@ -4599,25 +4682,27 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "rna_region_accessibility", Title = "RNA — Region Accessibility (Unpaired Probability)", ReadOnly = true)]
-    [Description("Probability that a contiguous region of RNA is entirely unpaired in the equilibrium ensemble (McCaskill partition function on the Turner 2004 model): Z_open / Z, where Z_open sums the structures in which no base of the region pairs. Equals ViennaRNA RNAplfold -u for window and span >= sequence length (whole-sequence ensemble); for the sliding-window local average (W, L < n) use rna_windowed_accessibility. Also returns the opening energy -RT ln P (kcal/mol, Kertesz 2007). The joint probability is not the product of per-base unpaired probabilities. windowEnd is the 0-based inclusive last position, windowLength the number of nucleotides (the region [windowEnd-windowLength+1, windowEnd] must lie in the sequence). T read as U, case-insensitive; N/IUPAC never pair.")]
+    [Description("Probability that a contiguous region of RNA is entirely unpaired in the equilibrium ensemble (McCaskill partition function, Turner 2004 by default, see model): Z_open / Z, where Z_open sums the structures in which no base of the region pairs. Equals ViennaRNA RNAplfold -u for window and span >= sequence length (whole-sequence ensemble); for the sliding-window local average (W, L < n) use rna_windowed_accessibility. Also returns the opening energy -RT ln P (kcal/mol, Kertesz 2007). The joint probability is not the product of per-base unpaired probabilities. windowEnd is the 0-based inclusive last position, windowLength the number of nucleotides (the region [windowEnd-windowLength+1, windowEnd] must lie in the sequence). T read as U, case-insensitive; N/IUPAC never pair.")]
     public static RnaRegionAccessibilityResult RnaRegionAccessibility(
         [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
         [Description("0-based inclusive index of the last nucleotide of the region.")] int windowEnd,
         [Description("Region length in nucleotides (>= 1; TargetScan uses 14).")] int windowLength,
         [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
-        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15)
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15,
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 as in ViennaRNA's rna_turner1999.par, bundled under the ViennaRNA licence; ViennaRNA 2.x loop rules).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
 
-        double p = RnaSecondaryStructure.CalculateRegionUnpairedProbability(rnaSequence, windowEnd, windowLength, minLoopSize, temperature);
-        double g = RnaSecondaryStructure.CalculateRegionOpeningEnergy(rnaSequence, windowEnd, windowLength, minLoopSize, temperature);
+        var parameters = ParseEnergyModel(model);
+        double p = RnaSecondaryStructure.CalculateRegionUnpairedProbability(rnaSequence, parameters, windowEnd, windowLength, minLoopSize, temperature);
+        double g = RnaSecondaryStructure.CalculateRegionOpeningEnergy(rnaSequence, parameters, windowEnd, windowLength, minLoopSize, temperature);
         return new RnaRegionAccessibilityResult(
             windowEnd - windowLength + 1, windowEnd, windowLength, p,
             double.IsFinite(g) ? g : null, temperature);
     }
 
     [McpServerTool(Name = "rna_windowed_accessibility", Title = "RNA — Windowed Accessibility (RNAplfold)", ReadOnly = true)]
-    [Description("RNAplfold local partition function (Bernhart et al. 2006; ViennaRNA RNAplfold -W -L -u, RNA.pfl_fold_up / pfl_fold) on the Turner 2004 model: for every position y and every u = 1..maxUnpairedLength the probability that the u-nucleotide region ending at y (0-based inclusive) is entirely unpaired, averaged over all windows of size W that contain it, with pairs spanning at most L nucleotides (the _lunp table; TargetScan uses W = 80, L = 40, u = 14 and reads u = 14). Also returns the window-averaged base-pair probabilities >= pairProbabilityCutoff (the _dp table). Not a mean over independent window folds. W larger than the sequence is set to its length, L larger than W to W; W = L = n equals rna_region_accessibility. Entries with u > y + 1 do not fit and are null. T read as U, case-insensitive; N/IUPAC never pair.")]
+    [Description("RNAplfold local partition function (Bernhart et al. 2006; ViennaRNA RNAplfold -W -L -u, RNA.pfl_fold_up / pfl_fold), Turner 2004 by default (see model): for every position y and every u = 1..maxUnpairedLength the probability that the u-nucleotide region ending at y (0-based inclusive) is entirely unpaired, averaged over all windows of size W that contain it, with pairs spanning at most L nucleotides (the _lunp table; TargetScan uses W = 80, L = 40, u = 14 and reads u = 14). Also returns the window-averaged base-pair probabilities >= pairProbabilityCutoff (the _dp table). Not a mean over independent window folds. W larger than the sequence is set to its length, L larger than W to W; W = L = n equals rna_region_accessibility. Entries with u > y + 1 do not fit and are null. T read as U, case-insensitive; N/IUPAC never pair.")]
     public static RnaWindowedAccessibilityResult RnaWindowedAccessibility(
         [Description("RNA sequence (T read as U, case-insensitive; other characters never pair).")] string rnaSequence,
         [Description("Window size W >= 2 (RNAplfold -W; TargetScan 80).")] int windowSize = 80,
@@ -4625,7 +4710,8 @@ public class AnalysisTools
         [Description("Largest region length u (RNAplfold -u; 1 <= u <= W; TargetScan 14 within 20).")] int maxUnpairedLength = 14,
         [Description("Report only window-averaged base pairs with probability >= this value (default 0.01 like RNAplfold -c; 1 or more lists none at P < 1; 0 lists every pair with P > 0).")] double pairProbabilityCutoff = 0.01,
         [Description("Minimum hairpin loop size (default 3; values <3 are clamped).")] int minLoopSize = 3,
-        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15)
+        [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C).")] double temperature = 310.15,
+        [Description("Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 as in ViennaRNA's rna_turner1999.par, bundled under the ViennaRNA licence; ViennaRNA 2.x loop rules).")] string model = "turner2004")
     {
         RequireSequence(rnaSequence, nameof(rnaSequence));
         if (maxUnpairedLength < 1)
@@ -4634,7 +4720,7 @@ public class AnalysisTools
             throw new ArgumentOutOfRangeException(nameof(pairProbabilityCutoff), "pairProbabilityCutoff must be >= 0.");
 
         var r = RnaSecondaryStructure.CalculateWindowedPartition(
-            rnaSequence, windowSize, maxBasePairSpan, maxUnpairedLength, minLoopSize, temperature);
+            rnaSequence, ParseEnergyModel(model), windowSize, maxBasePairSpan, maxUnpairedLength, minLoopSize, temperature);
         var pairs = r.BasePairProbabilities
             .Where(kv => kv.Value >= pairProbabilityCutoff)
             .OrderBy(kv => kv.Key.I).ThenBy(kv => kv.Key.J)

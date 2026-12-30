@@ -5,7 +5,7 @@
 **Algorithm:** Disorder Prediction
 **Status:** ☑ Complete
 **Owner:** Algorithm QA Architect
-**Last Updated:** 2026-09-28
+**Last Updated:** 2026-12-30
 
 ---
 
@@ -208,3 +208,24 @@ Method: `PredictMetapredict(sequence, MetapredictNetwork, normalized)`; networks
 | P5 | MCP `predict_disorder_metapredict`: all 18 oracle rows via the tool (version string case-insensitive), raw mode, missing/bad path, unknown version, `SEQERON_METAPREDICT_DATA` | same oracle |
 
 Real V1/V2/V3 files of the PyPI sdist (not committed): max |diff| 2.5e-7 over 18 sequence/version pairs (Evidence).
+
+---
+
+## Audit R4-A7 addition: metapredict domains and pLDDT (`DisorderPredictor_MetapredictDomains_Tests.cs`, 278 tests; MCP 5 + contract examples)
+
+Methods: `PredictDisorderDomains(scores, ...)` (= `get_domains` / `predict_disorder_domains_from_external_scores`), `PredictMetapredictDomains(sequence, network, ...)` (= `predict_disorder_domains`), `PredictPlddt(sequence, network, ...)` (= `predict_pLDDT`); pLDDT networks by `MetapredictNetwork.LoadFromPath / Load(.., PlddtVersion)`. Evidence section "Domain decomposition and pLDDT".
+
+| ID | Test | Reference value |
+|---|---|---|
+| D1 | `ScoreProfile_MatchesMetapredictGetDomains` x 160 (20 profiles x 8 parameter sets: smoothed score 1e-12, IDR and folded boundaries exact) | unmodified metapredict 3.1.1 `domain_definition.get_domains`, pure-Python and Cython identical (`gen_domains_oracle.py`) |
+| D2 | `ScoreOracle_ExercisesEveryBranch` (no-IDR, no-folded, multi-IDR, short-input and override outcomes all present), `DomainsAreComplementary_AndCoverTheSequence` x 160 | same oracle; `get_domains` docstring ("fully complementary") |
+| D3 | short input (n < 3 x gap + 1): one IDR iff the binarised mean reaches the threshold; single residue; smoothed score clipped to [0, 1] | `__build_domains_from_values` |
+| D4 | `Network_DomainsMatchPredictDisorderDomains` x 30 (V1/V2/V3 x the 5 records of `data/test_data.fasta` x threshold network-default and 0.25: boundaries exact, scores on the 4-decimal float32 grid), `Network_ScoresAreMostlyExactOnTheFourDecimalGrid` (> 99.9% equal), default threshold = the network's | unmodified `predict()` (float32, clip, `np.round(., 4)`) + `get_domains` on synthetic networks |
+| D5 | argument validation: null / empty scores, NaN / infinite score or threshold, threshold outside [0, 1], negative sizes, pLDDT network passed to the disorder API, invalid residue | `meta_tools.valid_range`, `one_hot` |
+| L1 | `Plddt_MatchesPredictPlddt` x 70 (V1/V2 x 5 sequences x 7 modes: default, decimals, disorder score default / custom base+top, unnormalized, unrounded, unnormalized unrounded) incl. both clips (values < 0 and > 100, disorder score 0 and 1) | unmodified `predict_pLDDT` on synthetic pLDDT networks (`gen_plddt_oracle.py`): unrounded 2e-4 (float32 x 100), 4-decimal rounded one step |
+| L2 | generation multipliers (V1 x1 / 0.01, V2 x100 / 1), disorder score = `1 - (p - 0.35) / 0.6`, rounding lies on the float32 4-decimal grid, validation (empty, invalid residue, null / disorder network, `plddtTop <= plddtBase`, NaN base) | `predictor.py` |
+| L3 | architecture read from the file (6 x 2 V1, 9 x 1 + LayerNorm V2), V2 file as V1 and vice versa -> `FormatException`, default file names, install-layout directory search (`metapredict/backend/ppLDDT/networks`), a pLDDT network has no `DefaultThreshold` | `network_parameters.py` |
+| M1 | MCP `predict_disorder_domains`: all 160 score rows through the tool, all 30 network rows, errors (neither / both inputs, bad version / path / residue, override in sequence mode); `predict_plddt`: all 70 oracle rows through the tool with scale labels, errors, `SEQERON_METAPREDICT_DATA`; registration contract; stdio contract examples | same oracles |
+
+Real V1/V2/V3 disorder files and V1/V2 pLDDT files of the PyPI sdist (not committed): domains identical on 15/15, pLDDT max |diff| 1.9e-5 unrounded, 47/4270 rounded values one step apart (Evidence).
+

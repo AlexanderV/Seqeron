@@ -102,8 +102,9 @@ public static partial class EpigeneticsAnalyzer
     {
         ArgumentNullException.ThrowIfNull(treatment);
         ArgumentNullException.ThrowIfNull(control);
-        if (!(scalingFactor > 0))
-            throw new ArgumentOutOfRangeException(nameof(scalingFactor), "The scaling factor must be positive.");
+        if (!(scalingFactor > 0 && double.IsFinite(scalingFactor)))
+            throw new ArgumentOutOfRangeException(nameof(scalingFactor), "The scaling factor must be positive and finite.");
+        ArgumentGuard.ThrowIfNotFinite(pseudocount);
 
         var t = BedGraphTrackOf(treatment);
         var c = BedGraphTrackOf(control);
@@ -336,6 +337,7 @@ public static partial class EpigeneticsAnalyzer
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(peaks);
         ArgumentOutOfRangeException.ThrowIfNegative(windowSize);
+        ArgumentGuard.ThrowIfNotFinite(cutoff);
         double threshold = (float)cutoff;
 
         var tags = BuildTags(reads.ToList(), pairedEnd: false, nameof(reads));

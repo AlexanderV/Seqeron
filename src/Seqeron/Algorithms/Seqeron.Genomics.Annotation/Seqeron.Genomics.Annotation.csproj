@@ -61,6 +61,11 @@
     <EmbeddedResource Include="Data\sesame_450k_clock_medians.csv">
       <LogicalName>Seqeron.Genomics.Annotation.Data.sesame_450k_clock_medians.csv</LogicalName>
     </EmbeddedResource>
+    <!-- Sesame EPIC blood medians (EPIC.imputationDefault, sesameData v1.17.1) of the 1,100 clock CpGs on the EPIC array;
+         provenance, sha256 and licence in Data/sesame_epic_clock_medians.LICENSE.md. -->
+    <EmbeddedResource Include="Data\sesame_epic_clock_medians.csv">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.sesame_epic_clock_medians.csv</LogicalName>
+    </EmbeddedResource>
     <!-- EPIGEN-AGE-001 (B15 A12): the 21,368-probe gold standard (goldstandard2) of Horvath's DNAm-age calculator, target of the
          BMIQ calibration; provenance, sha256 and licence in Data/horvath_bmiq_goldstandard.LICENSE.md. -->
     <EmbeddedResource Include="Data\horvath_bmiq_goldstandard.csv.gz">

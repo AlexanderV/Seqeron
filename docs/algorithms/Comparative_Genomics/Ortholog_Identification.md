@@ -188,11 +188,11 @@ not). `-max_target_seqs` is not applied. Smith-Waterman alignment of a pair (`Bl
    score, later alignments (earlier ones forbidden, Waterman-Eggert) are computed and the best is kept.
 4. Spouge E-value of the fractional score (kept if <= `maxEValue`), bit score of the rounded score (lambda 0.267, K 0.041).
 
-Confirmation against blastp 2.12.0 (2026-12-25): 60 random protein sets (biased composition, low complexity, ambiguity
+Confirmation of the unseeded search (`Exhaustive`) against blastp 2.12.0 (2026-12-25): 60 random protein sets (biased composition, low complexity, ambiguity
 letters, diverged and truncated copies) and 40 sets of near-identical long proteins, E <= 10, m = 0..3: all 29,568 pairs
 blastp reports are found; bit score and E-value agree on all of them for m = 1, 2, 3; alignment extent, length and
 identities agree with blastp's best HSP (or one of its equally scoring HSPs) except in 2 pairs of m = 0, where the score is
-equal and the equally scoring alignment reported differs. The search also reports pairs blastp's seeding misses (with
+equal and the equally scoring alignment reported differs. `Exhaustive` also reports pairs blastp's seeding misses (with
 `-word_size 2 -threshold 1 -window_size 0` blastp finds nearly all of them; that run also showed one m = 2, 3 pair whose
 score differs from ours, because other preliminary HSPs changed blastp's SEG decision).
 

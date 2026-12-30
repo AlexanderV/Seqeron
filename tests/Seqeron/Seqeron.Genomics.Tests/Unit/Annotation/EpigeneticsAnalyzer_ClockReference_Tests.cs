@@ -485,6 +485,134 @@ public class EpigeneticsAnalyzer_ClockReference_Tests
 
     #endregion
 
+    #region Sesame EPIC reference medians (R4-A8) — sesameData EPIC.imputationDefault + biolearn hybrid_impute oracle
+
+    // Oracles (executed 2026-12-30): sesameData v1.17.1 EPIC.imputationDefault Blood$median read in R 4.3.3
+    // (tools/review/oracles/B15/sesame_epic_median_origin.R: 1100/1100 embedded rows = round(median, 3)); ages and matrix
+    // cells by tools/review/oracles/B15/sesame_epic_clock_ages_oracle.py = biolearn 0.9.1 imputation.hybrid_impute with the
+    // EPIC vector completed by the 450K median for the 19 450K-only clock CpGs, then the clock linear predictor.
+    private static readonly string[] Hm450OnlyClockCpGs =
+    [
+        "cg02654291", "cg02972551", "cg04431054", "cg05590257", "cg06117855", "cg09785172", "cg09869858", "cg13682722",
+        "cg14329157", "cg16494477", "cg17408647", "cg19046959", "cg19167673", "cg19273182", "cg19569684", "cg19945840",
+        "cg24471894", "cg27016307", "cg27319898",
+    ];
+
+    [Test]
+    public void SesameEpicClockMedians_Cover1100OfTheClockCpGs_AndCompletedVectorCoversAll1119()
+    {
+        var all = EpigeneticsAnalyzer.HorvathMultiTissueCoefficients.Keys
+            .Concat(EpigeneticsAnalyzer.HorvathSkinBloodCoefficients.Keys)
+            .Concat(EpigeneticsAnalyzer.PhenoAgeCoefficients.Keys)
+            .ToHashSet(StringComparer.Ordinal);
+        var epic = EpigeneticsAnalyzer.SesameEpicClockMedians;
+        var completed = EpigeneticsAnalyzer.GetClockReferenceMedians(EpigeneticsAnalyzer.ClockReferencePlatform.Epic);
+        var hm450 = EpigeneticsAnalyzer.GetClockReferenceMedians(EpigeneticsAnalyzer.ClockReferencePlatform.Hm450);
+        var shared = epic.Keys.Where(hm450.ContainsKey).ToList();
+        double meanAbsDiff = shared.Average(k => Math.Abs(epic[k] - hm450[k]));
+        double maxAbsDiff = shared.Max(k => Math.Abs(epic[k] - hm450[k]));
+        Assert.Multiple(() =>
+        {
+            Assert.That(epic.Count, Is.EqualTo(1100));
+            Assert.That(all.Except(epic.Keys).OrderBy(k => k, StringComparer.Ordinal), Is.EqualTo(Hm450OnlyClockCpGs));
+            Assert.That(epic.Keys.All(all.Contains), Is.True);
+            Assert.That(completed.Count, Is.EqualTo(1119));
+            Assert.That(all.All(completed.ContainsKey), Is.True);
+            Assert.That(ReferenceEquals(hm450, EpigeneticsAnalyzer.Sesame450kClockMedians), Is.True);
+            foreach (string cpg in Hm450OnlyClockCpGs)
+                Assert.That(completed[cpg], Is.EqualTo(hm450[cpg]), cpg + " 450K-only probe keeps the 450K median");
+            Assert.That(completed["cg00017842"], Is.EqualTo(0.708), "EPIC value wins on shared probes");
+            Assert.That(epic.Values.All(v => v >= 0.0 && v <= 1.0), Is.True);
+            // R: mean |450K - EPIC| over the 1100 shared clock CpGs = 0.01963 (3-decimal values), max 0.357.
+            Assert.That(meanAbsDiff, Is.EqualTo(0.01963).Within(5e-5));
+            Assert.That(maxAbsDiff, Is.EqualTo(0.357).Within(1e-9));
+        });
+    }
+
+    /// <summary>
+    /// Unrounded sesameData v1.17.1 <c>EPIC.imputationDefault$Blood$median</c> read with R 4.3.3, and the embedded
+    /// 3-decimal value.
+    /// </summary>
+    [TestCase("cg00017842", 0.707675828913131, 0.708)]
+    [TestCase("cg02328239", 0.251859266425169, 0.252)]
+    [TestCase("cg05365729", 0.357553312009753, 0.358)]
+    [TestCase("cg10920957", 0.0818622637345871, 0.082)]
+    [TestCase("cg16419235", 0.14760821413226, 0.148)]
+    [TestCase("cg24674703", 0.430033276713236, 0.430)]
+    public void SesameEpicClockMedians_AreSesameDataEpicBloodMediansRoundedToThreeDecimals(
+        string probe, double sesameDataBloodMedian, double expected)
+    {
+        Assert.Multiple(() =>
+        {
+            Assert.That(Math.Round(sesameDataBloodMedian, 3, MidpointRounding.AwayFromZero),
+                Is.EqualTo(expected).Within(1e-12), "oracle rounding");
+            Assert.That(EpigeneticsAnalyzer.SesameEpicClockMedians[probe], Is.EqualTo(expected).Within(1e-12));
+        });
+    }
+
+    [Test]
+    public void ClockAges_EpicPlatform_ImputeWithEpicMedians_MatchBiolearnHybridImpute()
+    {
+        var epic = EpigeneticsAnalyzer.ClockReferencePlatform.Epic;
+        var imputeRef = EpigeneticsAnalyzer.ClockMissingCpGHandling.ImputeReferenceMeans;
+        var skin = SingleSampleProfile(EpigeneticsAnalyzer.HorvathSkinBloodCoefficients);
+        var pheno = SingleSampleProfile(EpigeneticsAnalyzer.PhenoAgeCoefficients);
+        var horvath = SingleSampleProfile(EpigeneticsAnalyzer.HorvathMultiTissueCoefficients);
+        var epicRef = EpigeneticsAnalyzer.GetClockReferenceMedians(epic);
+        Assert.Multiple(() =>
+        {
+            Assert.That(EpigeneticsAnalyzer.CalculateSkinBloodAge(skin, imputeRef, null, epic),
+                Is.EqualTo(2.3208155112065416).Within(1e-9));
+            Assert.That(EpigeneticsAnalyzer.CalculatePhenoAge(pheno, imputeRef, null, epic),
+                Is.EqualTo(48.30350639523503).Within(1e-9));
+            Assert.That(EpigeneticsAnalyzer.CalculateEpigeneticAge(horvath, imputeRef, epicRef),
+                Is.EqualTo(13.808016052165403).Within(1e-9));
+            // default platform stays 450K (biolearn), an explicit referenceMeans overrides the platform
+            Assert.That(EpigeneticsAnalyzer.CalculateSkinBloodAge(skin, imputeRef, null, EpigeneticsAnalyzer.ClockReferencePlatform.Hm450),
+                Is.EqualTo(2.58145266306523).Within(1e-9));
+            Assert.That(EpigeneticsAnalyzer.CalculateSkinBloodAge(skin, imputeRef, EpigeneticsAnalyzer.Sesame450kClockMedians, epic),
+                Is.EqualTo(2.58145266306523).Within(1e-9));
+            Assert.That(EpigeneticsAnalyzer.CalculatePhenoAge(pheno, imputeRef, null, EpigeneticsAnalyzer.ClockReferencePlatform.Hm450),
+                Is.EqualTo(48.206142467632).Within(1e-9));
+        });
+    }
+
+    [TestCase("SkinBlood", 0, 34.358020144832)]
+    [TestCase("SkinBlood", 4, 34.48991741741604)]
+    [TestCase("PhenoAge", 0, -13.819333459641044)]
+    [TestCase("PhenoAge", 4, -33.305447507820915)]
+    [TestCase("Horvath2013", 0, 39.698329045073024)]
+    [TestCase("Horvath2013", 4, 40.35208770730105)]
+    public void HybridImputeClockMatrix_EpicReference_MatchesBiolearnHybridImpute(string clockName, int sample, double expected)
+    {
+        IReadOnlyDictionary<string, double> clock = clockName switch
+        {
+            "SkinBlood" => EpigeneticsAnalyzer.HorvathSkinBloodCoefficients,
+            "PhenoAge" => EpigeneticsAnalyzer.PhenoAgeCoefficients,
+            _ => EpigeneticsAnalyzer.HorvathMultiTissueCoefficients,
+        };
+        var filled = EpigeneticsAnalyzer.HybridImputeClockMatrix(
+            MatrixSamples(clock),
+            EpigeneticsAnalyzer.GetClockReferenceMedians(EpigeneticsAnalyzer.ClockReferencePlatform.Epic), clock.Keys);
+        var none = EpigeneticsAnalyzer.ClockMissingCpGHandling.Throw;
+        double age = clockName switch
+        {
+            "SkinBlood" => EpigeneticsAnalyzer.CalculateSkinBloodAge(filled[sample], none),
+            "PhenoAge" => EpigeneticsAnalyzer.CalculatePhenoAge(filled[sample], none),
+            _ => EpigeneticsAnalyzer.CalculateEpigeneticAge(filled[sample], none),
+        };
+        Assert.That(age, Is.EqualTo(expected).Within(1e-9));
+    }
+
+    [Test]
+    public void GetClockReferenceMedians_UndefinedPlatform_Throws()
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(
+            () => EpigeneticsAnalyzer.GetClockReferenceMedians((EpigeneticsAnalyzer.ClockReferencePlatform)99));
+    }
+
+    #endregion
+
     #region Clinical (blood-chemistry) Phenotypic Age — Levine 2018
 
     private static EpigeneticsAnalyzer.PhenotypicAgeBiomarkers Biomarkers(

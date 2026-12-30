@@ -20,7 +20,8 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
         "predict_anchor2", "predict_disembl", "predict_disorder", "predict_globplot", "predict_iupred1",
         "predict_iupred2_glob", "predict_iupred2_long", "predict_iupred2_short", "predict_iupred3",
         "predict_iupred3_glob", "predict_iupred3_redox", "predict_low_complexity_seg", "predict_mobidb_lite_consensus",
-        "predict_morfchibi", "predict_morfs", "predict_morfs_anchor2", "predict_disorder_metapredict",
+        "predict_morfchibi", "predict_morfs", "predict_morfs_anchor2", "predict_disorder_metapredict", "predict_espritz",
+        "predict_disorder_domains", "predict_plddt",
     };
 
     private SyntheticDisorderTables _tables = null!;
@@ -47,12 +48,15 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
             "predict_iupred1" => _tables.Iupred1,
             "predict_disembl" => _tables.DisEmbl,
             "predict_morfchibi" => _tables.Mc2,
+            "predict_espritz" => _tables.Espritz,
             _ => null,
         };
         var result = arguments.ToDictionary(p => p.Key, p => (object)p.Value);
         if (directory is not null && arguments.ContainsKey("parametersDirectory"))
             result["parametersDirectory"] = directory;
-        if (tool == "predict_disorder_metapredict")
+        if (tool == "predict_espritz")
+            result["espritzDirectory"] = _tables.Espritz;
+        if (tool is "predict_disorder_metapredict" or "predict_plddt" || (tool == "predict_disorder_domains" && arguments.ContainsKey("networkPath")))
             result["networkPath"] = _tables.Metapredict;
         return result;
     }

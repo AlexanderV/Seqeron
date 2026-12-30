@@ -205,8 +205,9 @@ about 0.4 kcal/mol (measured on 10–200-nt structures at 0–60 °C; with trunc
 |---|---|---|
 | `Turner1999` (= parsed `rna_turner1999.par`) | `params_load_RNA_Turner1999()` | energy equal 3 000 / 3 000 (10–300 nt); structure identical 2 933, the other 67 equal-energy alternatives; committed corpus 2 400 + 300 sequences and the evaluation rows |
 
-The partition function, the pseudoknot predictor, `FindStemLoops`, `PredictStructure` and the single-term public
-functions remain Turner 2004 only.
+The partition function and the accessibility functions take the same argument
+([Turner_McCaskill_Partition_Function.md](Turner_McCaskill_Partition_Function.md) §5.5). The pseudoknot predictor,
+`FindStemLoops`, `PredictStructure` and the single-term public functions remain Turner 2004 only.
 
 ## 6. Edge Cases and Limitations
 

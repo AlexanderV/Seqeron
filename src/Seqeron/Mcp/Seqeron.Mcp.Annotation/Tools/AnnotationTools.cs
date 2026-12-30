@@ -1510,7 +1510,7 @@ public partial class AnnotationTools
 
     /// <summary>Estimate epigenetic age from CpG methylation with a caller table or an embedded clock.</summary>
     [McpServerTool(Name = "epigenetic_age", Title = "Epigenetics — Epigenetic Age", ReadOnly = true)]
-    [Description("Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the other two: Sesame 450K medians as in biolearn).")]
+    [Description("Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the other two: Sesame 450K medians as in biolearn; referenceSet 'sesame_epic' selects the Sesame EPIC medians for EPIC-array data).")]
     public static EpigeneticAgeResult EpigeneticAge(
         [Description("Methylation values at clock CpGs (CpG ID → methylation 0..1)")] Dictionary<string, double> methylationAtClockCpGs,
         [Description("Clock coefficients (CpG ID → coefficient); required for model 'custom' / 'custom_linear', not allowed for the embedded clocks")] Dictionary<string, double>? coefficients = null,
@@ -1519,7 +1519,7 @@ public partial class AnnotationTools
         [Description("'custom' (default), 'custom_linear', 'horvath2013', 'skin_blood' or 'phenoage'")] string model = "custom",
         [Description("Missing clock CpGs: 'ImputeReferenceMeans', 'Throw' or 'Skip' (= β 0, not a published procedure); default 'Skip' for custom models, 'ImputeReferenceMeans' for embedded clocks")] string? missingCpGHandling = null,
         [Description("Reference mean β per CpG for imputation (overrides referenceSet)")] Dictionary<string, double>? referenceMeans = null,
-        [Description("Built-in imputation reference: 'clock' (default: the clock's own default) or 'sesame450k' (Sesame 450K medians, as biolearn)")] string referenceSet = "clock")
+        [Description("Built-in imputation reference: 'clock' (default: the clock's own default), 'sesame450k' (Sesame 450K medians, as biolearn) or 'sesame_epic' (Sesame EPIC blood medians, for EPIC-array data)")] string referenceSet = "clock")
     {
         if (methylationAtClockCpGs is null || methylationAtClockCpGs.Count == 0)
             throw new ArgumentException("Methylation map cannot be null or empty", nameof(methylationAtClockCpGs));
@@ -1543,7 +1543,8 @@ public partial class AnnotationTools
                 ("Throw", EpigeneticsAnalyzer.ClockMissingCpGHandling.Throw),
                 ("Skip", EpigeneticsAnalyzer.ClockMissingCpGHandling.Skip));
         IReadOnlyDictionary<string, double>? reference = referenceMeans ?? ParseDmrChoice<IReadOnlyDictionary<string, double>?>(
-            referenceSet, nameof(referenceSet), ("clock", null), ("sesame450k", EpigeneticsAnalyzer.Sesame450kClockMedians));
+            referenceSet, nameof(referenceSet), ("clock", null), ("sesame450k", EpigeneticsAnalyzer.GetClockReferenceMedians(EpigeneticsAnalyzer.ClockReferencePlatform.Hm450)),
+            ("sesame_epic", EpigeneticsAnalyzer.GetClockReferenceMedians(EpigeneticsAnalyzer.ClockReferencePlatform.Epic)));
 
         IReadOnlyDictionary<string, double> methylation = normalizeBmiq
             ? EpigeneticsAnalyzer.NormalizeBmiq(methylationAtClockCpGs)

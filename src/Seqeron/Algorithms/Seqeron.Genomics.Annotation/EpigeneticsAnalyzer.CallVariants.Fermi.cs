@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Core;
+
 namespace Seqeron.Genomics.Annotation;
 
 // EPIGEN-CHROM-001 (audit R3-A3.9) — `macs3 callvar --fermi auto|on`: the local assembly of the reads of a peak and the variant calls on the unitigs.
@@ -154,18 +156,6 @@ public static partial class EpigeneticsAnalyzer
         return new SwResult([.. r1], [.. r2], r1.Count, tScore);
     }
 
-    private static byte[] ReverseComplementUnitig(byte[] u)
-    {
-        var r = new byte[u.Length];
-        for (int i = 0; i < u.Length; ++i)
-        {
-            byte c = u[u.Length - 1 - i];
-            r[i] = c switch { (byte)'A' => (byte)'T', (byte)'T' => (byte)'A', (byte)'C' => (byte)'G', (byte)'G' => (byte)'C', _ => c };
-        }
-
-        return r;
-    }
-
     #endregion
 
     #region UnitigRAs / UnitigCollection
@@ -312,7 +302,7 @@ public static partial class EpigeneticsAnalyzer
             for (int i = 0; i < Unitigs.Count; i++)
             {
                 var forward = SmithWaterman(Unitigs[i], reference);
-                var reverseUnitig = ReverseComplementUnitig(Unitigs[i]);
+                var reverseUnitig = SequenceExtensions.ReverseComplementAcgt(Unitigs[i]);
                 var reverse = SmithWaterman(reverseUnitig, reference);
                 if (forward.Score > reverse.Score)
                 {
@@ -450,7 +440,7 @@ public static partial class EpigeneticsAnalyzer
             bool found = false;
             foreach (var u1 in old)
             {
-                if (Contains(u1, u0) || Contains(ReverseComplementUnitig(u1), u0))
+                if (Contains(u1, u0) || Contains(SequenceExtensions.ReverseComplementAcgt(u1), u0))
                 {
                     found = true;
                     break;

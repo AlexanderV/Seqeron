@@ -1,0 +1,91 @@
+using System.Globalization;
+using System.Numerics;
+
+namespace Seqeron.Genomics.Infrastructure;
+
+/// <summary>
+/// Perl / C <c>sprintf</c> number formatting of a finite non-negative <see cref="double"/> that is bit-identical to glibc:
+/// the exact binary value is rounded to the requested digits, and an exact tie (a value such as 0.125 that is representable)
+/// goes to the even digit (round-half-to-even, glibc's round-to-nearest rounding mode).
+/// </summary>
+/// <remarks>
+/// Experiment (R4-A12 D1, 100 038 doubles incl. exact ties 0.125 / 0.375 / 0.5 / 2.5·10⁻ᵏ versus CPython
+/// <c>'%.Nf' % x</c> / <c>'%.15g' % x</c>, which call the C library's correctly rounded printf): <see cref="Fixed"/> and
+/// <see cref="G15"/> match every value; .NET <c>double.ToString("F2")</c> is exact for non-ties as well, but rounds an exact tie
+/// away from zero (0.125 gives "0.13", printf gives "0.12"), so "ties to even" is true only of printf and the BigInteger rounding here.
+/// </remarks>
+public static class PerlNumberFormat
+{
+    /// <summary>Perl's <c>sprintf("%.&lt;digits&gt;f", value)</c> of a finite non-negative double (exact value, ties to even).</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is NaN, infinite or negative, or <paramref name="digits"/> is negative.</exception>
+    public static string Fixed(double value, int digits)
+    {
+        if (double.IsNaN(value) || double.IsInfinity(value) || value < 0)
+            throw new ArgumentOutOfRangeException(nameof(value), value, "A finite non-negative value is required.");
+        ArgumentOutOfRangeException.ThrowIfNegative(digits);
+        var (numerator, denominator) = ExactRational(value);
+        BigInteger scaled = RoundHalfEven(numerator * BigInteger.Pow(10, digits), denominator);
+        string text = scaled.ToString(CultureInfo.InvariantCulture);
+        if (digits == 0)
+            return text;
+        text = text.PadLeft(digits + 1, '0');
+        return string.Concat(text.AsSpan(0, text.Length - digits), ".", text.AsSpan(text.Length - digits));
+    }
+
+    /// <summary>Perl's default number stringification, <c>sprintf("%.15g", value)</c>, of a finite non-negative double.</summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="value"/> is NaN, infinite or negative.</exception>
+    public static string G15(double value)
+    {
+        if (value == 0)
+            return "0";
+        if (double.IsNaN(value) || double.IsInfinity(value) || value < 0)
+            throw new ArgumentOutOfRangeException(nameof(value), value, "A finite non-negative value is required.");
+        var (numerator, denominator) = ExactRational(value);
+        int exponent = (int)Math.Floor(Math.Log10(value));
+        BigInteger digits;
+        while (true)
+        {
+            // value * 10^(14 - exponent) rounded to an integer with 15 digits
+            digits = exponent <= 14
+                ? RoundHalfEven(numerator * BigInteger.Pow(10, 14 - exponent), denominator)
+                : RoundHalfEven(numerator, denominator * BigInteger.Pow(10, exponent - 14));
+            if (digits >= BigInteger.Pow(10, 15)) exponent++;
+            else if (digits < BigInteger.Pow(10, 14)) exponent--;
+            else break;
+        }
+
+        string d = digits.ToString(CultureInfo.InvariantCulture);
+        if (exponent < -4 || exponent >= 15)
+        {
+            string mantissa = d.TrimEnd('0');
+            string body = mantissa.Length <= 1 ? d[..1] : string.Concat(d.AsSpan(0, 1), ".", mantissa.AsSpan(1));
+            return string.Create(CultureInfo.InvariantCulture, $"{body}e{(exponent < 0 ? '-' : '+')}{Math.Abs(exponent):00}");
+        }
+
+        if (exponent >= 0)
+        {
+            string integerPart = d[..(exponent + 1)];
+            string fraction = d[(exponent + 1)..].TrimEnd('0');
+            return fraction.Length == 0 ? integerPart : integerPart + "." + fraction;
+        }
+
+        return "0." + (new string('0', -exponent - 1) + d).TrimEnd('0');
+    }
+
+    private static (BigInteger Numerator, BigInteger Denominator) ExactRational(double value)
+    {
+        long bits = BitConverter.DoubleToInt64Bits(value);
+        int exponentBits = (int)((bits >> 52) & 0x7FF);
+        long fraction = bits & 0xFFFFFFFFFFFFFL;
+        BigInteger mantissa = exponentBits == 0 ? fraction : fraction | (1L << 52);
+        int exponent = (exponentBits == 0 ? 1 : exponentBits) - 1075;
+        return exponent >= 0 ? (mantissa * BigInteger.Pow(2, exponent), BigInteger.One) : (mantissa, BigInteger.Pow(2, -exponent));
+    }
+
+    private static BigInteger RoundHalfEven(BigInteger numerator, BigInteger denominator)
+    {
+        BigInteger quotient = BigInteger.DivRem(numerator, denominator, out BigInteger remainder);
+        int comparison = (remainder * 2).CompareTo(denominator);
+        return comparison > 0 || (comparison == 0 && !quotient.IsEven) ? quotient + 1 : quotient;
+    }
+}

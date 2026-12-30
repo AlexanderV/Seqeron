@@ -11,12 +11,11 @@ namespace Seqeron.Genomics.Tests.Unit.Alignment;
 [TestFixture]
 public class Libstdcxx_SharedPorts_Tests
 {
-    private ulong _state;
-
-    private int Next()
+    // The generator state is local to each test case: the cases of this fixture run in parallel.
+    private static int Next(ref ulong state)
     {
-        _state = unchecked(_state * 6364136223846793005UL + 1442695040888963407UL);
-        return (int)(_state >> 33);
+        state = unchecked(state * 6364136223846793005UL + 1442695040888963407UL);
+        return (int)(state >> 33);
     }
 
     private static ulong Mix(ulong sum, ulong value) => unchecked(sum * 1000003UL + value);
@@ -43,10 +42,10 @@ public class Libstdcxx_SharedPorts_Tests
     [TestCase(100000, 1000, 3137104258172960260UL)]
     public void Sort_OrdersTiesAsStdSort(int n, int keys, ulong expected)
     {
-        _state = (ulong)(4000 + n + keys);
+        ulong state = (ulong)(4000 + n + keys);
         var key = new int[n];
         for (int i = 0; i < n; i++)
-            key[i] = Next() % keys;
+            key[i] = Next(ref state) % keys;
         int[] array = Enumerable.Range(0, n).ToArray();
         var list = array.ToList();
 
@@ -92,16 +91,16 @@ public class Libstdcxx_SharedPorts_Tests
     [TestCase(1000, 13494683034095002534UL)]
     public void PushHeapAndPopHeap_PopTiesAsStdPriorityQueue(int priorities, ulong expected)
     {
-        _state = (ulong)(4100 + priorities);
+        ulong state = (ulong)(4100 + priorities);
         var heap = new List<(int Priority, int Id)>();
         static bool Less((int Priority, int Id) a, (int Priority, int Id) b) => a.Priority < b.Priority;
         ulong sum = 0;
         int id = 0;
         for (int step = 0; step < 20000 || heap.Count > 0; step++)
         {
-            if (step < 20000 && (heap.Count == 0 || Next() % 5 < 3))
+            if (step < 20000 && (heap.Count == 0 || Next(ref state) % 5 < 3))
             {
-                heap.Add((Next() % priorities, id++));
+                heap.Add((Next(ref state) % priorities, id++));
                 LibstdcxxSort.PushHeap(heap, Less);
             }
             else
@@ -149,10 +148,10 @@ public class Libstdcxx_SharedPorts_Tests
             map.Reset();
             keys.Clear();
             var seen = new HashSet<int>();
-            _state = (ulong)(4200 + n);
+            ulong state = (ulong)(4200 + n);
             while (seen.Count < n)
             {
-                int key = Next() % (4 * n);
+                int key = Next(ref state) % (4 * n);
                 if (seen.Add(key))
                 {
                     map.Add(key);

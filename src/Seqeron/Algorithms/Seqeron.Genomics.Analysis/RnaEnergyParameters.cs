@@ -24,7 +24,9 @@ namespace Seqeron.Genomics.Analysis;
 /// degeneracy, no 5'GGUC/3'CUGG three-stack; special hairpins are total loop energies; loops longer than 30 nt are
 /// extrapolated from the size-30 value with <c>lxc·ln(n/30)</c> truncated to 0.01 kcal/mol; the multiloop is
 /// a + b·unpaired + c·branches. Temperatures other than 37 °C rescale every term with its enthalpy,
-/// ΔG(T) = ΔH − (ΔH − ΔG₃₇)·T/310.15 K (a term whose enthalpy is 0 is purely entropic).
+/// ΔG(T) = ΔH − (ΔH − ΔG₃₇)·T/310.15 K (a term whose enthalpy is 0 is purely entropic). The partition-function and
+/// accessibility entry points form their Boltzmann factors as ViennaRNA does by default (<c>pf_smooth</c>): dangle and
+/// exterior / multibranch mismatch energies are smoothed and long-loop extrapolations are not truncated.
 /// </para>
 /// </remarks>
 public sealed class RnaEnergyParameters
@@ -38,7 +40,7 @@ public sealed class RnaEnergyParameters
 
     private readonly ViennaParameterTables? _tables; // null = the built-in Turner 2004 model
     private readonly object _cacheLock = new();
-    private readonly Dictionary<double, TurnerModel> _cache = new();
+    private readonly Dictionary<(double Kelvin, bool Ensemble), TurnerModel> _cache = new();
     private TurnerModel? _at37;
 
     private RnaEnergyParameters(string name, ViennaParameterTables? tables)
@@ -76,20 +78,21 @@ public sealed class RnaEnergyParameters
     /// <inheritdoc />
     public override string ToString() => Name;
 
-    // The model at a temperature (Kelvin, already validated).
-    internal TurnerModel ModelAt(double kelvin)
+    // The model at a temperature (Kelvin, already validated). ensemble: the energies of the Boltzmann factors, which for a
+    // parameter-file set differ from the MFE energies as ViennaRNA's do (pf_smooth); the Turner 2004 set has one model.
+    internal TurnerModel ModelAt(double kelvin, bool ensemble = false)
     {
         if (_tables is null)
             return TurnerModel.ForTemperature(kelvin);
 
         lock (_cacheLock)
         {
-            if (kelvin == TurnerModel.ReferenceTemperatureKelvin)
+            if (kelvin == TurnerModel.ReferenceTemperatureKelvin && !ensemble)
                 return _at37 ??= new TurnerModel(_tables, kelvin);
-            if (!_cache.TryGetValue(kelvin, out var model))
+            if (!_cache.TryGetValue((kelvin, ensemble), out var model))
             {
                 if (_cache.Count > CacheLimit) _cache.Clear();
-                _cache[kelvin] = model = new TurnerModel(_tables, kelvin);
+                _cache[(kelvin, ensemble)] = model = new TurnerModel(_tables, kelvin, ensemble);
             }
             return model;
         }

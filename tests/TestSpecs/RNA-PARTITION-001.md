@@ -128,6 +128,18 @@ The 2026-06 tests locked the **fixed-energy-per-pair** model (Z counts 16 / 20, 
 
 `CalculatePartitionFunction`, `CalculateUnpairedProbabilities`, `CalculateRegionUnpairedProbability`, `CalculateRegionOpeningEnergy`, `CalculateWindowedPartition` and `CalculateWindowedUnpairedProbabilities` take an optional trailing `CancellationToken` (polled once per DP span / row). Pairless input (no two bases that can pair at a hairpin-admissible distance) returns the open chain (Z = 1, G = 0, every base unpaired, region P = 1) without the n x n tables; the multiloop split loops of the inside and outside recursions visit only splits with a non-zero operand (exact). Tests: `RnaSecondaryStructure_SparseAndCancellation_Tests.cs`, rows SP-001..SP-005 and CX-001..CX-003 of `RNA-MFE-001.md` section 4.6.
 
+### 5.y Parameter sets (request R21)
+
+`Unit/Analysis/RnaSecondaryStructure_ParameterPartition_Tests.cs`; ViennaRNA 2.8.0 corpus `parameter_pf_oracle.jsonl.gz`.
+
+| ID | Case |
+|----|------|
+| PP-001 | G, unpaired and pair probabilities = `pf()` / `bpp()` under the 1999 and synthetic files (37, 10, 60 °C) |
+| PP-002 | windowed and region accessibility = `pfl_fold_up` / `pfl_fold` |
+| PP-003 | non-zero multiloop unpaired-base energy: outside, constrained-inside and windowed results agree (double and extended passes) |
+| PP-004 | Turner 2004 overloads bit-identical to the default functions |
+| PP-005 | argument contract |
+
 ---
 
 ## 6. Test Data

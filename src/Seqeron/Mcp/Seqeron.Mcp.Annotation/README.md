@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **202 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **205 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,10 +15,11 @@ dotnet run --project Seqeron.Mcp.Annotation
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Annotation"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (200)
+## Tools (205)
 
 | Tool | Description |
 |------|-------------|
+| `add_md_tags` | samtools calmd: MD:Z tags computed from the reference for every mapped SAM record (mismatches, deletions, N, replaces an existing tag). |
 | `align_mirna_to_target` | Align a miRNA against a target sequence and compute duplex statistics (matches, mismatches, G-U wobbles, gaps, free energy). |
 | `analyze_hairpindex` | HairpIndex hairpin annotation (Roden et al. 2017; literal port of the authors' MATLAB code): apical pair, stem arms, stem base (basal junction), apical UGUG/UGU, basal UG and CNNC of every hairpin of a folded RNA (supplied dotBracket or canonical MFE fold). |
 | `analyze_target_context` | Compute AU content and positional context score around a miRNA target site within an mRNA. |
@@ -35,6 +36,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `calculate_tpm` | Compute Transcripts-Per-Million (TPM) and FPKM expression values from per-gene raw counts and gene lengths. |
 | `call_variants` | Detect SNPs and indels between two DNA sequences using global alignment. |
 | `call_variants_from_alignment` | Detect variants from already-aligned reference and query strings (gaps as '-'). |
+| `bismark_methylation_calls` | Bismark XM:Z methylation call strings (Z/z, X/x, H/h) of unaligned reads / pairs (aligned like the Bismark aligner) or of already placed reads. |
+| `bismark_methylation_extractor_files` | Bismark methylation extractor context files (CpG / CHG / CHH) as aggregated per-cytosine calls from methylation sites; input of bismark_bedgraph (callFiles). |
 | `bismark_bedgraph` | Bismark bismark2bedGraph: methylation-extractor context files to bedGraph and coverage (cutoff, --CX, the script's chromosome order). |
 | `bismark_cytosine_report` | Bismark coverage2cytosine: genome-wide cytosine report with --CX, --zero_based, --ff, --nome-seq, --gc, --merge_CpG / --discordance, --drach and the context summary. |
 | `call_variants_in_peaks` | MACS3 callvar (--fermi auto|on|off): SNVs and small indels inside peak regions from treatment / control SAM alignments (MD tags or reference sequences), with the VCF text macs3 writes. |

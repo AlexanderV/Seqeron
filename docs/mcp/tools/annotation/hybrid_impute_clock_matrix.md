@@ -14,7 +14,7 @@ biolearn hybrid_impute for a sample matrix.
 
 ## Description
 
-Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (present, not NaN) in at least threshold of the samples takes the cohort mean where missing; every other clock CpG takes the reference mean in all samples (default: Sesame 450K medians). Returns one complete map per sample over the clock's CpGs; feed it to epigenetic_age.
+Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (present, not NaN) in at least threshold of the samples takes the cohort mean where missing; every other clock CpG takes the reference mean in all samples (default: Sesame 450K medians; referenceSet 'sesame_epic' = Sesame EPIC medians). Returns one complete map per sample over the clock's CpGs; feed it to epigenetic_age.
 
 ## Core Documentation Reference
 
@@ -28,8 +28,9 @@ Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (pre
 | `samples` | object[] | Yes | One CpG ID → β map per sample |
 | `model` | string | No | Clock whose CpGs are completed: 'horvath2013', 'skin_blood', 'phenoage' or 'custom' (requiredCpGs) (default "horvath2013") |
 | `requiredCpGs` | array or null | No | CpG IDs to complete (model 'custom' only) |
-| `referenceMeans` | object or null | No | Reference mean β per CpG; default: Sesame 450K medians of the embedded clocks |
+| `referenceMeans` | object or null | No | Reference mean β per CpG (overrides referenceSet) |
 | `threshold` | number | No | Minimum observed fraction (0, 1] to use the cohort mean (biolearn default 0.8) |
+| `referenceSet` | string | No | Built-in reference when referenceMeans is absent: 'sesame450k' (default, as biolearn) or 'sesame_epic' (Sesame EPIC blood medians) (default "sesame450k") |
 
 ## Output Schema
 
