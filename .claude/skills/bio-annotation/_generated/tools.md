@@ -353,6 +353,7 @@
 | `methylation_from_bisulfite_reads` | Annotation | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` | [doc](../../../../docs/mcp/tools/annotation/methylation_from_bisulfite_reads.md) |
 | `methylation_profile` | Annotation | `EpigeneticsAnalyzer.GenerateMethylationProfile` | [doc](../../../../docs/mcp/tools/annotation/methylation_profile.md) |
 | `mirna_seed_sequence` | Annotation | `MiRnaAnalyzer.GetSeedSequence` | [doc](../../../../docs/mcp/tools/annotation/mirna_seed_sequence.md) |
+| `nome_filtering` | Annotation | `EpigeneticsAnalyzer.FilterNomeSeq` | [doc](../../../../docs/mcp/tools/annotation/nome_filtering.md) |
 | `normalize_methylation_coverage` | Annotation | `EpigeneticsAnalyzer.NormalizeCoverage` | [doc](../../../../docs/mcp/tools/annotation/normalize_methylation_coverage.md) |
 | `normalize_variant` | Annotation | `VariantAnnotator.NormalizeVariant` | [doc](../../../../docs/mcp/tools/annotation/normalize_variant.md) |
 | `over_representation_analysis` | Annotation | `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` | [doc](../../../../docs/mcp/tools/annotation/over_representation_analysis.md) |

@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 916 MCP tools across 12 servers (recounted from the code and docs 2026-12-30). Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 917 MCP tools across 12 servers (recounted from the code and docs 2026-12-30). Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 916 | 916 |
-| Schema+Binding tests | 916 | 916 |
-| Docs (.md + .mcp.json) | 916 | 916 |
+| Gold-standard binding | 917 | 917 |
+| Schema+Binding tests | 917 | 917 |
+| Docs (.md + .mcp.json) | 917 | 917 |
 
 ## Per-server summary
 
@@ -22,7 +22,7 @@
 | Parsers | Seqeron.Mcp.Parsers | 62 | 62/62 | 62/62 | 62/62 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 112 | 112/112 | 112/112 | 112/112 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 181 | 181/181 | 181/181 | 181/181 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 216 | 216/216 | 216/216 | 216/216 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 217 | 217/217 | 217/217 | 217/217 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 88 | 88/88 | 88/88 | 88/88 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 45 | 45/45 | 45/45 | 45/45 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 94 | 94/94 | 94/94 | 94/94 | ✅ done |
@@ -430,7 +430,7 @@
 | 180 | `predict_ronn` | ☑ | ☑ | ☑ |
 | 181 | `predict_compositional_bias_flps` | ☑ | ☑ | ☑ |
 
-### Annotation (Seqeron.Mcp.Annotation) — 216 tools
+### Annotation (Seqeron.Mcp.Annotation) — 217 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -650,6 +650,7 @@
 | 214 | `bismark_nucleotide_coverage` | ☑ | ☑ | ☑ |
 | 215 | `convert_bismark_genome` | ☑ | ☑ | ☑ |
 | 216 | `bismark_summary_report` | ☑ | ☑ | ☑ |
+| 217 | `nome_filtering` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 87 tools
 

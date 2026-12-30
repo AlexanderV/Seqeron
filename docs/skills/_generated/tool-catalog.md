@@ -307,7 +307,7 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (216 tools)
+## Annotation (217 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -477,6 +477,7 @@
 | `methylation_from_bisulfite_reads` | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` | [doc](../../mcp/tools/annotation/methylation_from_bisulfite_reads.md) |
 | `methylation_profile` | `EpigeneticsAnalyzer.GenerateMethylationProfile` | [doc](../../mcp/tools/annotation/methylation_profile.md) |
 | `mirna_seed_sequence` | `MiRnaAnalyzer.GetSeedSequence` | [doc](../../mcp/tools/annotation/mirna_seed_sequence.md) |
+| `nome_filtering` | `EpigeneticsAnalyzer.FilterNomeSeq` | [doc](../../mcp/tools/annotation/nome_filtering.md) |
 | `normalize_methylation_coverage` | `EpigeneticsAnalyzer.NormalizeCoverage` | [doc](../../mcp/tools/annotation/normalize_methylation_coverage.md) |
 | `normalize_variant` | `VariantAnnotator.NormalizeVariant` | [doc](../../mcp/tools/annotation/normalize_variant.md) |
 | `over_representation_analysis` | `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` | [doc](../../mcp/tools/annotation/over_representation_analysis.md) |

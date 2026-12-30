@@ -2090,7 +2090,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.AlignBisulfiteReads",
     "docPath": "docs/mcp/tools/annotation/align_bisulfite_reads.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L347"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L363"
   },
   {
     "tool": "align_mirna_to_target",
@@ -2216,7 +2216,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.ConvertBismarkToBedGraph",
     "docPath": "docs/mcp/tools/annotation/bismark_bedgraph.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L535"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L563"
   },
   {
     "tool": "bismark_cytosine_report",
@@ -2230,14 +2230,14 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.BismarkMethylationCalls",
     "docPath": "docs/mcp/tools/annotation/bismark_methylation_calls.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L223"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L224"
   },
   {
     "tool": "bismark_methylation_extractor_files",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.ToBismarkCallFiles, `EpigeneticsAnalyzer.GenerateExtractorFiles`",
     "docPath": "docs/mcp/tools/annotation/bismark_methylation_extractor_files.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L591"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L749"
   },
   {
     "tool": "bismark_nucleotide_coverage",
@@ -2258,7 +2258,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.ComputeMBias",
     "docPath": "docs/mcp/tools/annotation/bisulfite_mbias.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteExtraction.cs#L135"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteExtraction.cs#L138"
   },
   {
     "tool": "bmiq_calibrate",
@@ -2734,7 +2734,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.FilterNonConversion",
     "docPath": "docs/mcp/tools/annotation/filter_non_converted_reads.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L364"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L365"
   },
   {
     "tool": "filter_svs",
@@ -3189,14 +3189,14 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReadPairs",
     "docPath": "docs/mcp/tools/annotation/methylation_from_bisulfite_read_pairs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs#L420"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs#L422"
   },
   {
     "tool": "methylation_from_bisulfite_reads",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads",
     "docPath": "docs/mcp/tools/annotation/methylation_from_bisulfite_reads.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L765"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L792"
   },
   {
     "tool": "methylation_profile",
@@ -3211,6 +3211,13 @@
     "methodId": "MiRnaAnalyzer.GetSeedSequence",
     "docPath": "docs/mcp/tools/annotation/mirna_seed_sequence.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L134"
+  },
+  {
+    "tool": "nome_filtering",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.FilterNomeSeq",
+    "docPath": "docs/mcp/tools/annotation/nome_filtering.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkNome.cs#L36"
   },
   {
     "tool": "normalize_methylation_coverage",
