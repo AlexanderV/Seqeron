@@ -258,7 +258,7 @@ public static partial class EpigeneticsAnalyzer
         ArgumentOutOfRangeException.ThrowIfLessThan(o.ControlFlankWidth, 0);
         if (!(o.PoissonThreshold > 0 && o.PoissonThreshold < 1))
             throw new ArgumentOutOfRangeException(nameof(o), o.PoissonThreshold, "The Poisson tail probability must lie in (0, 1).");
-        if (!(o.FoldThreshold >= 0) || !(o.SignalThreshold >= 0))
+        if (!(o.FoldThreshold >= 0 && double.IsFinite(o.FoldThreshold)) || !(o.SignalThreshold >= 0 && double.IsFinite(o.SignalThreshold)))
             throw new ArgumentOutOfRangeException(nameof(o), "Fold and signal thresholds must be non-negative.");
         if (format == ChromHmmReadFormat.Sam && o.ColumnFields != null)
             throw new ArgumentException("ColumnFields (-colfields) applies to BED input only.", nameof(o));
