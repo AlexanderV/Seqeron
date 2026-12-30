@@ -1487,3 +1487,17 @@ Wall time on an idle 4-core machine, previous -> this build (datasets of `spades
 `rand47` with a trusted contig library (a long extension path): 351.5 s -> 6.4 s.
 
 Remaining cost: on large inputs the string-based graph (construction, bulge removal, gap closing), with no single dominant step; on small inputs in non-meta, non-`--sc` modes the k-mer coverage model, whose likelihood evaluates `erfc` in emulated x87 `long double` (F2702, needed to reproduce the fit bit for bit).
+
+## SPAdes modes rnaviral, truseq (moleculo), metaplasmid, metaviral (B10 p11, F4400-F4459)
+
+Sources: ablab/spades tag v3.15.5, read as text (nothing built or run from it). Oracle: the apt `spades` 3.15.5+dfsg-7 binary, `-t 1`. Scripts: `tools/review/oracles/B10/spades_{rnaviral,moleculo,metaplasmid}_real.py`.
+
+| Mode | Compared | Frozen corpus | Held-out sweep |
+|---|---|---|---|
+| `--rnaviral` | k list, `before_rr`, `contigs`, `scaffolds` | `spades_f4400_rnaviral_real` 22 rows | seeds 1000-1149: 150/150 |
+| `--truseq` | k list, `before_rr`, last-k `final_contigs`, `scaffolds` | `spades_f4420_moleculo_real` 15 rows | seeds 2000-2059: 60/60 |
+| `--metaplasmid`, `--metaviral` | `before_rr`, every `contigs.fasta` record with its name | `spades_f4440_metaplasmid_real` 15 rows, 30 records (22 circular, 5 linear-repeat, 3 linear) | seeds 500-539, 600-619: 60/60 |
+
+- The first rnaviral sweep was 140/150. Cause: `rnaviral_mode.info` sets `red.edge_sum 0` (base 10000). Found by running the installed `spades-core` with override config files and switching removers off one at a time on both sides. Six of those seeds are in the frozen corpus.
+- `--truseq` cannot finish in the reference: `enable_truseq_mode` sets `correct_scaffolds`, `SpadesCopyFileStage` then copies only `K<k>/corrected_scaffolds.fasta`, no stage writes it, and `postprocessing_script.py` fails in `bwa index` (`fail to open file '.../misc/assembled_scaffolds.fasta'`). All 15 frozen and 60 sweep runs ended this way. The post-processing filters are therefore not ported.
+- `--corona` and `--bio` (HMM-guided domain graph) are not ported: open, not impossible (the binary runs them; the HMM files are packaged in `/usr/share/spades`).

@@ -230,6 +230,9 @@ public sealed record SpadesPathExtendPath(IReadOnlyList<int> Edges, IReadOnlyLis
 {
     /// <summary><c>--plasmid</c>: the connected component of the graph that holds the first edge of the path (<c>_component_N</c> of the contig name; 0 = the largest); null in the other modes.</summary>
     public int? ComponentId { get; init; }
+
+    /// <summary><c>--metaplasmid</c> / <c>--metaviral</c>: the header of the <c>contigs.fasta</c> record (<c>…_cutoff_X_type_T</c>); null in the other modes (the path then has no <see cref="Edges"/> of one graph).</summary>
+    public string? Name { get; init; }
 }
 
 /// <summary>Result of <see cref="SequenceAssembler.ExtendSpadesPaths"/>.</summary>
@@ -693,7 +696,7 @@ public static partial class SequenceAssembler
                 ? (Assembly: new SpadesExtrachromosomalAssembly(Array.Empty<SpadesExtrachromosomalContig>(), Array.Empty<string>(), kSizes ?? Array.Empty<int>()),
                    PairInfo: SpadesPairInfoStage(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions ?? SpadesPairInfoOptions.ForMode(mode), mode, coverageCutoff, contigLibraries, repeatResolution: false))
                 : SpadesMetaPlasmid(reads ?? Array.Empty<string>(), kSizes, libraries, options, contigLibraries, mode, careful, coverageCutoff);
-            var records = metaPlasmid.Assembly.Contigs.Select(c => new SpadesPathExtendPath(Array.Empty<int>(), Array.Empty<int>(), c.Sequence, c.Coverage)).ToList();
+            var records = metaPlasmid.Assembly.Contigs.Select(c => new SpadesPathExtendPath(Array.Empty<int>(), Array.Empty<int>(), c.Sequence, c.Coverage) { Name = c.Name }).ToList();
             var pairInfo = metaPlasmid.PairInfo ?? new SpadesPairInfoResult(new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0), Array.Empty<SpadesGraphEdge>(), 0, Array.Empty<SpadesLibraryPairInfo>()) { Mode = mode };
             return new SpadesPathExtendResult(new SpadesDistanceEstimationResult(pairInfo, Array.Empty<SpadesLibraryDistances>()), records, records);
         }

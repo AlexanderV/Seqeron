@@ -113,6 +113,17 @@ public class SequenceAssembler_SpadesViralModes_F4400_Tests
         Assert.That(result.Contigs.Select(c => Record(c.Name, c.Sequence)).OrderBy(x => x, StringComparer.Ordinal).ToList(), Is.EqualTo(expected), "contigs.fasta");
     }
 
+    /// <summary>The truseq rows are not those of the default pipeline: on at least one of them the default settings with the same k list give other contigs.</summary>
+    [Test]
+    public void TruseqCorpus_SeparatesTheModeFromTheDefaultPipeline()
+        => Assert.That(Truseq.Where(r => r.GetProperty("mode").GetString() == "assembler").Any(row =>
+        {
+            var (reads, libraries) = Dataset(row);
+            var k = row.GetProperty("ks").EnumerateArray().Select(x => x.GetInt32()).ToArray();
+            var other = AssembleDeBruijnSpadesPathExtend(reads, k, libraries);
+            return !Canon(other.Contigs.Select(c => c.Sequence)).SequenceEqual(Canon(Strings(row, "contigs")));
+        }), Is.True);
+
     [TestCase(100, new[] { 21, 33, 45, 55 })]
     [TestCase(150, new[] { 21, 33, 45, 55, 77 })]
     [TestCase(250, new[] { 21, 33, 45, 55, 77, 99, 127 })]
