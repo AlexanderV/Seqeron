@@ -1,6 +1,6 @@
 # rna_partition_function
 
-McCaskill equilibrium partition function of an RNA on the Turner 2004 model (ViennaRNA `RNAfold -p` counterpart).
+McCaskill equilibrium partition function of an RNA (Turner 2004 by default; ViennaRNA `RNAfold -p` counterpart).
 
 ## Overview
 
@@ -14,7 +14,7 @@ McCaskill equilibrium partition function of an RNA on the Turner 2004 model (Vie
 
 ## Description
 
-Sums the Boltzmann weights of all pseudoknot-free secondary structures with the same Turner 2004 loop model
+Sums the Boltzmann weights of all pseudoknot-free secondary structures with the same loop model (Turner 2004 by default, see `model`)
 (d2 dangles) as `minimum_free_energy` and returns the partition function `Z`, the ensemble free energy `-RT ln Z`
 (ViennaRNA `pf()`), the base-pair probabilities (`bpp()`), the per-base unpaired probabilities, the MFE structure and its
 Boltzmann probability (`pr_structure`), the ensemble diversity (`mean_bp_distance`) and the centroid structure (`centroid`).
@@ -23,9 +23,11 @@ Boltzmann probability (`pr_structure`), the ensemble diversity (`mean_bp_distanc
 hold are computed in extended-exponent arithmetic (slower), so no range error or silent ground-state result occurs; `partitionFunction` is `null` when Z exceeds the double range
 (use `logPartitionFunction`).
 
+With `model` = turner1999 the Boltzmann factors are those of ViennaRNA with that file and its default model (`pf_smooth = 1`: dangle and exterior / multibranch mismatch energies are smoothed, so a 0 term contributes -0.017 kcal/mol; `minimum_free_energy` and `rna_structure_energy` use the unsmoothed values).
+
 ## Core Documentation Reference
 
-- Source: [RnaSecondaryStructure.PartitionFunction.cs#L161](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L161)
+- Source: [RnaSecondaryStructure.PartitionFunction.cs#L163](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L163)
 - Algorithm: [RNA_Partition_Function.md](../../../algorithms/RnaStructure/RNA_Partition_Function.md)
 
 ## Input Schema
@@ -36,6 +38,7 @@ hold are computed in extended-exponent arithmetic (slower), so no range error or
 | `minLoopSize` | integer | No | Minimum hairpin loop size (default 3; values < 3 clamped) |
 | `temperature` | number | No | Kelvin (default 310.15 = 37 °C); must be positive |
 | `minProbability` | number | No | List only pairs with P >= this value (default 0.001; 0 lists every pair with P > 0) |
+| `model` | string | No | Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 as in ViennaRNA's rna_turner1999.par, bundled under the ViennaRNA licence; ViennaRNA 2.x loop rules). |
 
 ## Output Schema
 
@@ -55,6 +58,7 @@ hold are computed in extended-exponent arithmetic (slower), so no range error or
 
 | Code | Message | When |
 |------|---------|------|
+| 1002 | Unknown energy model '{model}'; expected turner2004 or turner1999. | model is not turner2004 or turner1999 |
 | 1001 | Sequence cannot be null or empty | the sequence is null or empty |
 | 1002 | Temperature must be a positive finite number (Kelvin). | temperature <= 0, NaN or infinite |
 | 1002 | minProbability must be in [0,1]. | minProbability outside [0, 1] or NaN |

@@ -149,6 +149,9 @@ internal sealed class TurnerModel
 
     // True for a parameter-file model: the loop rules of ViennaRNA's energy model instead of the NNDB 2004 rules.
     private readonly bool viennaRules;
+    // True for the partition-function variant of a parameter-file model (ViennaRNA md.pf_smooth = 1): smoothed dangle and
+    // exterior / multibranch mismatch terms, and no truncation of the long-loop extrapolation.
+    private readonly bool pfSmooth;
     private readonly double maxNinio = MaxNinio2004;
 
     private readonly double specialGuClosureBonus;
@@ -246,10 +249,13 @@ internal sealed class TurnerModel
     /// <summary>
     /// A parameter-file model (<see cref="RnaEnergyParameters"/>) at <paramref name="kelvin"/> with the ViennaRNA 2.x
     /// loop rules: no special G·U closure, all-C, special-C bulge, bulge degeneracy or GGUC/CUGG term; loops longer than
-    /// 30 nt are X(30) + lxc·ln(n/30). Every NNDB 2004-only field stays 0.
+    /// 30 nt are X(30) + lxc·ln(n/30). Every NNDB 2004-only field stays 0. With <paramref name="partitionFunction"/> the
+    /// loop energies are those of ViennaRNA's Boltzmann factors (<c>params.c</c> <c>vrna_exp_params</c> with its default
+    /// <c>pf_smooth = 1</c>): see <see cref="Smooth"/>, and long loops are not truncated to whole dcal/mol.
     /// </summary>
-    public TurnerModel(ViennaParameterTables p, double kelvin)
+    public TurnerModel(ViennaParameterTables p, double kelvin, bool partitionFunction = false)
     {
+        pfSmooth = partitionFunction;
         Temperature = kelvin;
         RT = GasConstantCalPerMolK * kelvin / 1000.0;
         TempFactor = kelvin / ReferenceTemperatureKelvin;
@@ -317,16 +323,16 @@ internal sealed class TurnerModel
                 hairpinMismatch[o] = hairpinMismatchAu[o] - au;
                 coaxMismatch[o] = Scaled(p.MismatchExterior[file], p.MismatchExteriorH[file]);
                 // Dangles and exterior / multibranch mismatches never destabilise (ViennaRNA params.c).
-                extMismatch[o] = Math.Min(0.0, coaxMismatch[o]);
-                multiMismatch[o] = Math.Min(0.0, Scaled(p.MismatchMulti[file], p.MismatchMultiH[file]));
+                extMismatch[o] = NonDestabilising(coaxMismatch[o]);
+                multiMismatch[o] = NonDestabilising(Scaled(p.MismatchMulti[file], p.MismatchMultiH[file]));
             }
 
         for (int t = 1; t <= 6; t++)
             for (int x = 0; x < bases; x++)
             {
                 int file = (t - 1) * bases + x, o = t * bases + x;
-                dangle5[o] = Math.Min(0.0, Scaled(p.Dangle5[file], p.Dangle5H[file]));
-                dangle3[o] = Math.Min(0.0, Scaled(p.Dangle3[file], p.Dangle3H[file]));
+                dangle5[o] = NonDestabilising(Scaled(p.Dangle5[file], p.Dangle5H[file]));
+                dangle3[o] = NonDestabilising(Scaled(p.Dangle3[file], p.Dangle3H[file]));
             }
 
         for (int t = 1; t <= types; t++)
@@ -339,12 +345,13 @@ internal sealed class TurnerModel
                         int21[o * 5 + c] = Scaled(p.Int21[file * 5 + c], p.Int21H[file * 5 + c]);
                 }
 
-        // int22 lists CG..UA and A/C/G/U only; an unknown base N takes the maximum over the four bases.
+        // int22 lists CG..UA and A/C/G/U only; an unknown base N takes the maximum over the four bases, of ΔG and of ΔH
+        // separately, before the temperature rescaling (ViennaRNA io.c update_nst).
         for (int t = 1; t <= 6; t++)
             for (int t2 = 1; t2 <= 6; t2++)
                 for (int k = 0; k < 625; k++)
                 {
-                    double max = double.NegativeInfinity;
+                    int maxG = int.MinValue, maxH = int.MinValue;
                     int a = k / 125, b = k / 25 % 5, c = k / 5 % 5, d = k % 5;
                     for (int x = a == 0 ? 1 : a; x <= (a == 0 ? 4 : a); x++)
                         for (int y = b == 0 ? 1 : b; y <= (b == 0 ? 4 : b); y++)
@@ -352,10 +359,27 @@ internal sealed class TurnerModel
                                 for (int w = d == 0 ? 1 : d; w <= (d == 0 ? 4 : d); w++)
                                 {
                                     int file = ((t - 1) * 6 + (t2 - 1)) * 256 + (x - 1) * 64 + (y - 1) * 16 + (z - 1) * 4 + (w - 1);
-                                    max = Math.Max(max, Scaled(p.Int22[file], p.Int22H[file]));
+                                    maxG = Math.Max(maxG, p.Int22[file]);
+                                    maxH = Math.Max(maxH, p.Int22H[file]);
                                 }
-                    int22[(t * 8 + t2) * 625 + k] = max;
+                    int22[(t * 8 + t2) * 625 + k] = Scaled(maxG, maxH);
                 }
+    }
+
+    // A dangle / exterior or multibranch mismatch term: clipped at 0, or smoothed in the partition-function variant.
+    private double NonDestabilising(double e) => pfSmooth ? Smooth(e) : Math.Min(0.0, e);
+
+    // ViennaRNA's SMOOTH (params.c), applied to the gain x = −ΔG in dcal/mol (scale 10): 0 for x/10 < −1.2283697, x for
+    // x/10 > 0.8660254, and in between a·(sin(x/10 − 0.34242663) + 1)², which joins the two smoothly. So a term of
+    // ΔG = 0 still contributes −0.017 kcal/mol to the ensemble. Returns the energy (kcal/mol).
+    private static double Smooth(double e)
+    {
+        const double Scale = 10.0;
+        double x = -e * 100.0, r = x / Scale;
+        if (r < -1.2283697) return 0.0;
+        if (r > 0.8660254) return e;
+        double sine = Math.Sin(r - 0.34242663) + 1.0;
+        return -(Scale * 0.38490018 * sine * sine) / 100.0;
     }
 
     /// <summary>The model at <paramref name="kelvin"/> (cached; exactly the 37 °C model at 310.15 K).</summary>
@@ -403,7 +427,7 @@ internal sealed class TurnerModel
     [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.AggressiveInlining)]
     public static bool CanPair(int five, int three) => PairTypeTable[five * 5 + three] != 7;
 
-    private double Round(double x) => IsReference ? Math.Round(x, 2) : x;
+    private double Round(double x) => IsReference && !pfSmooth ? Math.Round(x, 2) : x;
 
     // ---------------------------------------------------------------- table construction
 
@@ -683,7 +707,7 @@ internal sealed class TurnerModel
     private double LongLoop(double lxc, long n)
     {
         double e = lxc * Math.Log(n / (double)MaxTabulatedLoop);
-        return IsReference ? Math.Truncate(e * 100.0) / 100.0 : e;
+        return IsReference && !pfSmooth ? Math.Truncate(e * 100.0) / 100.0 : e;
     }
 
     private double Asymmetry(long d) => Math.Min(maxNinio, ninio * d);

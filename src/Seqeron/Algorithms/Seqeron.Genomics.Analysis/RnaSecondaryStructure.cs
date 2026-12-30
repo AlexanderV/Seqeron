@@ -2618,7 +2618,7 @@ public static partial class RnaSecondaryStructure
             return Array.Empty<(int, int, int, int, int)>();
 
         // T is read as U (CanPair); the shared engine pairs ACGT, so U is folded onto T (positions unchanged).
-        string seq = sequence.ToUpperInvariant().Replace('U', 'T');
+        string seq = SequenceCase.ToUpperAscii(sequence).Replace('U', 'T'); // ASCII fold: no non-ASCII letter becomes a base
         return RepeatFinder.FindMaximalStemsUpper(seq, minLength, maxSpacing, minSpacing, maxMismatches, allowWobble)
             .Select(r => (r.LeftArmStart, r.LeftArmStart + r.ArmLength - 1,
                           r.RightArmStart, r.RightArmStart + r.ArmLength - 1, r.ArmLength))

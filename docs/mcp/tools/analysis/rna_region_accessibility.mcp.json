@@ -5,8 +5,8 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateRegionUnpairedProbability",
-  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L367",
-  "description": "Probability that a contiguous RNA region is entirely unpaired in the McCaskill ensemble (Turner 2004), Z_open/Z (RNAplfold -u with W, L >= n), and its opening energy -RT ln P.",
+  "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L408",
+  "description": "Probability that a contiguous RNA region is entirely unpaired in the McCaskill ensemble (Turner 2004 by default, see model), Z_open/Z (RNAplfold -u with W, L >= n), and its opening energy -RT ln P.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -35,6 +35,12 @@
         "description": "Absolute temperature in Kelvin (default 310.15)",
         "default": 310.15,
         "exclusiveMinimum": 0
+      },
+      "model": {
+        "type": "string",
+        "description": "Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 as in ViennaRNA's rna_turner1999.par, bundled under the ViennaRNA licence; ViennaRNA 2.x loop rules).",
+        "enum": ["turner2004", "turner1999"],
+        "default": "turner2004"
       }
     },
     "required": [
@@ -73,6 +79,7 @@
     ]
   },
   "errors": [
+    {"code": 1002, "message": "Unknown energy model '{model}'; expected turner2004 or turner1999.", "condition": "model is not turner2004 or turner1999"},
     {"code": 1001, "message": "Sequence cannot be null or empty", "condition": "the sequence is null or empty"},
     {"code": 1002, "message": "Window length must be positive.", "condition": "windowLength < 1"},
     {"code": 1002, "message": "The unpaired window must lie entirely within the sequence.", "condition": "windowEnd < 0 or >= n, or windowLength > windowEnd + 1"},
