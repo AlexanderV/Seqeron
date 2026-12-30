@@ -21,7 +21,8 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
         "predict_iupred2_glob", "predict_iupred2_long", "predict_iupred2_short", "predict_iupred3",
         "predict_iupred3_glob", "predict_iupred3_redox", "predict_low_complexity_seg", "predict_mobidb_lite_consensus",
         "predict_morfchibi", "predict_morfs", "predict_morfs_anchor2", "predict_disorder_metapredict", "predict_espritz",
-        "predict_disorder_domains", "predict_plddt",
+        "predict_disorder_domains", "predict_plddt", "predict_foldindex", "predict_isunstruct", "predict_metapredict_all", "percent_disorder",
+        "predict_disorder_metapredict_fasta", "predict_plddt_fasta",
     };
 
     private SyntheticDisorderTables _tables = null!;
@@ -56,7 +57,7 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
             result["parametersDirectory"] = directory;
         if (tool == "predict_espritz")
             result["espritzDirectory"] = _tables.Espritz;
-        if (tool is "predict_disorder_metapredict" or "predict_plddt" || (tool == "predict_disorder_domains" && arguments.ContainsKey("networkPath")))
+        if (tool is "predict_disorder_metapredict" or "predict_plddt" or "predict_metapredict_all" or "percent_disorder" or "predict_disorder_metapredict_fasta" or "predict_plddt_fasta" || (tool == "predict_disorder_domains" && arguments.ContainsKey("networkPath")))
             result["networkPath"] = _tables.Metapredict;
         return result;
     }

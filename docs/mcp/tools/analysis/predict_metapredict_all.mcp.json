@@ -1,0 +1,135 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_metapredict_all",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictMetapredictAll",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.Metapredict.Batch.cs#L67",
+  "description": "metapredict predict_all: the disorder networks V1, V2 and V3 and the pLDDT regressors V1 and V2 (0-1 fractions) of one sequence in one call, clipped and rounded to 4 decimals in single precision as the reference. Needs the caller's metapredict installation or checkout root (all five network files: backend/networks and backend/ppLDDT/networks; the weights are not bundled).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Protein sequence of the 20 standard amino acids (case-insensitive)."
+      },
+      "networkPath": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Server-side path to a metapredict install / checkout root (or a directory holding the five network files); default: environment variable SEQERON_METAPREDICT_DATA."
+      },
+      "roundValues": {
+        "type": "boolean",
+        "description": "Round to 4 decimals as metapredict does (default); false returns full precision.",
+        "default": true
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "plddtV1": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "plddtV2": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "disorderV1": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "disorderV2": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "disorderV3": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "plddtV1",
+      "plddtV2",
+      "disorderV1",
+      "disorderV2",
+      "disorderV3"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "metapredict networks is third-party licensed and not bundled: give networkPath or set SEQERON_METAPREDICT_DATA"
+    },
+    {
+      "code": 1001,
+      "message": "metapredict networks not usable under the path"
+    },
+    {
+      "code": 1001,
+      "message": "Invalid amino acid detected"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Four residues (synthetic networks of the test suite)",
+      "input": {
+        "sequence": "GSAK",
+        "networkPath": "/opt/metapredict"
+      },
+      "output": {
+        "plddtV1": [
+          0.5244,
+          0,
+          0.1205,
+          0
+        ],
+        "plddtV2": [
+          0.5001,
+          0,
+          0,
+          0
+        ],
+        "disorderV1": [
+          0,
+          0,
+          0.6328,
+          0
+        ],
+        "disorderV2": [
+          0,
+          0,
+          0.0872,
+          0.0029
+        ],
+        "disorderV3": [
+          0,
+          0,
+          0,
+          0
+        ]
+      }
+    }
+  ]
+}

@@ -468,6 +468,12 @@
 | predict_disorder_metapredict | Analysis | DisorderPredictor.PredictMetapredict | Analysis/DisorderPredictor.Metapredict.cs#L285 | 0/0 | – | – | Build-Ready |
 | predict_espritz | Analysis | DisorderPredictor.PredictEspritz | Analysis/DisorderPredictor.Espritz.cs#L125 | 0/0 | – | – | Build-Ready |
 | predict_plddt | Analysis | DisorderPredictor.PredictPlddt | Analysis/DisorderPredictor.Metapredict.cs#L311 | 0/0 | – | – | Build-Ready |
+| predict_foldindex | Analysis | DisorderPredictor.PredictFoldIndex | Analysis/DisorderPredictor.FoldIndex.cs#L42 | 0/0 | – | – | Build-Ready |
+| predict_isunstruct | Analysis | DisorderPredictor.PredictIsUnstruct | Analysis/DisorderPredictor.IsUnstruct.cs#L91 | 0/0 | – | – | Build-Ready |
+| predict_metapredict_all | Analysis | DisorderPredictor.PredictMetapredictAll | Analysis/DisorderPredictor.Metapredict.Batch.cs#L67 | 0/0 | – | – | Build-Ready |
+| percent_disorder | Analysis | DisorderPredictor.PercentDisorder | Analysis/DisorderPredictor.Metapredict.Batch.cs#L97 | 0/0 | – | – | Build-Ready |
+| predict_disorder_metapredict_fasta | Analysis | DisorderPredictor.PredictMetapredictFasta | Analysis/DisorderPredictor.Metapredict.Batch.cs#L185 | 0/0 | – | – | Build-Ready |
+| predict_plddt_fasta | Analysis | DisorderPredictor.PredictPlddtFasta | Analysis/DisorderPredictor.Metapredict.Batch.cs#L198 | 0/0 | – | – | Build-Ready |
 | predict_globplot | Analysis | DisorderPredictor.PredictGlobPlot | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L154 | 0/0 | – | – | Build-Ready |
 | predict_iupred1 | Analysis | DisorderPredictor.PredictIupred1 | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L315 | 0/0 | – | – | Build-Ready |
 | predict_disembl | Analysis | DisorderPredictor.PredictDisEmbl | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L470 | 0/0 | – | – | Build-Ready |

@@ -358,7 +358,7 @@ its OWN organism's CUTG row (`$cu_hash{$org_id}`, l. 497), non-residue/unknown �
   fraction (l. 1154) `total_cluster_length / alignment_length`; `clusters_freq_avrg` = mean of cluster
   means.
 - FoldIndex block (l. 683–744, 997–1103): Uversky/Prilusky unstructured-region prediction — a separate
-  output, not ported.
+  output, implemented as `DisorderPredictor.PredictFoldIndex` (DISORDER-PRED-001, B15 F179).
 - P-values: none (no `rand`, shuffle, P-value or significance code; `grep -n -i
   "p-val|pval|random|shuffl|signific|rand("` → only the comment "significant windows (clusters)" l. 837/848).
 

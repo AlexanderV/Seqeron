@@ -2180,8 +2180,8 @@ public static class CodonOptimizer
     /// inside the current one, otherwise a new cluster starts — abutting clusters are NOT merged
     /// (l. 894–961); (7) each cluster's mean usage, middle point, the total length and the fraction of
     /// the alignment are those of the result table (l. 875–879, 1131–1155).</para>
-    /// <para>Not ported: the FoldIndex/Uversky unstructured-region prediction (a separate output of the
-    /// script) and stages 1–2 retrieval (UniProt/ENA web queries). The cluster P-values of the paper are
+    /// <para>The FoldIndex/Uversky unstructured-region prediction (a separate output of the
+    /// script) is <c>DisorderPredictor.PredictFoldIndex</c> (B15 F179); not ported here: stages 1–2 retrieval (UniProt/ENA web queries). The cluster P-values of the paper are
     /// not computed by <c>sherlocc.pl</c> and their model is not available (see the CODON-RARE-001
     /// Evidence), so no P-value is reported.</para>
     /// </remarks>

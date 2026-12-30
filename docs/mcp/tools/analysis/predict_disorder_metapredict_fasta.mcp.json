@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_disorder_metapredict_fasta",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictMetapredictFasta",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.Metapredict.Batch.cs#L185",
+  "description": "metapredict predict_disorder_fasta on FASTA text: the per-residue disorder score of every record (header = the whole line after '>'), rounded to 4 decimals as the reference. Non-standard residues are handled as protfasta read_fasta(invalid_sequence_action) does: 'convert' (default) maps B to N, U to C, X to G, Z to Q and deletes '*', '-' and blanks; a duplicate header, an empty record or a residue that stays invalid is an error. Needs the caller's network file (the weights are not bundled).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "fasta": {
+        "type": "string",
+        "description": "FASTA text of protein records."
+      },
+      "version": {
+        "type": "string",
+        "description": "Network generation: V1, V2 or V3 (default).",
+        "default": "V3"
+      },
+      "networkPath": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Server-side path to the network file or directory; default: environment variable SEQERON_METAPREDICT_DATA."
+      },
+      "normalized": {
+        "type": "boolean",
+        "description": "Clip the scores to [0,1] as metapredict does (default).",
+        "default": true
+      },
+      "invalidSequenceAction": {
+        "type": "string",
+        "description": "protfasta invalid_sequence_action: ignore, fail, remove, convert (default), convert-ignore or convert-remove.",
+        "default": "convert"
+      }
+    },
+    "required": [
+      "fasta"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "records": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "header": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            },
+            "scores": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            }
+          },
+          "required": [
+            "header",
+            "sequence",
+            "scores"
+          ]
+        }
+      },
+      "scale": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "records",
+      "scale"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "FASTA text cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Unknown invalidSequenceAction"
+    },
+    {
+      "code": 1001,
+      "message": "Found duplicate header"
+    },
+    {
+      "code": 1001,
+      "message": "Found a header with no sequence after it"
+    },
+    {
+      "code": 1001,
+      "message": "Failed on invalid amino acid"
+    },
+    {
+      "code": 1001,
+      "message": "metapredict network is third-party licensed and not bundled: give networkPath or set SEQERON_METAPREDICT_DATA"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One record with an ambiguity code (synthetic V2 network)",
+      "input": {
+        "fasta": ">test4 short\nGSAK\n",
+        "version": "V2",
+        "networkPath": "/opt/metapredict/networks"
+      },
+      "output": {
+        "records": [
+          {
+            "header": "test4 short",
+            "sequence": "GSAK",
+            "scores": [
+              0,
+              0,
+              0.0872,
+              0.0029
+            ]
+          }
+        ],
+        "scale": "disorder score 0-1"
+      }
+    }
+  ]
+}
