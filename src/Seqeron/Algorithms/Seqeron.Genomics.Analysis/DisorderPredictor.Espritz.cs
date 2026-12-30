@@ -154,7 +154,7 @@ public static partial class DisorderPredictor
         var u = new double[(protein.Length + 1) * inputSize];
         for (int t = 1; t <= protein.Length; t++)
         {
-            int a = EspritzResidueOrder.IndexOf(char.ToUpperInvariant(protein[t - 1]));
+            int a = EspritzResidueOrder.IndexOf(SequenceCase.ToUpperAscii(protein[t - 1]));
             if (a < 0) continue;
             if (inputSize == 20) u[t * 20 + a] = 1.0;
             else if (inputSize == 5)

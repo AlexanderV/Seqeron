@@ -422,37 +422,10 @@ public static partial class EpigeneticsAnalyzer
     {
         var ops = ParseCigar(read.Cigar!, read.Sequence.Length, nameof(read));
         int length = read.Sequence.Length;
-        var refPos = new int[length];
-        var pseudo = new System.Text.StringBuilder(length + 4);
-        char Flank(long p) => p >= 0 && p < reference.Length ? SequenceExtensions.ToUpperAscii(reference[(int)p]) : 'N';
-        pseudo.Append(Flank((long)read.StartPosition - 2)).Append(Flank((long)read.StartPosition - 1));
-        long r = read.StartPosition;
-        int q = 0;
-        foreach (var (count, op) in ops)
-        {
-            for (int k = 0; k < count; k++)
-            {
-                switch (op)
-                {
-                    case 'M':
-                        refPos[q] = (int)r;
-                        pseudo.Append(Flank(r));
-                        r++; q++;
-                        break;
-                    case 'I':
-                    case 'S':
-                        refPos[q] = -1;
-                        pseudo.Append('X');
-                        q++;
-                        break;
-                    default: // 'D'
-                        r++;
-                        break;
-                }
-            }
-        }
-        pseudo.Append(Flank(r)).Append(Flank(r + 1));
-        string genomic = pseudo.ToString();
+        // the pseudo-genome of the SAM writer (flank of 2, 'X' for I / S, nothing for D), see ExtractAlignedGenomic
+        var pseudo = ExtractAlignedGenomic(reference, read.StartPosition, ops.Select(o => new CigarOperation(o.Count, o.Op)).ToList());
+        var refPos = pseudo.ReferencePositions;
+        string genomic = pseudo.Left + pseudo.Aligned + pseudo.Right;
 
         char methylatedBase = read.ReverseStrand ? 'G' : 'C';
         char convertedBase = read.ReverseStrand ? 'A' : 'T';
@@ -461,7 +434,7 @@ public static partial class EpigeneticsAnalyzer
             int i = rightToLeft ? length - 1 - cycle : cycle;
             if (refPos[i] < 0)
                 continue;
-            if (GetMethylationContext(genomic, i + 2, read.ReverseStrand) is not { } context)
+            if (PseudoGenomeContext(genomic, i + 2, read.ReverseStrand) is not { } context)
                 continue;
             char b = SequenceCase.ToUpperAscii(read.Sequence[i]);
             if (b != methylatedBase && b != convertedBase)
@@ -470,6 +443,24 @@ public static partial class EpigeneticsAnalyzer
                 continue;
             yield return new ReadCall(refPos[i], read.ReverseStrand, context, b == methylatedBase, readNumber, cycle - from + 1);
         }
+    }
+
+    // The context of the cytosine at index p of the read-aligned pseudo-genome (the C of the forward strand, the G of a reverse-strand read), by the classifier of the SAM writer's methylation_call;
+    // an unknown context (N / X next to the cytosine) is not called.
+    private static MethylationType? PseudoGenomeContext(string genomic, int p, bool reverseStrand)
+    {
+        if (genomic[p] != (reverseStrand ? 'G' : 'C'))
+            return null;
+        var context = reverseStrand
+            ? BismarkContextOf(genomic[p - 1], genomic[p - 2], 'C')
+            : BismarkContextOf(genomic[p + 1], genomic[p + 2], 'G');
+        return context switch
+        {
+            BismarkContext.CpG => MethylationType.CpG,
+            BismarkContext.CHG => MethylationType.CHG,
+            BismarkContext.CHH => MethylationType.CHH,
+            _ => null,
+        };
     }
 
     // Bismark's gapped-read subset of the SAMv1 CIGAR: the grammar and length limits are Core.Cigar's; only M, I, D and S, every length positive, an M present and the query-consuming

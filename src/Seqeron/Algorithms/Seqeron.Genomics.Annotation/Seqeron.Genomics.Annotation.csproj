@@ -40,6 +40,8 @@
   <ItemGroup>
     <!-- TRANS-*: licence texts of SUPPA and PyDESeq2 (MIT), which must accompany redistributions. -->
     <None Include="Data\TranscriptomeAnalyzer.LICENSE.md" Pack="true" PackagePath="licenses/" />
+    <!-- BSD-3 / Artistic-2.0 / Apache-2.0 / CC BY notices of the embedded Data/* files (R6-A12.3) -->
+    <None Include="Data\*.LICENSE.md" Pack="true" PackagePath="third-party/" />
   </ItemGroup>
 
   <ItemGroup>

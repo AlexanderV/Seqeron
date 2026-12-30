@@ -66,10 +66,9 @@ public static partial class EpigeneticsAnalyzer
 
     private static IEnumerable<string> ReadEmbeddedLines(string resourceName, bool gzip = false)
     {
-        Stream stream = typeof(EpigeneticsAnalyzer).Assembly.GetManifestResourceStream(resourceName)
-            ?? throw new InvalidOperationException($"Embedded resource '{resourceName}' was not found.");
+        Stream stream = gzip ? EmbeddedResource.OpenGzip(typeof(EpigeneticsAnalyzer), resourceName) : EmbeddedResource.Open(typeof(EpigeneticsAnalyzer), resourceName);
         using (stream)
-        using (var reader = new StreamReader(gzip ? new GZipStream(stream, CompressionMode.Decompress) : stream))
+        using (var reader = new StreamReader(stream))
         {
             while (reader.ReadLine() is { } line)
                 yield return line;

@@ -38,14 +38,12 @@ public class EpigeneticsAnalyzer_BismarkMainOutputs_Tests
         return reader.ReadToEnd();
     }
 
-    private static Dictionary<(string Run, string Kind), List<string>>? _oracle;
-    private static BisulfiteGenome? _genome;
-    private static List<BisulfiteReadInput>? _reads;
-    private static List<BisulfitePairInput>? _pairs;
 
-    private static Dictionary<(string Run, string Kind), List<string>> Oracle()
+    private static readonly Lazy<Dictionary<(string Run, string Kind), List<string>>> _oracleLazy = new(BuildOracle, System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+    private static Dictionary<(string Run, string Kind), List<string>> Oracle() => _oracleLazy.Value;
+
+    private static Dictionary<(string Run, string Kind), List<string>> BuildOracle()
     {
-        if (_oracle is not null) return _oracle;
         var map = new Dictionary<(string, string), List<string>>();
         foreach (var line in GzipResource("bismark_main_oracle.tsv.gz").Split('\n'))
         {
@@ -54,12 +52,14 @@ public class EpigeneticsAnalyzer_BismarkMainOutputs_Tests
             if (!map.TryGetValue((f[0], f[1]), out var list)) map[(f[0], f[1])] = list = [];
             list.Add(f[3]);
         }
-        return _oracle = map;
+        return map;
     }
 
-    internal static BisulfiteGenome Genome()
+    private static readonly Lazy<BisulfiteGenome> _genomeLazy = new(BuildGenome, System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+    internal static BisulfiteGenome Genome() => _genomeLazy.Value;
+
+    private static BisulfiteGenome BuildGenome()
     {
-        if (_genome is not null) return _genome;
         var chromosomes = new List<KeyValuePair<string, string>>();
         string? name = null;
         var sb = new System.Text.StringBuilder();
@@ -74,28 +74,32 @@ public class EpigeneticsAnalyzer_BismarkMainOutputs_Tests
             else sb.Append(line.Trim());
         }
         chromosomes.Add(new(name!, sb.ToString()));
-        return _genome = new BisulfiteGenome(chromosomes);
+        return new BisulfiteGenome(chromosomes);
     }
 
-    internal static List<BisulfiteReadInput> Reads()
+    private static readonly Lazy<IReadOnlyList<BisulfiteReadInput>> _readsLazy = new(BuildReads, System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+    internal static IReadOnlyList<BisulfiteReadInput> Reads() => _readsLazy.Value;
+
+    private static IReadOnlyList<BisulfiteReadInput> BuildReads()
     {
-        if (_reads is not null) return _reads;
         var lines = Resource("bismark_aligner_reads.fq").Split('\n');
         var reads = new List<BisulfiteReadInput>();
         for (int i = 0; i + 3 < lines.Length; i += 4)
             reads.Add(new BisulfiteReadInput(lines[i][1..], lines[i + 1], lines[i + 3]));
-        return _reads = reads;
+        return reads;
     }
 
-    internal static List<BisulfitePairInput> Pairs()
+    private static readonly Lazy<IReadOnlyList<BisulfitePairInput>> _pairsLazy = new(BuildPairs, System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+    internal static IReadOnlyList<BisulfitePairInput> Pairs() => _pairsLazy.Value;
+
+    private static IReadOnlyList<BisulfitePairInput> BuildPairs()
     {
-        if (_pairs is not null) return _pairs;
         var l1 = Resource("bismark_pairs_reads_1.fq").Split('\n');
         var l2 = Resource("bismark_pairs_reads_2.fq").Split('\n');
         var pairs = new List<BisulfitePairInput>();
         for (int i = 0; i + 3 < l1.Length; i += 4)
             pairs.Add(new BisulfitePairInput(l1[i][1..], l1[i + 1], l2[i + 1], l1[i + 3], l2[i + 3]));
-        return _pairs = pairs;
+        return pairs;
     }
 
     // run -> (alignment options, SAM options, command line, whether the run is paired)

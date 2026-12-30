@@ -2195,7 +2195,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.BinarizeReadCounts",
     "docPath": "docs/mcp/tools/annotation/binarize_read_counts.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L650"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L648"
   },
   {
     "tool": "bismark_alignment_report",
@@ -2209,7 +2209,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.ConvertBismarkToBedGraph",
     "docPath": "docs/mcp/tools/annotation/bismark_bedgraph.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L560"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L535"
   },
   {
     "tool": "bismark_cytosine_report",
@@ -2230,7 +2230,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.ToBismarkCallFiles, `EpigeneticsAnalyzer.GenerateExtractorFiles`",
     "docPath": "docs/mcp/tools/annotation/bismark_methylation_extractor_files.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L595"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L591"
   },
   {
     "tool": "bismark_nucleotide_coverage",
@@ -2657,14 +2657,14 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateDnamTelomereLength",
     "docPath": "docs/mcp/tools/annotation/dnam_telomere_length.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L234"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L233"
   },
   {
     "tool": "dunedin_pace",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateDunedinPace",
     "docPath": "docs/mcp/tools/annotation/dunedin_pace.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L643"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L642"
   },
   {
     "tool": "enrichment_score",
@@ -2692,7 +2692,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.EvalSubset",
     "docPath": "docs/mcp/tools/annotation/eval_chromatin_subset.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L359"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L347"
   },
   {
     "tool": "fickett_scan",
@@ -2727,7 +2727,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.FilterNonConversion",
     "docPath": "docs/mcp/tools/annotation/filter_non_converted_reads.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L389"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L364"
   },
   {
     "tool": "filter_svs",
@@ -3042,14 +3042,14 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateGrimAge",
     "docPath": "docs/mcp/tools/annotation/grimage.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L469"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L468"
   },
   {
     "tool": "grimage_acceleration",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateGrimAgeAcceleration",
     "docPath": "docs/mcp/tools/annotation/grimage_acceleration.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L526"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L525"
   },
   {
     "tool": "group_by_seed_family",
@@ -3070,7 +3070,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.HybridImputeClockMatrix",
     "docPath": "docs/mcp/tools/annotation/hybrid_impute_clock_matrix.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ClockReferenceMeans.cs#L136"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ClockReferenceMeans.cs#L133"
   },
   {
     "tool": "identify_cnvs",
@@ -3357,7 +3357,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.ChromHmmModel.DecodeLocus",
     "docPath": "docs/mcp/tools/annotation/predict_roadmap_chromatin_state.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L272"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L270"
   },
   {
     "tool": "predict_sift",
@@ -3462,7 +3462,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.SegmentChromatinStates",
     "docPath": "docs/mcp/tools/annotation/segment_chromatin_states.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L486"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L484"
   },
   {
     "tool": "segment_copy_number",
@@ -3553,7 +3553,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateZhangElasticNetAges",
     "docPath": "docs/mcp/tools/annotation/zhang_epigenetic_age.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L278"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L277"
   },
   {
     "tool": "agp_component_type_of",

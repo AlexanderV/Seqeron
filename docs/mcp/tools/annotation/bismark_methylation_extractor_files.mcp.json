@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.ToBismarkCallFiles",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L595",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L591",
   "description": "Builds the context files of bismark_methylation_extractor. Without perRead (aggregated mode): CpG_context_<sample>.txt, CHG_context_<sample>.txt, CHH_context_<sample>.txt, in the order the extractor hands them to bismark2bedGraph, from per-chromosome methylation sites such as the output of methylation_from_bisulfite_reads: every site gives one aggregated call row (chromosome, 1-based position = 0-based site position + 1, methylated = round(level x coverage), unmethylated = coverage - methylated); contexts without sites are omitted; other site types are ignored; pass the files as callFiles to bismark_bedgraph. With perRead = true: the raw files of the script (v0.24.2) for reads (or pairs) aligned like align_bisulfite_reads / align_bisulfite_read_pairs against referenceChromosomes — the per-read context files (read id, + methylated / - unmethylated, chromosome, 1-based position, call Z/z X/x H/h, in sequencing order; header line 'Bismark methylation extractor version v0.24.2' unless noHeader; strand-specific CpG_OT_ ... files, one file per context with comprehensive, Non_CpG_* with mergeNonCpG; empty files are not produced; with gzip the file is gzip compressed, given as Base64), <input>_splitting_report.txt and <input>.M-bias.txt, with the --ignore / --ignore_3prime (and _r2) trims and --include_overlap. Give exactly one of reads or pairs.",
   "inputSchema": {
     "type": "object",

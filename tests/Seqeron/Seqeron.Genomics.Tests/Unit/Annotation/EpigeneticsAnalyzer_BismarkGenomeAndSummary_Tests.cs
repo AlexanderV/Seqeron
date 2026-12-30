@@ -67,6 +67,15 @@ public class EpigeneticsAnalyzer_BismarkGenomeAndSummary_Tests
     }
 
     [Test]
+    public void ConvertGenomeFiles_LongS_U017F_BecomesN_LikeEveryNonAcgtLetter()   // R6-A8: Perl uc() is byte-ASCII
+    {
+        var longS = EpigeneticsAnalyzer.ConvertGenomeFiles([new EpigeneticsAnalyzer.GenomeFastaFile("g.fa", ">c\nACG\u017fT\n")]);
+        var n = EpigeneticsAnalyzer.ConvertGenomeFiles([new EpigeneticsAnalyzer.GenomeFastaFile("g.fa", ">c\nACGNT\n")]);
+        Assert.That(longS.Files.Select(f => f.Text), Is.EqualTo(n.Files.Select(f => f.Text)));
+        Assert.That(longS.TotalCT, Is.EqualTo(n.TotalCT));
+    }
+
+    [Test]
     public void ConvertGenomeFiles_Validation()
     {
         Assert.Multiple(() =>

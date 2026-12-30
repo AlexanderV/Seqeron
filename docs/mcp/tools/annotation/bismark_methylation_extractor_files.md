@@ -18,7 +18,7 @@ Builds the context files of bismark_methylation_extractor. Without perRead (aggr
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L595](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L595)
+- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L591](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L591)
 - Algorithm: [Bisulfite_Sequencing_Analysis.md](../../../algorithms/Epigenetics/Bisulfite_Sequencing_Analysis.md)
 
 ## Input Schema

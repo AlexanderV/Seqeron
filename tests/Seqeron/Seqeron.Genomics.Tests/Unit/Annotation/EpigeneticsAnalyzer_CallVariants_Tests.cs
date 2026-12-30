@@ -207,6 +207,15 @@ public class EpigeneticsAnalyzer_CallVariants_Tests
     }
 
     [Test]
+    public void AddMdTags_LongS_U017F_IsNotIupacS()   // R6-A8: ToUpperInvariant('\u017f') == 'S' made a read 'S' match a reference 'U+017F'
+    {
+        var reference = new Dictionary<string, string> { ["c"] = "ACG\u017f" };
+        var sam = new[] { "r\t0\tc\t1\t60\t4M\t*\t0\t0\tACGS\tIIII" };
+        Assert.That(EpigeneticsAnalyzer.AddMdTags(sam, reference)[0], Does.EndWith("MD:Z:3\u017f0"));
+        Assert.That(EpigeneticsAnalyzer.AddMdTags(sam, new Dictionary<string, string> { ["c"] = "ACGS" })[0], Does.EndWith("MD:Z:4"));
+    }
+
+    [Test]
     public void AddMdTags_UnknownReference_Throws()
     {
         var sam = new[] { "r\t0\tchrX\t1\t60\t4M\t*\t0\t0\tACGT\tIIII" };

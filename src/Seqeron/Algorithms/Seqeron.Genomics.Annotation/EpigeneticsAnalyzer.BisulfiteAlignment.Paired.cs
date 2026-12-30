@@ -370,7 +370,7 @@ public static partial class EpigeneticsAnalyzer
         new(reverse ? SequenceExtensions.ReverseComplementAcgt(read, null, foldCase: true) : read, local, ReverseStrand: bottom)
         {
             ComplementaryStrand = strand is BisulfiteStrand.CTOT or BisulfiteStrand.CTOB,
-            Qualities = reverse && quality is not null ? new string(quality.Reverse().ToArray()) : quality,
+            Qualities = reverse && quality is not null ? SequenceExtensions.ReverseSequence(quality) : quality,
             Cigar = cigar,
         };
 

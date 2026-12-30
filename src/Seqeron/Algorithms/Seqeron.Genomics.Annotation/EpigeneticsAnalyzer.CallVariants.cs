@@ -486,7 +486,7 @@ public static partial class EpigeneticsAnalyzer
                     }
                     else
                     {
-                        md.Append(matches.ToString(CultureInfo.InvariantCulture)).Append(char.ToUpperInvariant(reference[x + j]));
+                        md.Append(matches.ToString(CultureInfo.InvariantCulture)).Append(SequenceCase.ToUpperAscii(reference[x + j]));
                         matches = 0;
                     }
                 }
@@ -500,7 +500,7 @@ public static partial class EpigeneticsAnalyzer
                 md.Append(matches.ToString(CultureInfo.InvariantCulture)).Append('^');
                 int j = 0;
                 for (; j < length && x + j < reference.Length && reference[x + j] != '\0'; j++)
-                    md.Append(char.ToUpperInvariant(reference[x + j]));
+                    md.Append(SequenceCase.ToUpperAscii(reference[x + j]));
                 matches = 0;
                 x += j;
                 outOfReference = j < length;

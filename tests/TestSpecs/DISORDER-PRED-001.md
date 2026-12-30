@@ -78,7 +78,7 @@
 | INV-2 | All DisorderScore values ∈ [0, 1] | Yes | Normalized TOP-IDP averaging (inherently [0,1]) |
 | INV-3 | OverallDisorderContent ∈ [0, 1] | Yes | Fraction definition |
 | INV-4 | MeanDisorderScore ∈ [0, 1] | Yes | Average of normalized values ∈ [0, 1] |
-| INV-5 | Case invariance: upper == lower results | Yes | Implementation ToUpperInvariant |
+| INV-5 | Case invariance: upper == lower results | Yes | Implementation `SequenceCase.ToUpperAscii` (ASCII-only, U+017F is not `S`) |
 | INV-6 | DisorderPromoting ∪ OrderPromoting ∪ Ambiguous = all 20 AA | Yes | Dunker et al. (2001): 8+8+4=20 |
 | INV-7 | Empty sequence → empty result (no predictions, no regions) | Yes | Standard edge case |
 

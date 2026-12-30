@@ -569,7 +569,7 @@ public static partial class EpigeneticsAnalyzer
         int mapq = BismarkMapq(BismarkMinScore(options, read.Length), best.Score, secondBest, options.Local);
 
         string orientedRead = best.Reverse ? SequenceExtensions.ReverseComplementAcgt(read, null, foldCase: true) : read;
-        string? orientedQuality = best.Reverse && quality is not null ? new string(quality.Reverse().ToArray()) : quality;
+        string? orientedQuality = best.Reverse && quality is not null ? SequenceExtensions.ReverseSequence(quality) : quality;
         var bisulfiteRead = new BisulfiteRead(orientedRead, best.Local, ReverseStrand: bottom)
         {
             ComplementaryStrand = strand is BisulfiteStrand.CTOT or BisulfiteStrand.CTOB,
@@ -596,7 +596,7 @@ public static partial class EpigeneticsAnalyzer
     private static string OrientedQualities(string? quality, int length, bool reverse)
     {
         string q = quality ?? new string('I', length);
-        return reverse ? new string(q.Reverse().ToArray()) : q;
+        return reverse ? SequenceExtensions.ReverseSequence(q) : q;
     }
 
     // Bismark --non_bs_mm (XA:Z / XB:Z): the alignment score without the gap penalties, expressed as mismatches (6 per mismatch, 1 per N).

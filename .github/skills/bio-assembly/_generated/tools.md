@@ -10,6 +10,7 @@
 | `alphabet_pwm_score_thresholds` | Analysis | `AlphabetPositionWeightMatrix.ScoreDistribution` | [doc](../../../../docs/mcp/tools/analysis/alphabet_pwm_score_thresholds.md) |
 | `analyze_gc_content` | Analysis | `GcSkewCalculator.AnalyzeGcContent` | [doc](../../../../docs/mcp/tools/analysis/analyze_gc_content.md) |
 | `analyze_kmers` | Analysis | `KmerAnalyzer.AnalyzeKmers` | [doc](../../../../docs/mcp/tools/analysis/analyze_kmers.md) |
+| `assemble_spades_hmm` | Analysis | `SequenceAssembler.AssembleDeBruijnSpadesHmm` | [doc](../../../../docs/mcp/tools/analysis/assemble_spades_hmm.md) |
 | `at_skew` | Analysis | `GcSkewCalculator.CalculateAtSkew` | [doc](../../../../docs/mcp/tools/analysis/at_skew.md) |
 | `base_pair_type` | Analysis | `RnaSecondaryStructure.GetBasePairType` | [doc](../../../../docs/mcp/tools/analysis/base_pair_type.md) |
 | `bulge_loop_energy` | Analysis | `RnaSecondaryStructure.CalculateBulgeLoopEnergy` | [doc](../../../../docs/mcp/tools/analysis/bulge_loop_energy.md) |
@@ -125,6 +126,7 @@
 | `predict_disorder_domains` | Analysis | `DisorderPredictor.PredictDisorderDomains` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder_domains.md) |
 | `predict_disorder_metapredict` | Analysis | `DisorderPredictor.PredictMetapredict` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder_metapredict.md) |
 | `predict_disorder_metapredict_fasta` | Analysis | `DisorderPredictor.PredictMetapredictFasta` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder_metapredict_fasta.md) |
+| `predict_dynamine` | Analysis | `DisorderPredictor.PredictDynaMine` | [doc](../../../../docs/mcp/tools/analysis/predict_dynamine.md) |
 | `predict_espritz` | Analysis | `DisorderPredictor.PredictEspritz` | [doc](../../../../docs/mcp/tools/analysis/predict_espritz.md) |
 | `predict_foldindex` | Analysis | `DisorderPredictor.PredictFoldIndex` | [doc](../../../../docs/mcp/tools/analysis/predict_foldindex.md) |
 | `predict_globplot` | Analysis | `DisorderPredictor.PredictGlobPlot` | [doc](../../../../docs/mcp/tools/analysis/predict_globplot.md) |
@@ -146,6 +148,7 @@
 | `predict_plddt_fasta` | Analysis | `DisorderPredictor.PredictPlddtFasta` | [doc](../../../../docs/mcp/tools/analysis/predict_plddt_fasta.md) |
 | `predict_replication_origin` | Analysis | `GcSkewCalculator.PredictReplicationOrigin` | [doc](../../../../docs/mcp/tools/analysis/predict_replication_origin.md) |
 | `predict_rna_structure` | Analysis | `RnaSecondaryStructure.PredictStructure` | [doc](../../../../docs/mcp/tools/analysis/predict_rna_structure.md) |
+| `predict_ronn` | Analysis | `DisorderPredictor.PredictRonn` | [doc](../../../../docs/mcp/tools/analysis/predict_ronn.md) |
 | `predict_sigma70_promoters` | Analysis | `MotifFinder.PredictSigma70Promoters` | [doc](../../../../docs/mcp/tools/analysis/predict_sigma70_promoters.md) |
 | `predict_signal_peptide` | Analysis | `ProteinMotifFinder.PredictSignalPeptide` | [doc](../../../../docs/mcp/tools/analysis/predict_signal_peptide.md) |
 | `predict_transmembrane_helices` | Analysis | `ProteinMotifFinder.PredictTransmembraneHelices` | [doc](../../../../docs/mcp/tools/analysis/predict_transmembrane_helices.md) |

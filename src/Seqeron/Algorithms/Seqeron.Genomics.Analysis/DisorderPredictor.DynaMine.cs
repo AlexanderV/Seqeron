@@ -46,9 +46,7 @@ public static partial class DisorderPredictor
 
     private static Dictionary<(DynaMineType, int), DynaMineModel> LoadDynaMineModels()
     {
-        var asm = typeof(DisorderPredictor).Assembly;
-        string name = asm.GetManifestResourceNames().Single(n => n.EndsWith("dynamine_models.txt", StringComparison.Ordinal));
-        using var reader = new StreamReader(asm.GetManifestResourceStream(name)!, Encoding.UTF8);
+        using var reader = new StreamReader(EmbeddedResource.OpenBySuffix(typeof(DisorderPredictor), "dynamine_models.txt"), Encoding.UTF8);
         var models = new Dictionary<(DynaMineType, int), DynaMineModel>();
         (DynaMineType, int) key = default;
         double bias = 0;
@@ -109,7 +107,7 @@ public static partial class DisorderPredictor
     {
         ArgumentNullException.ThrowIfNull(sequence);
         if (!Enum.IsDefined(type)) throw new ArgumentOutOfRangeException(nameof(type), type, "Unknown DynaMine prediction type.");
-        var residues = sequence.Where(c => c > ' ').Select(char.ToUpperInvariant).ToArray();
+        var residues = sequence.Where(c => c > ' ').Select(SequenceCase.ToUpperAscii).ToArray();
         if (residues.Length < 5) throw new ArgumentException("DynaMine predicts nothing for fewer than 5 residues.", nameof(sequence));
 
         int window = forceWindow ?? DynaMineAutomaticWindow(residues.Length);
