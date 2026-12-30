@@ -1224,6 +1224,18 @@ public record PlddtResult(double[] Scores, string Scale);
 /// <summary>Result of <c>predict_foldindex</c>: the window, the FoldIndex of the window centred on each residue (null where the window does not fit) and the unfolded regions (runs of negative values; 0-based, half-open).</summary>
 public record FoldIndexToolResult(int Window, double?[] Scores, DisorderSpanItem[] Unfolded);
 
+/// <summary>One compositional-bias region of <c>predict_compositional_bias_flps</c> (fLPS row; 1-based inclusive positions of the analysed residues).</summary>
+public record CompositionalBiasRegionItem(
+    int Start, int End, int ResidueCount, double Log10PValue, double PValue, string Signature, double SumLog10PValue,
+    int CoreStart, int CoreEnd, string Core, string NTermContext, string Sequence, string CTermContext);
+
+/// <summary>fLPS result of one sequence: SINGLE, MULTIPLE and WHOLE biases.</summary>
+public record CompositionalBiasSequenceItem(
+    string Name, int Length, CompositionalBiasRegionItem[] Single, CompositionalBiasRegionItem[] Multiple, CompositionalBiasRegionItem[] Whole);
+
+/// <summary>Result of <c>predict_compositional_bias_flps</c>: the sequences and the text fLPS would print for them in the chosen format.</summary>
+public record CompositionalBiasToolResult(CompositionalBiasSequenceItem[] Sequences, string Output);
+
 /// <summary>Result of <c>predict_isunstruct</c>: per-residue probability of being unstructured, the 'P' (tag pattern) flags and the program's state call (probability above 0.5).</summary>
 public record IsUnstructToolResult(double[] Probabilities, bool[] InPattern, bool[] Unstructured);
 

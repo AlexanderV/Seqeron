@@ -202,6 +202,17 @@ below are those recorded in the per-file notes; checksums are of the files as em
 | What Seqeron added | The C# evaluator and validation against the program's own outputs. |
 | Removal path | Delete `DisorderPredictor.IsUnstruct.cs` and its tests / MCP tool, or make the constants caller-supplied. |
 
+### 16. fLPS tables — `Resources/Flps/tables.h`
+
+| | |
+|---|---|
+| What | Byte-identical copy of `src/tables.h` of the fLPS package: `logfactorial[0..20000]` (log10 n!, six digits) and the minimum-count tables for the domains and the equal background. |
+| Authors, citation | Paul Martin Harrison; Harrison PM (2017) BMC Bioinformatics 18:476. |
+| Origin | `codeload.github.com/pmharrison/flps/tar.gz/refs/heads/master`, `fLPS.tar.gz`; SHA-256 `24c60acdaea0c635fa9d3b84e5a80ad5e12710fdee99d7fd88b79693757ae040`. Retrieved 2026-12-30. |
+| Licence status as found | 3-clause BSD, Copyright 2017 Paul Martin Harrison (`Resources/Flps/LICENSE.txt`, packed under `third-party/Flps/`); compatible with the MIT repository, notice retained. |
+| What Seqeron added | Parser and the C# port of `fLPS.c` (`DisorderPredictor.Fps*.cs`). |
+| Removal path | Delete the folder and the port; the tables are not reproducible from a composition. |
+
 ### 15. Ported algorithms with no bundled data
 
 `FindCpGIslandsEmboss` follows EMBOSS `newcpgreport` / `cpgplot` (GPL, read in F89) and the Gardiner-Garden / Frommer and Takai-Jones

@@ -29,6 +29,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "predict_disorder_domains",
         "predict_plddt",
         "predict_foldindex",
+        "predict_compositional_bias_flps",
         "predict_isunstruct",
         "predict_dynamine",
         "predict_ronn",

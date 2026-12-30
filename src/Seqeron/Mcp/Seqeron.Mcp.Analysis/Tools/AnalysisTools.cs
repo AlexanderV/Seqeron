@@ -3985,6 +3985,54 @@ public partial class AnalysisTools
             result.Unfolded.Select(d => new DisorderSpanItem(d.Start, d.End)).ToArray());
     }
 
+    [McpServerTool(Name = "predict_compositional_bias_flps", Title = "Compositional bias — fLPS (Harrison 2017)", ReadOnly = true)]
+    [Description("fLPS (Harrison 2017, BMC Bioinformatics 18:476; port of fLPS.c, BSD-3): low-probability subsequences of single-residue (SINGLE), multiple-residue (MULTIPLE, merged) and whole-sequence (WHOLE) compositional bias with binomial P-values against a background composition (SCOP domains, equal 0.05 or a user composition), windows 15-500 by default (-m, -M), P-value threshold 1e-3 (-t). Accepts one sequence or FASTA text (several records); only the letters ACDEFGHIKLMNPQRSTVWXY count, other characters are dropped as in fLPS; input is curtailed to 20,000 characters. output: short (default), long or masked reproduces the program's text. Out-of-range windows / thresholds are replaced by the defaults as fLPS does.")]
+    public static CompositionalBiasToolResult PredictCompositionalBiasFlps(
+        [Description("Protein sequence or FASTA text (several records allowed).")] string sequence,
+        [Description("Output format of 'output': short (default), long or masked.")] string outputFormat = "short",
+        [Description("Minimum window (fLPS -m, 5-1000, default 15).")] int minWindow = 15,
+        [Description("Maximum window (fLPS -M, 5-1000, default 500).")] int maxWindow = 500,
+        [Description("Binomial P-value threshold (fLPS -t, > 0, at most 0.001; default 0.001).")] double pValueThreshold = 1e-3,
+        [Description("Background composition: domains (default), equal, or user (then userComposition is required).")] string background = "domains",
+        [Description("For background=user: composition file text, one 'residue frequency' per line (as the COMPOSITION.awk output); residues not listed keep the domain frequency.")] string? userComposition = null,
+        [Description("Only SINGLE biases (fLPS -s): no merging, no WHOLE (default false).")] bool singleResidueOnly = false,
+        [Description("Header and footer lines in 'output' (fLPS -d, default false).")] bool headerFooter = false)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        var format = outputFormat?.Trim().ToLowerInvariant() switch
+        {
+            "short" => DisorderPredictor.CompositionalBiasFormat.Short,
+            "long" => DisorderPredictor.CompositionalBiasFormat.Long,
+            "masked" => DisorderPredictor.CompositionalBiasFormat.Masked,
+            _ => throw new ArgumentException($"Unknown output format '{outputFormat}': use short, long or masked.", nameof(outputFormat)),
+        };
+        var bg = background?.Trim().ToLowerInvariant() switch
+        {
+            "domains" => DisorderPredictor.CompositionalBiasBackground.Domains,
+            "equal" => DisorderPredictor.CompositionalBiasBackground.Equal,
+            "user" => DisorderPredictor.CompositionalBiasBackground.User,
+            _ => throw new ArgumentException($"Unknown background '{background}': use domains, equal or user.", nameof(background)),
+        };
+        if (bg == DisorderPredictor.CompositionalBiasBackground.User && string.IsNullOrWhiteSpace(userComposition))
+            throw new ArgumentException("background=user requires userComposition.", nameof(userComposition));
+        if (!(pValueThreshold > 0))
+            throw new ArgumentOutOfRangeException(nameof(pValueThreshold), "The P-value threshold must be above 0.");
+
+        var options = new DisorderPredictor.FlpsOptions(minWindow, maxWindow, pValueThreshold, bg,
+            bg == DisorderPredictor.CompositionalBiasBackground.User ? DisorderPredictor.ParseCompositionalBiasComposition(userComposition!) : null,
+            singleResidueOnly);
+        var results = DisorderPredictor.DetectCompositionalBiasFasta(sequence, options);
+
+        static CompositionalBiasRegionItem[] Items(IEnumerable<DisorderPredictor.CompositionalBiasRegion> regions) => regions
+            .Select(r => new CompositionalBiasRegionItem(r.Start, r.End, r.ResidueCount, r.Log10PValue, r.PValue, r.Signature, r.SumLog10PValue,
+                r.CoreStart, r.CoreEnd, r.Core, r.NTermContext, r.Sequence, r.CTermContext))
+            .ToArray();
+        return new CompositionalBiasToolResult(
+            results.Select(r => new CompositionalBiasSequenceItem(r.Name, r.Length, Items(r.Single), Items(r.Multiple), Items(r.Whole))).ToArray(),
+            DisorderPredictor.FormatCompositionalBias(results, format, headerFooter));
+    }
+
     [McpServerTool(Name = "predict_isunstruct", Title = "Disorder — IsUnstruct (Ising model)", ReadOnly = true)]
     [Description("IsUnstruct 2.02 (Lobanov & Galzitskaya 2011): probability that each residue is unstructured from an exact one-dimensional Ising-chain partition function (residue-specific energies, state-change coupling, terminus terms, 171 expression-tag / linker patterns scored as structured-to-be-excluded). 'unstructured' is probability > 0.5 as the program's 'U'. patterns: all (default), hisTagOnly, none (program option -use_pattern 2 / 1 / 0).")]
     public static IsUnstructToolResult PredictIsUnstruct(

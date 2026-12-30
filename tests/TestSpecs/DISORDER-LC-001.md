@@ -182,6 +182,12 @@
 
 ---
 
+### 5.7 fLPS (audit R6-A2, F204)
+
+`DisorderPredictor_Flps_Tests` (class of the same unit): F1 17 option-set oracle tests (byte-identical program text on 130 sequences: short / long / masked, `-s`, `-d`, equal, user composition, `-m` / `-M` / `-t`, out-of-range options reset), F2 3 published-example tests (30 real sequences, up to the rank column), F3 embedded-table spot values, F4 small cases locked from the program (poly-S 50 and 400, FASTA reading rules, empty input, masked line layout, dropped characters, curtailment 19,999 / 19,672), F5 closed forms (all-success binomial, user / equal composition), F6 guards. MCP: `CompositionalBiasFlpsMcpTests` (3). Deviations of the port: see the algorithm doc section 7.4.
+
+---
+
 ## 6. Assumption Register
 
 **Total assumptions:** 0 (the former region-label assumption was removed, F176)
