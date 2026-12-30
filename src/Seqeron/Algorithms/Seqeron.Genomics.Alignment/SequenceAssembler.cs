@@ -1382,6 +1382,14 @@ public static partial class SequenceAssembler
 
     private static char CoreComplement(char c) => c < 128 ? AsciiComplement[c] : SequenceExtensions.GetComplementBase(c);
 
+    /// <summary>The 32 bit pairs of a word in reverse order (nucleotide order of a 2-bit packed k-mer).</summary>
+    private static ulong ReverseBitPairs(ulong x)
+    {
+        x = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x);
+        x = ((x & 0x0F0F0F0F0F0F0F0FUL) << 4) | ((x >> 4) & 0x0F0F0F0F0F0F0F0FUL);
+        return ((x & 0x3333333333333333UL) << 2) | ((x >> 2) & 0x3333333333333333UL);
+    }
+
     /// <summary>The sign of <c>string.CompareOrdinal(s, ReverseComplement(s))</c>, without building the reverse complement.</summary>
     private static int CompareToReverseComplement(string s)
     {

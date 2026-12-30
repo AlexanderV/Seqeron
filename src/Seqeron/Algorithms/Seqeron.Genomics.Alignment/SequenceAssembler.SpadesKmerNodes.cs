@@ -1,4 +1,3 @@
-using System.Buffers.Binary;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 
@@ -138,12 +137,7 @@ public static partial class SequenceAssembler
             {
                 var words = new ulong[_width];
                 for (int i = 0; i < _width; i++)
-                {
-                    ulong x = BinaryPrimitives.ReverseEndianness(_packed[v * _width + i]);
-                    x = ((x & 0x0F0F0F0F0F0F0F0FUL) << 4) | ((x >> 4) & 0x0F0F0F0F0F0F0F0FUL);
-                    words[i] = ((x & 0x3333333333333333UL) << 2) | ((x >> 2) & 0x3333333333333333UL);
-                }
-
+                    words[i] = ReverseBitPairs(_packed[v * _width + i]);
                 return words;
             }
 

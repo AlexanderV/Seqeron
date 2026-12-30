@@ -236,16 +236,17 @@ public static partial class SequenceAssembler
             var indexed = _indexedKmers;
             var placement = new (int Segment, (ulong High, ulong Low) Hash)[indexed.Count];
             int count = _kmerIndexSegments;
-            Parallel.ForEach(Partitioner.Create(0, indexed.Count, Math.Max(1, indexed.Count / (4 * Environment.ProcessorCount))), range =>
-            {
-                Span<byte> bytes = stackalloc byte[32];
-                for (int x = range.Item1; x < range.Item2; x++)
+            if (indexed.Count > 0)        // a range partitioner refuses an empty range
+                Parallel.ForEach(Partitioner.Create(0, indexed.Count, Math.Max(1, indexed.Count / (4 * Environment.ProcessorCount))), range =>
                 {
-                    var words = SpadesKmerIndexOrder.Words(indexed[x]);
-                    for (int i = 0; i < words.Length; i++) BinaryPrimitives.WriteUInt64LittleEndian(bytes[(i * 8)..], words[i]);
-                    placement[x] = (SpadesKmerIndexOrder.Segment(words, count), SpadesKmerIndexOrder.Xxh3_128(bytes[..(words.Length * 8)]));
-                }
-            });
+                    Span<byte> bytes = stackalloc byte[32];
+                    for (int x = range.Item1; x < range.Item2; x++)
+                    {
+                        var words = SpadesKmerIndexOrder.Words(indexed[x]);
+                        for (int i = 0; i < words.Length; i++) BinaryPrimitives.WriteUInt64LittleEndian(bytes[(i * 8)..], words[i]);
+                        placement[x] = (SpadesKmerIndexOrder.Segment(words, count), SpadesKmerIndexOrder.Xxh3_128(bytes[..(words.Length * 8)]));
+                    }
+                });
 
             var segments = new Dictionary<int, List<int>>();
             for (int x = 0; x < placement.Length; x++)

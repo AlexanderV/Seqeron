@@ -309,7 +309,7 @@ public static partial class GenomeAssemblyAnalyzer
 
         /// <summary>
         /// <c>CSeqMaskerOstatOptBin::write_out</c> (<c>-sformat obinary</c> + <c>-smem</c>). <paramref name="bitArray"/>
-        /// = the cache bit array of <c>use_ba</c> (true for <c>-mk_counts</c>, false for <c>-convert</c>).
+        /// = the cache bit array of <c>use_ba</c> (the 2.12.0 binary writes it for <c>-mk_counts</c> and for <c>-convert</c>: its files equal these with true).
         /// </summary>
         /// <exception cref="NotSupportedException">The file exceeds one byte array; use <see cref="WriteTo"/>.</exception>
         public byte[] ToOBinary(int smemMb = 512, bool bitArray = true) => ToBytes(WindowMaskerCountsFormat.OBinary, smemMb, bitArray);
