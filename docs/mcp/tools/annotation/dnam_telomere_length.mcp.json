@@ -1,0 +1,82 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "dnam_telomere_length",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CalculateDnamTelomereLength",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L234",
+  "description": "DNA-methylation estimator of leukocyte telomere length, DNAmTL (Lu et al. 2019, Aging 11:5895): 7.924780053 + sum coef * beta over 140 CpGs, in kilobases (no transform). Missing (absent or NaN) CpGs are imputed by default with the Sesame blood medians as biolearn (referenceSet 'sesame_epic' for EPIC-array data, or referenceMeans).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "methylationAtClockCpGs": {
+        "description": "Methylation values at the clock CpGs (CpG ID to beta 0..1)",
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        }
+      },
+      "missingCpGHandling": {
+        "description": "Missing CpGs: 'ImputeReferenceMeans' (default), 'Throw' or 'Skip' (= beta 0, not a published procedure)",
+        "type": "string"
+      },
+      "referenceMeans": {
+        "description": "Reference mean beta per CpG for imputation (overrides referenceSet)",
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": {
+          "type": "number"
+        }
+      },
+      "referenceSet": {
+        "description": "Built-in imputation reference: 'sesame450k' (default, as biolearn) or 'sesame_epic'",
+        "type": "string"
+      }
+    },
+    "required": [
+      "methylationAtClockCpGs"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "telomereLengthKb": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "telomereLengthKb"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Methylation map cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Unknown missingCpGHandling / referenceSet value"
+    },
+    {
+      "code": 1001,
+      "message": "A clock CpG is missing and missingCpGHandling is 'Throw'"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One CpG with Skip handling (beta 0.5 at cg05528516, coefficient -0.034901855)",
+      "input": {
+        "methylationAtClockCpGs": {
+          "cg05528516": 0.5
+        },
+        "missingCpGHandling": "Skip"
+      },
+      "output": {
+        "telomereLengthKb": 7.9073291255
+      }
+    }
+  ]
+}

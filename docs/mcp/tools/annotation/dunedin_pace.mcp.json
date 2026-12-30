@@ -1,0 +1,76 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "dunedin_pace",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CalculateDunedinPace",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L643",
+  "description": "DunedinPACE pace of aging (Belsky et al. 2022) of a cohort as the official PACEProjector: requires the proportion of the 173 model and 20,000 gold-standard probes, adds absent gold-standard probes with their gold mean, removes samples with too many missing probes, imputes probes missing in a few samples with the cohort mean and in many with the Dunedin model mean, quantile-normalises every sample to the gold-standard means and returns -1.9498585554021499 + sum weight * beta. EPICv2 replicate suffixes (TC / BC) are averaged and the proportion lowered to 0.7. The score depends on the cohort: pass whole cohorts. Null = NA.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "samples": {
+        "description": "One probe ID to beta map per sample (whole array; NaN or absent = missing)",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "proportionOfProbesRequired": {
+        "description": "Minimum proportion of probes required (package default 0.8)",
+        "type": "number"
+      }
+    },
+    "required": [
+      "samples"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "pace": {
+        "type": "array",
+        "items": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "required": [
+      "pace"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "samples must hold at least one non-null sample"
+    },
+    {
+      "code": 1001,
+      "message": "proportionOfProbesRequired must lie in (0, 1]"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One sample with a single probe: far below the required proportion, so NA",
+      "input": {
+        "samples": [
+          {
+            "cg1": 0.1
+          }
+        ]
+      },
+      "output": {
+        "pace": [
+          null
+        ]
+      }
+    }
+  ]
+}

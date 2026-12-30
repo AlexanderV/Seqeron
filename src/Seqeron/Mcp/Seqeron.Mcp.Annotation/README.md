@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **206 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **211 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Annotation
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Annotation"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (206)
+## Tools (211)
 
 | Tool | Description |
 |------|-------------|
@@ -185,3 +185,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `test_differential_splicing_by_rank` | Rank test of differential splicing between two conditions. |
 | `test_differential_splicing_by_likelihood_ratio` | Test of differential splicing from junction read counts. |
 | `test_isoform_switching` | Find isoform switches between two conditions with replicates and test them. |
+| `dnam_telomere_length` | DNA-methylation estimator of leukocyte telomere length, DNAmTL (Lu et al. 2019, Aging 11:5895): 7.924780053 + sum coef * beta over 140 CpGs, in kilobases (no transform). Missing (absent or NaN) CpGs are imputed by default with the Sesame blood medians as biolearn (referenceSet 'sesame_epic' for EPIC-array data, or referenceMeans). |
+| `grimage` | DNAmGrimAge (Lu 2019, version 'v1') or GrimAge2 (Lu 2022, 'v2', default) of one sample: DNAm surrogates of plasma proteins and pack-years (+ log CRP and log HbA1c in v2) from the CpG beta-values and the chronological age, then the Cox score COX = sum weight * (surrogates, age, female) calibrated to years, (COX - m_cox) / sd_cox * sd_age + m_age. Missing CpGs are imputed by default with the Sesame blood medians as biolearn. Clock Foundation / UCLA licence terms apply to commercial use. |
+| `grimage_acceleration` | AgeAccelGrim of a cohort: the residuals of DNAmGrimAge regressed on chronological age (ordinary least squares with intercept, as biolearn's GrimageModel). |
+| `dunedin_pace` | DunedinPACE pace of aging (Belsky et al. 2022) of a cohort as the official PACEProjector: requires the proportion of the 173 model and 20,000 gold-standard probes, adds absent gold-standard probes with their gold mean, removes samples with too many missing probes, imputes probes missing in a few samples with the cohort mean and in many with the Dunedin model mean, quantile-normalises every sample to the gold-standard means and returns -1.9498585554021499 + sum weight * beta. EPICv2 replicate suffixes (TC / BC) are averaged and the proportion lowered to 0.7. The score depends on the cohort: pass whole cohorts. Null = NA. |
+| `zhang_epigenetic_age` | DNAm age of a cohort by the Zhang et al. (2019, Genome Med 11:54) elastic-net predictor, exactly the authors' pred.R: a missing beta takes the mean of that CpG over the samples that have it (a CpG missing everywhere is dropped), every sample is standardised over ALL its CpGs (z-score), then 65.79295 + sum coef * z over the 514 clock CpGs found in the data (a missing clock CpG is skipped, as the script, unless missingCpGHandling is 'Throw'). Pass the whole array of every sample, not only the clock CpGs. Null = undefined (zero standard deviation). |

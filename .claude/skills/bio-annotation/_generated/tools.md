@@ -116,6 +116,7 @@
 | `multibranch_loop_energy` | Analysis | `RnaSecondaryStructure.CalculateMultibranchLoopEnergy` | [doc](../../../../docs/mcp/tools/analysis/multibranch_loop_energy.md) |
 | `oligo_analysis` | Analysis | `MotifFinder.DiscoverMotifs` | [doc](../../../../docs/mcp/tools/analysis/oligo_analysis.md) |
 | `parse_dot_bracket` | Analysis | `RnaSecondaryStructure.ParseDotBracket` | [doc](../../../../docs/mcp/tools/analysis/parse_dot_bracket.md) |
+| `percent_disorder` | Analysis | `DisorderPredictor.PercentDisorder` | [doc](../../../../docs/mcp/tools/analysis/percent_disorder.md) |
 | `predict_anchor2` | Analysis | `DisorderPredictor.PredictAnchor2` | [doc](../../../../docs/mcp/tools/analysis/predict_anchor2.md) |
 | `predict_chou_fasman` | Analysis | `SequenceStatistics.PredictSecondaryStructure` | [doc](../../../../docs/mcp/tools/analysis/predict_chou_fasman.md) |
 | `predict_coiled_coils` | Analysis | `ProteinMotifFinder.PredictCoiledCoils` | [doc](../../../../docs/mcp/tools/analysis/predict_coiled_coils.md) |
@@ -123,8 +124,11 @@
 | `predict_disorder` | Analysis | `DisorderPredictor.PredictDisorder` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder.md) |
 | `predict_disorder_domains` | Analysis | `DisorderPredictor.PredictDisorderDomains` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder_domains.md) |
 | `predict_disorder_metapredict` | Analysis | `DisorderPredictor.PredictMetapredict` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder_metapredict.md) |
+| `predict_disorder_metapredict_fasta` | Analysis | `DisorderPredictor.PredictMetapredictFasta` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder_metapredict_fasta.md) |
 | `predict_espritz` | Analysis | `DisorderPredictor.PredictEspritz` | [doc](../../../../docs/mcp/tools/analysis/predict_espritz.md) |
+| `predict_foldindex` | Analysis | `DisorderPredictor.PredictFoldIndex` | [doc](../../../../docs/mcp/tools/analysis/predict_foldindex.md) |
 | `predict_globplot` | Analysis | `DisorderPredictor.PredictGlobPlot` | [doc](../../../../docs/mcp/tools/analysis/predict_globplot.md) |
+| `predict_isunstruct` | Analysis | `DisorderPredictor.PredictIsUnstruct` | [doc](../../../../docs/mcp/tools/analysis/predict_isunstruct.md) |
 | `predict_iupred1` | Analysis | `DisorderPredictor.PredictIupred1` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred1.md) |
 | `predict_iupred2_glob` | Analysis | `DisorderPredictor.PredictIupred2Glob` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred2_glob.md) |
 | `predict_iupred2_long` | Analysis | `DisorderPredictor.PredictIupred2Long` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred2_long.md) |
@@ -133,11 +137,13 @@
 | `predict_iupred3_glob` | Analysis | `DisorderPredictor.PredictIupred3Glob` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred3_glob.md) |
 | `predict_iupred3_redox` | Analysis | `DisorderPredictor.PredictIupred3Redox` | [doc](../../../../docs/mcp/tools/analysis/predict_iupred3_redox.md) |
 | `predict_low_complexity_seg` | Analysis | `DisorderPredictor.PredictLowComplexityRegions` | [doc](../../../../docs/mcp/tools/analysis/predict_low_complexity_seg.md) |
+| `predict_metapredict_all` | Analysis | `DisorderPredictor.PredictMetapredictAll` | [doc](../../../../docs/mcp/tools/analysis/predict_metapredict_all.md) |
 | `predict_mobidb_lite_consensus` | Analysis | `DisorderPredictor.PredictMobiDbLiteConsensus` | [doc](../../../../docs/mcp/tools/analysis/predict_mobidb_lite_consensus.md) |
 | `predict_morfchibi` | Analysis | `DisorderPredictor.PredictMoRFchibi` | [doc](../../../../docs/mcp/tools/analysis/predict_morfchibi.md) |
 | `predict_morfs` | Analysis | `DisorderPredictor.PredictMoRFs` | [doc](../../../../docs/mcp/tools/analysis/predict_morfs.md) |
 | `predict_morfs_anchor2` | Analysis | `DisorderPredictor.PredictMoRFsAnchor2` | [doc](../../../../docs/mcp/tools/analysis/predict_morfs_anchor2.md) |
 | `predict_plddt` | Analysis | `DisorderPredictor.PredictPlddt` | [doc](../../../../docs/mcp/tools/analysis/predict_plddt.md) |
+| `predict_plddt_fasta` | Analysis | `DisorderPredictor.PredictPlddtFasta` | [doc](../../../../docs/mcp/tools/analysis/predict_plddt_fasta.md) |
 | `predict_replication_origin` | Analysis | `GcSkewCalculator.PredictReplicationOrigin` | [doc](../../../../docs/mcp/tools/analysis/predict_replication_origin.md) |
 | `predict_rna_structure` | Analysis | `RnaSecondaryStructure.PredictStructure` | [doc](../../../../docs/mcp/tools/analysis/predict_rna_structure.md) |
 | `predict_sigma70_promoters` | Analysis | `MotifFinder.PredictSigma70Promoters` | [doc](../../../../docs/mcp/tools/analysis/predict_sigma70_promoters.md) |
@@ -260,6 +266,8 @@
 | `differential_expression` | Annotation | `TranscriptomeAnalyzer.AnalyzeDifferentialExpression` | [doc](../../../../docs/mcp/tools/annotation/differential_expression.md) |
 | `differential_peaks` | Annotation | `EpigeneticsAnalyzer.CallDifferentialPeaks` | [doc](../../../../docs/mcp/tools/annotation/differential_peaks.md) |
 | `dinucleotide_shuffle` | Annotation | `MiRnaAnalyzer.DinucleotideShuffle` | [doc](../../../../docs/mcp/tools/annotation/dinucleotide_shuffle.md) |
+| `dnam_telomere_length` | Annotation | `EpigeneticsAnalyzer.CalculateDnamTelomereLength` | [doc](../../../../docs/mcp/tools/annotation/dnam_telomere_length.md) |
+| `dunedin_pace` | Annotation | `EpigeneticsAnalyzer.CalculateDunedinPace` | [doc](../../../../docs/mcp/tools/annotation/dunedin_pace.md) |
 | `enrichment_score` | Annotation | `TranscriptomeAnalyzer.CalculateEnrichmentScore` | [doc](../../../../docs/mcp/tools/annotation/enrichment_score.md) |
 | `epigenetic_age` | Annotation | `EpigeneticsAnalyzer.CalculateEpigeneticAge` | [doc](../../../../docs/mcp/tools/annotation/epigenetic_age.md) |
 | `epigenetic_age_cohort` | Annotation | `EpigeneticsAnalyzer.CalculateEpigeneticAgeCohort` | [doc](../../../../docs/mcp/tools/annotation/epigenetic_age_cohort.md) |
@@ -312,6 +320,8 @@
 | `genotype_sv` | Annotation | `StructuralVariantAnalyzer.GenotypeSV` | [doc](../../../../docs/mcp/tools/annotation/genotype_sv.md) |
 | `get_methylation_context` | Annotation | `EpigeneticsAnalyzer.GetMethylationContext` | [doc](../../../../docs/mcp/tools/annotation/get_methylation_context.md) |
 | `get_targetscan_parameters` | Annotation | `MiRnaAnalyzer.TryGetTargetScanPctParameters` | [doc](../../../../docs/mcp/tools/annotation/get_targetscan_parameters.md) |
+| `grimage` | Annotation | `EpigeneticsAnalyzer.CalculateGrimAge` | [doc](../../../../docs/mcp/tools/annotation/grimage.md) |
+| `grimage_acceleration` | Annotation | `EpigeneticsAnalyzer.CalculateGrimAgeAcceleration` | [doc](../../../../docs/mcp/tools/annotation/grimage_acceleration.md) |
 | `group_by_seed_family` | Annotation | `MiRnaAnalyzer.GroupBySeedFamily` | [doc](../../../../docs/mcp/tools/annotation/group_by_seed_family.md) |
 | `horvath_anti_transform` | Annotation | `EpigeneticsAnalyzer.HorvathAntiTransform` | [doc](../../../../docs/mcp/tools/annotation/horvath_anti_transform.md) |
 | `hybrid_impute_clock_matrix` | Annotation | `EpigeneticsAnalyzer.HybridImputeClockMatrix` | [doc](../../../../docs/mcp/tools/annotation/hybrid_impute_clock_matrix.md) |
@@ -383,5 +393,6 @@
 | `triplet_svm_decision_value` | Annotation | `MiRnaAnalyzer.TripletSvmDecisionValue` | [doc](../../../../docs/mcp/tools/annotation/triplet_svm_decision_value.md) |
 | `variant_statistics` | Annotation | `VariantCaller.CalculateStatistics` | [doc](../../../../docs/mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | Annotation | `VariantCaller.ToVcfLines` | [doc](../../../../docs/mcp/tools/annotation/variants_to_vcf.md) |
+| `zhang_epigenetic_age` | Annotation | `EpigeneticsAnalyzer.CalculateZhangElasticNetAges` | [doc](../../../../docs/mcp/tools/annotation/zhang_epigenetic_age.md) |
 
 <!-- END generated -->

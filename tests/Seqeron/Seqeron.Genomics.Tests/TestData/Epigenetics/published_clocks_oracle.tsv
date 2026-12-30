@@ -1,0 +1,135 @@
+# R5-A7 oracle rows: clock<TAB>case<TAB>value<TAB>reference. Inputs are the deterministic profiles of tools/review/oracles/B15/otherclocks/otherclocks_common.py (FNV-1a hash of 'cpg|sample').
+# biolearn 0.10.1 (linear clocks, GrimAge V1/V2 incl. AgeAccelGrim); PedBE.Md of kobor-lab (R 4.3.3); pred.R of qzhang314 (unmodified); PACEProjector of danbelsky/DunedinPACE (unmodified, preprocessCore 1.68.0 built from source).
+hannum	full0	104.96121703263162	biolearn
+hannum	full1	59.885888123442285	biolearn
+hannum	full2	37.34358706944799	biolearn
+hannum	miss450	80.58032304491745	biolearn
+hannum	missepic	79.31582304491745	biolearn
+weidner	full0	99.68203054806217	biolearn
+weidner	full1	127.28883604141882	biolearn
+weidner	full2	13.032684822473676	biolearn
+weidner	miss450	37.44671379017793	biolearn
+weidner	missepic	46.98551379017793	biolearn
+vidal_bralo	full0	53.448031486337996	biolearn
+vidal_bralo	full1	81.13288679411635	biolearn
+vidal_bralo	full2	55.425656049093234	biolearn
+vidal_bralo	miss450	53.04760991436243	biolearn
+vidal_bralo	missepic	52.81320991436243	biolearn
+lin	full0	93.34751936679079	biolearn
+lin	full1	143.76530930441194	biolearn
+lin	full2	-63.04164194038926	biolearn
+lin	miss450	32.67953544640779	biolearn
+lin	missepic	32.291880407307794	biolearn
+dnamtl	full0	6.949481723311507	biolearn
+dnamtl	full1	8.589449343119115	biolearn
+dnamtl	full2	9.316022670855475	biolearn
+dnamtl	miss450	8.066314253770583	biolearn
+dnamtl	missepic	8.085706702411583	biolearn
+grimage_v1	s0_DNAmGrimAge	148.84010994966815	biolearn
+grimage_v1	s0_AgeAccelGrim	-17.870221539294647	biolearn
+grimage_v1	s0_DNAmADM	751.2901264112505	biolearn
+grimage_v1	s0_DNAmB2M	6564714.849869243	biolearn
+grimage_v1	s0_DNAmCystatinC	1144207.5323245723	biolearn
+grimage_v1	s0_DNAmGDF15	-182.74543990240943	biolearn
+grimage_v1	s0_DNAmLeptin	86595.77396245662	biolearn
+grimage_v1	s0_DNAmPACKYRS	122.25038255051234	biolearn
+grimage_v1	s0_DNAmPAI1	83285.73284538674	biolearn
+grimage_v1	s0_DNAmTIMP1	34620.133434154246	biolearn
+grimage_v1	s1_DNAmGrimAge	229.9356637186474	biolearn
+grimage_v1	s1_AgeAccelGrim	43.818762404571885	biolearn
+grimage_v1	s1_DNAmADM	856.6666759646313	biolearn
+grimage_v1	s1_DNAmB2M	4990815.920174868	biolearn
+grimage_v1	s1_DNAmCystatinC	1514316.1315245817	biolearn
+grimage_v1	s1_DNAmGDF15	8543.167384658827	biolearn
+grimage_v1	s1_DNAmLeptin	58101.010538160306	biolearn
+grimage_v1	s1_DNAmPACKYRS	238.63149996535194	biolearn
+grimage_v1	s1_DNAmPAI1	88590.78054522285	biolearn
+grimage_v1	s1_DNAmTIMP1	37287.705514682144	biolearn
+grimage_v1	s2_DNAmGrimAge	173.53326230948915	biolearn
+grimage_v1	s2_AgeAccelGrim	-25.94854086527718	biolearn
+grimage_v1	s2_DNAmADM	853.5029572667332	biolearn
+grimage_v1	s2_DNAmB2M	3531671.5019758358	biolearn
+grimage_v1	s2_DNAmCystatinC	1832251.0263424164	biolearn
+grimage_v1	s2_DNAmGDF15	5486.244316548205	biolearn
+grimage_v1	s2_DNAmLeptin	-5921.7069522146485	biolearn
+grimage_v1	s2_DNAmPACKYRS	70.0344247589051	biolearn
+grimage_v1	s2_DNAmPAI1	57514.49768240721	biolearn
+grimage_v1	s2_DNAmTIMP1	30363.816815040227	biolearn
+grimage_v1	s3_DNAmGrimAge	114.48516814944887	biolearn
+grimage_v1	s3_DNAmADM	566.2782774801997	biolearn
+grimage_v1	s3_DNAmB2M	2407010.7985067624	biolearn
+grimage_v1	s3_DNAmCystatinC	1035855.0229906372	biolearn
+grimage_v1	s3_DNAmGDF15	1996.4945007701085	biolearn
+grimage_v1	s3_DNAmLeptin	-29023.32691009812	biolearn
+grimage_v1	s3_DNAmPACKYRS	33.79465581847244	biolearn
+grimage_v1	s3_DNAmPAI1	82887.24091382467	biolearn
+grimage_v1	s3_DNAmTIMP1	35610.732014821115	biolearn
+grimage_v2	s0_DNAmGrimAge	117.92812804155105	biolearn
+grimage_v2	s0_AgeAccelGrim	-13.347647510179343	biolearn
+grimage_v2	s0_DNAmADM	751.2901263622091	biolearn
+grimage_v2	s0_DNAmB2M	6564714.84976446	biolearn
+grimage_v2	s0_DNAmCystatinC	1144207.5327061056	biolearn
+grimage_v2	s0_DNAmGDF15	-182.7454398311022	biolearn
+grimage_v2	s0_DNAmLeptin	86595.77394484618	biolearn
+grimage_v2	s0_DNAmPACKYRS	122.25038256374057	biolearn
+grimage_v2	s0_DNAmPAI1	83285.73284574586	biolearn
+grimage_v2	s0_DNAmTIMP1	34620.133433812436	biolearn
+grimage_v2	s0_DNAmlogA1C	1.3387512144404543	biolearn
+grimage_v2	s0_DNAmlogCRP	0.9106440255677168	biolearn
+grimage_v2	s1_DNAmGrimAge	187.58886469124337	biolearn
+grimage_v2	s1_AgeAccelGrim	32.72916307290552	biolearn
+grimage_v2	s1_DNAmADM	856.6666758865964	biolearn
+grimage_v2	s1_DNAmB2M	4990815.919680225	biolearn
+grimage_v2	s1_DNAmCystatinC	1514316.1319302742	biolearn
+grimage_v2	s1_DNAmGDF15	8543.167384440918	biolearn
+grimage_v2	s1_DNAmLeptin	58101.010540389754	biolearn
+grimage_v2	s1_DNAmPACKYRS	238.63149997316864	biolearn
+grimage_v2	s1_DNAmPAI1	88590.78054097123	biolearn
+grimage_v2	s1_DNAmTIMP1	37287.70551392419	biolearn
+grimage_v2	s1_DNAmlogA1C	1.1215832737154536	biolearn
+grimage_v2	s1_DNAmlogCRP	-1.9843426562606226	biolearn
+grimage_v2	s2_DNAmGrimAge	151.71994645997341	biolearn
+grimage_v2	s2_AgeAccelGrim	-19.38151556272615	biolearn
+grimage_v2	s2_DNAmADM	853.502957263596	biolearn
+grimage_v2	s2_DNAmB2M	3531671.501721696	biolearn
+grimage_v2	s2_DNAmCystatinC	1832251.0267721585	biolearn
+grimage_v2	s2_DNAmGDF15	5486.244316508412	biolearn
+grimage_v2	s2_DNAmLeptin	-5921.706960001902	biolearn
+grimage_v2	s2_DNAmPACKYRS	70.03442477826982	biolearn
+grimage_v2	s2_DNAmPAI1	57514.49767506914	biolearn
+grimage_v2	s2_DNAmTIMP1	30363.816814522383	biolearn
+grimage_v2	s2_DNAmlogA1C	1.6118382037451713	biolearn
+grimage_v2	s2_DNAmlogCRP	-3.7079755024305467	biolearn
+grimage_v2	s3_DNAmGrimAge	94.5007993228914	biolearn
+grimage_v2	s3_DNAmADM	566.2782774559372	biolearn
+grimage_v2	s3_DNAmB2M	2407010.798446756	biolearn
+grimage_v2	s3_DNAmCystatinC	1035855.0233990755	biolearn
+grimage_v2	s3_DNAmGDF15	1996.4945007403671	biolearn
+grimage_v2	s3_DNAmLeptin	-29023.326916380036	biolearn
+grimage_v2	s3_DNAmPACKYRS	33.79465583212222	biolearn
+grimage_v2	s3_DNAmPAI1	82887.24091905236	biolearn
+grimage_v2	s3_DNAmTIMP1	35610.732014415466	biolearn
+grimage_v2	s3_DNAmlogA1C	1.8634883054157219	biolearn
+grimage_v2	s3_DNAmlogCRP	-4.526717081547609	biolearn
+pedbe	full0	2.2818948327505888	PedBE.Md (kobor-lab)
+pedbe	full1	2.7444006311284661	PedBE.Md (kobor-lab)
+pedbe	full2	3.5109478968420849	PedBE.Md (kobor-lab)
+pedbe	miss450	6.0928359132312186	PedBE.Md (kobor-lab)
+pedbe	missepic	5.9027917044114639	PedBE.Md (kobor-lab)
+zhang_en	cohort_S0	105.890463669807	pred.R (qzhang314)
+zhang_en	cohort_S1	50.3518316042811	pred.R (qzhang314)
+zhang_en	cohort_S2	62.616559059682	pred.R (qzhang314)
+zhang_en	single_S0	105.890463669807	pred.R (qzhang314), two identical samples
+dunedin_pace	A_S0	0.6523452319214171	PACEProjector (danbelsky)
+dunedin_pace	A_S1	-0.2731605018719554	PACEProjector (danbelsky)
+dunedin_pace	A_S2	-0.10005154501923585	PACEProjector (danbelsky)
+dunedin_pace	A_S3	0.19862674837282412	PACEProjector (danbelsky)
+dunedin_pace	A_S4	0.24282889836639265	PACEProjector (danbelsky)
+dunedin_pace	B_S0	0.5872638477573813	PACEProjector (danbelsky)
+dunedin_pace	B_S1	-0.1840261250679498	PACEProjector (danbelsky)
+dunedin_pace	B_S2	-0.05112259695874366	PACEProjector (danbelsky)
+dunedin_pace	B_S3	0.15719392759320572	PACEProjector (danbelsky)
+dunedin_pace	B_S4	NaN	PACEProjector (danbelsky)
+dunedin_pace	C_S0	1.1228631534231654	PACEProjector (danbelsky)
+dunedin_pace	C_S1	0.2295083229782393	PACEProjector (danbelsky)
+dunedin_pace	C_S2	-0.09111410093800543	PACEProjector (danbelsky)

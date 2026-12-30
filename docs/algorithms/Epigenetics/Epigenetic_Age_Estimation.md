@@ -18,7 +18,8 @@ by the Horvath inverse calibration `F⁻¹` (`anti.trafo`, adult.age = 20) that 
 [2][3]. PhenoAge is a one-stage linear predictor in years with **no** transform [6]. All three coefficient
 tables (353, 391, and 513 CpGs) and their intercepts are **embedded** from the papers' supplements and
 cross-verified against the supplements, biolearn and pyaging, so a caller can compute each age directly via a
-parameterless overload. Caller-supplied-coefficients overloads are also retained for other clocks. Missing
+parameterless overload. Further published clocks with embedded coefficients (§2.9: Hannum, Weidner, Vidal-Bralo, Lin,
+PedBE, DNAm telomere length, Zhang elastic net, GrimAge / GrimAge2, DunedinPACE) are computed the same way. Missing
 clock CpGs are handled explicitly (§2.5), and the blood-chemistry Phenotypic Age that PhenoAge was trained on is
 available as `CalculatePhenotypicAge` (§2.6).
 
@@ -145,6 +146,29 @@ Probes of the gold standard that no sample supplies take their gold-standard val
 the script presumes a table aligned to the 21,368 probes). The row order of the table is part of the result for the split
 branch and for ties.
 
+### 2.9 Further published clocks (B15 audit R5-A7)
+
+All tables are embedded (`Data/published_clock_coefficients.csv`, `grimage_coefficients.csv`, `dunedinpace_model.csv`,
+`dunedinpace_gold_standard_means.csv.gz`; provenance and licences in `Data/published_clock_coefficients.LICENSE.md`).
+Linear clocks `Y = intercept + Σ coef · β` over `CalculateHannumAge` (71 CpGs, no intercept, years), `CalculateWeidnerAge`
+(38.0 − 26.4·β_cg02228185 − 23.7·β_cg25809905 + 164.7·β_cg17861230; the paper's third site is pyrosequenced next to the array
+probe), `CalculateVidalBraloAge` (84.7, 8 CpGs), `CalculateLinAge` (12.2169841, 99 CpGs), `CalculatePedBeAge` (McEwen 2019,
+94 CpGs, intercept −2.09734933574694 of the authors' `datcoefInteresting94.csv`, Horvath anti.trafo; biolearn rounds the
+intercept to −2.1 which shifts ages by about 0.01 years) and `CalculateDnamTelomereLength` (7.924780053, 140 CpGs, kb).
+Missing CpGs take the Sesame blood medians (`GetPublishedClockReferenceMedians`, 450K or EPIC, as biolearn) unless
+`Throw` / `Skip` is chosen.
+
+`CalculateZhangElasticNetAges` replicates the authors' `pred.R` (Zhang 2019): per-probe cohort mean for missing β, standardisation
+of every sample over **all** its probes (so the whole array must be passed), then `65.79295 + Σ coef · z` over the 514 clock
+CpGs present. `CalculateGrimAge` / `CalculateGrimAgeAcceleration` compute DNAm surrogates (8 in v1, 10 in v2), the Cox score
+and `(COX − m_cox) / sd_cox · sd_age + m_age`; AgeAccelGrim is the OLS residual on age. `CalculateDunedinPace` follows the
+official PACEProjector (probe-overlap thresholds, gold-standard fill, cohort-mean or model-mean fill, quantile normalisation
+to the 20,000 gold-standard means by `QuantileNormalization.NormalizeToTarget`, `−1.9498585554021499 + Σ weight · β`).
+
+Oracles: biolearn 0.10.1 (linear clocks, GrimAge), the kobor-lab `PedBE.Md` code (R), Zhang's `pred.R` and the DunedinPACE R
+package (`PACEProjector`, preprocessCore 1.68.0) executed on shared deterministic profiles
+(`TestData/Epigenetics/published_clocks_oracle.tsv`); pyaging 0.6.6 agrees to 4e-6.
+
 ## 3. Contract
 
 ### 3.1 Inputs and Parameters
@@ -202,7 +226,7 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
 - **Intercept = 0.695507258**: `CoefficientTraining[1]` of the embedded multi-tissue clock [4].
 - The 353-CpG Horvath multi-tissue coefficient table is **embedded** (`HorvathMultiTissueCoefficients`),
   retrieved from Additional file 3 [4] and cross-verified byte-identical against an independent mirror
-  (Evidence sources #5, #6). Other clocks' tables are still supplied via the caller overload.
+  (Evidence sources #5, #6). The tables of the further published clocks are embedded as well (§2.9).
 
 ### 4.3 Complexity
 
@@ -281,7 +305,10 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
 
 ### 6.2 Limitations
 
-- Other clocks require caller-supplied coefficients.
+- Bocklandt 2011 is not available: the paper and patent US10435743B2 give the model form (EDARADD, EDARADD², NPTX2 on
+  pyrosequencing percentages) but not the coefficients; a caller-supplied-coefficients overload covers it (§2.9).
+- Weidner's third CpG is a pyrosequenced site next to the array probe cg17861230 (§2.9); DNAmTL, Lin and GrimAge tables were
+  checked against two independent implementations because the journal supplements are not machine-reachable.
 - Normalisation is opt-in (`normalizeBmiq`) and needs the whole array (the 21,368 gold-standard probes); the calculator's
   k-nearest-neighbour imputation across a cohort (`impute.knn`, used by `StepwiseAnalysis.R` for more than one sample) is
   not part of the single-sample API (a missing probe takes its gold-standard value, the script's single-sample path); the

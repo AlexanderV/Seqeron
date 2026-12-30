@@ -20,6 +20,7 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
         "bisulfite_mbias", "bmiq_calibrate", "call_hmmratac", "call_peaks", "chromatin_browser_bed",
         "chromatin_neighborhood_enrichment", "chromatin_overlap_enrichment", "compare_bedgraphs",
         "compare_chromatin_models", "convert_gene_table", "cpg_observed_expected", "epigenetic_age",
+        "dnam_telomere_length", "grimage", "grimage_acceleration", "dunedin_pace", "zhang_epigenetic_age",
         "epigenetic_age_cohort", "eval_chromatin_subset", "find_accessible_regions", "find_cpg_islands",
         "find_cpg_sites", "find_dmrs", "find_methylation_sites", "fisher_exact_test", "get_methylation_context",
         "horvath_anti_transform", "hybrid_impute_clock_matrix", "impute_knn", "learn_chromatin_model", "load_chromatin_binary_files",

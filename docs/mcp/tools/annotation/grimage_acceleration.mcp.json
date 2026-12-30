@@ -1,0 +1,81 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "grimage_acceleration",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CalculateGrimAgeAcceleration",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L526",
+  "description": "AgeAccelGrim of a cohort: the residuals of DNAmGrimAge regressed on chronological age (ordinary least squares with intercept, as biolearn's GrimageModel).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "chronologicalAges": {
+        "description": "Chronological ages of the samples",
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "grimAges": {
+        "description": "DNAmGrimAge of the samples, same order (from grimage)",
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "chronologicalAges",
+      "grimAges"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "ageAcceleration": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "ageAcceleration"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Arrays must have the same length of at least 2"
+    },
+    {
+      "code": 1001,
+      "message": "The ages have no variance"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three samples",
+      "input": {
+        "chronologicalAges": [
+          40,
+          50,
+          60
+        ],
+        "grimAges": [
+          43,
+          52,
+          66
+        ]
+      },
+      "output": {
+        "ageAcceleration": [
+          0.8333333333333286,
+          -1.6666666666666643,
+          0.8333333333333286
+        ]
+      }
+    }
+  ]
+}

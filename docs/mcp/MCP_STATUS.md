@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 902 MCP tools across 12 servers (recounted from the code and docs 2026-12-30). Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 907 MCP tools across 12 servers (recounted from the code and docs 2026-12-30). Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 902 | 902 |
-| Schema+Binding tests | 902 | 902 |
-| Docs (.md + .mcp.json) | 902 | 902 |
+| Gold-standard binding | 907 | 907 |
+| Schema+Binding tests | 907 | 907 |
+| Docs (.md + .mcp.json) | 907 | 907 |
 
 ## Per-server summary
 
@@ -22,7 +22,7 @@
 | Parsers | Seqeron.Mcp.Parsers | 62 | 62/62 | 62/62 | 62/62 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 112 | 112/112 | 112/112 | 112/112 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 177 | 177/177 | 177/177 | 177/177 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 206 | 206/206 | 206/206 | 206/206 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 211 | 211/211 | 211/211 | 211/211 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 88 | 88/88 | 88/88 | 88/88 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 45 | 45/45 | 45/45 | 45/45 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 94 | 94/94 | 94/94 | 94/94 | ✅ done |
@@ -426,7 +426,7 @@
 | 176 | `predict_disorder_metapredict_fasta` | ☑ | ☑ | ☑ |
 | 177 | `predict_plddt_fasta` | ☑ | ☑ | ☑ |
 
-### Annotation (Seqeron.Mcp.Annotation) — 206 tools
+### Annotation (Seqeron.Mcp.Annotation) — 211 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -636,6 +636,11 @@
 | 204 | `bismark_methylation_extractor_files` | ☑ | ☑ | ☑ |
 | 205 | `add_md_tags` | ☑ | ☑ | ☑ |
 | 206 | `load_chromatin_binary_files` | ☑ | ☑ | ☑ |
+| 207 | `dnam_telomere_length` | ☑ | ☑ | ☑ |
+| 208 | `grimage` | ☑ | ☑ | ☑ |
+| 209 | `grimage_acceleration` | ☑ | ☑ | ☑ |
+| 210 | `dunedin_pace` | ☑ | ☑ | ☑ |
+| 211 | `zhang_epigenetic_age` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 87 tools
 

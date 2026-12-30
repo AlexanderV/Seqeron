@@ -55,6 +55,33 @@ public static class QuantileNormalization
         return samples.Select((v, s) => AssignReferenceQuantiles(v, orders[s], reference, averageTiedQuantiles)).ToList();
     }
 
+    /// <summary>
+    /// Quantile-normalises ONE sample to a given target distribution: <c>preprocessCore::normalize.quantiles.use.target</c>
+    /// (qnorm.c <c>using_target</c>, one column).
+    /// </summary>
+    /// <param name="sample">The values; NaN marks a missing value (kept NaN in the result).</param>
+    /// <param name="target">Target distribution; sorted internally, NaN entries are ignored (as <c>qnorm_c_using_target</c>).</param>
+    /// <returns>A new vector, original positions kept. Equal values get the target quantile at the mean of their ranks
+    /// (0.5 · (t[⌊r⌋] + t[⌊r⌋+1]) for a half rank, as <c>using_target</c>); when the numbers of values and target
+    /// values differ the target is read by linear interpolation at (rank − 1) / (n − 1) · (T − 1).</returns>
+    /// <exception cref="ArgumentException">The target is empty, or a sample with missing values has fewer than two observed values.</exception>
+    public static double[] NormalizeToTarget(IReadOnlyList<double> sample, IReadOnlyList<double> target)
+    {
+        ArgumentNullException.ThrowIfNull(sample);
+        ArgumentNullException.ThrowIfNull(target);
+        double[] sortedTarget = target.Where(t => !double.IsNaN(t)).Order().ToArray();
+        if (sortedTarget.Length == 0)
+            throw new ArgumentException("The target distribution has no non-missing value.", nameof(target));
+
+        double[] values = sample.ToArray();
+        int[] order = ObservedPositionsByValue(values);
+        if (order.Length == 0) return values;
+        if (order.Length < values.Length && order.Length < MinObservedValuesWithGaps)
+            throw new ArgumentException(
+                $"A sample with missing values needs at least {MinObservedValuesWithGaps} observed values.", nameof(sample));
+        return AssignReferenceQuantiles(values, order, sortedTarget, averageTiedQuantiles: false);
+    }
+
     private static int[] ObservedPositionsByValue(double[] sample) =>
         Enumerable.Range(0, sample.Length)
             .Where(position => !double.IsNaN(sample[position]))

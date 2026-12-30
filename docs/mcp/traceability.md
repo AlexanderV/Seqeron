@@ -195,6 +195,11 @@
 | bmiq_calibrate | Annotation | EpigeneticsAnalyzer.BmiqCalibrate | Annotation/EpigeneticsAnalyzer.Bmiq.cs#L72 | 0/0 | – | – | Build-Ready |
 | impute_knn | Annotation | EpigeneticsAnalyzer.ImputeKnn | Annotation/EpigeneticsAnalyzer.ImputeKnn.cs#L51 | 0/0 | – | – | Build-Ready |
 | epigenetic_age_cohort | Annotation | EpigeneticsAnalyzer.CalculateEpigeneticAgeCohort | Annotation/EpigeneticsAnalyzer.ImputeKnn.cs#L421 | 0/0 | – | – | Build-Ready |
+| dnam_telomere_length | Annotation | EpigeneticsAnalyzer.CalculateDnamTelomereLength | Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L234 | 0/0 | – | – | Build-Ready |
+| grimage | Annotation | EpigeneticsAnalyzer.CalculateGrimAge | Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L469 | 0/0 | – | – | Build-Ready |
+| grimage_acceleration | Annotation | EpigeneticsAnalyzer.CalculateGrimAgeAcceleration | Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L526 | 0/0 | – | – | Build-Ready |
+| dunedin_pace | Annotation | EpigeneticsAnalyzer.CalculateDunedinPace | Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L643 | 0/0 | – | – | Build-Ready |
+| zhang_epigenetic_age | Annotation | EpigeneticsAnalyzer.CalculateZhangElasticNetAges | Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L278 | 0/0 | – | – | Build-Ready |
 | predict_roadmap_chromatin_state | Annotation | EpigeneticsAnalyzer.ChromHmmModel.DecodeLocus | Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L272 | 0/0 | – | – | Build-Ready |
 | segment_chromatin_states | Annotation | EpigeneticsAnalyzer.SegmentChromatinStates | Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L486 | 0/0 | – | – | Build-Ready |
 | binarize_read_counts | Annotation | EpigeneticsAnalyzer.BinarizeReadCounts | Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L650 | 0/0 | – | – | Build-Ready |

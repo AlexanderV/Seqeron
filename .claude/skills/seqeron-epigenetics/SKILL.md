@@ -141,7 +141,7 @@ Caveat: alpha.
 - **[C# API]** `.PredictChromatinState(...)` · `.AnnotateHistoneModifications(...)` · `.FindAccessibleRegions(...)`.
 
 ### (e) Epigenetic age (Horvath clock)
-1. **[MCP]** `epigenetic_age`(methylationAtClockCpGs={cpgId→β}, coefficients={cpgId→coef}, intercept?=0.0; or model=horvath2013|skin_blood|phenoage without a table) → `age` (years, Horvath inverse calibration, adult.age=20). With a caller table, CpGs missing from either side contribute nothing; the embedded clocks impute them.
+1. **[MCP]** `epigenetic_age`(methylationAtClockCpGs={cpgId→β}, coefficients={cpgId→coef}, intercept?=0.0; or model=horvath2013|skin_blood|phenoage|hannum|weidner|vidal_bralo|lin|pedbe without a table; further clocks: `dnam_telomere_length`, `grimage` + `grimage_acceleration`, `dunedin_pace`, `zhang_epigenetic_age`) → `age` (years, Horvath inverse calibration, adult.age=20). With a caller table, CpGs missing from either side contribute nothing; the embedded clocks impute them.
 - **[C# API]** `EpigeneticsAnalyzer.CalculateEpigeneticAge(...)`. You supply the published clock coefficient table (wrapper is clock-agnostic) — the result is only as good as that table. (Provenance block → `reference/pipelines.md` §6.)
 
 ## Envelope

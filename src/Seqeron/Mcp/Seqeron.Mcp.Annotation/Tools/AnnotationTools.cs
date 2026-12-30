@@ -1514,13 +1514,13 @@ public partial class AnnotationTools
 
     /// <summary>Estimate epigenetic age from CpG methylation with a caller table or an embedded clock.</summary>
     [McpServerTool(Name = "epigenetic_age", Title = "Epigenetics — Epigenetic Age", ReadOnly = true)]
-    [Description("Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the other two: Sesame 450K medians as in biolearn; referenceSet 'sesame_epic' selects the Sesame EPIC medians for EPIC-array data).")]
+    [Description("Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG), 'hannum' (Hannum 2013, 71 CpG), 'weidner' (Weidner 2014, 3 CpG; the third CpG is the array probe cg17861230, the paper used a pyrosequenced neighbour), 'vidal_bralo' (Vidal-Bralo 2016, 8 CpG), 'lin' (Lin 2016, 99 CpG), 'pedbe' (McEwen 2019 buccal, 94 CpG, anti.trafo); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the others: Sesame 450K medians as in biolearn; referenceSet 'sesame_epic' selects the Sesame EPIC medians for EPIC-array data). DNAm telomere length, GrimAge, DunedinPACE and the Zhang 2019 elastic net are separate tools.")]
     public static EpigeneticAgeResult EpigeneticAge(
         [Description("Methylation values at clock CpGs (CpG ID → methylation 0..1)")] Dictionary<string, double> methylationAtClockCpGs,
         [Description("Clock coefficients (CpG ID → coefficient); required for model 'custom' / 'custom_linear', not allowed for the embedded clocks")] Dictionary<string, double>? coefficients = null,
         [Description("Model intercept added to the weighted sum (custom models only)")] double intercept = 0.0,
         [Description("BMIQ-calibrate the whole profile to the gold standard of Horvath's calculator first (supply the whole array; fewer than 3000 of its 21368 probes may be missing); 'custom' and 'horvath2013' only")] bool normalizeBmiq = false,
-        [Description("'custom' (default), 'custom_linear', 'horvath2013', 'skin_blood' or 'phenoage'")] string model = "custom",
+        [Description("'custom' (default), 'custom_linear', 'horvath2013', 'skin_blood', 'phenoage', 'hannum', 'weidner', 'vidal_bralo', 'lin' or 'pedbe'")] string model = "custom",
         [Description("Missing clock CpGs: 'ImputeReferenceMeans', 'Throw' or 'Skip' (= β 0, not a published procedure); default 'Skip' for custom models, 'ImputeReferenceMeans' for embedded clocks")] string? missingCpGHandling = null,
         [Description("Reference mean β per CpG for imputation (overrides referenceSet)")] Dictionary<string, double>? referenceMeans = null,
         [Description("Built-in imputation reference: 'clock' (default: the clock's own default), 'sesame450k' (Sesame 450K medians, as biolearn) or 'sesame_epic' (Sesame EPIC blood medians, for EPIC-array data)")] string referenceSet = "clock")
@@ -1529,7 +1529,8 @@ public partial class AnnotationTools
             throw new ArgumentException("Methylation map cannot be null or empty", nameof(methylationAtClockCpGs));
         var clock = ParseDmrChoice(model, nameof(model),
             ("custom", ClockModel.Custom), ("custom_linear", ClockModel.CustomLinear), ("horvath2013", ClockModel.Horvath2013),
-            ("skin_blood", ClockModel.SkinBlood), ("phenoage", ClockModel.PhenoAge));
+            ("skin_blood", ClockModel.SkinBlood), ("phenoage", ClockModel.PhenoAge), ("hannum", ClockModel.Hannum),
+            ("weidner", ClockModel.Weidner), ("vidal_bralo", ClockModel.VidalBralo), ("lin", ClockModel.Lin), ("pedbe", ClockModel.PedBe));
         bool custom = clock is ClockModel.Custom or ClockModel.CustomLinear;
         if (custom && (coefficients is null || coefficients.Count == 0))
             throw new ArgumentException("Clock coefficient table cannot be null or empty", nameof(coefficients));
@@ -1550,6 +1551,8 @@ public partial class AnnotationTools
             referenceSet, nameof(referenceSet), ("clock", null), ("sesame450k", EpigeneticsAnalyzer.GetClockReferenceMedians(EpigeneticsAnalyzer.ClockReferencePlatform.Hm450)),
             ("sesame_epic", EpigeneticsAnalyzer.GetClockReferenceMedians(EpigeneticsAnalyzer.ClockReferencePlatform.Epic)));
 
+        // the clocks of R5-A7 take the platform and look up their own Sesame vector (their CpGs are in Published* tables)
+        var platform = referenceSet == "sesame_epic" ? EpigeneticsAnalyzer.ClockReferencePlatform.Epic : EpigeneticsAnalyzer.ClockReferencePlatform.Hm450;
         IReadOnlyDictionary<string, double> methylation = normalizeBmiq
             ? EpigeneticsAnalyzer.NormalizeBmiq(methylationAtClockCpGs)
             : methylationAtClockCpGs;
@@ -1559,12 +1562,17 @@ public partial class AnnotationTools
             ClockModel.CustomLinear => EpigeneticsAnalyzer.CalculatePhenoAge(methylation, coefficients!, intercept, handling, reference),
             ClockModel.Horvath2013 => EpigeneticsAnalyzer.CalculateEpigeneticAge(methylation, handling, reference),
             ClockModel.SkinBlood => EpigeneticsAnalyzer.CalculateSkinBloodAge(methylation, handling, reference),
+            ClockModel.Hannum => EpigeneticsAnalyzer.CalculateHannumAge(methylation, handling, referenceMeans, platform),
+            ClockModel.Weidner => EpigeneticsAnalyzer.CalculateWeidnerAge(methylation, handling, referenceMeans, platform),
+            ClockModel.VidalBralo => EpigeneticsAnalyzer.CalculateVidalBraloAge(methylation, handling, referenceMeans, platform),
+            ClockModel.Lin => EpigeneticsAnalyzer.CalculateLinAge(methylation, handling, referenceMeans, platform),
+            ClockModel.PedBe => EpigeneticsAnalyzer.CalculatePedBeAge(methylation, handling, referenceMeans, platform),
             _ => EpigeneticsAnalyzer.CalculatePhenoAge(methylation, handling, reference)
         };
         return new EpigeneticAgeResult(age);
     }
 
-    private enum ClockModel { Custom, CustomLinear, Horvath2013, SkinBlood, PhenoAge }
+    private enum ClockModel { Custom, CustomLinear, Horvath2013, SkinBlood, PhenoAge, Hannum, Weidner, VidalBralo, Lin, PedBe }
 
     // ================================
     // EpigeneticsAnalyzer mapping helpers
