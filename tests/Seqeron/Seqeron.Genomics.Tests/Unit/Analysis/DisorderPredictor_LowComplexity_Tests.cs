@@ -22,7 +22,7 @@ public class DisorderPredictor_LowComplexity_Tests
     private const string P53 =
         "MEEPQSDPSVEPPLSQETFSDLWKLLPENNVLSPLPSQAMDDLMLSPDDIEQWFTEDPGPDEAPRMPEAAPPVAPAPAAPTPAAPAPAPSWPLSSSVPSQKTYQGSYGFRLGFLHSGTAKSVTCTYSPALNKMFCQLAKTCPVQLWVDSTPPPGTRVRAMAIYKQSQHMTEVVRRCPHHERCSDSDGLAPPQHLIRVEGNLRVEYLDDRNTFRHSVVVPYEPPEVGSDCTTIHYNYMCNSSCMGGMNRRPILTIITLEDSSGNLLGRNSFEVRVCACPGRDRRTEEENLRKKGEPHHELPPGSTKRALPNNTSSSPQPKKKPLDGEYFTLQIRGRERFEMFRELNEALELKDAQAGKEPGGSRAHSSHLKSKKGQSTSRHKKLMFKTEGPDSD";
 
-    private static (int, int)[] Spans(IEnumerable<(int Start, int End, string Type)> regions) =>
+    private static (int, int)[] Spans(IEnumerable<(int Start, int End, double Complexity)> regions) =>
         regions.Select(r => (r.Start, r.End)).ToArray();
 
     #region PredictLowComplexityRegions — MUST
@@ -41,7 +41,7 @@ public class DisorderPredictor_LowComplexity_Tests
         {
             Assert.That(regions[0].Start, Is.EqualTo(0), "segment must start at index 0");
             Assert.That(regions[0].End, Is.EqualTo(25), "segment must span to the last index (0-based inclusive)");
-            Assert.That(regions[0].Type, Is.EqualTo("Q-rich"), "single dominant residue Q (>50%) → 'Q-rich'");
+            Assert.That(regions[0].Complexity, Is.EqualTo(0.0).Within(1e-12), "poly-Q: entropy 0 (seg header complexity=0.00)");
         });
     }
 
@@ -115,36 +115,59 @@ public class DisorderPredictor_LowComplexity_Tests
 
         var regions = DisorderPredictor.PredictLowComplexityRegions(sequence).ToList();
 
-        Assert.That(regions, Is.EqualTo(new[] { (0, 19, "Q-rich"), (80, 99, "A-rich") }));
+        Assert.That(regions, Is.EqualTo(new[] { (0, 19, 0.0), (80, 99, 0.0) }));
     }
 
-    // M7 — Dominant-residue (>50%) label.
+    // M7 / M8 (R5-A3) — the former unsourced "X-rich" / "X/Y-rich" dominant-residue label is replaced by the seg header value: Complexity =
+    // Shannon entropy (bits/residue) of the whole segment (`seg -l` prints complexity=%4.2f). Poly-A: 0; 12xA + 12xL: exactly 1 bit.
     [Test]
-    public void PredictLowComplexityRegions_PolyA_TypeIsARich()
+    public void PredictLowComplexityRegions_ComplexityIsTheSegmentEntropy()
     {
-        string polyA = new string('A', 20);
+        var polyA = DisorderPredictor.PredictLowComplexityRegions(new string('A', 20)).ToList();
+        var dipeptide = DisorderPredictor.PredictLowComplexityRegions(new string('A', 12) + new string('L', 12)).ToList();
 
-        var regions = DisorderPredictor.PredictLowComplexityRegions(polyA).ToList();
-
-        Assert.That(regions, Has.Count.EqualTo(1), "homopolymer → one segment");
-        Assert.That(regions[0].Type, Is.EqualTo("A-rich"),
-            "single residue A at 100% (>50%) → 'A-rich' label");
+        Assert.Multiple(() =>
+        {
+            Assert.That(polyA, Has.Count.EqualTo(1), "homopolymer → one segment");
+            Assert.That(polyA[0].Complexity, Is.EqualTo(0.0).Within(1e-12));
+            Assert.That(dipeptide, Has.Count.EqualTo(1), "one merged segment");
+            Assert.That(dipeptide[0].Complexity, Is.EqualTo(1.0).Within(1e-12), "A = L = 12 of 24 residues: H = 1 bit");
+        });
     }
 
-    // M8 — Two-residue (X/Y-rich) label branch: a low-complexity segment where no single
-    // residue exceeds 50% takes the "top-two" label. For the dipeptide block 12×A + 12×L the
-    // merged segment (0,23) has A=L=12 (each 50%, neither > 0.5) → "A/L-rich".
-    // (Label rule is a documented repository extension, Assumption #1 in the TestSpec.)
+    // R5-A3 oracle: the unmodified ncbi-seg 0.0.20000620 `seg <file> 12 2.2 2.5 -l` (compiled from seg.c / genwin.c, gcc -O2) prints
+    // `>name(b-e) complexity=%4.2f (12/2.20/2.50)` for each segment; 12 sequences (homopolymer, runs around a spacer, dipeptide, random
+    // mosaics of 2-5 residue pools), 30 segments: start / end equal, Complexity equal to the printed value within its rounding (0.005).
+    private static readonly (string Sequence, (int Start, int End, double Complexity)[] Segments)[] SegHeaderOracle =
+    [
+        ("QQQQQQQQQQQQQQQQQQQQQQQQQQ", new (int, int, double)[] { (0, 25, 0.00) }),
+        ("QQQQQQQQQQQQQQQQQQQQACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWYAAAAAAAAAAAAAAAAAAAA", new (int, int, double)[] { (0, 19, 0.00), (80, 99, 0.00) }),
+        ("ALALALALALALALALALALALALALALALALALALALAL", new (int, int, double)[] { (0, 39, 1.00) }),
+        ("AAAAAAAALLLLLLLLACDEFGHIKLMNPQRSTVWYACDEFGHIKLMNPQRSTVWYGGSGGSGGSGSGGGSGGSSGGSG", new (int, int, double)[] { (0, 16, 1.00), (56, 78, 0.93) }),
+        ("HTHRVTWRVHVHTTHRHVHVVVRRHRMRWHTILSADRKQVDKMITEPAAADDAPPPPADEEAEEAPADEACRSGVHRTHFQPEPQHAKWLAHGPYFFCFFFCCCCCCFFFCFCFCCFCCCCVHPSYDQCEECTKIPKQYSLTGDFISVYYDKHHADKQRIC", new (int, int, double)[] { (0, 30, 2.33), (45, 69, 1.94), (95, 120, 0.98) }),
+        ("GGLGLLGGGLLLGGGLGLLGGGLLGGLLGLGASWAYPPWAYDDDEKQMPWRRRVDTTALYDSAISYYSSSYYYSYYYSYSSYSYSSSYYSSYERSKHQPTSMYRMDCKYCKWNLWAFHRRKRIARHHKAHRKIRHHAAIIIIHKHRKKHKKHRKIIIAKAHEHIPDLVMKANTDCRMVQKSAHD", new (int, int, double)[] { (0, 30, 0.99), (64, 91, 1.00), (117, 163, 2.39) }),
+        ("GFFMMFCGMFFVFGFFFVVMFGVGFFVFMGMFCFCPAVCTPVWESDGDVRQPKISSFMQSTMEHQYAKFACHFIMLMLMLMLMLMMLLLLLLMLMMLLLLLLLLMMLMMLLMLLLMMTMTHDSEACVYTWSFHGEHGGLEFRRRRRRFRFFFFRRRRRFFFFDPWYHTWMKKEGPFMVNQGPHGDMLSEANY", new (int, int, double)[] { (0, 34, 2.10), (74, 116, 0.97), (140, 161, 0.99) }),
+        ("KKIKIIKKIIKIIIIKKKIIKIIKKKKKIKIIKIKKIKIKKKKKKKKKKKAAIWCGQPCMPCWMDIQSKICTERFIYECERHCECCNHNCHNEHEECRNHNNHHHNNNEHEEENECAKKQAYCEIVKDDGVINSSNMMMYSMYYSYYMYMSSYYSSMYSYSMYYMSMYSSYSYYMMYMSDLSMLFINMNEMRWYKRTLRMIPTIDNNANPWPHWNPVF", new (int, int, double)[] { (0, 49, 0.96), (77, 115, 2.17), (136, 178, 1.57) }),
+        ("DGGRGRGRDGRDGRRDRGDGDRGDGGRRGGRRDGRGDRDDDDDDRGDDDYCQNAPDRVATNAEQQFIGPGMHPQTLKCSLELFGCWWSWMWMCMMWCWSCWSMMCSCCVDSIPCHFPTTKCIASNRIQYGQGMFKTFYVTVVVTCCTFFTCTVFVTFVTFFVCCCFTCFTCTVTFFRAPSILWERAHYFLPVLMPVDKH", new (int, int, double)[] { (0, 48, 1.58), (84, 107, 1.97), (135, 175, 2.10) }),
+        ("EMEMMEEEPPPMPPMMMPPPEPEMMPPPPEQQDMQTFHFPSMQYAPYMIYTAKMRLMRLLMRRMLRLRMLRRRMRRMHWAHDFISWQMMDNKRERFIWVVVDVKGMYFEALNIGDYYVDGYYDDGYDGDYVYVYVGGYDDGDVDDVDQQEWETMTTQQAMCLYQPYMLWDIERITPCSETI", new (int, int, double)[] { (0, 29, 1.55), (53, 76, 1.53), (113, 146, 1.95) }),
+        ("NIINPPPIPNPDIDPDIPNNNIDIPDPNDDDNINIIDPIDDNPIIIIELMKQFMRQDGILEHKGITLKEEYETITITTTYYITEYEEEYTEETIITIGDVNMSCTLTTVGYGEYQIRVYSIKIYKSKIYYYSIIIKKKISYISSYIKYSKKYYISYYSKIKYKKYCAIQTFDPVLSQDCYILKEVIQRDINLMYHCGPWCM", new (int, int, double)[] { (0, 46, 1.98), (68, 96, 1.96), (118, 164, 1.98) }),
+        ("PRRPPRRHRPRPRHPPPPPHHRPRHPPRRHPPYATGKTPWHKENCFNFIEAMPRDPMKTCIIPISCCCISSCCIISCCICSIPSSSHFCASWALDHVNENIKDQEPSCSPMLSKIGPHSGNITDMLFKFLKFLLAKLKKFFFKKKAKKSLLAKKFASFFAALALFKFLLLLFSKLSNSAFYHKIKIITAVPAIVSVDYVMKNEAMHPGH", new (int, int, double)[] { (0, 31, 1.49), (59, 85, 1.85), (125, 175, 2.20) }),
+    ];
+
     [Test]
-    public void PredictLowComplexityRegions_DipeptideBlock_TwoResidueLabel()
+    public void PredictLowComplexityRegions_ComplexityEqualsSegHeaderValue()
     {
-        string sequence = new string('A', 12) + new string('L', 12); // 24 AA, A=L=12
+        int segments = 0;
+        foreach (var (sequence, expected) in SegHeaderOracle)
+        {
+            var actual = DisorderPredictor.PredictLowComplexityRegions(sequence).ToArray();
+            Assert.That(actual.Select(r => (r.Start, r.End)), Is.EqualTo(expected.Select(e => (e.Start, e.End))), sequence);
+            for (int i = 0; i < expected.Length; i++)
+                Assert.That(actual[i].Complexity, Is.EqualTo(expected[i].Complexity).Within(0.005 + 1e-9), $"{sequence} segment {i}");
+            segments += expected.Length;
+        }
 
-        var regions = DisorderPredictor.PredictLowComplexityRegions(sequence).ToList();
-
-        Assert.That(regions, Has.Count.EqualTo(1), "one merged segment");
-        Assert.That(regions[0].Type, Is.EqualTo("A/L-rich"),
-            "neither A (50%) nor L (50%) exceeds 50% → top-two label 'A/L-rich'");
+        Assert.That(segments, Is.EqualTo(30));
     }
 
     // M9 — Custom trigger window W=4: with a smaller window AAACCCDDDEEE still triggers
@@ -377,7 +400,7 @@ public class DisorderPredictor_LowComplexity_Tests
         {
             Assert.That(regions[0].Start, Is.EqualTo(0), "starts at 0");
             Assert.That(regions[0].End, Is.EqualTo(11), "ends at 11 (window length 12, 0-based)");
-            Assert.That(regions[0].Type, Is.EqualTo("Q-rich"), "Q-rich");
+            Assert.That(regions[0].Complexity, Is.EqualTo(0.0).Within(1e-12), "poly-Q entropy 0");
         });
     }
 
@@ -393,7 +416,7 @@ public class DisorderPredictor_LowComplexity_Tests
         {
             Assert.That(lower[0].Start, Is.EqualTo(upper[0].Start), "same start");
             Assert.That(lower[0].End, Is.EqualTo(upper[0].End), "same end");
-            Assert.That(lower[0].Type, Is.EqualTo(upper[0].Type), "same type (upper-cased)");
+            Assert.That(lower[0].Complexity, Is.EqualTo(upper[0].Complexity), "same complexity (upper-cased)");
         });
     }
 
@@ -433,7 +456,7 @@ public class DisorderPredictor_LowComplexity_Tests
                 Assert.That(r.Start, Is.GreaterThanOrEqualTo(0), "INV-01: Start ≥ 0");
                 Assert.That(r.End, Is.LessThan(sequence.Length), "INV-01: End < sequence length");
                 Assert.That(r.Start, Is.LessThanOrEqualTo(r.End), "INV-01: Start ≤ End");
-                Assert.That(r.Type, Is.Not.Null.And.Not.Empty, "Type label must be non-empty");
+                Assert.That(r.Complexity, Is.GreaterThanOrEqualTo(0.0).And.LessThanOrEqualTo(Math.Log2(20) + 1e-12), "Complexity is an entropy in [0, log2 20]");
             });
         }
     }

@@ -1185,8 +1185,8 @@ public record PredictDisorderResult(
     double OverallDisorderContent,
     double MeanDisorderScore);
 
-/// <summary>SEG low-complexity region item.</summary>
-public record SegRegionItem(int Start, int End, string Type);
+/// <summary>SEG low-complexity region item; <c>Complexity</c> = Shannon entropy (bits/residue) of the whole segment (the <c>complexity=</c> value of the seg header).</summary>
+public record SegRegionItem(int Start, int End, double Complexity);
 
 /// <summary>Result of <c>predict_low_complexity_seg</c>.</summary>
 public record PredictLowComplexitySegResult(SegRegionItem[] Items);

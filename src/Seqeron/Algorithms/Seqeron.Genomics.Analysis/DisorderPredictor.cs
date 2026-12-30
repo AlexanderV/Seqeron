@@ -401,30 +401,6 @@ public static partial class DisorderPredictor
         return count > 0 ? sum / count : 0;
     }
 
-    /// <summary>
-    /// Classifies a low complexity region by its dominant amino acid composition.
-    /// </summary>
-    private static string ClassifyLowComplexityType(string sequence, int start, int length)
-    {
-        var counts = new Dictionary<char, int>();
-        for (int i = start; i < start + length; i++)
-        {
-            char c = sequence[i];
-            counts[c] = counts.GetValueOrDefault(c) + 1;
-        }
-
-        var ranked = counts.OrderByDescending(kv => kv.Value).ToList();
-        double topFraction = ranked[0].Value / (double)length;
-
-        if (topFraction > 0.5)
-            return $"{ranked[0].Key}-rich";
-
-        if (ranked.Count >= 2)
-            return $"{ranked[0].Key}/{ranked[1].Key}-rich";
-
-        return $"{ranked[0].Key}-rich";
-    }
-
     #endregion
 
     #region Region Identification
@@ -853,10 +829,10 @@ public static partial class DisorderPredictor
     /// <param name="triggerThreshold">Trigger complexity K1 in bits/residue (default 2.2).</param>
     /// <param name="extensionThreshold">Extension complexity K2 in bits/residue (default 2.5); raised to K1 when smaller.</param>
     /// <param name="minLength">Report only segments of at least this length (default 1 = all SEG segments).</param>
-    /// <returns>Non-overlapping (Start, End, Type) segments ordered by start, 0-based inclusive coordinates.</returns>
+    /// <returns>Non-overlapping (Start, End, Complexity) segments ordered by start, 0-based inclusive coordinates; <c>Complexity</c> is the Shannon entropy (bits/residue) of the whole segment, the <c>complexity=</c> value of the <c>seg</c> header (no composition label: the former "X-rich" tag had no source, audit R5-A3).</returns>
     /// <exception cref="ArgumentNullException"><paramref name="sequence"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="triggerWindow"/> is less than 1, or a threshold is NaN or infinite.</exception>
-    public static IEnumerable<(int Start, int End, string Type)> PredictLowComplexityRegions(
+    public static IEnumerable<(int Start, int End, double Complexity)> PredictLowComplexityRegions(
         string sequence,
         int triggerWindow = SegTriggerWindow,
         double triggerThreshold = SegTriggerComplexity,
@@ -886,18 +862,17 @@ public static partial class DisorderPredictor
     /// (<see cref="Seqeron.Genomics.Alignment.BlastSeg.FindSegments(byte[], Seqeron.Genomics.Alignment.SegOptions)"/>), which equals this
     /// overload with <see cref="Seqeron.Genomics.Alignment.SegOptions.NcbiSeg"/> (the settings and arithmetic of the original
     /// <c>seg</c>); <c>ProteinMotifFinder.FindLowComplexityRegions(string, SegOptions)</c> runs the same algorithm with the BLAST+
-    /// <c>segmasker</c> defaults (the defaults of <see cref="Seqeron.Genomics.Alignment.SegOptions"/> itself) and reports each region's
-    /// entropy instead of its dominant-residue label. With <c>MergeOverlaps = false</c> the raw segments may overlap; they are ordered by start.</para>
+    /// <c>segmasker</c> defaults (the defaults of <see cref="Seqeron.Genomics.Alignment.SegOptions"/> itself) and reports the same per-region entropy. With <c>MergeOverlaps = false</c> the raw segments may overlap; they are ordered by start.</para>
     /// Source: Wootton &amp; Federhen (1993, 1996); <c>seg.c</c>/<c>genwin.c</c> (ncbi-seg 0.0.20000620, options <c>-t -m -o</c>);
     ///         <c>blast_seg.c</c> (NCBI BLAST+).
     /// </remarks>
     /// <param name="sequence">Protein sequence (ASCII case-insensitive).</param>
     /// <param name="options">SEG settings; <see cref="Seqeron.Genomics.Alignment.SegOptions.NcbiSeg"/> reproduces the overload with window, K1, K2.</param>
     /// <param name="minLength">Report only segments of at least this length (default 1 = all SEG segments).</param>
-    /// <returns>(Start, End, Type) segments ordered by start, 0-based inclusive coordinates.</returns>
+    /// <returns>(Start, End, Complexity) segments ordered by start, 0-based inclusive coordinates; <c>Complexity</c> as for the window overload.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="sequence"/> or <paramref name="options"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">A setting of <paramref name="options"/> is out of range (K1 and K2 must be finite).</exception>
-    public static IEnumerable<(int Start, int End, string Type)> PredictLowComplexityRegions(
+    public static IEnumerable<(int Start, int End, double Complexity)> PredictLowComplexityRegions(
         string sequence,
         Seqeron.Genomics.Alignment.SegOptions options,
         int minLength = 1)
@@ -912,14 +887,14 @@ public static partial class DisorderPredictor
         return ClassifySegments(upper, segments, minLength);
     }
 
-    private static IEnumerable<(int Start, int End, string Type)> ClassifySegments(
+    private static IEnumerable<(int Start, int End, double Complexity)> ClassifySegments(
         string upper, List<(int Begin, int End)> segments, int minLength)
     {
         foreach (var (start, end) in segments)
         {
             int length = end - start + 1;
             if (length >= minLength)
-                yield return (start, end, ClassifyLowComplexityType(upper, start, length));
+                yield return (start, end, ProteinMotifFinder.CalculateSegComplexity(upper.AsSpan(start, length)));
         }
     }
 
@@ -1652,7 +1627,12 @@ public static partial class DisorderPredictor
         return energy;
     }
 
-    /// <summary>IUPred2A <c>smooth</c>: mean over [max(0, i − w), min(n, i + w + 1)).</summary>
+    /// <summary>
+    /// IUPred2A <c>smooth</c>: mean over [max(0, i − w), min(n, i + w + 1)) - the window is truncated at both ends (divisor = the number of
+    /// residues inside). Not shared with the MACS3 <c>PeakModel.smooth</c> moving average of <c>EpigeneticsAnalyzer.PeakCalling</c> (mirror-padded,
+    /// fixed divisor, different alignment): the edge rules differ, so the two are different functions; no canonical windowed mean in
+    /// <c>StatisticsHelper</c> / <c>SequenceStatistics</c> has either edge rule (R5-A9.3).
+    /// </summary>
     private static double[] SmoothIupred(double[] values, int window)
     {
         int n = values.Length;

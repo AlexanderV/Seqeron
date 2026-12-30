@@ -288,7 +288,7 @@ public class DisorderProperties
     // window is flagged when entropy ≤ threshold, so RAISING the threshold flags more — coverage is
     // monotone increasing in the threshold (the checklist's wording is the inverse sense).
 
-    private static HashSet<int> Covered(IEnumerable<(int Start, int End, string Type)> regions)
+    private static HashSet<int> Covered(IEnumerable<(int Start, int End, double Complexity)> regions)
     {
         var set = new HashSet<int>();
         foreach (var (s, e, _) in regions)
@@ -306,7 +306,7 @@ public class DisorderProperties
         return Prop.ForAll(ProteinArbitrary(20), seq =>
         {
             var regions = DisorderPredictor.PredictLowComplexityRegions(seq).ToList();
-            return regions.All(r => r.Start >= 0 && r.Start <= r.End && r.End < seq.Length && !string.IsNullOrEmpty(r.Type))
+            return regions.All(r => r.Start >= 0 && r.Start <= r.End && r.End < seq.Length && r.Complexity >= 0.0)
                 .Label("a low-complexity region was invalid");
         });
     }

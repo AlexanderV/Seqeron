@@ -168,7 +168,8 @@ public class BisulfiteAlignmentToolsTests
 
         var fine = new BisulfiteReadInputDto("q", seq, new string('h', 50)); // 'h' = Phred+33 71 = Phred+64 40
         Assert.That(AnnotationTools.AlignBisulfiteReads(Genome, [fine], phred64: true).Alignments.Single().Status, Is.EqualTo("Unique"));
-        Assert.Throws<ArgumentException>(() => AnnotationTools.AlignBisulfiteReads(Genome, [new BisulfiteReadInputDto("q", seq, new string('5', 50))], phred64: true));
+        // R5-A9.2: the Phred+64 conversion is QualityScoreAnalyzer.ConvertEncoding, which throws ArgumentOutOfRangeException (a subclass of ArgumentException).
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.AlignBisulfiteReads(Genome, [new BisulfiteReadInputDto("q", seq, new string('5', 50))], phred64: true));
         Assert.DoesNotThrow(() => AnnotationTools.AlignBisulfiteReads(Genome, [fine], local: true, scoreMinIntercept: 20, scoreMinSlope: 8));
     }
 

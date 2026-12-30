@@ -13,8 +13,8 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// DIFFERENT method/unit (<c>ProteinMotifFinder.FindLowComplexityRegions</c>,
 /// PROTMOTIF-LC-001, checklist row 165). DISORDER-LC-001 below targets the SEG
 /// detector that lives on <see cref="DisorderPredictor"/> and returns
-/// (int Start, int End, string Type) — there is NO numeric Complexity field — so it
-/// is co-located with the other DisorderPredictor disorder units in this file.
+/// (int Start, int End, double Complexity) (R5-A3: the segment entropy replaced the former
+/// string label) — so it is co-located with the other DisorderPredictor disorder units in this file.
 ///
 /// ───────────────────────────────────────────────────────────────────────────
 /// What fuzzing verifies
@@ -912,7 +912,7 @@ public class ProteinPredFuzzTests
     //  Checklist: docs/checklists/03_FUZZING.md, row 204 (ProteinPred, strategy BE;
     //    targets: "homopolymer, high-complexity, empty").
     //  Method under test (src/.../Seqeron.Genomics.Analysis/DisorderPredictor.cs):
-    //    IEnumerable<(int Start,int End,string Type)> PredictLowComplexityRegions(
+    //    IEnumerable<(int Start,int End,double Complexity)> PredictLowComplexityRegions(
     //        string sequence, int triggerWindow = 12, double triggerThreshold = 2.2,
     //        double extensionThreshold = 2.5, int minLength = 1)
     //    — Low_Complexity_Region_Detection.md §3.1, §5.1.
@@ -956,14 +956,13 @@ public class ProteinPredFuzzTests
     /// Asserts the universal theory-correct contract every emitted SEG segment must satisfy
     /// against a sequence of length <paramref name="n"/> (Low_Complexity_Region_Detection.md
     /// §2.4, §3.2): INV-01 — in-bounds, ordered 0-based inclusive span 0 ≤ Start ≤ End ≤ n−1;
-    /// the segment has positive length and a non-null, non-empty <c>Type</c> label.
+    /// the segment has positive length and a <c>Complexity</c> (entropy, bits/residue) in [0, log2 20].
     /// </summary>
-    private static void AssertWellFormedSegment((int Start, int End, string Type) seg, int n)
+    private static void AssertWellFormedSegment((int Start, int End, double Complexity) seg, int n)
     {
         seg.Start.Should().BeInRange(0, n - 1, "INV-01: a segment Start is a valid 0-based residue index");
         seg.End.Should().BeInRange(seg.Start, n - 1, "INV-01: a segment End is in-bounds and not before its Start");
-        seg.Type.Should().NotBeNullOrEmpty("every segment carries a composition Type label (§5.4)");
-        seg.Type.Should().EndWith("-rich", "the Type label is an 'X-rich' / 'X/Y-rich' composition tag (§5.4)");
+        seg.Complexity.Should().BeInRange(0.0, Math.Log2(20) + 1e-12, "R5-A3: Complexity is the segment's Shannon entropy in bits/residue (the seg header value)");
     }
 
     /// <summary>
@@ -971,7 +970,7 @@ public class ProteinPredFuzzTests
     /// (the merge step combines any span with <c>start ≤ lastEnd + 1</c>, so distinct emitted
     /// segments are separated by at least one residue) — Low_Complexity_Region_Detection.md §2.4.
     /// </summary>
-    private static void AssertSegmentsDisjointOrdered(List<(int Start, int End, string Type)> segs)
+    private static void AssertSegmentsDisjointOrdered(List<(int Start, int End, double Complexity)> segs)
     {
         for (int i = 1; i < segs.Count; i++)
             segs[i].Start.Should().BeGreaterThan(segs[i - 1].End + 1,
@@ -1045,14 +1044,14 @@ public class ProteinPredFuzzTests
                 AssertWellFormedSegment(s, n);
                 s.Start.Should().Be(0, "INV-03: the homopolymer segment starts at residue 0");
                 s.End.Should().Be(n - 1, "the homopolymer segment spans the whole tract [0, n−1]");
-                s.Type.Should().Be($"{aa}-rich", "a single-residue tract is dominated > 0.5 by that residue (§5.4)");
+                s.Complexity.Should().Be(0.0, "a single-residue tract has entropy 0");
             }
         }
 
         // Documented poly-Q worked example (§7.1): new string('Q', 26) → [ (0, 25, "Q-rich") ].
         var polyQ = DisorderPredictor.PredictLowComplexityRegions(new string('Q', 26)).ToList();
         polyQ.Should().ContainSingle("the §7.1 worked example: a 26-Q tract is one low-complexity segment");
-        polyQ[0].Should().Be((0, 25, "Q-rich"), "every 12-window of the Q tract has entropy 0 ≤ 2.2 → (0, 25, \"Q-rich\")");
+        polyQ[0].Should().Be((0, 25, 0.0), "every 12-window of the Q tract has entropy 0 ≤ 2.2 → (0, 25, 0.0)");
     }
 
     /// <summary>
@@ -1076,7 +1075,7 @@ public class ProteinPredFuzzTests
         var region = segs[0];
         region.Start.Should().BeLessThanOrEqualTo(qStart, "the segment begins no later than the Q tract start");
         region.End.Should().BeGreaterThanOrEqualTo(qEnd, "the segment extends at least to the Q tract end");
-        region.Type.Should().Be("Q-rich", "Q dominates the merged span (> 0.5) → 'Q-rich' (§5.4)");
+        region.Complexity.Should().BeInRange(0.0, 2.5, "a Q-dominated span has low entropy");
     }
 
     #endregion
@@ -1141,8 +1140,8 @@ public class ProteinPredFuzzTests
         AssertWellFormedSegment(triggered[0], fourTypes.Length);
         triggered[0].Start.Should().Be(0, "the single trigger window spans the whole 12-residue sequence");
         triggered[0].End.Should().Be(fourTypes.Length - 1);
-        triggered[0].Type.Should().Be("A/C-rich",
-            "no residue exceeds 0.5 (each is 0.25) ⇒ the top-two label A/C-rich (§5.4)");
+        triggered[0].Complexity.Should().BeApproximately(2.0, 1e-12,
+            "four residues at 0.25 each ⇒ H = 2 bits");
 
         // Strict K1 = 0.5: 2.0 > 0.5 ⇒ nothing triggers ⇒ empty.
         DisorderPredictor.PredictLowComplexityRegions(fourTypes, triggerThreshold: 0.5)
@@ -1171,7 +1170,7 @@ public class ProteinPredFuzzTests
         AssertWellFormedSegment(segs[0], seq.Length);
         segs[0].Start.Should().BeLessThanOrEqualTo(runStart, "the segment begins no later than the homopolymer run");
         segs[0].End.Should().BeGreaterThanOrEqualTo(runEnd, "the segment extends at least to the homopolymer run end");
-        segs[0].Type.Should().Be("A-rich", "A dominates the merged low-complexity span (> 0.5) → 'A-rich'");
+        segs[0].Complexity.Should().BeInRange(0.0, 2.5, "an A-dominated span has low entropy");
     }
 
     #endregion

@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "DisorderPredictor.PredictLowComplexityRegions",
   "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.cs#L834",
-  "description": "SEG algorithm (Wootton & Federhen 1993/1996), segment-identical to the original seg program: K1 trigger, K2 extension, probability-minimising trim, left recursion and merging of overlapping segments; 0-based inclusive coordinates, each region labelled by its dominant residue type.",
+  "description": "SEG algorithm (Wootton & Federhen 1993/1996), segment-identical to the original seg program: K1 trigger, K2 extension, probability-minimising trim, left recursion and merging of overlapping segments; 0-based inclusive coordinates, each region reports its Shannon entropy in bits/residue (the seg header complexity= value).",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -31,9 +31,9 @@
           "properties": {
             "start": { "type": "integer" },
             "end": { "type": "integer" },
-            "type": { "type": "string" }
+            "complexity": { "type": "number" }
           },
-          "required": ["start", "end", "type"]
+          "required": ["start", "end", "complexity"]
         }
       }
     },
@@ -46,7 +46,7 @@
     {
       "name": "Poly-Q region",
       "input": { "sequence": "QQQQQQQQQQQQQQQQQQQQQQQQQQ" },
-      "output": { "items": [ { "start": 0, "end": 25, "type": "Q-rich" } ] }
+      "output": { "items": [ { "start": 0, "end": 25, "complexity": 0 } ] }
     },
     {
       "name": "High complexity => none",

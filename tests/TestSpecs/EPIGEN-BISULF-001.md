@@ -47,7 +47,7 @@
 |--------|-------|------|-------|
 | `SimulateBisulfiteConversion(sequence, methylatedPositions)` | EpigeneticsAnalyzer | Canonical | C→T conversion; protected positions stay C; non-C unchanged. |
 | `CalculateMethylationFromBisulfite(referenceSequence, bisulfiteReads)` | EpigeneticsAnalyzer | Canonical | Per-CpG level = meth/(meth+unmeth); coverage = valid calls. |
-| `GenerateMethylationProfile(sites)` | EpigeneticsAnalyzer | Canonical | Per-context weighted methylation (Schultz). |
+| `GenerateMethylationProfileByLevel(sites, levelCutoff)` | EpigeneticsAnalyzer | Canonical | Per-context weighted methylation (Schultz). |
 | `CalculateMethylationFromBisulfite(reference, IEnumerable<BisulfiteRead>, contexts)` | EpigeneticsAnalyzer | Canonical (Bismark) | Every context, both strands; = Bismark `methylation_call`. |
 | `SimulateBisulfiteConversion(seq, positions, reverseStrand)` / `(…, nonConversionRate, seed\|random, reverseStrand)` | EpigeneticsAnalyzer | Canonical | Bottom strand G→A; seeded incomplete conversion (contract in the algorithm doc §4.2). |
 | `EstimateNonConversionRate(sites)` / `(controlReference, controlReads, contexts)` | EpigeneticsAnalyzer | Canonical (methylpy) | Σ methylated / Σ coverage of an unmethylated control. |

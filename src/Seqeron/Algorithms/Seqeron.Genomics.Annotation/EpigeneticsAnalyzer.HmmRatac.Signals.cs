@@ -938,7 +938,7 @@ public static partial class EpigeneticsAnalyzer
         return taken;
     }
 
-    // Python's '%.Nf': the exact binary value rounded half-to-even (the .NET formatter rounds exact ties away from zero).
+    // Python's '%.Nf': the exact binary value rounded half-to-even (.NET 10 `F` does the same, F177; the helper does not depend on the runtime).
     private static string PythonFixed(double value, int decimals)
     {
         if (double.IsNaN(value) || double.IsInfinity(value))

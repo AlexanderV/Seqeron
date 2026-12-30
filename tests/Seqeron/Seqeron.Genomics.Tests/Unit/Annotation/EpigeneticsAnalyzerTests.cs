@@ -148,7 +148,7 @@ public class EpigeneticsAnalyzerTests
             new(15, EpigeneticsAnalyzer.MethylationType.CHH, "CAA", 0.1, 10)
         };
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.5);
 
         Assert.That(profile.CpGMethylation, Is.EqualTo(0.7).Within(0.001));
         Assert.That(profile.CHGMethylation, Is.EqualTo(0.3).Within(0.001));
@@ -162,7 +162,7 @@ public class EpigeneticsAnalyzerTests
     {
         var sites = new List<EpigeneticsAnalyzer.MethylationSite>();
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.5);
 
         Assert.That(profile.GlobalMethylation, Is.EqualTo(0));
         Assert.That(profile.TotalCpGSites, Is.EqualTo(0));
@@ -177,7 +177,7 @@ public class EpigeneticsAnalyzerTests
             new(50, EpigeneticsAnalyzer.MethylationType.CpG, "CGA", 0.5, 10)
         };
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.5);
 
         Assert.That(profile.MethylationByPosition, Has.Count.EqualTo(2));
         Assert.That(profile.MethylationByPosition[0].Position, Is.EqualTo(50)); // Sorted

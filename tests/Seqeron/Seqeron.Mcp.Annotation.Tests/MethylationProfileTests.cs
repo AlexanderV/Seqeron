@@ -17,7 +17,7 @@ public class MethylationProfileTests
     [Test]
     public void MethylationProfile_Schema_ValidatesCorrectly()
     {
-        Assert.DoesNotThrow(() => AnnotationTools.MethylationProfile(Sites()));
+        Assert.DoesNotThrow(() => AnnotationTools.MethylationProfile(Sites(), levelCutoff: 0.5));
         Assert.Throws<ArgumentNullException>(() => AnnotationTools.MethylationProfile(null!));
         // Unknown methylation type is rejected by the DTO -> domain mapping.
         var bad = new List<MethylationSiteDto> { new MethylationSiteDto(1, "XYZ", "C", 0.5, 1) };
@@ -32,7 +32,7 @@ public class MethylationProfileTests
         // Global: (1.0*10 + 0.0*10 + 0.5*4)/24 = 12/24 = 0.5.
         // CpG: (1.0*10 + 0.0*10)/20 = 0.5.  CHG: (0.5*4)/4 = 0.5.  CHH: no sites -> 0.
         // TotalCpG = 2; MethylatedCpG (level >= 0.5) = 1 (the fully methylated site).
-        var result = AnnotationTools.MethylationProfile(Sites());
+        var result = AnnotationTools.MethylationProfile(Sites(), levelCutoff: 0.5);
 
         Assert.Multiple(() =>
         {
@@ -51,7 +51,7 @@ public class MethylationProfileTests
     [Test]
     public void MethylationProfile_EmptyInput_ReturnsZeroProfile()
     {
-        var result = AnnotationTools.MethylationProfile(new List<MethylationSiteDto>());
+        var result = AnnotationTools.MethylationProfile(new List<MethylationSiteDto>(), levelCutoff: 0.5);
         Assert.Multiple(() =>
         {
             Assert.That(result.GlobalMethylation, Is.EqualTo(0));
@@ -72,7 +72,7 @@ public class MethylationProfileTests
         };
 
         var gated = AnnotationTools.MethylationProfile(sites, nonConversionRate: 0.01);
-        var plain = AnnotationTools.MethylationProfile(sites);
+        var plain = AnnotationTools.MethylationProfile(sites, levelCutoff: 0.5);
 
         Assert.Multiple(() =>
         {
@@ -84,11 +84,29 @@ public class MethylationProfileTests
         });
     }
 
+    // R5-A4: the descriptive CpG count has no sourced default cut-off; the ungated profile needs levelCutoff, the weighted levels do not depend on it.
+    [Test]
+    public void MethylationProfile_Ungated_RequiresLevelCutoff_AndCountsAtOrAboveIt()
+    {
+        Assert.Throws<ArgumentException>(() => AnnotationTools.MethylationProfile(Sites()));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.MethylationProfile(Sites(), levelCutoff: 1.5));
+        var at50 = AnnotationTools.MethylationProfile(Sites(), levelCutoff: 0.5);
+        var at100 = AnnotationTools.MethylationProfile(Sites(), levelCutoff: 1.0);
+        var at0 = AnnotationTools.MethylationProfile(Sites(), levelCutoff: 0.0);
+        Assert.Multiple(() =>
+        {
+            Assert.That(at50.MethylatedCpGSites, Is.EqualTo(1));
+            Assert.That(at100.MethylatedCpGSites, Is.EqualTo(1));
+            Assert.That(at0.MethylatedCpGSites, Is.EqualTo(2));
+            Assert.That(at0.CpGMethylation, Is.EqualTo(at50.CpGMethylation));
+        });
+    }
+
     [Test]
     public void MethylationProfile_LevelOutsideUnitInterval_Throws()
     {
         var bad = new List<MethylationSiteDto> { new(1, "CpG", "CGA", 1.5, 10) };
-        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.MethylationProfile(bad));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.MethylationProfile(bad, levelCutoff: 0.5));
     }
 
     [Test]

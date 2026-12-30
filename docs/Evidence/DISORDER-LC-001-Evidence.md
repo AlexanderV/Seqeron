@@ -99,7 +99,7 @@ The M6-type boundaries (0,34)/(67,99) recorded on 2026-06-14 and the assumption 
 
 ## Assumptions
 
-1. **ASSUMPTION: Region-type label string (`"X-rich"`, `"X/Y-rich"`)** — The SEG specification defines *where* low-complexity segments are, not a textual composition label. The repository adds a convenience classification: the single most frequent residue when its fraction > 0.5 (`"X-rich"`), else the top two residues (`"X/Y-rich"`). This labelling is a presentation extension, not part of Wootton & Federhen; only the dominant-residue threshold (> 50 %) affects which label is produced and it does not change segment boundaries. Documented as a deviation, not source-derived.
+1. **RESOLVED (audit R5-A3, F176): the region-type label string (`"X-rich"`, `"X/Y-rich"`) was removed.** The SEG specification defines *where* low-complexity segments are, not a textual composition label; the repository's dominant-residue (> 50 %) classification was an unsourced presentation extension. The third element of each result is now `Complexity`, the Shannon entropy (bits/residue) of the whole segment, which is the value the original `seg -l` prints in its header (`>name(b-e) complexity=%4.2f (window/K1/K2)`, seg.c l. 863). Oracle: `seg` compiled from ncbi-seg 0.0.20000620 (`seg.c`, `genwin.c`, gcc -O2), 12 sequences, 30 segments: boundaries equal, entropy equal to the printed value within its two-decimal rounding. No source defines a composition label; callers who need the composition have the segment span and the sequence.
 
 ---
 

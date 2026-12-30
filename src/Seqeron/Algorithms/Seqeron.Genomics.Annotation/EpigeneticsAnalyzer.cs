@@ -734,20 +734,26 @@ public static partial class EpigeneticsAnalyzer
     /// unweighted mean of per-site levels so they are not silently dropped.
     /// Every supplied site enters <see cref="MethylationProfile.GlobalMethylation"/> regardless of its type.
     /// <para>
-    /// This overload applies no significance test: every site counts as methylated reads in proportion to its
-    /// level (Schultz's formula with all indicator values M = 1), and <see cref="MethylationProfile.MethylatedCpGSites"/>
-    /// is the descriptive count of CpG sites with level ≥ 0.5. Schultz et al. (2012, Box 1) recommend gating each
-    /// site with a binomial test against the non-conversion/error rate; that is
-    /// <see cref="GenerateMethylationProfile(IEnumerable{MethylationSite},double,double)"/>.
+    /// This member applies no significance test: every site counts as methylated reads in proportion to its
+    /// level (Schultz's formula with all indicator values M = 1). <see cref="MethylationProfile.MethylatedCpGSites"/>
+    /// is the purely descriptive number of CpG sites whose level is ≥ <paramref name="levelCutoff"/>, a value the
+    /// caller must choose: neither Schultz et al. (2012) nor any other source defines a fractional-level cut-off for
+    /// calling a site methylated (they gate each site with a binomial test against the non-conversion/error rate,
+    /// <see cref="GenerateMethylationProfile(IEnumerable{MethylationSite},double,double)"/>, the exact method). The weighted levels
+    /// do not depend on <paramref name="levelCutoff"/>.
     /// </para>
     /// </remarks>
+    /// <param name="sites">Measured sites.</param>
+    /// <param name="levelCutoff">Descriptive cut-off in [0, 1] for <see cref="MethylationProfile.MethylatedCpGSites"/>; there is no default.</param>
     /// <exception cref="ArgumentNullException"><paramref name="sites"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">
-    /// A site has a level that is NaN or outside [0, 1], or a negative coverage.
+    /// A site has a level that is NaN or outside [0, 1], or a negative coverage; <paramref name="levelCutoff"/> is not a number in [0, 1].
     /// </exception>
-    public static MethylationProfile GenerateMethylationProfile(IEnumerable<MethylationSite> sites)
+    public static MethylationProfile GenerateMethylationProfileByLevel(IEnumerable<MethylationSite> sites, double levelCutoff)
     {
         ArgumentNullException.ThrowIfNull(sites);
+        if (!(levelCutoff >= 0.0 && levelCutoff <= 1.0))
+            throw new ArgumentOutOfRangeException(nameof(levelCutoff), levelCutoff, "The level cut-off must be a number in [0, 1].");
         var siteList = sites.ToList();
         ValidateProfileSites(siteList);
 
@@ -766,8 +772,8 @@ public static partial class EpigeneticsAnalyzer
         double chhMeth = WeightedMethylationLevel(chhSites);
 
         int totalCpG = cpgSites.Count;
-        // Descriptive count of "methylated" CpG sites using a fractional cutoff.
-        int methylatedCpG = cpgSites.Count(s => s.MethylationLevel >= MethylatedSiteThreshold);
+        // Descriptive count of CpG sites at or above the caller's level cut-off (not a methylation call).
+        int methylatedCpG = cpgSites.Count(s => s.MethylationLevel >= levelCutoff);
 
         return new MethylationProfile(
             GlobalMethylation: globalMeth,
@@ -909,12 +915,6 @@ public static partial class EpigeneticsAnalyzer
                     $"Coverage of the site at position {s.Position} must be non-negative.");
         }
     }
-
-    // Fractional-methylation cutoff used only for the descriptive MethylatedCpGSites count of the
-    // single-argument overload. 0.5 is a convenience threshold (not a statistical call; Schultz et al. 2012
-    // recommend the binomial test of the three-argument overload) and does not affect the continuous
-    // (weighted) methylation-level outputs.
-    private const double MethylatedSiteThreshold = 0.5;
 
     /// <summary>
     /// Weighted methylation level per Schultz et al. (2012): Σ(methylated reads) / Σ(total reads).

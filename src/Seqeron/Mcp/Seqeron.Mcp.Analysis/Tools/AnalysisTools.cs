@@ -3660,7 +3660,7 @@ public class AnalysisTools
     }
 
     [McpServerTool(Name = "predict_low_complexity_seg", Title = "Disorder — SEG Low-Complexity Regions", ReadOnly = true)]
-    [Description("SEG algorithm (Wootton & Federhen 1993/1996, as the original seg program, options -t -m -o) for low-complexity protein regions: trigger K1, extension K2, probability-minimising trim; 0-based inclusive segments. Same algorithm as find_protein_low_complexity_regions with the seg defaults and dominant-residue labels.")]
+    [Description("SEG algorithm (Wootton & Federhen 1993/1996, as the original seg program, options -t -m -o) for low-complexity protein regions: trigger K1, extension K2, probability-minimising trim; 0-based inclusive segments. Each segment carries the Shannon entropy of its composition (bits/residue, the complexity= value of the seg header). Same algorithm and complexity value as find_protein_low_complexity_regions with the seg defaults.")]
     public static PredictLowComplexitySegResult PredictLowComplexitySeg(
         [Description("Protein sequence.")] string sequence,
         [Description("Trigger window length (default 12).")] int triggerWindow = 12,
@@ -3691,7 +3691,7 @@ public class AnalysisTools
         };
         var items = DisorderPredictor
             .PredictLowComplexityRegions(sequence, options, minLength)
-            .Select(t => new SegRegionItem(t.Start, t.End, t.Type))
+            .Select(t => new SegRegionItem(t.Start, t.End, t.Complexity))
             .ToArray();
         return new PredictLowComplexitySegResult(items);
     }

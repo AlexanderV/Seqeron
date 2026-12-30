@@ -48,7 +48,7 @@
 |--------|-------|------|-------|
 | `GetMethylationContext(sequence, index)` | EpigeneticsAnalyzer | Canonical | Classifies the cytosine at `index` into CpG/CHG/CHH (or none). |
 | `FindMethylationSites(sequence)` | EpigeneticsAnalyzer | Canonical | Enumerates classifiable C sites with Type + 0-based Position. |
-| `GenerateMethylationProfile(sites)` | EpigeneticsAnalyzer | Canonical | Aggregates per-context methylation (Schultz 2012 WML + counts). Registry name: `CalculateMethylationProfile`. |
+| `GenerateMethylationProfileByLevel(sites, levelCutoff)` | EpigeneticsAnalyzer | Canonical | Aggregates per-context methylation (Schultz 2012 WML + counts). Registry name: `CalculateMethylationProfile`. |
 
 <!-- Type values: Canonical / Delegate / Internal -->
 
@@ -85,7 +85,7 @@
 | M10 | FindMethylationSites all contexts | `FindMethylationSites("CGACAGCAA")` → CpG@0, CHG@3, CHH@6 | 3 sites, exact (Type,Position) | dataset, [2] |
 | M11 | FindMethylationSites positions are 0-based at C | each site.Position indexes a 'C' | true for all sites | [2] |
 | M12 | Profile weighted CpG level | sites CpG(level .8,cov 10),(level .2,cov 10) → WML 0.5 | CpGMethylation = 0.5 | [4] |
-| M13 | Profile counts | 2 CpG sites, one ≥0.5 → TotalCpGSites=2, MethylatedCpGSites=1 | exact counts | [4] (count cutoff = assumption) |
+| M13 | Profile counts | 2 CpG sites, one ≥ levelCutoff 0.5 → TotalCpGSites=2, MethylatedCpGSites=1; cut-offs 0 / 0.25 / 0.5 / 0.75 / 1 (inclusive ≥); cut-off outside [0,1] or NaN throws | exact counts | [4] (the cut-off is the caller's parameter, no default; F175) |
 | M14 | Profile empty sites | `GenerateMethylationProfile([])` | all-zero profile | contract |
 | M15 | Null/empty sequence | `FindMethylationSites(null/"")` | empty | contract |
 
@@ -230,7 +230,7 @@ Targeted MCP tests: `find_methylation_sites` with `includeReverseStrand`, `methy
 | # | Assumption | Used In |
 |---|-----------|---------|
 | 1 | Sequence-only sites carry MethylationLevel/Coverage = 0 (no bisulfite data) | `FindMethylationSites` default values |
-| 2 | `MethylatedCpGSites` uses a descriptive 0.5 fractional cutoff (Schultz recommends a binomial test) — single-argument overload only; the `nonConversionRate` overload implements the binomial test | profile count field only; does not affect continuous levels |
+| 2 | `MethylatedCpGSites` of `GenerateMethylationProfileByLevel(sites, levelCutoff)` counts CpG sites with level ≥ the caller's required cut-off (no built-in default since F175; the former 0.5 was unsourced); the `nonConversionRate` overload implements the binomial test | profile count field only; does not affect continuous levels |
 
 ---
 

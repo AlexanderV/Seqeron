@@ -254,7 +254,7 @@ public class EpigeneticsAnalyzer_Methylation_Tests
             new MethylationSite(5, MethylationType.CpG, "CG", 0.2, 10),
         };
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.5);
 
         Assert.That(profile.CpGMethylation, Is.EqualTo(0.5).Within(1e-10),
             "Weighted CpG level = (0.8*10 + 0.2*10)/(10+10) = 10/20 = 0.5 (Schultz 2012)");
@@ -271,7 +271,7 @@ public class EpigeneticsAnalyzer_Methylation_Tests
             new MethylationSite(5, MethylationType.CpG, "CG", 0.2, 10),
         };
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.5);
 
         Assert.That(profile.CpGMethylation, Is.EqualTo(0.74).Within(1e-10),
             "Weighted level = (0.8*90 + 0.2*10)/100 = 74/100 = 0.74, not the 0.5 unweighted mean");
@@ -287,7 +287,7 @@ public class EpigeneticsAnalyzer_Methylation_Tests
             new MethylationSite(5, MethylationType.CpG, "CG", 0.2, 10), // <0.5 → not
         };
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.5);
 
         Assert.Multiple(() =>
         {
@@ -308,7 +308,7 @@ public class EpigeneticsAnalyzer_Methylation_Tests
             new MethylationSite(6, MethylationType.CHH, "CAA", 0.1, 10),
         };
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.5);
 
         Assert.Multiple(() =>
         {
@@ -321,11 +321,37 @@ public class EpigeneticsAnalyzer_Methylation_Tests
         });
     }
 
+    // R5-A4: the CpG count of the ungated profile uses the CALLER'S level cut-off (no sourced default); levels do not depend on it.
+    [Test]
+    public void GenerateMethylationProfileByLevel_CountUsesTheCallersCutoff_AndRejectsInvalidCutoffs()
+    {
+        var sites = new[]
+        {
+            new MethylationSite(0, MethylationType.CpG, "CG", 1.0, 10),
+            new MethylationSite(5, MethylationType.CpG, "CG", 0.5, 10),
+            new MethylationSite(9, MethylationType.CpG, "CG", 0.25, 10),
+            new MethylationSite(11, MethylationType.CHG, "CAG", 1.0, 10),
+        };
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.0).MethylatedCpGSites, Is.EqualTo(3));
+            Assert.That(EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.25).MethylatedCpGSites, Is.EqualTo(3), ">= is inclusive");
+            Assert.That(EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.5).MethylatedCpGSites, Is.EqualTo(2));
+            Assert.That(EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.75).MethylatedCpGSites, Is.EqualTo(1));
+            Assert.That(EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 1.0).MethylatedCpGSites, Is.EqualTo(1));
+            Assert.That(EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.9).CpGMethylation,
+                Is.EqualTo(EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.1).CpGMethylation), "weighted level = (10 + 5 + 2.5) / 30");
+            foreach (double bad in new[] { -0.1, 1.1, double.NaN, double.PositiveInfinity })
+                Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, bad), $"cutoff {bad}");
+        });
+    }
+
     // M14 — Empty site list → all-zero profile
     [Test]
     public void GenerateMethylationProfile_NoSites_ReturnsZeros()
     {
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(Array.Empty<MethylationSite>());
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(Array.Empty<MethylationSite>(), 0.5);
 
         Assert.Multiple(() =>
         {
@@ -496,7 +522,7 @@ public class EpigeneticsAnalyzer_Methylation_Tests
             new MethylationSite(1, MethylationType.CpG, "CG", 0.5, 2),
         };
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.5);
 
         Assert.That(profile.CpGMethylation, Is.EqualTo(91.0 / 102.0).Within(1e-12),
             "weighted = (90 + 1) / (100 + 2); the mean of the two fractions would be 0.7");
@@ -515,7 +541,7 @@ public class EpigeneticsAnalyzer_Methylation_Tests
         };
 
         var gated = EpigeneticsAnalyzer.GenerateMethylationProfile(sites, nonConversionRate: 0.01);
-        var plain = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+        var plain = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.5);
 
         Assert.Multiple(() =>
         {
@@ -598,15 +624,15 @@ public class EpigeneticsAnalyzer_Methylation_Tests
     {
         Assert.Multiple(() =>
         {
-            Assert.Throws<ArgumentNullException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(null!));
-            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(
-                new[] { new MethylationSite(0, MethylationType.CpG, "CG", 1.5, 10) }), "level > 1");
-            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(
-                new[] { new MethylationSite(0, MethylationType.CpG, "CG", -0.1, 10) }), "level < 0");
-            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(
-                new[] { new MethylationSite(0, MethylationType.CpG, "CG", double.NaN, 10) }), "NaN level");
-            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfile(
-                new[] { new MethylationSite(0, MethylationType.CpG, "CG", 0.5, -1) }), "negative coverage");
+            Assert.Throws<ArgumentNullException>(() => EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(null!, 0.5));
+            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(
+                new[] { new MethylationSite(0, MethylationType.CpG, "CG", 1.5, 10) }, 0.5), "level > 1");
+            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(
+                new[] { new MethylationSite(0, MethylationType.CpG, "CG", -0.1, 10) }, 0.5), "level < 0");
+            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(
+                new[] { new MethylationSite(0, MethylationType.CpG, "CG", double.NaN, 10) }, 0.5), "NaN level");
+            Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(
+                new[] { new MethylationSite(0, MethylationType.CpG, "CG", 0.5, -1) }, 0.5), "negative coverage");
         });
     }
 

@@ -67,7 +67,7 @@ The detector applies three parameters [3][4]: trigger window length `W`, trigger
 |-------|------|-------------|
 | Start | int | 0-based inclusive start of the segment |
 | End | int | 0-based inclusive end of the segment |
-| Type | string | Composition label `"X-rich"` / `"X/Y-rich"` (repository extension) |
+| Complexity | double | Shannon entropy (bits/residue) of the whole segment: the `complexity=` value of the `seg -l` header (Wootton & Federhen); replaces the former unsourced `Type` label `"X-rich"` (audit R5-A3) |
 
 ### 3.3 Preconditions and Validation
 
@@ -110,7 +110,7 @@ Implemented: trigger, extension, P0 trim, left recursion and merging of `seg.c`/
 
 | # | Item | Type | Notes |
 |---|------|------|-------|
-| 1 | `Type` label `"X-rich"`/`"X/Y-rich"` | Repository extension | dominant residue if fraction > 0.5, else top two; does not affect coordinates |
+| 1 | `"X-rich"`/`"X/Y-rich"` label removed (audit R5-A3, F176) | Resolved | the unsourced dominant-residue label is replaced by the sourced `Complexity` (entropy printed by `seg`) |
 | 2 | Characters outside the `seg` alphabet are kept as X | Input handling | `seg` deletes them, which would shift coordinates |
 
 ## 6. Edge Cases and Limitations
@@ -136,7 +136,7 @@ Detects compositionally biased regions; periodic repeats of many residue types a
 
 ```csharp
 var regions = DisorderPredictor.PredictLowComplexityRegions(new string('Q', 26)).ToList();
-// regions == [ (0, 25, "Q-rich") ]: every 12-window has entropy 0 <= 2.2
+// regions == [ (0, 25, 0.0) ]: every 12-window has entropy 0 <= 2.2; Complexity = 0 bits (seg: complexity=0.00)
 ```
 
 **Numerical walk-through:**

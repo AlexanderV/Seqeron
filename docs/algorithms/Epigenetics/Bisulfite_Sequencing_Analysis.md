@@ -183,7 +183,7 @@ and is ignored. Null or empty `sequence`/`referenceSequence` produce empty resul
 - `EpigeneticsAnalyzer.EstimateNonConversionRate(sites)` / `(controlReference, controlReads, contexts)`, `SubtractNonConversionRate(profile, rate)`.
 - `EpigeneticsAnalyzer.MergeStrands(sites, includeChg, maxDiscordance[, out discordantPairs])`.
 - `EpigeneticsAnalyzer.SimulateBisulfiteConversion(sequence, methylatedPositions, reverseStrand)` and `(…, nonConversionRate, seed | random, reverseStrand)`.
-- `EpigeneticsAnalyzer.GenerateMethylationProfile(sites)`: per-context weighted aggregation.
+- `EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, levelCutoff)` (ungated; the cut-off of the descriptive CpG count is the caller's, no default) and `GenerateMethylationProfile(sites, nonConversionRate, fdr)` (binomial gate): per-context weighted aggregation.
 - `BisulfiteGenome`, `EpigeneticsAnalyzer.AlignBisulfiteReads(genome, reads, BisulfiteAlignmentOptions)`, `SummarizeBisulfiteAlignments`, `CalculateMethylationFromBisulfiteAlignments`, `CalculateMethylationFromBisulfiteReads` ([EpigeneticsAnalyzer.BisulfiteAlignment.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs)): Bismark read alignment (A17); `BisulfiteRead.Cigar` gives the gapped-read context.
 
 ### 5.2 Current Behavior
