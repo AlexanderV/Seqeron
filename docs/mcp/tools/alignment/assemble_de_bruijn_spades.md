@@ -42,7 +42,7 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L275](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L275)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L277](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L277)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.4)
 
 **RNA mode (B10 R34c, F3450-F3459).** `mode: rna` is `spades.py --rna` (rnaSPAdes): `mda_mode.info` + `rna_mode.info`, k list from the read length, no BayesHammer; the dedicated tool `assemble_spades_rna` returns the gene / isoform names, the filtered transcript sets and takes `--ss`.

@@ -30,7 +30,7 @@ public static partial class GenomeAssemblyAnalyzer
     {
         private const int SegmentBits = 27;
         private const uint Mask = (1u << SegmentBits) - 1;
-        private readonly uint[][] _segments;
+        private uint[][] _segments;
 
         public HashWords(long length)
         {
@@ -40,9 +40,24 @@ public static partial class GenomeAssemblyAnalyzer
                 _segments[i] = new uint[Math.Min(length - ((long)i << SegmentBits), 1L << SegmentBits)];
         }
 
-        public long Length { get; }
+        public long Length { get; private set; }
 
         public ref uint this[uint i] => ref _segments[i >> SegmentBits][i & Mask];
+
+        /// <summary>
+        /// Keeps the first <paramref name="length"/> words (a power of two not above <see cref="Length"/>) without
+        /// allocating a second table next to the first: the writer lowers the key length from 31 bits (8 GiB) after
+        /// counting the collisions, and a new 30-bit table beside the old one would need 12 GiB.
+        /// </summary>
+        public void Shrink(long length)
+        {
+            if (length == Length) return;
+            var kept = new uint[(length + Mask) >> SegmentBits][];
+            Array.Copy(_segments, kept, kept.Length);
+            if (length < 1L << SegmentBits) Array.Resize(ref kept[0], (int)length);
+            _segments = kept;
+            Length = length;
+        }
 
         public void Clear()
         {
@@ -149,7 +164,12 @@ public static partial class GenomeAssemblyAnalyzer
 
             void Store(uint second, ulong first)
             {
-                ulong unit = ((ulong)(second >> h.Roff) << (h.Roff + h.K)) | (first << h.Roff) | (second & low);
+                // With roff + k = 32 the secondary key carries no high bits (see UnitHash): the unit is the key and the
+                // low bits, and it is stored only if its own secondary key is this one.
+                bool wraps = h.Roff + h.K == 32;
+                ulong high = wraps ? 0 : (ulong)(second >> h.Roff) << (h.Roff + h.K);
+                ulong unit = high | (first << h.Roff) | (second & low);
+                if (wraps && UnitHash((uint)unit, h.K, h.Roff).Second != second) return;
                 if (unit < 1UL << ub && unit <= ReverseComplementCode((uint)unit, UnitSize)) found.Add((uint)unit);
             }
         }
@@ -166,8 +186,7 @@ public static partial class GenomeAssemblyAnalyzer
             }
 
             var h = Hash!;
-            uint first = (unit >> h.Roff) & (uint)((1UL << h.K) - 1);
-            byte second = (byte)(((ulong)unit >> (h.Roff + h.K) << h.Roff) + (unit & (uint)((1UL << h.Roff) - 1)));
+            var (first, second) = UnitHash(unit, h.K, h.Roff);
             uint hval = h.Ht[first];
             uint cmask = (uint)((1UL << h.Bc) - 1);
             uint coll = hval & cmask;
@@ -392,7 +411,7 @@ public static partial class GenomeAssemblyAnalyzer
             }
 
             if (k < ub - 7) throw new InvalidOperationException("Can not find parameters to satisfy memory requirements.");
-            if (ht.Length != 1L << k) ht = new HashWords(1L << k);
+            ht.Shrink(1L << k);
             ht.Clear();
             foreach (uint u in units) ht[UnitHash(u, k, roff).First]++;
             var vt = new ushort[m];
@@ -427,10 +446,16 @@ public static partial class GenomeAssemblyAnalyzer
             return new OptHash(k, roff, bc, m, ht, vt);
         }
 
+        /// <summary>
+        /// <c>CSeqMaskerUtil::hash_code</c>: the key and the 8-bit secondary key of a unit. All shifts are 32-bit on
+        /// purpose. At unit 16 the best offset can be <c>32 - k</c>; the toolkit then shifts a 32-bit unit by 32
+        /// (undefined in C++), which the x86 binary executes as a shift by 0, and so does a C# <see cref="uint"/> shift:
+        /// the secondary key is the low byte of <c>(unit &lt;&lt; roff) + (unit &amp; mask)</c>, not the low bits alone.
+        /// </summary>
         private static (uint First, byte Second) UnitHash(uint unit, int k, int roff)
         {
             uint first = (unit >> roff) & (uint)((1UL << k) - 1);
-            byte second = (byte)((((ulong)unit >> (roff + k)) << roff) + (unit & (uint)((1UL << roff) - 1)));
+            byte second = unchecked((byte)(((unit >> (roff + k)) << roff) + (unit & ((1u << roff) - 1))));
             return (first, second);
         }
 

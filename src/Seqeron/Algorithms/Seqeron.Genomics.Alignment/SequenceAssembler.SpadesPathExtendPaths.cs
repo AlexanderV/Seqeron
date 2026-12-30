@@ -85,7 +85,9 @@ public static partial class SequenceAssembler
             public readonly PeGraph G;
             public readonly List<int> Edges = new();
             public readonly List<Gap> Gaps = new();
-            public readonly List<long> Cum = new();
+            // BidirectionalPath::cumulative_len_ (length from position i to the end) kept as start coordinates and one end coordinate, so that growing either end is O(1)
+            private readonly List<long> _starts = new();
+            private long _end;
             public readonly List<IPathListener> Listeners = new();
             public PePath? Conj;
             public readonly long Id;
@@ -99,8 +101,8 @@ public static partial class SequenceAssembler
             public int At(int i) => Edges[i];
             public int Back => Edges[^1];
             public int Front => Edges[0];
-            public long Length => Edges.Count == 0 ? 0 : Cum[0];
-            public long LengthAt(int i) => Cum[i];
+            public long Length => Edges.Count == 0 ? 0 : _end - _starts[0];
+            public long LengthAt(int i) => _end - _starts[i];
             public long ShiftLength(int i) => Gaps[i].Value + G.Length(Edges[i]);
             public bool IsCycle => CycleOverlapping >= 0;
 
@@ -123,8 +125,8 @@ public static partial class SequenceAssembler
                 Edges.Add(e);
                 Gaps.Add(gap);
                 int ln = G.Length(e);
-                for (int i = 0; i < Cum.Count; i++) Cum[i] += ln + gap.Value;
-                Cum.Add(ln);
+                _end += ln + gap.Value;
+                _starts.Add(_end - ln);
                 foreach (var l in Listeners.ToArray()) l.BackAdded(e, this, gap);
             }
 
@@ -142,8 +144,8 @@ public static partial class SequenceAssembler
                     if (Edges.Count == 0) return;
                     int e = Edges[^1];
                     long ln = G.Length(e) + Gaps[^1].Value;
-                    for (int i = 0; i < Cum.Count; i++) Cum[i] -= ln;
-                    Cum.RemoveAt(Cum.Count - 1);
+                    _end -= ln;
+                    _starts.RemoveAt(_starts.Count - 1);
                     Edges.RemoveAt(Edges.Count - 1);
                     Gaps.RemoveAt(Gaps.Count - 1);
                     foreach (var l in Listeners.ToArray()) l.BackRemoved(e, this);
@@ -168,14 +170,14 @@ public static partial class SequenceAssembler
                 Edges.Insert(0, e);
                 Gaps.Insert(0, new Gap());
                 int ln = G.Length(e);
-                Cum.Insert(0, Cum.Count == 0 ? ln : Cum[0] + ln + gap.Value);
+                _starts.Insert(0, _starts.Count == 0 ? _end - ln : _starts[0] - ln - gap.Value);
                 foreach (var l in Listeners.ToArray()) l.FrontAdded(e, this);
             }
 
             private void PopFront()
             {
                 int e = Edges[0];
-                Cum.RemoveAt(0);
+                _starts.RemoveAt(0);
                 Edges.RemoveAt(0);
                 Gaps.RemoveAt(0);
                 if (Edges.Count > 0) Gaps[0] = new Gap();
@@ -248,7 +250,8 @@ public static partial class SequenceAssembler
                 var r = new PePath(G);
                 r.Edges.AddRange(Edges);
                 r.Gaps.AddRange(Gaps.Select(x => x.Clone()));
-                r.Cum.AddRange(Cum);
+                r._starts.AddRange(_starts);
+                r._end = _end;
                 r.Weight = Weight;
                 r.CycleOverlapping = CycleOverlapping;
                 return r;

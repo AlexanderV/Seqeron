@@ -1,3 +1,5 @@
+using System.Buffers.Binary;
+using System.Runtime.InteropServices;
 namespace Seqeron.Genomics.Alignment;
 
 public static partial class SequenceAssembler
@@ -229,19 +231,26 @@ public static partial class SequenceAssembler
         private List<string> KmerIndexSorted(IReadOnlyList<string> vertices)
         {
             if (_kmerIndexSegments == 0) return vertices.OrderBy(v => v, StringComparer.Ordinal).ToList();
-            var segments = new Dictionary<int, HashSet<string>>();
-            foreach (string w in _indexedKPlusOneMers)
-                foreach (string kmer in new[] { CanonicalKmer(w.AsSpan(0, _k)), CanonicalKmer(w.AsSpan(1, _k)) })
-                {
-                    int segment = SpadesKmerIndexOrder.Segment(SpadesKmerIndexOrder.Words(kmer), _kmerIndexSegments);
-                    if (!segments.TryGetValue(segment, out var set)) segments[segment] = set = new HashSet<string>(StringComparer.Ordinal);
-                    set.Add(kmer);
-                }
+            // the minimal perfect hash of every segment over its k-mers; the k-mers are distinct and their order does not change the positions
+            var segments = new Dictionary<int, (List<string> Kmers, List<(ulong High, ulong Low)> Hashes)>();
+            Span<byte> bytes = stackalloc byte[32];
+            foreach (string kmer in _indexedKmers)
+            {
+                var words = SpadesKmerIndexOrder.Words(kmer);
+                int segment = SpadesKmerIndexOrder.Segment(words, _kmerIndexSegments);
+                if (!segments.TryGetValue(segment, out var keys)) segments[segment] = keys = (new List<string>(), new List<(ulong, ulong)>());
+                for (int i = 0; i < words.Length; i++) BinaryPrimitives.WriteUInt64LittleEndian(bytes[(i * 8)..], words[i]);
+                keys.Kmers.Add(kmer);
+                keys.Hashes.Add(SpadesKmerIndexOrder.Xxh3_128(bytes[..(words.Length * 8)]));
+            }
 
-            var positions = new Dictionary<string, (int Segment, int Level, ulong Bit)>(StringComparer.Ordinal);
+            var positions = new Dictionary<string, (int Segment, int Level, ulong Bit)>(_indexedKmers.Count, StringComparer.Ordinal);
             foreach (var (segment, keys) in segments)
-                foreach (var (kmer, p) in SpadesKmerIndexOrder.MphfPositions(keys))
-                    positions[kmer] = (segment, p.Level, p.Bit);
+            {
+                var placed = SpadesKmerIndexOrder.MphfPositions(CollectionsMarshal.AsSpan(keys.Hashes));
+                for (int i = 0; i < placed.Length; i++) positions[keys.Kmers[i]] = (segment, placed[i].Level, placed[i].Bit);
+            }
+
             return vertices.OrderBy(v => positions.GetValueOrDefault(v, (int.MaxValue, 0, 0UL))).ThenBy(v => v, StringComparer.Ordinal).ToList();
         }
 

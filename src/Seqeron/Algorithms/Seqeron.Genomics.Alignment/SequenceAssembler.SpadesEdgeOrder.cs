@@ -136,7 +136,10 @@ public static partial class SequenceAssembler
             var w = new ulong[(kmer.Length + 31) / 32];
             for (int i = 0; i < kmer.Length; i++)
             {
-                ulong code = kmer[i] switch { 'A' => 0UL, 'C' => 1UL, 'G' => 2UL, 'T' => 3UL, _ => throw new ArgumentException("Only A, C, G, T are allowed.", nameof(kmer)) };
+                char c = kmer[i];
+                if (c is not ('A' or 'C' or 'G' or 'T')) throw new ArgumentException("Only A, C, G, T are allowed.", nameof(kmer));
+                // bits 1-2 of the ASCII code: A 00, C 01, T 10, G 11; xor with the higher bit gives A=0 C=1 G=2 T=3 without a branch
+                ulong code = (ulong)(((c >> 1) ^ (c >> 2)) & 3);
                 w[i >> 5] |= code << ((i & 31) * 2);
             }
 

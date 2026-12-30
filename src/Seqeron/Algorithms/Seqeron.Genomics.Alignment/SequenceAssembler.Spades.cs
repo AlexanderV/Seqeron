@@ -1,4 +1,6 @@
-﻿using System.Text;
+﻿using System.Numerics;
+using System.Runtime.InteropServices;
+using System.Text;
 
 namespace Seqeron.Genomics.Alignment;
 
@@ -639,12 +641,18 @@ public static partial class SequenceAssembler
     private static Dictionary<string, long> CountCanonicalKPlusOneMers(IReadOnlyList<string> reads, int k)
     {
         var counts = new Dictionary<string, long>(StringComparer.Ordinal);
+        var lookup = counts.GetAlternateLookup<ReadOnlySpan<char>>();
+        char[] reverse = Array.Empty<char>();
         foreach (string read in reads)
         {
+            if (read.Length < k + 1) continue;
+            if (reverse.Length < read.Length) reverse = new char[read.Length];
+            read.AsSpan().TryGetReverseComplement(reverse.AsSpan(0, read.Length));
             for (int i = 0; i + k + 1 <= read.Length; i++)
             {
-                string key = CanonicalKmer(read.AsSpan(i, k + 1));
-                counts[key] = counts.GetValueOrDefault(key) + 1;
+                // the canonical form of the window (CanonicalKmer), without a string per window
+                ReadOnlySpan<char> forward = read.AsSpan(i, k + 1), backward = reverse.AsSpan(read.Length - i - k - 1, k + 1);
+                CollectionsMarshal.GetValueRefOrAddDefault(lookup, forward.SequenceCompareTo(backward) <= 0 ? forward : backward, out _)++;
             }
         }
 
@@ -950,75 +958,53 @@ public static partial class SequenceAssembler
         /// <paramref name="bound"/> k-mers that hang on a junction whose other branch is longer (or not a tip) are isolated vertex by vertex, then the phantom links of the
         /// tipped junctions are removed. The traversal order is the k-mer index order of SPAdes with <see cref="SpadesEdgeIdOrder.KmerIndex"/> and otherwise the sorted canonical k-mers; forward strand first.
         /// </summary>
-        private static Dictionary<string, long> EarlyTipClip(Dictionary<string, long> cnt, int k, int bound, int kmerIndexSegments = 0)
+        private static void EarlyTipClip(KmerNodes nodes, KmerLinks links, bool[] alive, int k, int bound, int kmerIndexSegments)
         {
-            var outm = new Dictionary<string, HashSet<char>>(StringComparer.Ordinal);
-            var inm = new Dictionary<string, HashSet<char>>(StringComparer.Ordinal);
-
-            void AddLink(string x)
-            {
-                if (!outm.TryGetValue(x[..k], out var o)) outm[x[..k]] = o = new HashSet<char>();
-                o.Add(x[k]);
-                if (!inm.TryGetValue(x[1..], out var i)) inm[x[1..]] = i = new HashSet<char>();
-                i.Add(x[0]);
-            }
-
-            foreach (string w in cnt.Keys)
-            {
-                AddLink(w);
-                AddLink(ReverseComplement(w));
-            }
-
-            HashSet<char> Out(string v) => outm.TryGetValue(v, out var s) ? s : new HashSet<char>();
-            HashSet<char> In(string v) => inm.TryGetValue(v, out var s) ? s : new HashSet<char>();
-            IEnumerable<string> verts = new SortedSet<string>(
-                outm.Keys.Concat(inm.Keys).Select(v => string.CompareOrdinal(v, ReverseComplement(v)) <= 0 ? v : ReverseComplement(v)), StringComparer.Ordinal);
+            byte[] outm = links.Out, inm = links.In;
+            int[] next = links.Next, rc = CollectionsMarshal.AsSpan(nodes.Rc).ToArray();
+            IEnumerable<int> verts = nodes.Ordinal().Where(v => (outm[v] | inm[v]) != 0 || (outm[rc[v]] | inm[rc[v]]) != 0).Where(nodes.IsCanonical).ToList();
             if (kmerIndexSegments > 0)
-                verts = verts.OrderBy(v => SpadesKmerIndexOrder.Key(v, kmerIndexSegments), Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare)).ToList();
+                verts = verts.OrderBy(v => SpadesKmerIndexOrder.Key(nodes.Name[v], kmerIndexSegments), Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare)).ToList();
 
-            void Isolate(string v)
+            void Isolate(int v)
             {
-                foreach (string x in new[] { v, ReverseComplement(v) })
-                {
-                    outm[x] = new HashSet<char>();
-                    inm[x] = new HashSet<char>();
-                }
+                outm[v] = inm[v] = outm[rc[v]] = inm[rc[v]] = 0;
             }
 
-            List<string> FindForward(string kh)
+            var tips = new[] { new List<int>(), new List<int>(), new List<int>(), new List<int>() };
+            void FindForward(int kh, List<int> tip)
             {
-                var tip = new List<string>();
-                while (tip.Count < bound && In(kh).Count == 1 && Out(kh).Count == 1)
+                while (tip.Count < bound && links.InDegree(kh) == 1 && links.OutDegree(kh) == 1)
                 {
                     tip.Add(kh);
-                    kh = kh[1..] + Out(kh).First();
+                    kh = next[4 * kh + BitOperations.TrailingZeroCount(outm[kh])];
                 }
 
                 tip.Add(kh);
-                if (In(kh).Count != 1 || Out(kh).Count != 0) tip.Clear();
-                return tip;
+                if (links.InDegree(kh) != 1 || outm[kh] != 0) tip.Clear();
             }
 
-            var tipped = new List<string>();
-            foreach (string v in verts)
+            var tipped = new List<int>();
+            foreach (int v in verts)
             {
-                foreach (string s in new[] { v, ReverseComplement(v) })
+                for (int strand = 0; strand < 2; strand++)
                 {
-                    if (Out(s).Count < 2) continue;
-                    var tips = new List<List<string>>();
+                    int s = strand == 0 ? v : rc[v];
+                    if (links.OutDegree(s) < 2) continue;
                     long max = 0;
-                    foreach (char c in "ACGT")
+                    for (int c = 0; c < 4; c++)
                     {
-                        var tip = Out(s).Contains(c) ? FindForward(s[1..] + c) : new List<string>();
-                        tips.Add(tip);
-                        if (Out(s).Contains(c)) max = Math.Max(max, tip.Count == 0 ? long.MaxValue : tip.Count);
+                        tips[c].Clear();
+                        if ((outm[s] & (1 << c)) == 0) continue;
+                        FindForward(next[4 * s + c], tips[c]);
+                        max = Math.Max(max, tips[c].Count == 0 ? long.MaxValue : tips[c].Count);
                     }
 
                     int removed = 0;
                     foreach (var tip in tips)
                     {
                         if (tip.Count >= max) continue;
-                        foreach (string x in tip) Isolate(x);
+                        foreach (int x in tip) Isolate(x);
                         removed += tip.Count;
                     }
 
@@ -1026,21 +1012,25 @@ public static partial class SequenceAssembler
                 }
             }
 
-            foreach (string s in tipped)
+            foreach (int s in tipped)
             {
-                foreach (char c in Out(s).OrderBy(x => x).ToList())
+                int present = outm[s];
+                for (int c = 0; c < 4; c++)
                 {
-                    if (In(s[1..] + c).Contains(s[0])) continue;
-                    Out(s).Remove(c);
-                    In(ReverseComplement(s)).Remove(Comp(c));
+                    if ((present & (1 << c)) == 0) continue;
+                    int first = KmerNodes.Base(nodes.Name[s][0]);
+                    if ((inm[next[4 * s + c]] & (1 << first)) != 0) continue;
+                    outm[s] &= (byte)~(1 << c);
+                    inm[rc[s]] &= (byte)~(1 << (3 - c));
                 }
             }
 
-            var result = new Dictionary<string, long>(StringComparer.Ordinal);
-            foreach (var (w, c) in cnt)
-                if (Out(w[..k]).Contains(w[k]) && In(w[1..]).Contains(w[0]))
-                    result[w] = c;
-            return result;
+            for (int i = 0; i < alive.Length; i++)
+            {
+                if (!alive[i]) continue;
+                string w = nodes.Words[i];
+                alive[i] = (outm[nodes.Prefix[i]] & (1 << KmerNodes.Base(w[k]))) != 0 && (inm[nodes.Suffix[i]] & (1 << KmerNodes.Base(w[0]))) != 0;
+            }
         }
 
         private static char Comp(char c) => SequenceExtensions.ComplementAcgt(c, 'A');
@@ -1056,143 +1046,173 @@ public static partial class SequenceAssembler
                 return key;
             }
 
-            var cnt = new Dictionary<string, long>(counts, StringComparer.Ordinal);
-            foreach (string c in trusted)
-                for (int i = 0; i + k + 1 <= c.Length; i++)
-                    cnt.TryAdd(CanonicalKmer(c.AsSpan(i, k + 1)), 0);
-            var indexedKPlusOneMers = cnt.Keys.ToList();        // the k-mers of the extension index (the early tip clipper removes links, not k-mers)
-            if (lowComplexityClip)
-                cnt = EarlyLowComplexityClip(cnt, k);        // construction.cpp: EarlyATClipper of the RNA pipelines, before the early tip clipper
-            if (earlyTipBound.HasValue)
-                cnt = EarlyTipClip(cnt, k, earlyTipBound.Value, kmerIndexSegments);
-
-            var outs = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
-            var ins = new Dictionary<string, SortedSet<string>>(StringComparer.Ordinal);
-            foreach (string w0 in cnt.Keys)
+            var cnt = counts;
+            if (trusted.Count > 0)
             {
-                foreach (string w in new[] { w0, ReverseComplement(w0) })
-                {
-                    string a = w[..k], b = w[1..];
-                    if (!outs.TryGetValue(a, out var oa)) outs[a] = oa = new SortedSet<string>(StringComparer.Ordinal);
-                    oa.Add(b);
-                    if (!ins.TryGetValue(b, out var ib)) ins[b] = ib = new SortedSet<string>(StringComparer.Ordinal);
-                    ib.Add(a);
-                }
+                cnt = new Dictionary<string, long>(counts, StringComparer.Ordinal);
+                foreach (string c in trusted)
+                    for (int i = 0; i + k + 1 <= c.Length; i++)
+                        cnt.TryAdd(CanonicalKmer(c.AsSpan(i, k + 1)), 0);
             }
 
-            var verts = new SortedSet<string>(outs.Keys.Concat(ins.Keys), StringComparer.Ordinal);
-            int Od(string v) => outs.TryGetValue(v, out var s) ? s.Count : 0;
-            int Id(string v) => ins.TryGetValue(v, out var s) ? s.Count : 0;
-            bool IsNode(string v) => Id(v) != 1 || Od(v) != 1;
-            long C(string w) => cnt[CanonicalKmer(w)];
+            var nodes = new KmerNodes(cnt.Keys.ToArray(), k);        // the k-mers of the extension index (the clippers remove links, not k-mers)
+            var alive = new bool[nodes.Words.Length];
+            Array.Fill(alive, true);
+            if (lowComplexityClip)
+            {
+                var clipped = EarlyLowComplexityClip(cnt, k);        // construction.cpp: EarlyATClipper of the RNA pipelines, before the early tip clipper
+                for (int i = 0; i < alive.Length; i++) alive[i] = clipped.ContainsKey(nodes.Words[i]);
+            }
+
+            KmerLinks Linked()
+            {
+                var l = new KmerLinks(nodes.Count);
+                for (int i = 0; i < alive.Length; i++)
+                    if (alive[i]) l.Add(nodes, i, k);
+                return l;
+            }
+
+            var links = Linked();
+            if (earlyTipBound.HasValue)
+            {
+                EarlyTipClip(nodes, links, alive, k, earlyTipBound.Value, kmerIndexSegments);
+                links = Linked();
+            }
+
+            // the count of an arc = the count of its canonical (k+1)-mer
+            var arcCount = new long[4 * nodes.Count];
+            int word = 0;
+            foreach (long c in cnt.Values)
+            {
+                if (alive[word])
+                {
+                    string w = nodes.Words[word];
+                    arcCount[4 * nodes.Prefix[word] + KmerNodes.Base(w[k])] = c;
+                    arcCount[4 * nodes.Rc[nodes.Suffix[word]] + 3 - KmerNodes.Base(w[0])] = c;
+                }
+
+                word++;
+            }
+
+            List<string> names = nodes.Name;
+            byte[] outm = links.Out, inm = links.In;
+            int[] next = links.Next;
+            var verts = nodes.Ordinal().Where(v => (outm[v] | inm[v]) != 0).ToArray();
+            bool IsNode(int v) => links.InDegree(v) != 1 || links.OutDegree(v) != 1;
+            int FirstArc(int v) => 4 * v + BitOperations.TrailingZeroCount(outm[v]);
 
             var rawEdges = new Dictionary<string, (string vs, string ve, long raw, List<long> counts)>(StringComparer.Ordinal);
-            var visited = new HashSet<(string, string)>();
-            var startSeq = new Dictionary<(string, char), string>();
+            var visited = new bool[4 * nodes.Count];        // per arc
+            var startSeq = faithful ? new string?[4 * nodes.Count] : Array.Empty<string?>();
             var loops = new List<((int Segment, ulong[] Words) Key, string Seq)>();
-            foreach (string v in verts)
+            foreach (int v in verts)
             {
                 if (!IsNode(v)) continue;
-                if (!outs.TryGetValue(v, out var nexts)) continue;
-                foreach (string nxt in nexts)
+                for (int c = 0; c < 4; c++)
                 {
-                    var seq = new StringBuilder(v).Append(nxt[^1]);
-                    long raw = C(v + nxt[^1]);
+                    if ((outm[v] & (1 << c)) == 0) continue;
+                    int arc = 4 * v + c, cur = next[arc];
+                    var seq = new StringBuilder(names[v]).Append("ACGT"[c]);
+                    long raw = arcCount[arc];
                     var posCounts = new List<long> { raw };
-                    visited.Add((v, nxt));
-                    string cur = nxt;
+                    visited[arc] = true;
                     while (!IsNode(cur))
                     {
-                        string n2 = outs[cur].First();
-                        visited.Add((cur, n2));
-                        seq.Append(n2[^1]);
-                        raw += C(cur + n2[^1]);
-                        posCounts.Add(C(cur + n2[^1]));
-                        cur = n2;
+                        int a = FirstArc(cur);
+                        visited[a] = true;
+                        seq.Append("ACGT"[a & 3]);
+                        raw += arcCount[a];
+                        posCounts.Add(arcCount[a]);
+                        cur = next[a];
                     }
 
-                    rawEdges[seq.ToString()] = (v, cur, raw, posCounts);
-                    if (faithful) startSeq[(v, nxt[^1])] = seq.ToString();
+                    string s = seq.ToString();
+                    rawEdges[s] = (names[v], names[cur], raw, posCounts);
+                    if (faithful) startSeq[arc] = s;
                 }
             }
 
-            foreach (string v in verts)
+            foreach (int v in verts)
             {
-                if (!outs.TryGetValue(v, out var nexts)) continue;
-                foreach (string nxt in nexts)
+                for (int c = 0; c < 4; c++)
                 {
-                    if (visited.Contains((v, nxt))) continue;
-                    var ring = new List<string> { v };
-                    var arcs = new List<(string, string)>();
-                    string cur = v, nx = nxt;
+                    if ((outm[v] & (1 << c)) == 0 || visited[4 * v + c]) continue;
+                    var ring = new List<int> { v };
+                    var arcs = new List<int>();
+                    int arc = 4 * v + c;
                     while (true)
                     {
-                        arcs.Add((cur, nx));
-                        cur = nx;
+                        arcs.Add(arc);
+                        int cur = next[arc];
                         if (cur == v) break;
                         ring.Add(cur);
-                        nx = outs[cur].First();
+                        arc = FirstArc(cur);
                     }
 
-                    var others = ring.Select(ReverseComplement).ToList();
+                    var others = ring.Select(x => nodes.Rc[x]).ToList();
                     if (others.Intersect(ring).Any())
                     {
-                        foreach (var a in arcs) visited.Add(a);
+                        foreach (int a in arcs) visited[a] = true;
                         continue;
                     }
 
+                    var candidates = ring.Concat(others).Where(x => !faithful || nodes.IsCanonical(x)).Select(x => names[x]);
                     string start = faithful
-                        ? ring.Concat(others).Where(x => string.CompareOrdinal(x, ReverseComplement(x)) <= 0).MinBy(IndexKey, Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare))!
-                        : ring.Concat(others).Min(StringComparer.Ordinal)!;
-                    string first = ring.Contains(start) ? start : ReverseComplement(start);
+                        ? candidates.MinBy(IndexKey, Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare))!
+                        : candidates.Min(StringComparer.Ordinal)!;
+                    int startNode = ring.Concat(others).First(x => string.Equals(names[x], start, StringComparison.Ordinal));
+                    int first = ring.Contains(startNode) ? startNode : nodes.Rc[startNode];
                     int idx = ring.IndexOf(first);
                     var rot = ring.Skip(idx).Concat(ring.Take(idx)).ToList();
-                    var seq = new StringBuilder(rot[0]);
+                    var seq = new StringBuilder(names[rot[0]]);
                     long raw = 0;
                     var posCounts = new List<long>();
                     for (int i = 0; i < rot.Count; i++)
                     {
-                        string nxk = rot[(i + 1) % rot.Count];
+                        string nxk = names[rot[(i + 1) % rot.Count]];
                         seq.Append(nxk[^1]);
-                        raw += C(rot[i] + nxk[^1]);
-                        posCounts.Add(C(rot[i] + nxk[^1]));
+                        long count = arcCount[4 * rot[i] + KmerNodes.Base(nxk[^1])];
+                        raw += count;
+                        posCounts.Add(count);
                     }
 
                     string s = seq.ToString();
-                    rawEdges[s] = (first, first, raw, posCounts);
-                    string rcFirst = ReverseComplement(first);
+                    rawEdges[s] = (names[first], names[first], raw, posCounts);
+                    string rcFirst = names[nodes.Rc[first]];
                     rawEdges[ReverseComplement(s)] = (rcFirst, rcFirst, raw, Enumerable.Reverse(posCounts).ToList());
                     if (faithful) loops.Add((IndexKey(start), string.CompareOrdinal(s, ReverseComplement(s)) >= 0 ? s : ReverseComplement(s)));
                     for (int i = 0; i < rot.Count; i++)
                     {
-                        visited.Add((rot[i], rot[(i + 1) % rot.Count]));
-                        visited.Add((ReverseComplement(rot[(i + 1) % rot.Count]), ReverseComplement(rot[i])));
+                        int a = rot[i], b = rot[(i + 1) % rot.Count];
+                        visited[4 * a + KmerNodes.Base(names[b][^1])] = true;
+                        visited[4 * nodes.Rc[b] + KmerNodes.Base(names[nodes.Rc[a]][^1])] = true;
                     }
 
-                    foreach (var a in arcs) visited.Add(a);
+                    foreach (int a in arcs) visited[a] = true;
                 }
             }
 
             var g = new SpadesGraph(k) { _flankRange = flankRange };
             g._kmerIndexSegments = kmerIndexSegments;
-            g._indexedKPlusOneMers = indexedKPlusOneMers;
+            g._indexedKmers = nodes.Name.Where((_, v) => nodes.IsCanonical(v)).ToList();
             var done = new HashSet<string>(StringComparer.Ordinal);
             if (faithful)
             {
                 // UnbranchingPathExtractor::ExtractUnbranchingPathsAndLoops: junction k-mers in index order, outgoing edges of the stored k-mer then of its reverse complement, a path is kept when !(s < !s);
                 // then CollectLoops (perfect loops in index order, the larger strand). Edge i has id 2*i.
                 var cmp = Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare);
-                var junctions = verts.Where(v => IsNode(v) && string.CompareOrdinal(v, ReverseComplement(v)) <= 0).OrderBy(IndexKey, cmp).ToList();
+                var junctions = verts.Where(v => IsNode(v) && nodes.IsCanonical(v)).OrderBy(v => IndexKey(names[v]), cmp).ToList();
                 var list = new List<string>();
-                foreach (string kh in junctions)
+                foreach (int kh in junctions)
                 {
-                    string ki = ReverseComplement(kh);
-                    foreach (string x in kh == ki ? new[] { kh } : new[] { kh, ki })
+                    int ki = nodes.Rc[kh];
+                    for (int strand = 0; strand < (kh == ki ? 1 : 2); strand++)
                     {
-                        if (!outs.TryGetValue(x, out var nexts)) continue;
-                        foreach (string nxt in nexts)
+                        int x = strand == 0 ? kh : ki;
+                        for (int c = 0; c < 4; c++)
                         {
-                            string s = startSeq[(x, nxt[^1])];
+                            if ((outm[x] & (1 << c)) == 0) continue;
+                            string s = startSeq[4 * x + c]!;
                             if (string.CompareOrdinal(s, ReverseComplement(s)) < 0) continue;
                             list.Add(s);
                         }
@@ -1529,7 +1549,7 @@ public static partial class SequenceAssembler
         public void CompressAllVertices() => CompressVertices(InIdOrder(VertexStrings().Where(IsCanonicalVertex)));
 
         private int _kmerIndexSegments;      // 0: edge and vertex ids are not the reference ids
-        private IReadOnlyList<string> _indexedKPlusOneMers = Array.Empty<string>();
+        private IReadOnlyList<string> _indexedKmers = Array.Empty<string>();
 
         private void CompressVertices(IReadOnlyList<string> order)
         {
