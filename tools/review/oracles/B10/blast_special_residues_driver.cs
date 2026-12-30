@@ -18,7 +18,7 @@ foreach (string line in File.ReadLines(args[0]))
             WordSize = word,
             WordRules = BlastLongWordRules.BlastPlus212,
             MaxEValue = evalue,
-            EffectiveDatabaseLength = 1_000_000,
+            EffectiveDatabaseLength = root.TryGetProperty("dbsize", out var size) ? size.GetInt64() : 1_000_000,
         };
         writer.WriteLine(JsonSerializer.Serialize(BlastTranslatedSearch.Search([query], subjects, options).Select(h => new object[]
         {

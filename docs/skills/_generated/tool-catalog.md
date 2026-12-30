@@ -121,7 +121,7 @@
 | `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 | `velveth_no_hash` | `VelvetReadFiles.Read` | [doc](../../mcp/tools/alignment/velveth_no_hash.md) |
 
-## Analysis (177 tools)
+## Analysis (178 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -129,6 +129,7 @@
 | `alphabet_pwm_score_thresholds` | `AlphabetPositionWeightMatrix.ScoreDistribution` | [doc](../../mcp/tools/analysis/alphabet_pwm_score_thresholds.md) |
 | `analyze_gc_content` | `GcSkewCalculator.AnalyzeGcContent` | [doc](../../mcp/tools/analysis/analyze_gc_content.md) |
 | `analyze_kmers` | `KmerAnalyzer.AnalyzeKmers` | [doc](../../mcp/tools/analysis/analyze_kmers.md) |
+| `assemble_spades_hmm` | `SequenceAssembler.AssembleDeBruijnSpadesHmm` | [doc](../../mcp/tools/analysis/assemble_spades_hmm.md) |
 | `at_skew` | `GcSkewCalculator.CalculateAtSkew` | [doc](../../mcp/tools/analysis/at_skew.md) |
 | `base_pair_type` | `RnaSecondaryStructure.GetBasePairType` | [doc](../../mcp/tools/analysis/base_pair_type.md) |
 | `bulge_loop_energy` | `RnaSecondaryStructure.CalculateBulgeLoopEnergy` | [doc](../../mcp/tools/analysis/bulge_loop_energy.md) |

@@ -1,0 +1,12 @@
+p1 S39-MEM cell=i host=plain anchors=10000000 groups=2 pooled=False baselineMb=403.2 peakMb=603.3 deltaMb=200.0 samples=175 clusters=865834 matches=9645155 checksum=-185130453060864401 limitMb=320
+p2 S39-MEM cell=i host=plain anchors=10000000 groups=2 pooled=False baselineMb=403.5 peakMb=603.2 deltaMb=199.7 samples=174 clusters=865834 matches=9645155 checksum=-185130453060864401 limitMb=320
+p3 S39-MEM cell=i host=plain anchors=10000000 groups=2 pooled=False baselineMb=403.2 peakMb=603.2 deltaMb=200.0 samples=177 clusters=865834 matches=9645155 checksum=-185130453060864401 limitMb=320
+p1 S39-MEM cell=ii host=plain anchors=10000000 groups=16 pooled=False baselineMb=403.5 peakMb=463.6 deltaMb=60.1 samples=220 clusters=866480 matches=9646080 checksum=-7927823824994533383 limitMb=320
+p2 S39-MEM cell=ii host=plain anchors=10000000 groups=16 pooled=False baselineMb=403.5 peakMb=463.6 deltaMb=60.1 samples=179 clusters=866480 matches=9646080 checksum=-7927823824994533383 limitMb=320
+p3 S39-MEM cell=ii host=plain anchors=10000000 groups=16 pooled=False baselineMb=403.5 peakMb=463.6 deltaMb=60.1 samples=188 clusters=866480 matches=9646080 checksum=-7927823824994533383 limitMb=320
+p1 S39-MEM cell=iii host=plain anchors=10000000 groups=2 pooled=True baselineMb=403.3 peakMb=603.3 deltaMb=200.0 samples=179 clusters=865834 matches=9645155 checksum=-185130453060864401 limitMb=320
+p2 S39-MEM cell=iii host=plain anchors=10000000 groups=2 pooled=True baselineMb=403.3 peakMb=603.3 deltaMb=200.0 samples=181 clusters=865834 matches=9645155 checksum=-185130453060864401 limitMb=320
+p3 S39-MEM cell=iii host=plain anchors=10000000 groups=2 pooled=True baselineMb=403.2 peakMb=603.2 deltaMb=200.0 samples=172 clusters=865834 matches=9645155 checksum=-185130453060864401 limitMb=320
+p1 S39-MEM cell=iv host=plain anchors=7777777 groups=1 pooled=False baselineMb=314.4 peakMb=563.1 deltaMb=248.7 samples=104 clusters=673898 matches=7501964 checksum=8434359621241760221 limitMb=320
+p2 S39-MEM cell=iv host=plain anchors=7777777 groups=1 pooled=False baselineMb=314.4 peakMb=563.1 deltaMb=248.7 samples=103 clusters=673898 matches=7501964 checksum=8434359621241760221 limitMb=320
+p3 S39-MEM cell=iv host=plain anchors=7777777 groups=1 pooled=False baselineMb=314.3 peakMb=563.1 deltaMb=248.7 samples=114 clusters=673898 matches=7501964 checksum=8434359621241760221 limitMb=320

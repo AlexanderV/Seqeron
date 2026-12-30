@@ -1,0 +1,30 @@
+<Project Sdk="Microsoft.NET.Sdk">
+
+  <!--
+    S3.9, row R12 (a): a plain console program (not a test host) that runs the memory cell of the package outside the test project: the same code as the explicit test MatchChainingMemoryTests (ChainMemoryProbe.cs of the test project, compiled here by link:
+    the anchors, the options, a collection, the baseline of RssAnon, the streaming call over a counting sink, the peak of RssAnon by the allocation-free sampler).
+      dotnet build -c Release S39Probe.csproj -o <out dir>
+      dotnet <out dir>/S39Probe.dll memory <i|ii|iii|iv>
+  -->
+
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net10.0</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>S39Probe</RootNamespace>
+    <AssemblyName>S39Probe</AssemblyName>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\..\..\..\..\..\..\src\SuffixTree\Algorithms\SuffixTree.Esa\SuffixTree.Esa.csproj" />
+    <Compile Include="..\..\..\..\..\..\..\tests\SuffixTree\SuffixTree.Esa.Tests\S3\Chaining\ChainMemoryProbe.cs" Link="ChainMemoryProbe.cs" />
+    <Compile Include="..\..\..\..\..\..\..\tests\SuffixTree\SuffixTree.Esa.Tests\S3\Chaining\ChainShapes.cs" Link="ChainShapes.cs" />
+    <Compile Include="..\..\..\..\..\..\..\tests\SuffixTree\SuffixTree.Esa.Tests\S3\Chaining\CountingSink.cs" Link="CountingSink.cs" />
+    <Compile Include="..\..\..\..\..\..\..\tests\SuffixTree\SuffixTree.Esa.Tests\S3\Strands\StrandPeakSampler.cs" Link="StrandPeakSampler.cs" />
+    <Compile Include="..\..\..\..\..\..\..\tests\SuffixTree\SuffixTree.Esa.Tests\TestSupport\SplitMix64.cs" Link="SplitMix64.cs" />
+  </ItemGroup>
+
+</Project>

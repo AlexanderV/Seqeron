@@ -93,7 +93,7 @@
 | find_cpg_islands | Annotation | EpigeneticsAnalyzer.FindCpGIslands | Annotation/EpigeneticsAnalyzer.cs#L532 | 0/0 | – | – | Build-Ready |
 | simulate_bisulfite_conversion | Annotation | EpigeneticsAnalyzer.SimulateBisulfiteConversion | Annotation/EpigeneticsAnalyzer.cs#L682 | 0/0 | – | – | Build-Ready |
 | methylation_from_bisulfite | Annotation | EpigeneticsAnalyzer.CalculateMethylationFromBisulfite | Annotation/EpigeneticsAnalyzer.Bisulfite.cs#L80 | 0/0 | – | – | Build-Ready |
-| methylation_profile | Annotation | EpigeneticsAnalyzer.GenerateMethylationProfile | Annotation/EpigeneticsAnalyzer.cs#L814 | 0/0 | – | – | Build-Ready |
+| methylation_profile | Annotation | EpigeneticsAnalyzer.GenerateMethylationProfile | Annotation/EpigeneticsAnalyzer.cs#L820 | 0/0 | – | – | Build-Ready |
 | find_dmrs | Annotation | EpigeneticsAnalyzer.FindDMRsWithReplicates | Annotation/EpigeneticsAnalyzer.Dmr.cs | 0/0 | – | – | Build-Ready |
 | predict_chromatin_state | Annotation | EpigeneticsAnalyzer.PredictChromatinState | Annotation/EpigeneticsAnalyzer.cs#L1031 | 0/0 | – | – | Build-Ready |
 | annotate_histone_modifications | Annotation | EpigeneticsAnalyzer.AnnotateHistoneModifications | Annotation/EpigeneticsAnalyzer.cs#L1064 | 0/0 | – | – | Build-Ready |
@@ -229,9 +229,9 @@
 | bismark_methylation_extractor_files | Annotation | EpigeneticsAnalyzer.ToBismarkCallFiles | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L616 | 0/0 | – | – | Build-Ready |
 | add_md_tags | Annotation | EpigeneticsAnalyzer.AddMdTags | Annotation/EpigeneticsAnalyzer.CallVariants.cs#L435 | 0/0 | – | – | Build-Ready |
 | call_hmmratac | Annotation | EpigeneticsAnalyzer.CallHmmRatac | Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L315 | 0/0 | – | – | Build-Ready |
-| binarize_chromatin_reads | Annotation | EpigeneticsAnalyzer.BinarizeReads | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L193 | 0/0 | – | – | Build-Ready |
-| merge_chromatin_binary | Annotation | EpigeneticsAnalyzer.MergeBinary | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L786 | 0/0 | – | – | Build-Ready |
-| convert_gene_table | Annotation | EpigeneticsAnalyzer.ConvertGeneTable | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L935 | 0/0 | – | – | Build-Ready |
+| binarize_chromatin_reads | Annotation | EpigeneticsAnalyzer.BinarizeReads | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L194 | 0/0 | – | – | Build-Ready |
+| merge_chromatin_binary | Annotation | EpigeneticsAnalyzer.MergeBinary | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L787 | 0/0 | – | – | Build-Ready |
+| convert_gene_table | Annotation | EpigeneticsAnalyzer.ConvertGeneTable | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L936 | 0/0 | – | – | Build-Ready |
 | prune_chromatin_states | Annotation | EpigeneticsAnalyzer.StatePruning | Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L42 | 0/0 | – | – | Build-Ready |
 | eval_chromatin_subset | Annotation | EpigeneticsAnalyzer.EvalSubset | Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L359 | 0/0 | – | – | Build-Ready |
 | align_bisulfite_reads | Annotation | EpigeneticsAnalyzer.AlignBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L347 | 0/0 | – | – | Build-Ready |
@@ -548,7 +548,7 @@
 | correct_reads_bayes_hammer | Alignment | SequenceAssembler.CorrectReadsBayesHammer | Alignment/SequenceAssembler.BayesHammer.cs | 0/0 | – | – | Build-Ready |
 | estimate_spades_pair_info | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPairInfo | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L180 | 0/0 | – | – | Build-Ready |
 | estimate_spades_distances | Alignment | SequenceAssembler.AssembleDeBruijnSpadesDistances | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDistanceEstimation.cs#L129 | 0/0 | – | – | Build-Ready |
-| estimate_spades_paths | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPathExtend | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L685 | 0/0 | – | – | Build-Ready |
+| estimate_spades_paths | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPathExtend | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L688 | 0/0 | – | – | Build-Ready |
 | process_sga_string_graph | Alignment | SequenceAssembler.ProcessSgaStringGraph | Alignment/SequenceAssembler.StringGraphRemodel.cs | 0/0 | – | – | Build-Ready |
 | process_sga_asqg | Alignment | SequenceAssembler.ProcessSgaAsqg | SequenceAssembler.Asqg.cs#L176 | 0/0 | – | – | Build-Ready |
 | assemble_sga_asqg | Alignment | SequenceAssembler.AssembleSgaAsqg | SequenceAssembler.Asqg.cs#L212 | 0/0 | – | – | Build-Ready |

@@ -37,6 +37,9 @@ namespace Seqeron.Mcp.Analysis;
 [JsonSerializable(typeof(KmerPositionsResult))]
 [JsonSerializable(typeof(AnalyzeKmersResult))]
 
+// SPAdes HMM stage
+[JsonSerializable(typeof(SpadesHmmToolResult))]
+
 // SequenceStatistics
 [JsonSerializable(typeof(DoubleProfileResult))]
 [JsonSerializable(typeof(DinucleotideFrequenciesResult))]

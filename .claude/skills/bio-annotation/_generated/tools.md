@@ -10,6 +10,7 @@
 | `alphabet_pwm_score_thresholds` | Analysis | `AlphabetPositionWeightMatrix.ScoreDistribution` | [doc](../../../../docs/mcp/tools/analysis/alphabet_pwm_score_thresholds.md) |
 | `analyze_gc_content` | Analysis | `GcSkewCalculator.AnalyzeGcContent` | [doc](../../../../docs/mcp/tools/analysis/analyze_gc_content.md) |
 | `analyze_kmers` | Analysis | `KmerAnalyzer.AnalyzeKmers` | [doc](../../../../docs/mcp/tools/analysis/analyze_kmers.md) |
+| `assemble_spades_hmm` | Analysis | `SequenceAssembler.AssembleDeBruijnSpadesHmm` | [doc](../../../../docs/mcp/tools/analysis/assemble_spades_hmm.md) |
 | `at_skew` | Analysis | `GcSkewCalculator.CalculateAtSkew` | [doc](../../../../docs/mcp/tools/analysis/at_skew.md) |
 | `base_pair_type` | Analysis | `RnaSecondaryStructure.GetBasePairType` | [doc](../../../../docs/mcp/tools/analysis/base_pair_type.md) |
 | `bulge_loop_energy` | Analysis | `RnaSecondaryStructure.CalculateBulgeLoopEnergy` | [doc](../../../../docs/mcp/tools/analysis/bulge_loop_energy.md) |

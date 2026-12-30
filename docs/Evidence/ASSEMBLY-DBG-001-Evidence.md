@@ -1501,3 +1501,17 @@ Sources: ablab/spades tag v3.15.5, read as text (nothing built or run from it). 
 - The first rnaviral sweep was 140/150. Cause: `rnaviral_mode.info` sets `red.edge_sum 0` (base 10000). Found by running the installed `spades-core` with override config files and switching removers off one at a time on both sides. Six of those seeds are in the frozen corpus.
 - `--truseq` cannot finish in the reference: `enable_truseq_mode` sets `correct_scaffolds`, `SpadesCopyFileStage` then copies only `K<k>/corrected_scaffolds.fasta`, no stage writes it, and `postprocessing_script.py` fails in `bwa index` (`fail to open file '.../misc/assembled_scaffolds.fasta'`). All 15 frozen and 60 sweep runs ended this way. The post-processing filters are therefore not ported.
 - `--corona` and `--bio` (HMM-guided domain graph) are not ported: open, not impossible (the binary runs them; the HMM files are packaged in `/usr/share/spades`).
+
+## SPAdes HMM stage: --custom-hmms, --corona, --bio (B10 p13, F4500-F4507)
+
+Sources: ablab/spades tag v3.15.5, read as text. Oracle: apt `spades` 3.15.5+dfsg-7 (`-t 1`, `--only-assembler`), profiles built with apt `hmmbuild` 3.4 from random families (a GA line added to about 85 %): `tools/review/oracles/B10/spades_hmm_real.py`. Compared: raw contigs and scaffolds (canonical), `hmm_statistics.txt` (text), `gene_clusters.fasta` (names and sequences), `domain_graph.dot` (lines, path ids masked). In this mode `spades.py` copies `gene_clusters.fasta` to `scaffolds.fasta` and names the assembly `raw_contigs.fasta` / `raw_scaffolds.fasta`.
+
+| Sweep | Rows | Result |
+|---|---|---|
+| custom, seeds 0-59 (first run of the port) | 60 | 60/60 |
+| corona 100-149, bio 200-249 | 99 | 94/99 first run; 97/99 after the PathToSequence finding; the 2 left are exchanged `--rnaviral` edge ids in the `Edge order` text |
+| held-out custom 300-329, corona 330-359, bio 360-389 | 89 | 89/89 (one seed: `spades.py` itself aborts on the coverage histogram) |
+| installed `biosynthetic_spades_hmms` (bio, seeds 400-414) and `coronaspades_hmms` (corona, 420-431) | 27 | 27/27 |
+| `--meta`, `--sc`, `--isolate`, `--plasmid`, `--metaplasmid`, `--rna` + `--custom-hmms` | 38 | 32/38 first run (6 `--metaplasmid`: stale paths of an earlier cut-off), 38/38 after the fix |
+
+Findings from the real binary: (a) with `log.properties` set to DEBUG, `LAGapAnalyzer` reports an overlap in `PathToSequence` but the output keeps the k-base overlap: the return value of `FixGap` is discarded; (b) `temp_anti/` stays empty in `--bio` runs, so restricted edges are never filled. Profile licences: Pfam is CC0; the Phan-CoV and biosynthetic profiles carry no separate licence statement in the package, therefore none is embedded and none is stored in the corpus. Frozen corpus `spades_f4500_hmm_real.jsonl.gz`: 21 rows.

@@ -1,0 +1,35 @@
+Test run for <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll (.NETCoreApp,Version=v10.0)
+A total of 1 test files matched the specified pattern.
+<repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+NUnit Adapter 4.6.0.0: Test execution started
+Running selected tests in <repo>/tests/SuffixTree/SuffixTree.Esa.Tests/bin/Release/net10.0/SuffixTree.Esa.Tests.dll
+   NUnit3TestExecutor discovered 1 of 1 NUnit test cases using Current Discovery mode, Explicit run
+S39-COST round shape=S3 round=0 productMs=882.7 genomicsMs=1100.8 ratio=0.802
+S39-COST round shape=S3 round=1 productMs=863.5 genomicsMs=1087.5 ratio=0.794
+S39-COST round shape=S3 round=2 productMs=931.4 genomicsMs=1198.4 ratio=0.777
+S39-COST round shape=S3 round=3 productMs=916.0 genomicsMs=1205.4 ratio=0.760
+S39-COST round shape=S3 round=4 productMs=1190.2 genomicsMs=1135.5 ratio=1.048
+S39-COST round shape=S3 round=5 productMs=1470.6 genomicsMs=1414.0 ratio=1.040
+S39-COST round shape=S3 round=6 productMs=1091.4 genomicsMs=1765.1 ratio=0.618
+S39-COST shape=S3 anchors=1000000 clusters=1527 matches=969562 rounds=7 productMedianMs=931.4 genomicsMedianMs=1198.4 ratio=0.777 ratioMin=0.618 ratioMax=1.048 productNsPerAnchor=931.4 genomicsNsPerAnchor=1198.4 limit=2.00
+S39-COST calibration sort2^20ulongMs before=94.4 after=100.0
+
+NUnit Adapter 4.6.0.0: Test execution complete
+  Passed Time_AtMost2xGenomics_On1e6Anchors [34 s]
+  Standard Output Messages:
+ S39-COST round shape=S3 round=0 productMs=882.7 genomicsMs=1100.8 ratio=0.802
+ S39-COST round shape=S3 round=1 productMs=863.5 genomicsMs=1087.5 ratio=0.794
+ S39-COST round shape=S3 round=2 productMs=931.4 genomicsMs=1198.4 ratio=0.777
+ S39-COST round shape=S3 round=3 productMs=916.0 genomicsMs=1205.4 ratio=0.760
+ S39-COST round shape=S3 round=4 productMs=1190.2 genomicsMs=1135.5 ratio=1.048
+ S39-COST round shape=S3 round=5 productMs=1470.6 genomicsMs=1414.0 ratio=1.040
+ S39-COST round shape=S3 round=6 productMs=1091.4 genomicsMs=1765.1 ratio=0.618
+ S39-COST shape=S3 anchors=1000000 clusters=1527 matches=969562 rounds=7 productMedianMs=931.4 genomicsMedianMs=1198.4 ratio=0.777 ratioMin=0.618 ratioMax=1.048 productNsPerAnchor=931.4 genomicsNsPerAnchor=1198.4 limit=2.00
+ S39-COST calibration sort2^20ulongMs before=94.4 after=100.0
+
+
+
+Test Run Successful.
+Total tests: 1
+     Passed: 1
+ Total time: 36.4122 Seconds

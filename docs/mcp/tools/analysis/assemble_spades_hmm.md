@@ -1,0 +1,68 @@
+# assemble_spades_hmm
+
+SPAdes assembly followed by the HMM-guided gene-cluster stage (`spades.py --custom-hmms`, `--corona`, `--bio`).
+
+## Overview
+
+| Property | Value |
+|----------|-------|
+| **Server** | Analysis |
+| **Tool Name** | `assemble_spades_hmm` |
+| **Method ID** | `SequenceAssembler.AssembleDeBruijnSpadesHmm` |
+| **Version** | 1.0.0 |
+| **Stability** | Stable |
+
+## Description
+
+Assembles the reads as SPAdes 3.15.5 does, breaks the final scaffolds at gaps, searches both strands in six frames with your
+HMMER3 profiles (gathering cutoffs, F1 0.02, F2 and F3 0.001, Z = 3 x the number of broken scaffolds), builds the domain graph
+(edges along the scaffolds and along short paths of the assembly graph) and writes every path through it as a gene cluster.
+Hits that cover less than a tenth of the model are skipped.
+
+- `hmmMode` `custom` (`--custom-hmms`, default; any `assemblyMode`), `corona` (rnaviral assembly, coronaSPAdes) or `bio`
+  (meta assembly, biosyntheticSPAdes: an ordering needs the whole component, domains may repeat according to coverage).
+- The library ships no profiles. A SPAdes installation has its own under `share/spades/coronaspades_hmms` and
+  `share/spades/biosynthetic_spades_hmms`; pass the texts concatenated (old `HMMER3/b` files must be converted with
+  `hmmconvert` first).
+- `domainGraphDot` vertex names are `path_frame_n`; the path numbers are this implementation's, not those of SPAdes.
+- With `assemblyMode` `metaplasmid` the last repeat resolution runs on the graph emptied by the coverage cut-offs, so SPAdes
+  (and this tool) finds no domains.
+
+## Core Documentation Reference
+
+- Source: [SequenceAssembler.SpadesDomains.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDomains.cs), [Plan7SpadesDomainMatcher.cs](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/Plan7SpadesDomainMatcher.cs)
+- Algorithm: [De_Bruijn_Graph_Assembly.md](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md), section 5.3.4e
+
+## Input Schema
+
+| Parameter | Type | Required | Description |
+|-----------|------|----------|-------------|
+| `reads` | array of string | Yes | Reads of one library: consecutive mates when `insertSize` is given, unpaired otherwise |
+| `hmmText` | string | Yes | HMMER3 ASCII profiles (amino acids, calibrated), each ending with `//` |
+| `insertSize` | number | No | Insert size of the paired library (checked only; SPAdes estimates it) |
+| `hmmMode` | string | No | `custom` (default), `corona` or `bio` |
+| `assemblyMode` | string | No | For `custom`: `default`, `sc`, `isolate`, `meta`, `plasmid`, `metaplasmid`, `metaviral`, `rnaviral`, `rna` |
+| `kSizes` | array of integer | No | Odd k sizes; default as `spades.py` for the mode |
+| `careful` | boolean | No | `spades.py --careful` (default false) |
+
+## Output Schema
+
+| Field | Type | Description |
+|-------|------|-------------|
+| `contigs`, `scaffolds` | array of string | `raw_contigs.fasta` and `raw_scaffolds.fasta` of `spades.py` |
+| `geneClusters` | array | `{ name, sequence, cluster, candidate, domains }` of `gene_clusters.fasta` |
+| `hmmStatistics` | string | `hmm_statistics.txt` |
+| `domainGraphDot` | string | `domain_graph.dot` |
+| `matches` | array | `{ contig, model, start, end }` per accepted domain alignment |
+
+## Errors
+
+| Code | Message |
+|------|---------|
+| 1001 | At least one read is required |
+| 1002 | Profile text cannot be null or empty |
+| 1003 | insertSize must be positive and paired reads must come as consecutive mates |
+| 1004 | hmmMode must be 'custom', 'corona' or 'bio' |
+| 1005 | assemblyMode applies to hmmMode custom only |
+| 1006 | assemblyMode must be default, sc, isolate, meta, plasmid, metaplasmid, metaviral, rnaviral or rna |
+| 1007 | The text is not a valid HMMER3 amino-acid profile, or a refusal of the assembly (as `spades.py`) |

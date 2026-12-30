@@ -332,7 +332,7 @@ public static partial class SequenceAssembler
             }
 
             /// <summary><c>CreateBoundedDijkstra(collect_traceback)</c> + <c>GetShortestPathTo</c>: the predecessor map is overwritten on every pop, as in the reference.</summary>
-            private static List<int> BoundedDijkstraPath(PeGraph g, string start, string target, long bound, int maxVertices)
+            internal static List<int> BoundedDijkstraPath(PeGraph g, string start, string target, long bound, int maxVertices)
             {
                 var vid = g.Vertices().Select((v, i) => (v, i)).ToDictionary(x => x.v, x => x.i, StringComparer.Ordinal);
                 var dist = new Dictionary<string, long>(StringComparer.Ordinal);

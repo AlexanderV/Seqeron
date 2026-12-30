@@ -812,6 +812,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/KmerAnalyzer.cs#L3167"
   },
   {
+    "tool": "assemble_spades_hmm",
+    "server": "Analysis",
+    "methodId": "SequenceAssembler.AssembleDeBruijnSpadesHmm",
+    "docPath": "docs/mcp/tools/analysis/assemble_spades_hmm.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDomains.cs"
+  },
+  {
     "tool": "at_skew",
     "server": "Analysis",
     "methodId": "GcSkewCalculator.CalculateAtSkew",
