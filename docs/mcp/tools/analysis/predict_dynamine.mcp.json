@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_dynamine",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictDynaMine",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.DynaMine.cs#L108",
+  "description": "DynaMine (Cilia et al. 2013, 2014): backbone and side-chain S2 order parameters (rigid > 0.8, flexible < 0.69 for the backbone; low values mark disorder) and the PPII, coil, sheet and helix propensities of every residue from the sequence alone, as the additive window models (bias + per-offset, per-amino-acid corrections) of the b2bTools 3.0.9 wheel. The window follows the reference (more than 51 residues: 51; 25-51: 25; 19-24: 19; otherwise the largest odd size up to the length; fewer than 5 residues: no prediction). type: all (default), backbone, sidechain, ppII, coil, sheet or helix.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Protein sequence of at least 5 residues (whitespace skipped, upper-cased; characters other than the 20 amino acids count as the unknown residue X)."
+      },
+      "type": {
+        "type": "string",
+        "description": "Prediction type: all (default), backbone, sidechain, ppII, coil, sheet or helix.",
+        "default": "all"
+      },
+      "forceWindow": {
+        "type": "integer",
+        "description": "Window size instead of the automatic one (a size of the model table, e.g. 5-25 odd, 38 for ppII/coil/sheet/helix, 51)."
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "tracks": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      }
+    },
+    "required": [
+      "tracks"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "DynaMine predicts nothing for fewer than 5 residues"
+    },
+    {
+      "code": 1001,
+      "message": "Unknown type: use all, backbone, sidechain, ppII, coil, sheet or helix"
+    },
+    {
+      "code": 1001,
+      "message": "DynaMine has no model for the forced window"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Five residues, backbone S2",
+      "input": {
+        "sequence": "MKTAY",
+        "type": "backbone"
+      },
+      "output": {
+        "tracks": [
+          {
+            "type": "Backbone",
+            "window": 5,
+            "values": [
+              0.7742000000000001,
+              0.7765000000000001,
+              0.7796000000000001,
+              0.8226,
+              0.8248
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

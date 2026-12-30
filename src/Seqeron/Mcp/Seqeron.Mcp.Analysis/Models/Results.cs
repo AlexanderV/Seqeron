@@ -1227,6 +1227,15 @@ public record FoldIndexToolResult(int Window, double?[] Scores, DisorderSpanItem
 /// <summary>Result of <c>predict_isunstruct</c>: per-residue probability of being unstructured, the 'P' (tag pattern) flags and the program's state call (probability above 0.5).</summary>
 public record IsUnstructToolResult(double[] Probabilities, bool[] InPattern, bool[] Unstructured);
 
+/// <summary>One DynaMine prediction: the type name, the window of the model used and the per-residue values.</summary>
+public record DynaMineTrackItem(string Type, int Window, double[] Values);
+
+/// <summary>Result of <c>predict_dynamine</c>: one track per requested prediction type.</summary>
+public record DynaMineToolResult(DynaMineTrackItem[] Tracks);
+
+/// <summary>Result of <c>predict_ronn</c>: per-residue probability of disorder, the call (score rounded to two decimals above 0.5) and the disordered regions (0-based, half-open).</summary>
+public record RonnToolResult(double[] Scores, bool[] Disordered, DisorderSpanItem[] Regions);
+
 /// <summary>Result of <c>predict_metapredict_all</c>: the five outputs of metapredict <c>predict_all</c> (pLDDT as 0-1 fractions).</summary>
 public record MetapredictAllToolResult(double[] PlddtV1, double[] PlddtV2, double[] DisorderV1, double[] DisorderV2, double[] DisorderV3);
 

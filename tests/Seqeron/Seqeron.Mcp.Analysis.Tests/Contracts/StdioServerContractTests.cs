@@ -21,7 +21,7 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
         "predict_iupred2_glob", "predict_iupred2_long", "predict_iupred2_short", "predict_iupred3",
         "predict_iupred3_glob", "predict_iupred3_redox", "predict_low_complexity_seg", "predict_mobidb_lite_consensus",
         "predict_morfchibi", "predict_morfs", "predict_morfs_anchor2", "predict_disorder_metapredict", "predict_espritz",
-        "predict_disorder_domains", "predict_plddt", "predict_foldindex", "predict_isunstruct", "predict_metapredict_all", "percent_disorder",
+        "predict_disorder_domains", "predict_plddt", "predict_foldindex", "predict_isunstruct", "predict_dynamine", "predict_ronn", "predict_metapredict_all", "percent_disorder",
         "predict_disorder_metapredict_fasta", "predict_plddt_fasta",
     };
 
