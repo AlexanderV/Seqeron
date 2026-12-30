@@ -9,9 +9,8 @@ namespace Seqeron.Genomics.Alignment;
 /// <c>--length-tag</c>, whose names are ASCII). The parser follows <c>Lib/re/_parser.py</c>: it rejects what <c>re.compile</c> rejects, with
 /// <see cref="ArgumentException"/>, and translates the constructs the two dialects read differently: <c>{,n}</c> and literal braces, possessive
 /// quantifiers, character sets (no .NET set subtraction or <c>\p</c>), <c>\s</c> (Python's also holds U+001C-U+001F unless the ASCII flag is on),
-/// <c>\Z</c>, octal / hexadecimal / <c>\U</c> escapes, verbose mode, group numbering (every capturing group <c>n</c> becomes the named group
-/// <c>g{n}</c>), conditionals and look-behinds (fixed width, matched left to right as in Python). <c>\N{name}</c> is not supported (.NET has no
-/// Unicode character-name table).
+/// <c>\Z</c>, octal / hexadecimal / <c>\U</c> / <c>\N{name}</c> escapes (<see cref="PythonUnicodeNames"/>), verbose mode, group numbering (every capturing group <c>n</c> becomes the named group
+/// <c>g{n}</c>), conditionals and look-behinds (fixed width, matched left to right as in Python).
 /// </summary>
 internal sealed class PythonRegexTranslator
 {
@@ -275,7 +274,7 @@ internal sealed class PythonRegexTranslator
         return value;
     }
 
-    // The escapes shared by sets and the pattern: \a \f \n \r \t \v \\ \x \u \U and escaped punctuation.
+    // The escapes shared by sets and the pattern: \a \f \n \r \t \v \\ \x \u \U \N{name} and escaped punctuation.
     private int CharacterEscape(char c)
     {
         int length = c switch { 'x' => 2, 'u' => 4, 'U' => 8, _ => 0 };
@@ -288,7 +287,14 @@ internal sealed class PythonRegexTranslator
             return value <= 0x10FFFF ? (int)value : throw Error($"bad escape \\{c}");
         }
 
-        if (c == 'N') throw new ArgumentException(@"Python's \N{name} escape is not supported: .NET has no Unicode character-name table.");
+        if (c == 'N')
+        {
+            if (!Match('{')) throw Error("missing {");
+            string name = GetUntil('}', "character name");
+            int code = PythonUnicodeNames.Lookup(name);
+            return code >= 0 ? code : throw Error($"undefined character name '{name}'");
+        }
+
         int escape = "abfnrtv\\".IndexOf(c);
         if (escape >= 0) return "\a\b\f\n\r\t\v\\"[escape];
         if (char.IsAsciiLetterOrDigit(c)) throw Error($"bad escape \\{c}");

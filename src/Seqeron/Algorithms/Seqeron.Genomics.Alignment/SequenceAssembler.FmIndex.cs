@@ -878,12 +878,18 @@ public static partial class SequenceAssembler
 
             if (numSteps % actualSeedStride == 0)
             {
-                // sort by left range, unique on equal left range (compareLeftRange / equalLeftRange)
-                var sorted = curr.Select((s, i) => (s, i)).OrderBy(x => x.s.Ranges.L.Lo).ThenBy(x => x.s.Ranges.L.Hi).ThenBy(x => x.i).Select(x => x.s).ToList();
-                curr.Clear();
-                foreach (var s in sorted)
-                    if (curr.Count == 0 || curr[^1].Ranges.L.Lo != s.Ranges.L.Lo || curr[^1].Ranges.L.Hi != s.Ranges.L.Hi)
-                        curr.Add(s);
+                // std::sort(compareLeftRange) + std::unique(equalLeftRange). Seeds with the same left range can differ (offset, mismatches; frequent in repeats) and std::unique
+                // keeps the first one in the order of libstdc++'s unstable introsort, so that order is part of the result.
+                LibstdcxxSort.Sort(curr, (a, b) => a.Ranges.L.Lo != b.Ranges.L.Lo ? a.Ranges.L.Lo < b.Ranges.L.Lo : a.Ranges.L.Hi < b.Ranges.L.Hi);
+                int kept = 0;
+                for (int i = 0; i < curr.Count; i++)
+                {
+                    var s = curr[i];
+                    if (kept == 0 || curr[kept - 1].Ranges.L.Lo != s.Ranges.L.Lo || curr[kept - 1].Ranges.L.Hi != s.Ranges.L.Hi)
+                        curr[kept++] = s;
+                }
+
+                curr.RemoveRange(kept, curr.Count - kept);
             }
 
             numSteps++;

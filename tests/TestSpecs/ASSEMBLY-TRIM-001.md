@@ -311,3 +311,7 @@ MCP (`Seqeron.Mcp.Alignment.Tests`): `TrimReadPairsToolTests` (`TrimReadPairs_Pa
 ## R33b: `--length-tag` group references
 
 `SequenceAssembler_CutadaptLengthTag_R33b_Tests`: `LengthTag_GroupsAndTemplateEscapes_EqualRealCutadapt` (1800 real cutadapt 4.4 runs, 31 tags; new names and failures equal), `LengthTag_BackreferenceBeforeTheLength_TakesItsFirstDigit_AsInPython`.
+
+## B10 p12: `\N{name}` (F4371)
+
+`PythonUnicodeNames_Tests`: listed names and aliases and all algorithmic names equal CPython 3.12 (count and digest), lookup probes, `re.compile` acceptance and matches (`python_unicode_names_oracle.jsonl.gz`). `LengthTag_WhatPythonRejects_IsRejected(\N{DIGIT ONE})` stays: the name holds the tag, and the template refuses `\N`.
