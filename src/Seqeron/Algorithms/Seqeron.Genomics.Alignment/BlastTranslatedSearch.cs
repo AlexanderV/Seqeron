@@ -8,6 +8,8 @@ namespace Seqeron.Genomics.Alignment;
 /// <c>-word_size 5</c> (the compressed alphabet of the <c>tblastn-fast</c> task): two-hit ungapped and gapped X-drop extension (<see cref="BlastProteinExtension"/>) of the six
 /// translated frames, HSP sum statistics (<see cref="BlastSumStatistics"/>) and Spouge E-values with an effective database
 /// length (<c>-dbsize</c>), without composition-based statistics and without SEG (<c>-comp_based_stats 0 -seg no</c>).
+/// As the program does, the search treats the subjects as one database: the word and linking cut-offs are taken once, from the
+/// shortest subject, and the length adjustment counts all subjects; E-values use the length of the subject's own frame.
 /// The pipeline itself is shared with the protein marker search (<c>-db</c> statistics, composition-based statistics).
 /// </summary>
 public static partial class BlastTranslatedSearch
@@ -85,8 +87,13 @@ public static partial class BlastTranslatedSearch
         {
             int averageQueryLength = (int)(totalLength / queries.Count);
             var karlin = new BlastUngappedKarlin.Block?[queries.Count];
+            var set = SubjectSet.Of(subjects);
+            var cutoffs = new BlastProteinExtension.Parameters?[queries.Count];
             for (int s = 0; s < subjects.Count; s++)
-                SearchSubject(queryText, subjects[s] ?? string.Empty, s, code, words, averageQueryLength, karlin, options, found);
+            {
+                SearchSubject(queryText, subjects[s] ?? string.Empty, s, code, words, set, averageQueryLength, karlin, cutoffs,
+                    options, found);
+            }
         }
 
         var result = new List<Hit>();
@@ -106,9 +113,39 @@ public static partial class BlastTranslatedSearch
         return result;
     }
 
+    // What tblastn -subject takes from the subjects as a whole. The program runs them in database-scan mode
+    // (seqsrc_multiseq.cpp: the total length is not 0), so BLAST_OneSubjectUpdateParameters is never called: BLAST_GapAlignSetUp
+    // sets the cut-offs once for max(shortest subject, BLAST_SEQSRC_MINLENGTH = 10) / 3 (s_MultiSeqGetMinLength) and the
+    // effective lengths count the subjects as the database sequences.
+    private readonly record struct SubjectSet(int CutoffLength, int Count)
+    {
+        private const int MinSequenceLength = 10; // BLAST_SEQSRC_MINLENGTH
+
+        public static SubjectSet Of(IReadOnlyList<string> subjects)
+        {
+            var lengths = subjects.Where(s => !string.IsNullOrEmpty(s)).Select(s => s.Length).ToList();
+            int shortest = lengths.Count == 0 ? 0 : lengths.Min();
+            return new(Math.Max(shortest, MinSequenceLength) / BlastProteinExtension.CodonLength, Math.Max(lengths.Count, 1));
+        }
+    }
+
+    // BlastHitSavingParametersUpdate / BlastInitialWordParametersUpdate of one query: the ungapped cut-off from the Spouge score
+    // of the E-value, the gapped cut-off lowered to the linking cut-off (sum statistics)
+    private static BlastProteinExtension.Parameters Cutoffs(int queryLength, int averageQueryLength, SubjectSet set,
+        long databaseLength, BlastUngappedKarlin.Block ungapped, Options options)
+    {
+        var parameters = BlastProteinExtension.ComputeParametersForSubjectLength(queryLength, set.CutoffLength, databaseLength,
+            options.MaxEValue, sumStatistics: false, ungapped, gapExtend: options.GapExtend);
+        var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, options.GapExtend);
+        double decay = BlastSumStatistics.GapDecayDivisor(BlastSumStatistics.GapDecayRateGapped, 1);
+        double linkSpace = (double)Math.Min(averageQueryLength, set.CutoffLength) * set.CutoffLength;
+        int linkCutoff = (int)Math.Ceiling(Math.Log(gapped.K * linkSpace / decay) / gapped.Lambda);
+        return parameters with { GappedCutoff = Math.Min(Math.Max(linkCutoff, 1), parameters.GappedCutoff) };
+    }
+
     private static void SearchSubject(string[] queries, string subject, int subjectIndex, GeneticCode code,
-        QueryWords words, int averageQueryLength, BlastUngappedKarlin.Block?[] karlin,
-        Options options, Dictionary<int, List<(double, int, int, List<Hit>)>> found)
+        QueryWords words, SubjectSet set, int averageQueryLength, BlastUngappedKarlin.Block?[] karlin,
+        BlastProteinExtension.Parameters?[] cutoffs, Options options, Dictionary<int, List<(double, int, int, List<Hit>)>> found)
     {
         int length = subject.Length;
         if (length < 3)
@@ -116,23 +153,19 @@ public static partial class BlastTranslatedSearch
         var translated = Translate(subject, code);
         var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, options.GapExtend);
         long databaseLength = Math.Max(options.EffectiveDatabaseLength / BlastProteinExtension.CodonLength, 1);
-        double decay = BlastSumStatistics.GapDecayDivisor(BlastSumStatistics.GapDecayRateGapped, 1);
 
         foreach (var (queryIndex, perFrame) in words.Hits(translated.PackedFrames))
         {
             string query = queries[queryIndex];
             var block = karlin[queryIndex] ??= BlastUngappedKarlin.Compute(query);
-            // BLAST_OneSubjectUpdateParameters: the cut-offs of this subject (nucleotide length), sum statistics on
-            var parameters = BlastProteinExtension.ComputeParametersForSubjectLength(query.Length, length, databaseLength, options.MaxEValue,
-                sumStatistics: false, block, gapExtend: options.GapExtend);
-            double linkSpace = (double)Math.Min(averageQueryLength, length) * length;
-            int linkCutoff = (int)Math.Ceiling(Math.Log(gapped.K * linkSpace / decay) / gapped.Lambda);
-            parameters = parameters with { GappedCutoff = Math.Min(Math.Max(linkCutoff, 1), parameters.GappedCutoff) };
+            var parameters = cutoffs[queryIndex]
+                ??= Cutoffs(query.Length, averageQueryLength, set, databaseLength, block, options);
 
             var settings = new SubjectSettings
             {
                 Extension = parameters,
                 DatabaseLength = databaseLength,
+                DatabaseSequences = set.Count,
                 TwoHitWindow = options.TwoHitWindow,
                 WordSize = options.WordSize,
                 MaxEValue = options.MaxEValue,

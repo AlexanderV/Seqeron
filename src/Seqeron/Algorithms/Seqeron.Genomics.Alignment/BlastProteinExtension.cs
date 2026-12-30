@@ -121,8 +121,8 @@ public static class BlastProteinExtension
         // for a translated subject, is passed to BlastHitSavingParametersNew -> BlastHitSavingParametersUpdate(avg_subject_length). For a BLAST
         // database s_SeqDbGetMinLength returns CSeqDBImpl::m_MinLength, which the constructor sets to BLAST_SEQSRC_MINLENGTH (= 10,
         // blast_seqsrc.h) because a plain makeblastdb volume stores no minimum length (CSeqDBImpl::x_GetMinLength reads the alias file: 0):
-        // 10 / 3 = 3. It does not depend on the contigs. (-subject FASTA searches use s_MultiSeqGetMinLength = max(real minimum, 10) and the per-
-        // subject statistics of BLAST_OneSubjectUpdateParameters; they are not modelled: 7 of the 110 biased cases differ between -db and -subject.)
+        // 10 / 3 = 3. It does not depend on the contigs. (-subject FASTA searches use s_MultiSeqGetMinLength = max(real minimum, 10) / 3:
+        // BlastTranslatedSearch.Search.)
         // Measured earlier: E_c(S) = Spouge(S + 1; m, n = 3, db = total / 3) reproduces the score at which a weak HSP appears as -evalue is raised.
         long n = cutoffSubjectLength;
         int cutoffMax = SpougeEtoS(cutoffStretch * expect, spouge, gapped.Lambda, queryLength, n, dbLength);

@@ -133,3 +133,4 @@ R25b: `cutadapt44_demux_oracle.py SEED RUNS OUT` (demultiplexing, side outputs, 
 
 - `spades_hammer_filter_real.py SEED N OUT.jsonl [deep]` (R34d, F3600): real BayesHammer with `count_filter_singletons` (`--large-genome` / `--meta`, `--only-error-correction`); corpus `spades_r34d_hammer_filter_real.jsonl.gz` = rows 53, 108, 5, 38 of `2 150`, rows 16, 20, 3, 10, 19 of `7 30 ... deep`.
 
+- `tblastn_subject_set_oracle.py DRIVER.dll SEED N [bad.jsonl]` (F4303; DRIVER = `blast_special_residues_driver.cs`): `tblastn -subject` 2.12.0 with 1-60 subjects of unequal length (cut-offs from the shortest one, length adjustment over all); corpus `tblastn_subject_set_oracle.jsonl.gz` = the F4303 case and the smallest runs of seed 1 that the earlier code got wrong.
