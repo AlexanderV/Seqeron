@@ -500,6 +500,8 @@ hold the batch back (user 2026-10-14 23:15).
 
 **B17 finished 2026-12-26** (metagenomics): 11 units, F1-F99, audit rounds 1-3 and incoming requests (WP31), one duplication sweep, final audit, heavy tier once (full unfiltered run 47,605 / 0 / 9 skipped; all MCP test projects 3,968 / 0; then merged with later commits of other batches, verified by build, 3,282 targeted and all MCP tests); `## Leftovers` in `B17.md`: DOABLE none, BLOCKED A1-36 and GPL parts (FragGeneScan, Bowtie2); open requests to B10 and B18 are registered below.
 
+**B18 finished 2026-12-30** (pan-genome and comparative genomics): 13 units, F1-F42, audit rounds 1-3 and B17's incoming requests, one duplication sweep, final audit, heavy tier once (47,826 / 0 / 12 skipped), closing fast tier 38,114 / 0 / 12 skipped; `## Leftovers` in `B18.md`: DOABLE none; BLOCKED and not-run items are listed there; request B18-1 (B17) registered.
+
 ## Requests to finished batches (register — orchestrator checks it on every check-in)
 | # | Target | File:line / test | Evidence | From | Status |
 |---|---|---|---|---|---|
