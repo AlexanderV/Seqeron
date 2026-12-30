@@ -87,7 +87,11 @@ threshold = 0.8)` (`model_gallery.py`, `global_default = "sesame_450k"`), and `d
 per-probe 450K β medians from the SeSAMe pipeline, Zhou 2018 NAR) covers all 353 / 391 / 513 clock CpGs. The 1,119 distinct
 clock rows are embedded (`Data/sesame_450k_clock_medians.csv`, BSD-3 licence note in the sibling `.LICENSE.md`) and are the
 default reference of `CalculateSkinBloodAge` / `CalculatePhenoAge`; `CalculateEpigeneticAge` keeps the Horvath
-`goldstandard2` default and accepts `referenceMeans: Sesame450kClockMedians` to impute as biolearn does. For one sample
+`goldstandard2` default and accepts `referenceMeans: Sesame450kClockMedians` to impute as biolearn does. For EPIC-array
+data the sibling `EPIC.imputationDefault` blood medians are embedded too (`Data/sesame_epic_clock_medians.csv`, 1,100 of
+the 1,119 clock CpGs, Artistic-2.0 note in `.LICENSE.md`): `SesameEpicClockMedians`, or `ClockReferencePlatform.Epic`
+(`GetClockReferenceMedians`, the EPIC table completed with the 450K median for the 19 450K-only CpGs) as the
+`referencePlatform` option of `CalculateSkinBloodAge` / `CalculatePhenoAge` (default `Hm450`, as biolearn). For one sample
 `hybrid_impute` reduces to filling the missing CpGs from the reference vector (verified, Evidence #12); for a cohort matrix
 `HybridImputeClockMatrix` reproduces it (a CpG observed in ≥ 80 % of samples → mean of the observed values, otherwise the
 reference value in every sample). Medians are a tool-default reference, not a value published in the clock papers.
@@ -290,7 +294,9 @@ The parameterless overloads use embedded tables: `CalculateEpigeneticAge(methyla
   on the 450K platform; which GEO arrays form the 2,000-sample set is not documented by sesameData. The clock papers do
   not publish reference means for skin & blood / PhenoAge. For EPIC data the sibling `EPIC.imputationDefault` table
   differs on the clock CpGs by 0.020 on average (max 0.357); biolearn applies the 450K vector to all arrays, as does
-  this library by default. Both are replaceable via `referenceMeans`.
+  this library by default; the EPIC table is embedded (R4-A8, `ClockReferencePlatform.Epic`; verified against biolearn
+  `hybrid_impute` with that vector, e.g. single-sample skin & blood 2.5815 (450K) → 2.3208 (EPIC)). Both are replaceable
+  via `referenceMeans`.
 - Clinical Phenotypic Age is calibrated on adult NHANES III; no clamping of extreme inputs (finite, but not meaningful).
 - The transform is biologically meaningful for realistic predictors; for extreme negative `Y` the formula
   approaches −1 (a mathematical artefact, not a biological age).

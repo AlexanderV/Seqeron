@@ -70,4 +70,14 @@ public class PredictLowComplexitySegTests
             Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.PredictLowComplexitySeg("QQQQ", minHighComplexityLength: -1));
         });
     }
+
+    // Audit R4-A4.3: a NaN / infinite K1 or K2 is an error (SegOptions K1/K2 must be finite numbers).
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity)]
+    public void PredictLowComplexitySeg_NonFiniteThreshold_Throws(double value)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.PredictLowComplexitySeg(new string('Q', 26), triggerThreshold: value));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.PredictLowComplexitySeg(new string('Q', 26), extensionThreshold: value));
+    }
 }

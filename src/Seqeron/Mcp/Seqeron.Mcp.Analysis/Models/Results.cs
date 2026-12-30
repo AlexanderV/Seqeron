@@ -1215,6 +1215,12 @@ public record ResidueScoresResult(double[] Scores);
 /// <summary>Per-residue metapredict scores and the published default disorder threshold of the network generation.</summary>
 public record MetapredictResult(double[] Scores, double DefaultThreshold);
 
+/// <summary>Result of <c>predict_disorder_domains</c>: the decomposed scores, the smoothed score behind the boundaries, the disordered regions and folded domains (0-based, half-open) and the threshold used.</summary>
+public record DisorderDomainsToolResult(double[] Scores, double[] SmoothedScores, DisorderSpanItem[] Disordered, DisorderSpanItem[] Folded, double Threshold);
+
+/// <summary>Result of <c>predict_plddt</c>: per-residue values and the scale they are on ("pLDDT 0-100", "pLDDT fraction 0-1" or "disorder score 0-1").</summary>
+public record PlddtResult(double[] Scores, string Scale);
+
 /// <summary>Result of <c>predict_espritz</c>: per-residue ESpritz scores, the MobiDB-lite threshold of the flavour and the states (score above the threshold).</summary>
 public record EspritzResult(string Flavor, double[] Scores, double Threshold, bool[] States);
 

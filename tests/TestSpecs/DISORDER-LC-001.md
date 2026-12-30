@@ -199,3 +199,7 @@
 ## 8. 2026-12-23 review
 
 The fixture was re-grounded on the original program: M6 and the former M10 expected values reproduced the approximation and were replaced. Sections 5.1-5.6 above describe the 2026-06-14 consolidation.
+
+## Audit R4-A4 (B15): NaN / infinite thresholds
+
+Contract: a threshold, cut-off or rate that is NaN or infinite raises `ArgumentOutOfRangeException` (`ArgumentException` for option records) at the call, never an empty / all-region result (a NaN made every comparison false). `ArgumentGuard.ThrowIfNotFinite` is the shared check. Oracle: the exception contract with the parameter name asserted per case. Tests: `DisorderPredictor_NonFiniteThreshold_Tests` (SEG `triggerThreshold` / `extensionThreshold`, `SegOptions.Locut` / `Hicut`; NaN, +/-infinity); MCP `PredictLowComplexitySeg_NonFiniteThreshold_Throws`. The double overload now also rejects infinite K1/K2 (NaN was already rejected by `SegOptions.Validate`).

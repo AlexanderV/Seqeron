@@ -1589,6 +1589,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L238"
   },
   {
+    "tool": "predict_disorder_domains",
+    "server": "Analysis",
+    "methodId": "DisorderPredictor.PredictDisorderDomains",
+    "docPath": "docs/mcp/tools/analysis/predict_disorder_domains.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.Metapredict.Domains.cs#L39"
+  },
+  {
     "tool": "predict_disorder_metapredict",
     "server": "Analysis",
     "methodId": "DisorderPredictor.PredictMetapredict",
@@ -1692,6 +1699,13 @@
     "methodId": "DisorderPredictor.PredictMoRFsAnchor2",
     "docPath": "docs/mcp/tools/analysis/predict_morfs_anchor2.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1624"
+  },
+  {
+    "tool": "predict_plddt",
+    "server": "Analysis",
+    "methodId": "DisorderPredictor.PredictPlddt",
+    "docPath": "docs/mcp/tools/analysis/predict_plddt.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.Metapredict.cs#L311"
   },
   {
     "tool": "predict_replication_origin",

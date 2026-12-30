@@ -66,6 +66,25 @@ public class EpigeneticsModelToolsTests
         var some = Profile(EpigeneticsAnalyzer.HorvathMultiTissueCoefficients, i => i % 3 != 0);
         Assert.That(AnnotationTools.EpigeneticAge(some, model: "horvath2013", referenceSet: "sesame450k").Age,
             Is.EqualTo(13.9112004726249).Within(1e-9));
+        // R4-A8: biolearn hybrid_impute with the sesameData EPIC.imputationDefault medians -> 13.808016052165403.
+        Assert.That(AnnotationTools.EpigeneticAge(some, model: "horvath2013", referenceSet: "sesame_epic").Age,
+            Is.EqualTo(13.808016052165403).Within(1e-9));
+    }
+
+    // R4-A8: biolearn 0.9.1 hybrid_impute with the EPIC reference, 5-sample matrix: skin & blood sample 0 -> 34.358020144832.
+    [Test]
+    public void HybridImputeClockMatrix_SesameEpicReference_ThenSkinBloodClock_MatchesBiolearn()
+    {
+        var ids = EpigeneticsAnalyzer.HorvathSkinBloodCoefficients.Keys.OrderBy(k => k, StringComparer.Ordinal).ToList();
+        var samples = Enumerable.Range(0, 5).Select(j => Enumerable.Range(1, ids.Count)
+            .Where(i => (i + j) % 4 != 0 && i % 11 != 0)
+            .ToDictionary(i => ids[i - 1], i => ((i * 7919 + 13 + j * 4001) % 1000) / 1000.0)).ToList();
+
+        var filled = AnnotationTools.HybridImputeClockMatrix(samples, "skin_blood", referenceSet: "sesame_epic").Samples;
+
+        Assert.That(AnnotationTools.EpigeneticAge(new Dictionary<string, double>(filled[0]), model: "skin_blood", missingCpGHandling: "Throw").Age,
+            Is.EqualTo(34.358020144832).Within(1e-9));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.HybridImputeClockMatrix(samples, "skin_blood", referenceSet: "x"));
     }
 
     // Caller table: age = 10 + 2*0.5 - 1*0.25 = 10.75 (linear); custom (anti.trafo) = 21*10.75 + 20 = 245.75.

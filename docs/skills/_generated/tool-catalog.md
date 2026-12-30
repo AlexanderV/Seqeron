@@ -121,7 +121,7 @@
 | `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 | `velveth_no_hash` | `VelvetReadFiles.Read` | [doc](../../mcp/tools/alignment/velveth_no_hash.md) |
 
-## Analysis (169 tools)
+## Analysis (171 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -240,6 +240,7 @@
 | `predict_coiled_coils` | `ProteinMotifFinder.PredictCoiledCoils` | [doc](../../mcp/tools/analysis/predict_coiled_coils.md) |
 | `predict_disembl` | `DisorderPredictor.PredictDisEmbl` | [doc](../../mcp/tools/analysis/predict_disembl.md) |
 | `predict_disorder` | `DisorderPredictor.PredictDisorder` | [doc](../../mcp/tools/analysis/predict_disorder.md) |
+| `predict_disorder_domains` | `DisorderPredictor.PredictDisorderDomains` | [doc](../../mcp/tools/analysis/predict_disorder_domains.md) |
 | `predict_disorder_metapredict` | `DisorderPredictor.PredictMetapredict` | [doc](../../mcp/tools/analysis/predict_disorder_metapredict.md) |
 | `predict_espritz` | `DisorderPredictor.PredictEspritz` | [doc](../../mcp/tools/analysis/predict_espritz.md) |
 | `predict_globplot` | `DisorderPredictor.PredictGlobPlot` | [doc](../../mcp/tools/analysis/predict_globplot.md) |
@@ -255,6 +256,7 @@
 | `predict_morfchibi` | `DisorderPredictor.PredictMoRFchibi` | [doc](../../mcp/tools/analysis/predict_morfchibi.md) |
 | `predict_morfs` | `DisorderPredictor.PredictMoRFs` | [doc](../../mcp/tools/analysis/predict_morfs.md) |
 | `predict_morfs_anchor2` | `DisorderPredictor.PredictMoRFsAnchor2` | [doc](../../mcp/tools/analysis/predict_morfs_anchor2.md) |
+| `predict_plddt` | `DisorderPredictor.PredictPlddt` | [doc](../../mcp/tools/analysis/predict_plddt.md) |
 | `predict_replication_origin` | `GcSkewCalculator.PredictReplicationOrigin` | [doc](../../mcp/tools/analysis/predict_replication_origin.md) |
 | `predict_rna_structure` | `RnaSecondaryStructure.PredictStructure` | [doc](../../mcp/tools/analysis/predict_rna_structure.md) |
 | `predict_sigma70_promoters` | `MotifFinder.PredictSigma70Promoters` | [doc](../../mcp/tools/analysis/predict_sigma70_promoters.md) |

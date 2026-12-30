@@ -130,6 +130,8 @@ public static partial class EpigeneticsAnalyzer
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(window, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(shift, 1);
+        ArgumentGuard.ThrowIfNotFinite(minObsExp);
+        ArgumentGuard.ThrowIfNotFinite(minPercent);
 
         var result = new List<(int, int, double, double)>();
         if (string.IsNullOrEmpty(sequence))
@@ -279,6 +281,8 @@ public static partial class EpigeneticsAnalyzer
     {
         ArgumentOutOfRangeException.ThrowIfLessThan(cpgScore, 1);
         ArgumentOutOfRangeException.ThrowIfLessThan(penalty, 1);
+        ArgumentGuard.ThrowIfNotFinite(minGc);
+        ArgumentGuard.ThrowIfNotFinite(minObsExp);
 
         var found = new List<(int Start, int End, double GcContent, double CpGRatio)>();
         if (string.IsNullOrEmpty(sequence))

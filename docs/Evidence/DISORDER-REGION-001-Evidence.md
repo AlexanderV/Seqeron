@@ -272,3 +272,7 @@ All values computed directly from `get_disorder_class` / `is_enriched` (no imple
 ### Audit R4-A3 (B15) — ESpritz over MCP
 
 No new source. `PredictEspritz` had no MCP tool although every other model predictor has one; `predict_espritz` (flavour D/N/X, `espritzDirectory` / `SEQERON_ESPRITZ_DATA`) returns the scores, the MobiDB-lite threshold of the flavour and the states, and its tests (`DisorderEspritzToolTests`) lock it to the BRNN 3.01 driver oracle (`espritz_driver_oracle.tsv`, 1e-9). The residue-convention residual (H1) is unchanged.
+
+## Audit R4-A4 (B15): non-finite thresholds
+
+No external numeric source applies: the sourced cut-offs are finite (TOP-IDP 0.542, MobiDB-lite 0.625, SEG 2.2 / 2.5 bits). The guard is an API contract (a NaN / infinite cut-off cannot be compared meaningfully; before it NaN silently produced empty output). Oracle = the exception contract, asserted per parameter; reference implementations were not consulted because none defines behaviour for a NaN threshold.

@@ -145,6 +145,104 @@ public class DisorderMobiDbLiteMcpTests
         finally { Environment.SetEnvironmentVariable("SEQERON_METAPREDICT_DATA", previous); }
     }
 
+    private static string[][] OracleRows(string resource) => Encoding.UTF8.GetString(Mc2SyntheticFiles.ResourceBytes(resource))
+        .Split('\n').Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split('\t')).ToArray();
+
+    private static double[] Csv(string csv) => csv.Split(',').Select(v => double.Parse(v, CultureInfo.InvariantCulture)).ToArray();
+
+    private static string Spans(DisorderSpanItem[] items) => items.Length == 0 ? "." : string.Join(";", items.Select(i => $"{i.Start}-{i.End}"));
+
+    [Test]
+    public void PredictDisorderDomains_Scores_MatchMetapredictGetDomains()
+    {
+        // metapredict_synth_domains_scores_oracle.tsv: unmodified domain_definition.get_domains (pure Python and Cython identical)
+        var rows = OracleRows("metapredict_synth_domains_scores_oracle.tsv");
+        Assert.That(rows, Has.Length.EqualTo(160));
+        foreach (var r in rows)
+        {
+            var result = AnalysisTools.PredictDisorderDomains(scores: Csv(r[7]), disorderThreshold: double.Parse(r[2], CultureInfo.InvariantCulture),
+                minimumIdrSize: int.Parse(r[3]), minimumFoldedDomain: int.Parse(r[4]), gapClosure: int.Parse(r[5]), overrideFoldedDomainMinSize: r[6] == "1");
+            Assert.That(Spans(result.Disordered), Is.EqualTo(r[9]), r[0] + " IDRs");
+            Assert.That(Spans(result.Folded), Is.EqualTo(r[10]), r[0] + " folded");
+            Assert.That(result.SmoothedScores, Has.Length.EqualTo(int.Parse(r[1])));
+        }
+    }
+
+    [Test]
+    public void PredictDisorderDomains_Sequence_MatchesPredictDisorderDomains()
+    {
+        // metapredict_synth_domains_oracle.tsv: predict() flow (float32 forward, clip, np.round 4) + get_domains on the synthetic networks
+        foreach (var r in OracleRows("metapredict_synth_domains_oracle.tsv"))
+        {
+            var result = AnalysisTools.PredictDisorderDomains(sequence: r[3], version: r[1], networkPath: _tables!.Metapredict,
+                disorderThreshold: double.Parse(r[2], CultureInfo.InvariantCulture));
+            Assert.That(Spans(result.Disordered), Is.EqualTo(r[5]), $"{r[0]}:{r[1]}:{r[2]} IDRs");
+            Assert.That(Spans(result.Folded), Is.EqualTo(r[6]), $"{r[0]}:{r[1]}:{r[2]} folded");
+            Assert.That(result.Threshold, Is.EqualTo(double.Parse(r[2], CultureInfo.InvariantCulture)));
+        }
+        // default threshold = the network's own (V1 0.42)
+        string seq = OracleRows("metapredict_synth_domains_oracle.tsv").First(r => r[1] == "V1")[3];
+        Assert.That(AnalysisTools.PredictDisorderDomains(sequence: seq, version: "V1", networkPath: _tables!.Metapredict).Threshold, Is.EqualTo(0.42));
+    }
+
+    [Test]
+    public void PredictDisorderDomains_Errors()
+    {
+        double[] ok = Enumerable.Repeat(0.6, 40).ToArray();
+        Assert.Catch<ArgumentException>(() => AnalysisTools.PredictDisorderDomains());
+        Assert.Catch<ArgumentException>(() => AnalysisTools.PredictDisorderDomains(sequence: "MKV", scores: ok, networkPath: _tables!.Metapredict));
+        Assert.Catch<ArgumentException>(() => AnalysisTools.PredictDisorderDomains(scores: []));
+        Assert.Catch<ArgumentException>(() => AnalysisTools.PredictDisorderDomains(scores: ok, disorderThreshold: double.NaN));
+        Assert.Catch<ArgumentException>(() => AnalysisTools.PredictDisorderDomains(scores: ok, minimumIdrSize: -1));
+        Assert.Catch<ArgumentException>(() => AnalysisTools.PredictDisorderDomains(sequence: "MKV", version: "V9", networkPath: _tables!.Metapredict));
+        Assert.Catch<ArgumentException>(() => AnalysisTools.PredictDisorderDomains(sequence: "MKV", networkPath: Path.Combine(_tables!.Metapredict, "absent")));
+        Assert.Catch<ArgumentException>(() => AnalysisTools.PredictDisorderDomains(sequence: "MKX", networkPath: _tables!.Metapredict));
+        Assert.Catch<ArgumentException>(() => AnalysisTools.PredictDisorderDomains(sequence: "MKV", networkPath: _tables!.Metapredict, overrideFoldedDomainMinSize: true));
+    }
+
+    [Test]
+    public void PredictPlddt_MatchesPredictPlddt_InEveryMode()
+    {
+        // metapredict_synth_plddt_oracle.tsv: unmodified predict_pLDDT on the synthetic pLDDT networks (70 rows: 2 generations x 5 sequences x 7 modes)
+        var rows = OracleRows("metapredict_synth_plddt_oracle.tsv");
+        Assert.That(rows, Has.Length.EqualTo(70));
+        foreach (var r in rows)
+        {
+            var p = r[2] switch
+            {
+                "default" => AnalysisTools.PredictPlddt(r[3], r[1], _tables!.Metapredict, roundValues: true),
+                "decimals" => AnalysisTools.PredictPlddt(r[3], r[1], _tables!.Metapredict, returnDecimals: true, roundValues: true),
+                "disorder" => AnalysisTools.PredictPlddt(r[3], r[1], _tables!.Metapredict, asDisorderScore: true, roundValues: true),
+                "disorder_custom" => AnalysisTools.PredictPlddt(r[3], r[1], _tables!.Metapredict, asDisorderScore: true, plddtBase: 0.2, plddtTop: 0.9, roundValues: true),
+                "unnormalized" => AnalysisTools.PredictPlddt(r[3], r[1], _tables!.Metapredict, normalized: false, roundValues: true),
+                "unrounded" => AnalysisTools.PredictPlddt(r[3], r[1], _tables!.Metapredict),
+                _ => AnalysisTools.PredictPlddt(r[3], r[1], _tables!.Metapredict, normalized: false),
+            };
+            var expected = Csv(r[4]);
+            Assert.That(p.Scores, Has.Length.EqualTo(expected.Length), r[0]);
+            for (int i = 0; i < expected.Length; i++)
+                Assert.That(p.Scores[i], Is.EqualTo(expected[i]).Within(2e-4), $"{r[1]}:{r[2]}:{r[0]}[{i}]");
+            Assert.That(p.Scale, Is.EqualTo(r[2].StartsWith("disorder", StringComparison.Ordinal) ? "disorder score 0-1" : r[2] == "decimals" ? "pLDDT fraction 0-1" : "pLDDT 0-100"));
+        }
+    }
+
+    [Test]
+    public void PredictPlddt_Errors_AndServerVariable()
+    {
+        Assert.Catch<ArgumentException>(() => AnalysisTools.PredictPlddt("", "V2", _tables!.Metapredict));
+        Assert.Catch<ArgumentException>(() => AnalysisTools.PredictPlddt("MKV", "V3", _tables!.Metapredict));
+        Assert.Catch<ArgumentException>(() => AnalysisTools.PredictPlddt("MKV", "V2", Path.Combine(_tables!.Metapredict, "absent")));
+        Assert.Catch<ArgumentException>(() => AnalysisTools.PredictPlddt("MKX", "V2", _tables!.Metapredict));
+        Assert.Catch<ArgumentException>(() => AnalysisTools.PredictPlddt("MKV", "V2", _tables!.Metapredict, asDisorderScore: true, plddtBase: 0.9, plddtTop: 0.3));
+        string? previous = Environment.GetEnvironmentVariable("SEQERON_METAPREDICT_DATA");
+        try
+        {
+            Environment.SetEnvironmentVariable("SEQERON_METAPREDICT_DATA", _tables!.Metapredict);
+            Assert.That(AnalysisTools.PredictPlddt("MKV").Scores, Has.Length.EqualTo(3));
+        }
+        finally { Environment.SetEnvironmentVariable("SEQERON_METAPREDICT_DATA", previous); }
+    }
+
     [Test]
     public void PredictGlobPlot_MatchesReference()
     {
@@ -299,5 +397,16 @@ public class DisorderMobiDbLiteMcpTests
         Assert.That(v4, Has.Length.EqualTo(1));
         Assert.That((v4[0].Start, v4[0].End, v4[0].Flavor), Is.EqualTo((0, 9, "Polyampholyte")));
         Assert.Throws<ArgumentException>(() => AnalysisTools.DisorderFlavorSubregions(seq, regions, mask, release: "V9"));
+    }
+
+    // Audit R4-A4.3: a NaN / infinite agreement threshold is an error.
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity)]
+    public void PredictMobiDbLiteConsensus_NonFiniteThreshold_Throws(double threshold)
+    {
+        int n = ConsensusSeq.Length;
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.PredictMobiDbLiteConsensus(
+            ConsensusSeq, globplot: Synthetic(5, n), force: true, threshold: threshold, lowComplexityMask: new bool[n]));
     }
 }

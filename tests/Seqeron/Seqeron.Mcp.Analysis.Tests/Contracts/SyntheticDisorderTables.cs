@@ -32,7 +32,7 @@ internal sealed class SyntheticDisorderTables : IDisposable
 
     public string Mc2 => Path.Combine(_root, "mc2");
 
-    /// <summary>Directory holding the synthetic metapredict V1/V2/V3 networks under their PyPI file names.</summary>
+    /// <summary>Directory holding the synthetic metapredict V1/V2/V3 networks and pLDDT V1/V2 networks under their PyPI file names.</summary>
     public string Metapredict => Path.Combine(_root, "metapredict");
 
     public string Iupred1 => Path.Combine(_root, "iupred1");
@@ -50,6 +50,8 @@ internal sealed class SyntheticDisorderTables : IDisposable
         File.WriteAllBytes(Path.Combine(Metapredict, "meta_predict_disorder_100e_v1.pt"), Mc2SyntheticFiles.ResourceBytes("metapredict_synth_v1.pt"));
         File.WriteAllBytes(Path.Combine(Metapredict, "metameta_2_7_22_nl2_hs20_b32_V3.pt"), Mc2SyntheticFiles.ResourceBytes("metapredict_synth_v2.pt"));
         File.WriteAllBytes(Path.Combine(Metapredict, "epoch099_val_loss1107.08.ckpt"), Mc2SyntheticFiles.ResourceBytes("metapredict_synth_v3.ckpt"));
+        File.WriteAllBytes(Path.Combine(Metapredict, "alpha_fold_networkV7_hs100_nL2_200e_all_prot.pt"), Mc2SyntheticFiles.ResourceBytes("metapredict_synth_plddt_v1.pt"));
+        File.WriteAllBytes(Path.Combine(Metapredict, "epoch019_val_loss1477.45.ckpt"), Mc2SyntheticFiles.ResourceBytes("metapredict_synth_plddt_v2.ckpt"));
     }
 
     private void WriteEspritz()

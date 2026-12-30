@@ -3920,6 +3920,70 @@ public class AnalysisTools
         return new MetapredictResult(DisorderPredictor.PredictMetapredict(sequence, network, normalized), network.DefaultThreshold);
     }
 
+    [McpServerTool(Name = "predict_disorder_domains", Title = "Disorder — metapredict domain decomposition", ReadOnly = true)]
+    [Description("metapredict predict_disorder_domains: splits a per-residue disorder score into disordered regions (IDRs) and folded domains (0-based, half-open, complementary): cubic Savitzky-Golay smoothing (window 2 x minimumIdrSize), threshold, closing of gaps up to gapClosure, removal of IDRs shorter than minimumIdrSize, relaxed re-evaluation (0.75 / 0.35 / 0.25 x threshold) of folded gaps shorter than minimumFoldedDomain / 35 / 20. Give either 'scores' (any predictor; predict_disorder_domains_from_external_scores) or 'sequence' (the metapredict network score rounded to 4 decimals, network file from networkPath / " + MetapredictDataVariable + ").")]
+    public static DisorderDomainsToolResult PredictDisorderDomains(
+        [Description("Protein sequence of the 20 standard amino acids: scores come from the metapredict network. Exactly one of sequence / scores.")] string? sequence = null,
+        [Description("Per-residue disorder scores from any predictor. Exactly one of sequence / scores.")] double[]? scores = null,
+        [Description("Network generation for the sequence mode: V1, V2 or V3 (default).")] string version = "V3",
+        [Description("Server-side path to the metapredict network file or directory (sequence mode); default: environment variable " + MetapredictDataVariable + ".")] string? networkPath = null,
+        [Description("Score above which a residue can belong to an IDR, in [0,1]; default: 0.5 for scores, the network's own (V1 0.42, V2/V3 0.5) for a sequence.")] double? disorderThreshold = null,
+        [Description("Shortest possible IDR, also the smoothing window / 2 (default 12).")] int minimumIdrSize = 12,
+        [Description("Gaps shorter than this are re-evaluated with the relaxed threshold (default 50).")] int minimumFoldedDomain = 50,
+        [Description("Largest gap between two disordered stretches that is closed (default 10).")] int gapClosure = 10,
+        [Description("Scores mode only: use minimumFoldedDomain instead of the fixed 35 / 20 residue limits of the relaxed re-evaluation.")] bool overrideFoldedDomainMinSize = false)
+    {
+        if (string.IsNullOrEmpty(sequence) == (scores is null))
+            throw new ArgumentException("Give exactly one of sequence or scores.", nameof(sequence));
+
+        DisorderPredictor.DisorderDomainsResult result;
+        double threshold;
+        if (scores is not null)
+        {
+            threshold = disorderThreshold ?? 0.5;
+            result = DisorderPredictor.PredictDisorderDomains(scores, threshold, minimumIdrSize, minimumFoldedDomain, gapClosure, overrideFoldedDomainMinSize);
+        }
+        else
+        {
+            if (overrideFoldedDomainMinSize)
+                throw new ArgumentException("overrideFoldedDomainMinSize applies to the scores mode only (metapredict's predict_disorder_domains has no such option).", nameof(overrideFoldedDomainMinSize));
+            if (!Enum.TryParse<DisorderPredictor.MetapredictVersion>(version?.Trim(), ignoreCase: true, out var v) || !Enum.IsDefined(v))
+                throw new ArgumentException($"Unknown metapredict version '{version}': use V1, V2 or V3.", nameof(version));
+            var network = LoadWithDirectory(networkPath, MetapredictDataVariable, "metapredict network", nameof(networkPath),
+                p => DisorderPredictor.MetapredictNetwork.LoadFromPath(p, v));
+            threshold = disorderThreshold ?? network.DefaultThreshold;
+            result = DisorderPredictor.PredictMetapredictDomains(sequence!, network, threshold, minimumIdrSize, minimumFoldedDomain, gapClosure);
+        }
+        return new DisorderDomainsToolResult(result.Scores, result.SmoothedScores,
+            result.Disordered.Select(d => new DisorderSpanItem(d.Start, d.End)).ToArray(),
+            result.Folded.Select(d => new DisorderSpanItem(d.Start, d.End)).ToArray(), threshold);
+    }
+
+    [McpServerTool(Name = "predict_plddt", Title = "pLDDT — metapredict predict_pLDDT", ReadOnly = true)]
+    [Description("metapredict predict_pLDDT: per-residue predicted AlphaFold2 pLDDT from sequence (one-hot bidirectional LSTM regressor: V1 'alphaPredict' 100 x 2, V2 29 x 1 + LayerNorm), on the 0-100 scale by default, clipped; returnDecimals gives the 0-1 fraction, asDisorderScore the inverse rescaled disorder score 1 - (pLDDT - plddtBase) / (plddtTop - plddtBase). Needs the caller's network file from the metapredict PyPI package (backend/ppLDDT/networks; the weights are not bundled).")]
+    public static PlddtResult PredictPlddt(
+        [Description("Protein sequence of the 20 standard amino acids (case-insensitive).")] string sequence,
+        [Description("Network generation: V1 or V2 (default).")] string version = "V2",
+        [Description("Server-side path to the network file, or to a directory holding it (a metapredict checkout/install root also works); default: environment variable " + MetapredictDataVariable + ".")] string? networkPath = null,
+        [Description("Return the 0-1 fraction instead of the 0-100 pLDDT scale.")] bool returnDecimals = false,
+        [Description("Return the disorder score derived from pLDDT (implies returnDecimals).")] bool asDisorderScore = false,
+        [Description("pLDDT fraction mapped to disorder 1 (default 0.35).")] double plddtBase = 0.35,
+        [Description("pLDDT fraction mapped to disorder 0 (default 0.95).")] double plddtTop = 0.95,
+        [Description("Clip to the valid range as metapredict does (default); false returns the unclipped values.")] bool normalized = true,
+        [Description("Round to 4 decimals in single precision as metapredict's default round_values=True (default false: full precision).")] bool roundValues = false)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (!Enum.TryParse<DisorderPredictor.PlddtVersion>(version?.Trim(), ignoreCase: true, out var v) || !Enum.IsDefined(v))
+            throw new ArgumentException($"Unknown pLDDT network version '{version}': use V1 or V2.", nameof(version));
+
+        var network = LoadWithDirectory(networkPath, MetapredictDataVariable, "metapredict pLDDT network", nameof(networkPath),
+            p => DisorderPredictor.MetapredictNetwork.LoadFromPath(p, v));
+        string scale = returnDecimals ? "pLDDT fraction 0-1" : "pLDDT 0-100";
+        if (asDisorderScore) scale = "disorder score 0-1";
+        return new PlddtResult(DisorderPredictor.PredictPlddt(sequence, network, returnDecimals, asDisorderScore, plddtBase, plddtTop, normalized, roundValues), scale);
+    }
+
     [McpServerTool(Name = "predict_espritz", Title = "Disorder — ESpritz (D / N / X)", ReadOnly = true)]
     [Description("ESpritz (Walsh 2012) per-residue disorder score: mean over the flavour's ensemble of the BRNN 3.01 second-stage disorder probability (D = DisProt, N = NMR, X = X-ray), with the MobiDB-lite threshold of the flavour (D 0.5072, N 0.3089, X 0.1434) and the per-residue state (score > threshold). Needs the caller's copy of the ESpritz files (MobiDB-lite bin/ESpritz: model_definition/ensembleD|N|X, models, atchley; third-party, not bundled).")]
     public static EspritzResult PredictEspritz(

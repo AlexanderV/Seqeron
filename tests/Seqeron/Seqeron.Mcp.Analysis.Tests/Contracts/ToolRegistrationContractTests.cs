@@ -26,6 +26,8 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "predict_iupred3_redox",
         "predict_morfchibi",
         "predict_disorder_metapredict",
+        "predict_disorder_domains",
+        "predict_plddt",
         "predict_espritz",
         "predict_globplot",
         "predict_iupred1",

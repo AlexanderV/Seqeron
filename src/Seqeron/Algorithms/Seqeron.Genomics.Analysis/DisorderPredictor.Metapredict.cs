@@ -11,6 +11,9 @@ namespace Seqeron.Genomics.Analysis;
 // The weights are NOT bundled: the package is MIT-licensed, but the networks were trained on consensus / pLDDT labels derived from
 // third-party predictors (IUPred, PONDR, ESpritz, ... and AlphaFold) whose output terms the MIT notice does not address, so the
 // caller supplies the network files from their own metapredict installation (PyPI sdist/wheel: metapredict/backend/networks/).
+// The package also ships the two pLDDT regressors of predict_pLDDT (backend/ppLDDT/networks/; V1 'alphaPredict' 100 x 2 state dict, V2
+// lightning checkpoint 29 x 1 + LayerNorm, trained on AlphaFold2 pLDDT): the same loader reads them (PlddtVersion), PredictPlddt applies
+// the reference post-processing. The domain decomposition of predict_disorder_domains is in DisorderPredictor.Metapredict.Domains.cs.
 public static partial class DisorderPredictor
 {
     /// <summary>The metapredict network generations.</summary>
@@ -22,6 +25,15 @@ public static partial class DisorderPredictor
         V2,
         /// <summary>V3 (default of metapredict 3; real AlphaFold pLDDT labels, smoothed): hidden 52, two layers, LayerNorm; threshold 0.5.</summary>
         V3,
+    }
+
+    /// <summary>The pLDDT regressors of <c>metapredict.predict_pLDDT</c> (<c>backend/ppLDDT/networks/</c>).</summary>
+    public enum PlddtVersion
+    {
+        /// <summary>V1 ("alphaPredict", legacy): hidden 100, two LSTM layers, no LayerNorm; the raw output is already on the 0-100 pLDDT scale.</summary>
+        V1,
+        /// <summary>V2 (default of <c>predict_pLDDT</c>; AlphaFold2 V4 SwissProt pLDDT, 2024): hidden 29, one LSTM layer, LayerNorm; the raw output is 0-1 (x100 = pLDDT).</summary>
+        V2,
     }
 
     /// <summary>
@@ -39,7 +51,7 @@ public static partial class DisorderPredictor
         private readonly float[] _fcWeight;
         private readonly float _fcBias;
 
-        /// <summary>The network generation this file was loaded as.</summary>
+        /// <summary>The network generation this file was loaded as (for a pLDDT network: the architecture family, V2 = plain LSTM + linear, V3 = with LayerNorm; see <see cref="PlddtGeneration"/>).</summary>
         public MetapredictVersion Version { get; }
 
         /// <summary>LSTM hidden size per direction.</summary>
@@ -49,11 +61,23 @@ public static partial class DisorderPredictor
         public int LayerCount => _layers.Length;
 
         /// <summary>The published default disorder threshold of this generation (0.42 for V1, 0.5 for V2/V3; metapredict parameters.py).</summary>
-        public double DefaultThreshold => Version == MetapredictVersion.V1 ? 0.42 : 0.5;
+        /// <exception cref="InvalidOperationException">The network is a pLDDT regressor (no disorder threshold).</exception>
+        public double DefaultThreshold
+        {
+            get
+            {
+                if (PlddtGeneration != null) throw new InvalidOperationException("A pLDDT network has no disorder threshold.");
+                return Version == MetapredictVersion.V1 ? 0.42 : 0.5;
+            }
+        }
 
-        private MetapredictNetwork(MetapredictVersion version, int hidden, LstmDirection[][] layers, float[]? nw, float[]? nb, float[] fcW, float fcB)
+        /// <summary>The pLDDT generation when this network was loaded as a pLDDT regressor (<see cref="PredictPlddt"/>); null for a disorder network.</summary>
+        public PlddtVersion? PlddtGeneration { get; }
+
+        private MetapredictNetwork(MetapredictVersion version, PlddtVersion? plddt, int hidden, LstmDirection[][] layers, float[]? nw, float[]? nb, float[] fcW, float fcB)
         {
             Version = version;
+            PlddtGeneration = plddt;
             HiddenSize = hidden;
             _layers = layers;
             _normWeight = nw;
@@ -71,27 +95,54 @@ public static partial class DisorderPredictor
             _ => throw new ArgumentOutOfRangeException(nameof(version)),
         };
 
-        /// <summary>Loads a network from <paramref name="path"/>; a directory is searched for the generation's <see cref="DefaultFileName"/> (also under <c>metapredict/backend/networks</c>).</summary>
+        /// <summary>The file name of each pLDDT generation in <c>metapredict/backend/ppLDDT/networks/</c> of the PyPI package.</summary>
+        public static string DefaultFileName(PlddtVersion version) => version switch
+        {
+            PlddtVersion.V1 => "alpha_fold_networkV7_hs100_nL2_200e_all_prot.pt",
+            PlddtVersion.V2 => "epoch019_val_loss1477.45.ckpt",
+            _ => throw new ArgumentOutOfRangeException(nameof(version)),
+        };
+
+        /// <summary>Loads a network from <paramref name="path"/>; a directory is searched for the generation's <see cref="DefaultFileName(MetapredictVersion)"/> (also under <c>metapredict/backend/networks</c>).</summary>
         /// <exception cref="ArgumentException">The path is null or empty.</exception>
         /// <exception cref="FileNotFoundException">The file is missing.</exception>
         /// <exception cref="FormatException">The file is not a readable network of this generation.</exception>
         public static MetapredictNetwork LoadFromPath(string path, MetapredictVersion version)
         {
-            ArgumentException.ThrowIfNullOrEmpty(path);
-            if (Directory.Exists(path))
-            {
-                string name = DefaultFileName(version);
-                string[] candidates = { Path.Combine(path, name), Path.Combine(path, "metapredict", "backend", "networks", name), Path.Combine(path, "backend", "networks", name) };
-                path = candidates.FirstOrDefault(File.Exists) ?? throw new FileNotFoundException($"{name} not found under '{path}'.", name);
-            }
-            using var stream = File.OpenRead(path);
+            using var stream = File.OpenRead(ResolveFile(path, DefaultFileName(version), "networks"));
             return Load(stream, version);
+        }
+
+        /// <summary>Loads a pLDDT regressor from <paramref name="path"/>; a directory is searched for <see cref="DefaultFileName(PlddtVersion)"/> (also under <c>metapredict/backend/ppLDDT/networks</c>).</summary>
+        /// <exception cref="ArgumentException">The path is null or empty.</exception>
+        /// <exception cref="FileNotFoundException">The file is missing.</exception>
+        /// <exception cref="FormatException">The file is not a readable pLDDT network of this generation.</exception>
+        public static MetapredictNetwork LoadFromPath(string path, PlddtVersion version)
+        {
+            using var stream = File.OpenRead(ResolveFile(path, DefaultFileName(version), Path.Combine("ppLDDT", "networks")));
+            return Load(stream, version);
+        }
+
+        private static string ResolveFile(string path, string name, string networks)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(path);
+            if (!Directory.Exists(path)) return path;
+            string[] candidates = { Path.Combine(path, name), Path.Combine(path, "metapredict", "backend", networks, name), Path.Combine(path, "backend", networks, name) };
+            return candidates.FirstOrDefault(File.Exists) ?? throw new FileNotFoundException($"{name} not found under '{path}'.", name);
         }
 
         /// <summary>Loads a network from a PyTorch file stream.</summary>
         /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
         /// <exception cref="FormatException">The stream is not a readable network of this generation.</exception>
-        public static MetapredictNetwork Load(Stream stream, MetapredictVersion version)
+        public static MetapredictNetwork Load(Stream stream, MetapredictVersion version) => LoadCore(stream, version, null);
+
+        /// <summary>Loads a pLDDT regressor (<see cref="PlddtVersion"/>) from a PyTorch file stream.</summary>
+        /// <exception cref="ArgumentNullException"><paramref name="stream"/> is null.</exception>
+        /// <exception cref="FormatException">The stream is not a readable pLDDT network of this generation.</exception>
+        public static MetapredictNetwork Load(Stream stream, PlddtVersion version) =>
+            LoadCore(stream, version == PlddtVersion.V1 ? MetapredictVersion.V2 : MetapredictVersion.V3, version);
+
+        private static MetapredictNetwork LoadCore(Stream stream, MetapredictVersion version, PlddtVersion? plddt)
         {
             ArgumentNullException.ThrowIfNull(stream);
             var t = TorchCheckpoint.Read(stream);
@@ -131,13 +182,13 @@ public static partial class DisorderPredictor
             {
                 if (t.ContainsKey("linear_layers.1.weight"))
                     throw new FormatException("Only single-linear-layer pytorch-lightning networks (num_linear_layers = 1, as released V3) are supported.");
-                return new MetapredictNetwork(version, hidden, stack,
+                return new MetapredictNetwork(version, plddt, hidden, stack,
                     Get("layer_norm.weight", 2 * hidden), Get("layer_norm.bias", 2 * hidden),
                     Get("linear_layers.0.weight", 1, 2 * hidden), Get("linear_layers.0.bias", 1)[0]);
             }
             if (t.ContainsKey("layer_norm.weight"))
-                throw new FormatException($"{version} has no LayerNorm; the file looks like a V3 network.");
-            return new MetapredictNetwork(version, hidden, stack, null, null, Get("fc.weight", 1, 2 * hidden), Get("fc.bias", 1)[0]);
+                throw new FormatException($"{(plddt != null ? $"pLDDT {plddt}" : version.ToString())} has no LayerNorm; the file looks like a LayerNorm (V3 / pLDDT V2) network.");
+            return new MetapredictNetwork(version, plddt, hidden, stack, null, null, Get("fc.weight", 1, 2 * hidden), Get("fc.bias", 1)[0]);
         }
 
         internal double[] Run(string sequence)
@@ -235,9 +286,59 @@ public static partial class DisorderPredictor
     {
         ArgumentException.ThrowIfNullOrEmpty(sequence);
         ArgumentNullException.ThrowIfNull(network);
+        if (network.PlddtGeneration != null) throw new ArgumentException("A pLDDT network predicts pLDDT, not disorder: use PredictPlddt.", nameof(network));
         var scores = network.Run(sequence);
         if (normalized)
             for (int i = 0; i < scores.Length; i++) scores[i] = Math.Clamp(scores[i], 0.0, 1.0);
         return scores;
+    }
+
+    /// <summary>
+    /// Per-residue predicted pLDDT (<c>metapredict.predict_pLDDT</c>; AlphaFold2 confidence regressed from sequence), post-processed as the
+    /// reference: raw output x multiplier (V1: 1, or 0.01 with <paramref name="returnDecimals"/>; V2: 100, or 1), optional conversion to a
+    /// disorder score, clip to [0, 100] (or [0, 1] for decimals / disorder score), optional rounding to 4 decimals.
+    /// </summary>
+    /// <param name="sequence">Protein sequence of the 20 standard amino acids (case-insensitive).</param>
+    /// <param name="network">A pLDDT network loaded with <see cref="MetapredictNetwork.LoadFromPath(string, PlddtVersion)"/>.</param>
+    /// <param name="returnDecimals">Return the 0-1 fraction instead of the 0-100 pLDDT scale (metapredict <c>return_decimals</c>).</param>
+    /// <param name="asDisorderScore">Return <c>1 - (pLDDT/100 - base) / (top - base)</c> clipped to [0, 1] (metapredict <c>return_as_disorder_score</c>; implies <paramref name="returnDecimals"/>).</param>
+    /// <param name="plddtBase">pLDDT fraction mapped to disorder 1 (metapredict default 0.35).</param>
+    /// <param name="plddtTop">pLDDT fraction mapped to disorder 0 (metapredict default 0.95).</param>
+    /// <param name="normalized">Clip to the valid range as metapredict does (default); false returns the unclipped values.</param>
+    /// <param name="roundValues">Round to 4 decimals in single precision as metapredict's default <c>round_values=True</c> (<c>np.round</c> on the float32 array); default false (full precision).</param>
+    /// <exception cref="ArgumentException">The sequence is null/empty or has a non-standard residue, or the network is not a pLDDT network.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="plddtTop"/> is not greater than <paramref name="plddtBase"/>, or a bound is not finite.</exception>
+    public static double[] PredictPlddt(string sequence, MetapredictNetwork network, bool returnDecimals = false, bool asDisorderScore = false,
+        double plddtBase = 0.35, double plddtTop = 0.95, bool normalized = true, bool roundValues = false)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(sequence);
+        ArgumentNullException.ThrowIfNull(network);
+        if (network.PlddtGeneration is not { } generation)
+            throw new ArgumentException("Not a pLDDT network: load it with MetapredictNetwork.LoadFromPath(path, PlddtVersion).", nameof(network));
+        ArgumentGuard.ThrowIfNotFinite(plddtBase);
+        ArgumentGuard.ThrowIfNotFinite(plddtTop);
+        if (asDisorderScore && plddtTop <= plddtBase)
+            throw new ArgumentOutOfRangeException(nameof(plddtTop), plddtTop, "plddtTop must be greater than plddtBase.");
+
+        if (asDisorderScore) returnDecimals = true;                                   // predictor.py: return_as_disorder_score forces return_decimals
+        double multiplier = generation == PlddtVersion.V1 ? 1.0 : 100.0;             // raw output: V1 already 0-100, V2 0-1
+        if (returnDecimals) multiplier = generation == PlddtVersion.V1 ? 0.01 : 1.0;
+        double max = returnDecimals ? 1.0 : 100.0;
+        var values = network.Run(sequence);
+        for (int i = 0; i < values.Length; i++)
+        {
+            double v = values[i] * multiplier;
+            if (asDisorderScore) v = 1 - (v - plddtBase) * (1 / (plddtTop - plddtBase));
+            if (normalized) v = Math.Clamp(v, 0.0, max);
+            values[i] = roundValues ? RoundToFourDecimalsSingle(v) : v;
+        }
+        return values;
+    }
+
+    // numpy.round(float32_array, 4): multiply by 10^4, round half to even, divide, all in float32 (predictor.py round_values=True).
+    internal static double RoundToFourDecimalsSingle(double value)
+    {
+        float f = (float)value;
+        return MathF.Round(f * 10000f, MidpointRounding.ToEven) / 10000f;
     }
 }
