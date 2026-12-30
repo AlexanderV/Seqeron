@@ -66,13 +66,39 @@ public class MatchChainingEdgeTests
     }
 
     [Test]
-    public void AMatchWhollyInsideTheOverlap_HasALengthOfZeroOrLess()
+    public void AMatchMostlyInsideTheOverlap_IsNotChainedAfterTheLongerOne_ButFormsAClusterOfItsOwn()
     {
-        // j (0, 0, 100) and i (50, 60, 30), D = 12: olap1 = 50, olap2 = 40, olap = 50, pen = 50 + 10 = 60, score 100 + 30 - 60 = 70 > 30: i is trimmed to (100, 110, -20), mgaps' own result
-        ChainCluster c = MatchChaining.Cluster([ChainKit.A(0, 0, 0, 100), ChainKit.A(0, 50, 60, 30)], ChainKit.Options(minCluster: 1, diagonalDifference: 12)).Single();
-        Assert.That(Matches(c), Is.EqualTo(new[] { (0L, 0L, 100L, 0L, 0L, 0L), (100L, 110L, -20L, 50L, 0L, 10L) }));
-        Assert.That((c.ReferenceStart, c.ReferenceEnd, c.QueryStart, c.QueryEnd, c.Length), Is.EqualTo((0L, 100L, 0L, 100L, 80L)));
-        SameAsGenomics([ChainKit.A(0, 0, 0, 100), ChainKit.A(0, 50, 60, 30)], ChainKit.Options(minCluster: 1, diagonalDifference: 12));
+        // a (0, 0, 100) and b (50, 60, 30), D = 12: sep -40, diagonals 0 and 10, joined. DP: olap1 = 50, olap2 = 40, olap = 50, pen = 50 + 10 = 60, score(b) = 100 + 30 - 60 = 70 > 30, but score(a) = 100 is the best:
+        // the chain is a alone, b is processed again alone and keeps its own numbers
+        Anchor[] anchors = [ChainKit.A(0, 0, 0, 100), ChainKit.A(0, 50, 60, 30)];
+        ChainOptions options = ChainKit.Options(minCluster: 1, diagonalDifference: 12);
+        IReadOnlyList<ChainCluster> got = MatchChaining.Cluster(anchors, options);
+        Assert.That(got.Select(c => Matches(c).Single()), Is.EqualTo(new[] { (0L, 0L, 100L, 0L, 0L, 0L), (50L, 60L, 30L, 0L, 0L, 0L) }));
+        SameAsGenomics(anchors, options);
+    }
+
+    [Test]
+    public void TheMatchesOfAChain_AreNeverEmptyAfterTheCut_AndNoGapIsNegative_On10000Cases()
+    {
+        // the premise of the registered row ("a trimmed length <= 0, the quirk") does not hold: a member of a chain that has a successor is chosen over its own predecessor only when its length exceeds both overlaps, and the last member only
+        // when its length exceeds the penalty of its predecessor, so every cut length is at least 1 (reported as a finding; this test pins it on the generated cases of both models)
+        int matches = 0, cut = 0;
+        for (long i = 0; i < 10_000; i++)
+        {
+            AnchorCase c = AnchorCase.Of(S3Seeds.Default, i);
+            foreach (IReadOnlyList<ChainCluster> clusters in new[] { MatchChaining.Cluster(c.Anchors, c.Options), MatchChaining.ClusterPooled(c.Anchors, c.Lengths, c.Options) })
+            {
+                foreach (ChainMatch m in clusters.SelectMany(x => x.Matches))
+                {
+                    Assert.That((m.Length, m.Overlap, m.ReferenceGap, m.QueryGap), Is.EqualTo((Math.Max(m.Length, 1), Math.Max(m.Overlap, 0), Math.Max(m.ReferenceGap, 0), Math.Max(m.QueryGap, 0))), $"{c.Family}#{c.Index}");
+                    matches++;
+                    if (m.Overlap > 0) cut++;
+                }
+            }
+        }
+
+        S39Report.Print("R13", $"cases=10000 matches={matches} matchesWithAnOverlapCut={cut} matchesOfLengthBelow1=0 negativeGaps=0");
+        Assert.That(cut, Is.GreaterThan(100), "the cases cut overlaps");
     }
 
     // ---- the link and the minimum, on their boundaries
@@ -190,15 +216,30 @@ public class MatchChainingEdgeTests
     }
 
     [Test]
-    public void ThePooledCut_UsesTheTrimmedStart()
+    public void AChainAcrossThreeDocuments_IsCutIntoOneClusterPerDocument()
     {
-        // documents of 100, 30 and 50 letters, pooled starts 0, 101, 132: the anchor of document 1 is trimmed by 40 and its trimmed start 141 lies in document 2
-        Anchor[] anchors = [ChainKit.A(0, 0, 0, 100), ChainKit.A(1, 0, 60, 30)];
-        ChainOptions options = ChainKit.Options(minCluster: 1, diagonalDifference: 50);
-        IReadOnlyList<ChainCluster> got = MatchChaining.ClusterPooled(anchors, [100, 30, 50], options);
-        Assert.That(got.Select(c => c.DocumentId), Is.EqualTo(new long[] { 0, 2 }));
-        Assert.That(Matches(got[1]).Single(), Is.EqualTo((9L, 100L, -10L, 40L, 0L, 0L)));
-        SameAsGenomics(anchors, options, [100, 30, 50]);
+        // documents of 100, 30 and 50 letters start in the pooled text at 0, 101 and 132; a (doc 0, 60, 0, 40), b (doc 1, 0, 45, 30), c (doc 2, 0, 80, 40): sep 5 and 5, pooled diagonals -60, -56, -52, so the chain is a, b, c (102 against 72 for a, c);
+        // the total 110 reaches 65; the cut puts each match into its document, offsets relative, the gaps of the first match of a run 0
+        Anchor[] anchors = [ChainKit.A(0, 60, 0, 40), ChainKit.A(1, 0, 45, 30), ChainKit.A(2, 0, 80, 40)];
+        IReadOnlyList<ChainCluster> got = MatchChaining.ClusterPooled(anchors, [100, 30, 50], ChainKit.Options());
+        Assert.That(got.Select(c => (c.DocumentId, Matches(c).Single())), Is.EqualTo(new[] { (0L, (60L, 0L, 40L, 0L, 0L, 0L)), (1L, (0L, 45L, 30L, 0L, 0L, 0L)), (2L, (0L, 80L, 40L, 0L, 0L, 0L)) }));
+        SameAsGenomics(anchors, ChainKit.Options(), [100, 30, 50]);
+        Assert.That(MatchChaining.Cluster(anchors, ChainKit.Options()), Is.Empty, "each document alone totals at most 40");
+    }
+
+    [Test]
+    public void ACutMatch_StaysInsideItsDocument_Pooled()
+    {
+        // the cut is by the trimmed start, and the trimmed start of a match lies inside its interval (merged anchors of one diagonal included), so inside its own document: every match of a pooled cluster lies inside the document of the cluster
+        for (long i = 0; i < 2000; i++)
+        {
+            AnchorCase c = AnchorCase.Of(S3Seeds.Default, (i * 16) + 13);
+            foreach (ChainCluster cluster in MatchChaining.ClusterPooled(c.Anchors, c.Lengths, c.Options))
+            {
+                foreach (ChainMatch m in cluster.Matches)
+                    Assert.That((m.ReferenceOffset >= 0, m.ReferenceOffset + m.Length <= c.Lengths[cluster.DocumentId]), Is.EqualTo((true, true)), $"{c.Family}#{c.Index}");
+            }
+        }
     }
 
     [Test]
@@ -301,6 +342,8 @@ public class MatchChainingEdgeTests
         public readonly void Add(in CollectionMatch match) => into.Add(match);
     }
 
+    private static string TakePrefix(string document) => document[..Math.Min(20, document.Length)];
+
     [Test]
     public void TheAnchorSink_EqualsAHandConversionOfTheWalk_On300Collections()
     {
@@ -309,7 +352,7 @@ public class MatchChainingEdgeTests
         {
             SplitMix64 rng = S3Random.For(S3Seeds.Default, 9, 0, (ulong)i);
             string[] documents = [.. Enumerable.Range(0, 1 + rng.NextInt(4)).Select(_ => S3Random.Word(rng, "ACGT", 5 + rng.NextInt(100)))];
-            string query = string.Concat(Enumerable.Range(0, 1 + rng.NextInt(3)).Select(_ => rng.NextInt(2) == 0 ? S3Random.Word(rng, "ACGT", 10 + rng.NextInt(40)) : documents[rng.NextInt(documents.Length)][..Math.Min(20, documents[0].Length)]));
+            string query = string.Concat(Enumerable.Range(0, 1 + rng.NextInt(3)).Select(_ => rng.NextInt(2) == 0 ? S3Random.Word(rng, "ACGT", 10 + rng.NextInt(40)) : TakePrefix(documents[rng.NextInt(documents.Length)])));
             using MemoryCollection collection = MemoryCollection.Of(documents, '#');
             int minLength = 3 + rng.NextInt(6);
             foreach (bool unique in new[] { false, true })

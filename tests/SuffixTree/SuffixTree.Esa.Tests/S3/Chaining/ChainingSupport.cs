@@ -492,7 +492,7 @@ internal sealed record AnchorCase(string Family, long Index, List<Anchor> Anchor
                 Shuffle(rng, anchors);
                 break;
             case 9:
-                if (rng.NextInt(3) != 0) anchors.Add(new Anchor(rng.NextInt(2), rng.NextInt(100), rng.NextInt(100), 1 + rng.NextInt(100), Pick()));
+                if (rng.NextInt(3) != 0) anchors.Add(new Anchor(rng.NextInt(documents), rng.NextInt(100), rng.NextInt(100), 1 + rng.NextInt(100), Pick()));
                 break;
             case 10:
             {

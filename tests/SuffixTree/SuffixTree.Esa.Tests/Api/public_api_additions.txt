@@ -5,6 +5,10 @@
 [SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndexSearch.LongCount(System.ReadOnlySpan`1[System.Char] pattern) : System.Int64 abstract
 [SuffixTree.Core] M SuffixTree.Indexing.ISuffixIndexSearch.TryFind(System.ReadOnlySpan`1[System.Char] pattern, out SuffixTree.Indexing.IndexLocus locus) : System.Boolean abstract
 [SuffixTree.Core] T SuffixTree.Indexing.ISuffixIndexSearch : interface
+[SuffixTree.Esa] C SuffixTree.Esa.Anchor(System.Int64 DocumentId, System.Int64 ReferenceOffset, System.Int64 QueryOffset, System.Int64 Length, SuffixTree.Esa.Strand Strand)
+[SuffixTree.Esa] C SuffixTree.Esa.AnchorSink(System.Collections.Generic.ICollection`1[SuffixTree.Esa.Anchor] anchors)
+[SuffixTree.Esa] C SuffixTree.Esa.ChainMatch(System.Int64 ReferenceOffset, System.Int64 QueryOffset, System.Int64 Length, System.Int64 Overlap, System.Int64 ReferenceGap, System.Int64 QueryGap)
+[SuffixTree.Esa] C SuffixTree.Esa.ChainOptions(System.Int64 minClusterLength = 65, System.Int64 maxGap = 90, System.Double diagonalFactor = 0.12, System.Int64 diagonalDifference = 5, System.Int64 stateBudgetBytes = 280000000)
 [SuffixTree.Esa] C SuffixTree.Esa.CollectionHit(System.Int64 Document, System.Int64 Offset, SuffixTree.Esa.Strand Strand, System.Int64 StrandOffset, System.Int64 Length)
 [SuffixTree.Esa] C SuffixTree.Esa.CollectionMatch(SuffixTree.Esa.Strand Strand, System.Int64 Document, System.Int64 Offset, System.Int64 QueryStart, System.Int64 ForwardQueryStart, System.Int64 Length)
 [SuffixTree.Esa] C SuffixTree.Esa.EsaBuildOptions()
@@ -56,6 +60,7 @@
 [SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxStructureLevel : System.Int64 = 68719476736 const
 [SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.MaxUkkonenText : System.Int64 = 1073741823 const
 [SuffixTree.Esa] F SuffixTree.Esa.IndexLimits.PackHeapLimit : System.Int64 = 268435456 const
+[SuffixTree.Esa] F SuffixTree.Esa.MatchChaining.DefaultStateBudgetBytes : System.Int64 = 280000000 const
 [SuffixTree.Esa] F SuffixTree.Esa.MatchKind.Anchors : SuffixTree.Esa.MatchKind = 2 const
 [SuffixTree.Esa] F SuffixTree.Esa.MatchKind.LongestCommonSubstring : SuffixTree.Esa.MatchKind = 3 const
 [SuffixTree.Esa] F SuffixTree.Esa.MatchKind.MaximalExact : SuffixTree.Esa.MatchKind = 0 const
@@ -77,6 +82,9 @@
 [SuffixTree.Esa] F SuffixTree.Esa.StrandMode.Reverse : SuffixTree.Esa.StrandMode = 1 const
 [SuffixTree.Esa] F SuffixTree.Esa.StrandMode.value__ : System.Int32
 [SuffixTree.Esa] F SuffixTree.Esa.WideMatching.MaxSortedHitsPerStart : System.Int64 = 8388608 const
+[SuffixTree.Esa] I SuffixTree.Esa.Anchor : System.IEquatable`1[SuffixTree.Esa.Anchor]
+[SuffixTree.Esa] I SuffixTree.Esa.AnchorSink : SuffixTree.Esa.ICollectionMatchSink
+[SuffixTree.Esa] I SuffixTree.Esa.ChainMatch : System.IEquatable`1[SuffixTree.Esa.ChainMatch]
 [SuffixTree.Esa] I SuffixTree.Esa.CollectionHit : System.IEquatable`1[SuffixTree.Esa.CollectionHit]
 [SuffixTree.Esa] I SuffixTree.Esa.CollectionMatch : System.IEquatable`1[SuffixTree.Esa.CollectionMatch]
 [SuffixTree.Esa] I SuffixTree.Esa.CollectionSections : System.IComparable
@@ -130,6 +138,21 @@
 [SuffixTree.Esa] I SuffixTree.Esa.StrandMode : System.IFormattable
 [SuffixTree.Esa] I SuffixTree.Esa.StrandMode : System.ISpanFormattable
 [SuffixTree.Esa] I SuffixTree.Esa.WideMatch : System.IEquatable`1[SuffixTree.Esa.WideMatch]
+[SuffixTree.Esa] M SuffixTree.Esa.Anchor.Deconstruct(out System.Int64 DocumentId, out System.Int64 ReferenceOffset, out System.Int64 QueryOffset, out System.Int64 Length, out SuffixTree.Esa.Strand Strand) : System.Void
+[SuffixTree.Esa] M SuffixTree.Esa.Anchor.Equals(SuffixTree.Esa.Anchor other) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.Anchor.Equals(System.Object obj) : System.Boolean virtual
+[SuffixTree.Esa] M SuffixTree.Esa.Anchor.GetHashCode() : System.Int32 virtual
+[SuffixTree.Esa] M SuffixTree.Esa.Anchor.Of(System.Int64 documentId, in SuffixTree.Esa.StrandMatch match) : SuffixTree.Esa.Anchor static
+[SuffixTree.Esa] M SuffixTree.Esa.Anchor.Of(in SuffixTree.Esa.CollectionMatch match) : SuffixTree.Esa.Anchor static
+[SuffixTree.Esa] M SuffixTree.Esa.Anchor.ToString() : System.String virtual
+[SuffixTree.Esa] M SuffixTree.Esa.AnchorSink.Add(in SuffixTree.Esa.CollectionMatch match) : System.Void
+[SuffixTree.Esa] M SuffixTree.Esa.ChainCluster.ForwardQueryEnd(System.Int64 queryLength) : System.Int64
+[SuffixTree.Esa] M SuffixTree.Esa.ChainCluster.ForwardQueryStart(System.Int64 queryLength) : System.Int64
+[SuffixTree.Esa] M SuffixTree.Esa.ChainMatch.Deconstruct(out System.Int64 ReferenceOffset, out System.Int64 QueryOffset, out System.Int64 Length, out System.Int64 Overlap, out System.Int64 ReferenceGap, out System.Int64 QueryGap) : System.Void
+[SuffixTree.Esa] M SuffixTree.Esa.ChainMatch.Equals(SuffixTree.Esa.ChainMatch other) : System.Boolean
+[SuffixTree.Esa] M SuffixTree.Esa.ChainMatch.Equals(System.Object obj) : System.Boolean virtual
+[SuffixTree.Esa] M SuffixTree.Esa.ChainMatch.GetHashCode() : System.Int32 virtual
+[SuffixTree.Esa] M SuffixTree.Esa.ChainMatch.ToString() : System.String virtual
 [SuffixTree.Esa] M SuffixTree.Esa.CollectionHit.Deconstruct(out System.Int64 Document, out System.Int64 Offset, out SuffixTree.Esa.Strand Strand, out System.Int64 StrandOffset, out System.Int64 Length) : System.Void
 [SuffixTree.Esa] M SuffixTree.Esa.CollectionHit.Equals(SuffixTree.Esa.CollectionHit other) : System.Boolean
 [SuffixTree.Esa] M SuffixTree.Esa.CollectionHit.Equals(System.Object obj) : System.Boolean virtual
@@ -195,6 +218,7 @@
 [SuffixTree.Esa] M SuffixTree.Esa.FastaOptions.Equals(System.Object obj) : System.Boolean virtual
 [SuffixTree.Esa] M SuffixTree.Esa.FastaOptions.GetHashCode() : System.Int32 virtual
 [SuffixTree.Esa] M SuffixTree.Esa.FastaOptions.ToString() : System.String virtual
+[SuffixTree.Esa] M SuffixTree.Esa.IChainSink.Add(System.Int64 documentId, SuffixTree.Esa.Strand strand, System.ReadOnlySpan`1[SuffixTree.Esa.ChainMatch] matches) : System.Void abstract
 [SuffixTree.Esa] M SuffixTree.Esa.ICollectionMatchSink.Add(in SuffixTree.Esa.CollectionMatch match) : System.Void abstract
 [SuffixTree.Esa] M SuffixTree.Esa.IIndexInput.FromFasta(System.String path, SuffixTree.Esa.FastaOptions options = null) : SuffixTree.Esa.IIndexInput static
 [SuffixTree.Esa] M SuffixTree.Esa.IIndexInput.FromMemory(System.ReadOnlyMemory`1[System.Byte] bytes) : SuffixTree.Esa.IIndexInput static
@@ -214,6 +238,12 @@
 [SuffixTree.Esa] M SuffixTree.Esa.IndexLimit.ToString() : System.String virtual
 [SuffixTree.Esa] M SuffixTree.Esa.KCommonSubstrings.Length(System.Int64 q) : System.Int64
 [SuffixTree.Esa] M SuffixTree.Esa.KCommonSubstrings.Substrings(System.Int64 q) : System.Collections.Generic.IReadOnlyList`1[System.String]
+[SuffixTree.Esa] M SuffixTree.Esa.MatchChaining.Cluster(System.Collections.Generic.IEnumerable`1[SuffixTree.Esa.Anchor] anchors, SuffixTree.Esa.ChainOptions options, System.Threading.CancellationToken cancellationToken = null) : System.Collections.Generic.IReadOnlyList`1[SuffixTree.Esa.ChainCluster] static
+[SuffixTree.Esa] M SuffixTree.Esa.MatchChaining.Cluster<TSink>(System.ReadOnlySpan`1[SuffixTree.Esa.Anchor] anchors, SuffixTree.Esa.ChainOptions options, ref TSink sink, System.Threading.CancellationToken cancellationToken = null) : System.Void static
+[SuffixTree.Esa] M SuffixTree.Esa.MatchChaining.ClusterPooled(System.Collections.Generic.IEnumerable`1[SuffixTree.Esa.Anchor] anchors, System.Collections.Generic.IReadOnlyList`1[System.Int64] documentLengths, SuffixTree.Esa.ChainOptions options, System.Threading.CancellationToken cancellationToken = null) : System.Collections.Generic.IReadOnlyList`1[SuffixTree.Esa.ChainCluster] static
+[SuffixTree.Esa] M SuffixTree.Esa.MatchChaining.ClusterPooled<TSink>(System.ReadOnlySpan`1[SuffixTree.Esa.Anchor] anchors, System.ReadOnlySpan`1[System.Int64] documentLengths, SuffixTree.Esa.ChainOptions options, ref TSink sink, System.Threading.CancellationToken cancellationToken = null) : System.Void static
+[SuffixTree.Esa] M SuffixTree.Esa.MatchChaining.MaxGroupAnchors(System.Int64 anchors, System.Int64 budgetBytes) : System.Int64 static
+[SuffixTree.Esa] M SuffixTree.Esa.MatchChaining.StateBytes(System.Int64 anchors, System.Int64 largestGroup) : System.Int64 static
 [SuffixTree.Esa] M SuffixTree.Esa.MatchStream.Create(SuffixTree.Esa.EsaSuffixTree tree, SuffixTree.Esa.MatchKind kind, System.Int64 minLength, SuffixTree.MumUniqueness uniqueness = 0, SuffixTree.Esa.MatchOrder order = 0, SuffixTree.Esa.Strand strand = 0, SuffixTree.Esa.StrandAlphabet alphabet = null, System.Int64 queryOffset = 0) : SuffixTree.Esa.MatchStream static
 [SuffixTree.Esa] M SuffixTree.Esa.MatchStream.Dispose() : System.Void
 [SuffixTree.Esa] M SuffixTree.Esa.MatchStream.Feed<TSink>(System.ReadOnlySpan`1[System.Char] chunk, ref TSink sink) : System.Void
@@ -302,6 +332,31 @@
 [SuffixTree.Esa] M SuffixTree.Esa.WideMatching.FindMaximalUniqueMatchesToList(SuffixTree.Esa.EsaSuffixTree tree, System.ReadOnlySpan`1[System.Char] query, System.Int64 minLength, SuffixTree.MumUniqueness uniqueness = 0) : System.Collections.Generic.IReadOnlyList`1[SuffixTree.Esa.WideMatch] static
 [SuffixTree.Esa] M SuffixTree.Esa.WideMatching.LongestCommonSubstring(SuffixTree.Esa.EsaSuffixTree tree, System.ReadOnlySpan`1[System.Char] other) : System.String static
 [SuffixTree.Esa] M SuffixTree.Esa.WideMatching.LongestCommonSubstringInfo(SuffixTree.Esa.EsaSuffixTree tree, System.ReadOnlySpan`1[System.Char] other) : System.ValueTuple`3[System.String,System.Int64,System.Int64] static
+[SuffixTree.Esa] P SuffixTree.Esa.Anchor.DocumentId : System.Int64 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.Anchor.Length : System.Int64 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.Anchor.QueryOffset : System.Int64 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.Anchor.ReferenceOffset : System.Int64 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.Anchor.Strand : SuffixTree.Esa.Strand { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.AnchorSink.Anchors : System.Collections.Generic.ICollection`1[SuffixTree.Esa.Anchor] { get }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainCluster.DocumentId : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainCluster.Length : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainCluster.Matches : System.Collections.Generic.IReadOnlyList`1[SuffixTree.Esa.ChainMatch] { get }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainCluster.QueryEnd : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainCluster.QueryStart : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainCluster.ReferenceEnd : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainCluster.ReferenceStart : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainCluster.Strand : SuffixTree.Esa.Strand { get }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainMatch.Length : System.Int64 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainMatch.Overlap : System.Int64 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainMatch.QueryGap : System.Int64 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainMatch.QueryOffset : System.Int64 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainMatch.ReferenceGap : System.Int64 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainMatch.ReferenceOffset : System.Int64 { get init }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainOptions.DiagonalDifference : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainOptions.DiagonalFactor : System.Double { get }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainOptions.MaxGap : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainOptions.MinClusterLength : System.Int64 { get }
+[SuffixTree.Esa] P SuffixTree.Esa.ChainOptions.StateBudgetBytes : System.Int64 { get }
 [SuffixTree.Esa] P SuffixTree.Esa.CollectionHit.Document : System.Int64 { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.CollectionHit.Length : System.Int64 { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.CollectionHit.Offset : System.Int64 { get init }
@@ -422,6 +477,11 @@
 [SuffixTree.Esa] P SuffixTree.Esa.WideMatch.Length : System.Int64 { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.WideMatch.PositionInQuery : System.Int64 { get init }
 [SuffixTree.Esa] P SuffixTree.Esa.WideMatch.PositionInText : System.Int64 { get init }
+[SuffixTree.Esa] T SuffixTree.Esa.Anchor : struct readonly
+[SuffixTree.Esa] T SuffixTree.Esa.AnchorSink : struct readonly
+[SuffixTree.Esa] T SuffixTree.Esa.ChainCluster : class sealed
+[SuffixTree.Esa] T SuffixTree.Esa.ChainMatch : struct readonly
+[SuffixTree.Esa] T SuffixTree.Esa.ChainOptions : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.CollectionHit : struct readonly
 [SuffixTree.Esa] T SuffixTree.Esa.CollectionIndex : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.CollectionMatch : struct readonly
@@ -440,6 +500,7 @@
 [SuffixTree.Esa] T SuffixTree.Esa.FastaNPolicy : enum
 [SuffixTree.Esa] T SuffixTree.Esa.FastaOptions : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.FastaRecords : enum
+[SuffixTree.Esa] T SuffixTree.Esa.IChainSink : interface
 [SuffixTree.Esa] T SuffixTree.Esa.ICollectionMatchSink : interface
 [SuffixTree.Esa] T SuffixTree.Esa.IIndexInput : interface
 [SuffixTree.Esa] T SuffixTree.Esa.ILcsSink : interface
@@ -452,6 +513,7 @@
 [SuffixTree.Esa] T SuffixTree.Esa.IndexLimit : class sealed
 [SuffixTree.Esa] T SuffixTree.Esa.IndexLimits : class static
 [SuffixTree.Esa] T SuffixTree.Esa.KCommonSubstrings : class sealed
+[SuffixTree.Esa] T SuffixTree.Esa.MatchChaining : class static
 [SuffixTree.Esa] T SuffixTree.Esa.MatchKind : enum
 [SuffixTree.Esa] T SuffixTree.Esa.MatchOrder : enum
 [SuffixTree.Esa] T SuffixTree.Esa.MatchStream : class sealed
