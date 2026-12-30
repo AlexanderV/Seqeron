@@ -1,0 +1,23 @@
+# S3.9 row R22: the Genomics chaining tests at the final head and at the start head (clean worktree), 2026-12-30T16:17:22Z
+head 022c98a23; start head 3a8a605d7
+filter: FullyQualifiedName~Seqeron.Genomics.Tests.Unit.Analysis.ComparativeGenomics_FindSyntenicBlocks_Tests.|FullyQualifiedName~Seqeron.Genomics.Tests.Unit.Analysis.ComparativeGenomicsTests.|FullyQualifiedName~Seqeron.Genomics.Tests.Unit.Chromosome.GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests.|FullyQualifiedName~Seqeron.Genomics.Tests.Unit.Chromosome.GenomeAssemblyAnalyzer_NucmerMaxMatchSam_Tests.|FullyQualifiedName~Seqeron.Genomics.Tests.GenomeAssemblyAnalyzer_AssemblyCompare_Tests.|FullyQualifiedName~Seqeron.Genomics.Tests.Unit.Chromosome.GenomeAssemblyAnalyzer_MutationKillers3_Tests.|FullyQualifiedName~Seqeron.Genomics.Tests.Unit.Chromosome.GenomeAssemblyAnalyzerTests.
+start head (3a8a605d), clean worktree: total 122, outcomes {'Passed': 122}, failed tests []
+    ComparativeGenomicsTests: 15
+    ComparativeGenomics_FindSyntenicBlocks_Tests: 36
+    GenomeAssemblyAnalyzerTests: 22
+    GenomeAssemblyAnalyzer_AssemblyCompare_Tests: 30
+    GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests: 7
+    GenomeAssemblyAnalyzer_MutationKillers3_Tests: 5
+    GenomeAssemblyAnalyzer_NucmerMaxMatchSam_Tests: 7
+final head: total 122, outcomes {'Passed': 122}, failed tests []
+    ComparativeGenomicsTests: 15
+    ComparativeGenomics_FindSyntenicBlocks_Tests: 36
+    GenomeAssemblyAnalyzerTests: 22
+    GenomeAssemblyAnalyzer_AssemblyCompare_Tests: 30
+    GenomeAssemblyAnalyzer_MummerSuiteReal_R16WP3_Tests: 7
+    GenomeAssemblyAnalyzer_MutationKillers3_Tests: 5
+    GenomeAssemblyAnalyzer_NucmerMaxMatchSam_Tests: 7
+failures of the final head not in the failures of the start head: 0
+git diff --stat 3a8a605d HEAD -- src/Seqeron tests/Seqeron (the merges of the campaign branch, not this package):  79 files changed, 13508 insertions(+), 138 deletions(-)
+own non-merge commits that touch src/Seqeron or tests/Seqeron: 0
+files of src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome (the chaining code) changed between the start head and the final head: 0
