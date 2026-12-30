@@ -278,6 +278,7 @@ public static partial class SequenceAssembler
             foreach (var (r1, r2) in library.Pairs)
             {
                 var path1 = MapSequence(r1, k1, index);
+                if (!path1.Exists(p => tipMap.ContainsKey(p.edge))) continue;        // the second mate only matters when the first one reaches a tip
                 var path2 = MapSequence(r2, k1, index);
                 foreach (var p1 in path1)
                 {

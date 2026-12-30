@@ -194,6 +194,23 @@ Numerical range: no single `pf_scale` fits every input (long GC helices above �
 - **Exact skip.** The multiloop split loops of the inside fill (`ŴM`, `ŴM1`) and the outside recursion (`Ōwm`, `Ōwm1`, `Ōv·e^(−Mclose)·us²`) visit only splits with a non-zero operand: the first non-zero column of each row / last non-zero start of each column of `ŴM` / `ŴM1` and the first non-zero start of each column of `Ōwm` / the closing-pair outside weights are recorded as the tables fill, a skipped term multiplied an exact zero, and the summation order is untouched, so Z, G, P(i,j) and the windowed probabilities are bit-identical. Pairless input (no two bases that can pair at j − i ≥ minLoopSize + 1) returns the open chain (Z = 1, G = 0, every base unpaired, region P = 1) before any table is allocated (poly-A n = 1500: 10.7 s → 0.03 s; 12 G/C in 1200 A: 2.9 s → 0.23 s). `CalculateWindowedPartition` shares the engine.
 - **Cancellation.** `CalculatePartitionFunction`, `CalculateUnpairedProbabilities`, `CalculateRegionUnpairedProbability`, `CalculateRegionOpeningEnergy`, `CalculateWindowedPartition` and `CalculateWindowedUnpairedProbabilities` take an optional trailing `CancellationToken cancellationToken = default`, observed once per DP span / row of every pass (MFE pass, inside, outside, window exterior, region read-out) and throw `OperationCanceledException` promptly; the default token changes no result.
 
+### 5.5 Other parameter sets
+
+`CalculatePartitionFunction`, `CalculateUnpairedProbabilities`, `CalculateRegionUnpairedProbability`,
+`CalculateRegionOpeningEnergy`, `CalculateWindowedPartition` and `CalculateWindowedUnpairedProbabilities` have overloads
+with an `RnaEnergyParameters` argument (`Turner2004` = the default functions, bit for bit; `Turner1999`; a parsed
+ViennaRNA parameter file). It is the same recursion. For a parameter file the Boltzmann factors follow ViennaRNA's
+`vrna_exp_params` with its default `pf_smooth = 1`: dangle and exterior / multibranch mismatch gains are smoothed
+(x = −ΔG in dcal/mol: 0 for x < −12.28, x for x > 8.66, else 3.849·(sin(x/10 − 0.34242663) + 1)², so ΔG = 0 weighs as
+−0.017 kcal/mol) and long-loop extrapolations are not truncated. The MFE and evaluation functions keep the unsmoothed
+energies, as ViennaRNA does. A non-zero multiloop unpaired-base energy of a file is honoured.
+
+**Agreement with ViennaRNA 2.8.0** (files written by `params_save` after `params_load_RNA_Turner1999()` /
+`params_load_RNA_Turner2004()`; each file, 1 220 sequences of 10–600 nt at 20 / 37 / 70 °C): ensemble free energy equal
+to the last bit of the `float` that `pf()` returns (max |ΔG| 1.3e-5 kcal/mol), unpaired probabilities within 3.4e-14,
+MFE within float precision; `pfl_fold_up` (100 sequences, 37 °C) within 5.2e-15. With `md.pf_smooth = 0` on the ViennaRNA
+side only, G differs by up to 0.15 kcal/mol. The Turner 2004 file is not bundled.
+
 ## 6. Edge Cases and Limitations
 
 ### 6.1 Edge Cases

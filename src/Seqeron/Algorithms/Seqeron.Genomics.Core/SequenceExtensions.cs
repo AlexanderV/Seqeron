@@ -400,6 +400,23 @@ public static class SequenceExtensions
         return new string(buffer);
     }
 
+    /// <summary>
+    /// Reverse complement of an ASCII nucleotide byte sequence with the strict A/C/G/T rule of
+    /// <see cref="ComplementAcgt(char, char?, bool)"/> (upper case only; every other byte is kept). The byte counterpart of
+    /// <see cref="ReverseComplementAcgt(ReadOnlySpan{char}, char?, bool)"/> for byte-oriented ports (fermi-lite unitigs).
+    /// </summary>
+    public static byte[] ReverseComplementAcgt(ReadOnlySpan<byte> sequence)
+    {
+        var buffer = new byte[sequence.Length];
+        for (int i = 0; i < buffer.Length; i++)
+        {
+            byte b = sequence[sequence.Length - 1 - i];
+            buffer[i] = b is (byte)'A' or (byte)'C' or (byte)'G' or (byte)'T' ? (byte)GetComplementBase((char)b) : b;
+        }
+
+        return buffer;
+    }
+
     #endregion
 
     #region Span-based K-mer Operations

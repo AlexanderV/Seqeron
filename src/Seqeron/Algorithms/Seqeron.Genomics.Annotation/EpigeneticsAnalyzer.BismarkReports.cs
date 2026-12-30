@@ -1,7 +1,7 @@
 using System.Globalization;
-using System.Numerics;
 using System.Text;
 using Seqeron.Genomics.Core;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Annotation;
 
@@ -12,82 +12,6 @@ public static partial class EpigeneticsAnalyzer
 {
     #region Perl-compatible number and string handling
 
-    // Perl's sprintf("%.<digits>f") of a non-negative double: the exact binary value rounded half-to-even (glibc), not .NET's "F<digits>" (which breaks ties away from zero).
-    private static string PerlFixed(double value, int digits)
-    {
-        if (double.IsNaN(value) || double.IsInfinity(value) || value < 0)
-            throw new ArgumentOutOfRangeException(nameof(value), value, "A finite non-negative value is required.");
-        var (numerator, denominator) = ExactRational(value);
-        BigInteger scaled = RoundHalfEven(numerator * BigInteger.Pow(10, digits), denominator);
-        string text = scaled.ToString(CultureInfo.InvariantCulture);
-        if (digits == 0)
-            return text;
-        text = text.PadLeft(digits + 1, '0');
-        return string.Concat(text.AsSpan(0, text.Length - digits), ".", text.AsSpan(text.Length - digits));
-    }
-
-    // Perl's default number stringification, sprintf("%.15g"), of a non-negative double.
-    private static string PerlG15(double value)
-    {
-        if (value == 0)
-            return "0";
-        if (double.IsNaN(value) || double.IsInfinity(value) || value < 0)
-            throw new ArgumentOutOfRangeException(nameof(value), value, "A finite non-negative value is required.");
-        var (numerator, denominator) = ExactRational(value);
-        int exponent = (int)Math.Floor(Math.Log10(value));
-        BigInteger digits;
-        while (true)
-        {
-            // value * 10^(14 - exponent) rounded to an integer with 15 digits
-            digits = exponent <= 14
-                ? RoundHalfEven(numerator * BigInteger.Pow(10, 14 - exponent), denominator)
-                : RoundHalfEven(numerator, denominator * BigInteger.Pow(10, exponent - 14));
-            if (digits >= BigInteger.Pow(10, 15)) exponent++;
-            else if (digits < BigInteger.Pow(10, 14)) exponent--;
-            else break;
-        }
-
-        string d = digits.ToString(CultureInfo.InvariantCulture);
-        if (exponent < -4 || exponent >= 15)
-        {
-            string mantissa = d.TrimEnd('0');
-            string body = mantissa.Length <= 1 ? d[..1] : string.Concat(d.AsSpan(0, 1), ".", mantissa.AsSpan(1));
-            return string.Create(CultureInfo.InvariantCulture, $"{body}e{(exponent < 0 ? '-' : '+')}{Math.Abs(exponent):00}");
-        }
-
-        string fixedText;
-        if (exponent >= 0)
-        {
-            string integerPart = d[..(exponent + 1)];
-            string fraction = d[(exponent + 1)..].TrimEnd('0');
-            fixedText = fraction.Length == 0 ? integerPart : integerPart + "." + fraction;
-        }
-        else
-        {
-            string fraction = (new string('0', -exponent - 1) + d).TrimEnd('0');
-            fixedText = "0." + fraction;
-        }
-
-        return fixedText;
-    }
-
-    private static (BigInteger Numerator, BigInteger Denominator) ExactRational(double value)
-    {
-        long bits = BitConverter.DoubleToInt64Bits(value);
-        int exponentBits = (int)((bits >> 52) & 0x7FF);
-        long fraction = bits & 0xFFFFFFFFFFFFFL;
-        BigInteger mantissa = exponentBits == 0 ? fraction : fraction | (1L << 52);
-        int exponent = (exponentBits == 0 ? 1 : exponentBits) - 1075;
-        return exponent >= 0 ? (mantissa * BigInteger.Pow(2, exponent), BigInteger.One) : (mantissa, BigInteger.Pow(2, -exponent));
-    }
-
-    private static BigInteger RoundHalfEven(BigInteger numerator, BigInteger denominator)
-    {
-        BigInteger quotient = BigInteger.DivRem(numerator, denominator, out BigInteger remainder);
-        int comparison = (remainder * 2).CompareTo(denominator);
-        return comparison > 0 || (comparison == 0 && !quotient.IsEven) ? quotient + 1 : quotient;
-    }
-
     // Perl's three-argument substr on a defined string (a negative offset counts from the end; a part outside the string is cut off; nothing left gives "").
     private static string PerlSubstr(string text, long offset, long length)
     {
@@ -96,18 +20,6 @@ public static partial class EpigeneticsAnalyzer
         start = Math.Max(start, 0);
         end = Math.Min(end, text.Length);
         return end > start ? text.Substring((int)start, (int)(end - start)) : string.Empty;
-    }
-
-    // tr/ACTG/TGAC/ followed by reverse (Perl: reverse + tr), the other bases are kept.
-    private static string PerlReverseComplement(string text)
-    {
-        var chars = new char[text.Length];
-        for (int i = 0; i < text.Length; i++)
-        {
-            chars[text.Length - 1 - i] = text[i] switch { 'A' => 'T', 'C' => 'G', 'T' => 'A', 'G' => 'C', var other => other };
-        }
-
-        return new string(chars);
     }
 
     #endregion
@@ -148,8 +60,8 @@ public static partial class EpigeneticsAnalyzer
         /// <param name="barcode"><c>true</c> for the <c>--barcode</c> (UMI mode) wording.</param>
         public string FormatReport(string inputName, bool barcode = false)
         {
-            string percent = Analysed == 0 ? "N/A" : PerlFixed((double)Removed / Analysed * 100, 2);
-            string percentLeft = Analysed == 0 ? "N/A" : PerlFixed((double)Leftover / Analysed * 100, 2);
+            string percent = Analysed == 0 ? "N/A" : PerlNumberFormat.Fixed((double)Removed / Analysed * 100, 2);
+            string percentLeft = Analysed == 0 ? "N/A" : PerlNumberFormat.Fixed((double)Leftover / Analysed * 100, 2);
             return $"\nTotal number of alignments analysed in {inputName}{(barcode ? " (UMI mode)" : string.Empty)}:\t{Analysed}\n"
                  + $"Total number duplicated alignments removed:\t{Removed} ({percent}%)\n"
                  + $"Duplicated alignments were found at:\t{DuplicatePositions} different position(s)\n\n"
@@ -443,7 +355,7 @@ public static partial class EpigeneticsAnalyzer
         {
             options ??= new NonConversionFilterOptions();
             int kicked = RemovedCount;
-            string percent = Analysed == 0 ? "N/A" : PerlFixed((double)kicked / Analysed * 100, 1);
+            string percent = Analysed == 0 ? "N/A" : PerlNumberFormat.Fixed((double)kicked / Analysed * 100, 1);
             string insert = options.Consecutive ? "consecutive " : string.Empty;
             string first = paired
                 ? $"Analysed read pairs (paired-end) in file >> {inputName} <<  in total:\t{Analysed}\n"
@@ -548,7 +460,7 @@ public static partial class EpigeneticsAnalyzer
         if (options.PercentageCutoff is { } cutoff && totalNonCg >= options.MinimumCount)
         {
             // sprintf("%.1f", n / total * 100) compared as a number
-            double percent = double.Parse(PerlFixed((double)methylatedNonCg / totalNonCg * 100, 1), CultureInfo.InvariantCulture);
+            double percent = double.Parse(PerlNumberFormat.Fixed((double)methylatedNonCg / totalNonCg * 100, 1), CultureInfo.InvariantCulture);
             return percent >= cutoff;
         }
 
@@ -589,7 +501,7 @@ public static partial class EpigeneticsAnalyzer
         {
             var sb = new StringBuilder("track type=bedGraph\n");
             foreach (var r in Coverage)
-                sb.Append(r.Chromosome).Append('\t').Append((r.Start - 1).ToString(CultureInfo.InvariantCulture)).Append('\t').Append(r.End.ToString(CultureInfo.InvariantCulture)).Append('\t').Append(PerlG15(r.Percentage)).Append('\n');
+                sb.Append(r.Chromosome).Append('\t').Append((r.Start - 1).ToString(CultureInfo.InvariantCulture)).Append('\t').Append(r.End.ToString(CultureInfo.InvariantCulture)).Append('\t').Append(PerlNumberFormat.G15(r.Percentage)).Append('\n');
             return sb.ToString();
         }
 
@@ -606,7 +518,7 @@ public static partial class EpigeneticsAnalyzer
         foreach (var r in records)
         {
             sb.Append(r.Chromosome).Append('\t').Append((zeroBased ? r.Start - 1 : r.Start).ToString(CultureInfo.InvariantCulture)).Append('\t').Append(r.End.ToString(CultureInfo.InvariantCulture))
-              .Append('\t').Append(PerlG15(r.Percentage)).Append('\t').Append(r.Methylated.ToString(CultureInfo.InvariantCulture)).Append('\t').Append(r.Unmethylated.ToString(CultureInfo.InvariantCulture)).Append('\n');
+              .Append('\t').Append(PerlNumberFormat.G15(r.Percentage)).Append('\t').Append(r.Methylated.ToString(CultureInfo.InvariantCulture)).Append('\t').Append(r.Unmethylated.ToString(CultureInfo.InvariantCulture)).Append('\n');
         }
 
         return sb.ToString();

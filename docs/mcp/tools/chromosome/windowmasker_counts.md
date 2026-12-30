@@ -18,7 +18,7 @@ NCBI WindowMasker unit-counts database of a genome (windowmasker -mk_counts): co
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L505](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L505)
+- Source: [GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L530](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L530)
 - Algorithm: [Assembly Repeat Analysis](../../../algorithms/Assembly/Assembly_Repeat_Analysis.md)
 
 ## Input Schema

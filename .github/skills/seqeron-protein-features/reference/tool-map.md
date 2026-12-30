@@ -33,6 +33,7 @@ SEG), `ProteinMotifFinder.*` (signal peptide / TM / coiled-coil / domains / moti
 | `predict_iupred1` | `DisorderPredictor.PredictIupred1` | IUPred 1.0 long or short as run by MobiDB-lite (iupred_string), 4-decimal scores | `predict_iupred1.md` |
 | `predict_disembl` | `DisorderPredictor.PredictDisEmbl` | DisEMBL 1.4 hot loops and REM465 scores as run by MobiDB-lite (neural networks + Savitzky-Golay 8, clipped at 0) | `predict_disembl.md` |
 | `predict_mobidb_lite_consensus` | `DisorderPredictor.PredictMobiDbLiteConsensus` | MobiDB-lite long-disorder consensus: >= 5 of 8 predictors (DisEMBL hot loops and REM465, ESpritz-D/-N/-X, GlobPlot, IUPred long/short) agree, morpholo | `predict_mobidb_lite_consensus.md` |
+| `predict_espritz` | `DisorderPredictor.PredictEspritz` | ESpritz-D / -N / -X (BRNN 3.01 ensemble, caller's ESpritz files): per-residue score, MobiDB-lite threshold and states | `predict_espritz.md` |
 | `disorder_propensity` | `DisorderPredictor.GetDisorderPropensity` | TOP-IDP normalized propensity of a single amino-acid letter. | `disorder_propensity.md` |
 | `is_disorder_promoting` | `DisorderPredictor.IsDisorderPromoting` | Whether a single amino-acid letter is disorder-promoting. | `is_disorder_promoting.md` |
 | `predict_low_complexity_seg` | `DisorderPredictor.PredictLowComplexityRegions` | Protein SEG low-complexity (trigger/extension entropy thresholds) — from the disorder engine. | `predict_low_complexity_seg.md` |

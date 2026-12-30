@@ -507,6 +507,7 @@
     <EmbeddedResource Include="TestData\Assembly\bowtie2_short_ties_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_seg_marker_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_marker_words_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\blast_long_words_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_tr_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_genome_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_cleanup_oracle.jsonl.gz" />

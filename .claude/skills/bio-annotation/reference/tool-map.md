@@ -260,6 +260,9 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `filter_non_converted_reads` | A | Bismark filter_non_conversion from XM:Z strings | `EpigeneticsAnalyzer.FilterNonConversion` |
 | `bismark_bedgraph` | A | Bismark bismark2bedGraph from methylation-extractor files | `EpigeneticsAnalyzer.ConvertBismarkToBedGraph` |
 | `bismark_cytosine_report` | A | Bismark coverage2cytosine cytosine report (CX / NOMe-seq / merge CpG / DRACH) | `EpigeneticsAnalyzer.GenerateCytosineReport` |
+| `bismark_methylation_calls` | A | Bismark XM:Z methylation call strings of reads / pairs / placed alignments | `EpigeneticsAnalyzer.BismarkMethylationCalls` |
+| `bismark_methylation_extractor_files` | A | Bismark methylation extractor context files (CpG / CHG / CHH) from methylation sites | `EpigeneticsAnalyzer.ToBismarkCallFiles` |
+| `add_md_tags` | A | samtools calmd: MD:Z tags of SAM records from the reference | `EpigeneticsAnalyzer.AddMdTags` |
 | `call_variants_in_peaks` | A | MACS3 callvar (--fermi auto|on|off) variants in peaks from SAM | `EpigeneticsAnalyzer.CallVariantsInPeaks` |
 | `call_hmmratac` | A | MACS3 hmmratac (HMMRATAC) accessible regions from paired-end ATAC fragments | `EpigeneticsAnalyzer.CallHmmRatac` |
 | `binarize_chromatin_reads` | A | ChromHMM BinarizeBed / BinarizeBam on inline BED / SAM text. | `EpigeneticsAnalyzer.BinarizeReads` |

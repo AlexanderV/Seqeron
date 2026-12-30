@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "RnaSecondaryStructure.CalculateWindowedPartition",
   "docRef": "Seqeron.Genomics.Analysis/RnaSecondaryStructure.WindowedPartition.cs#L90",
-  "description": "RNAplfold local partition function (Turner 2004): window-averaged probability that the u-nucleotide region ending at each position is unpaired (-W, -L, -u) and window-averaged base-pair probabilities.",
+  "description": "RNAplfold local partition function (Turner 2004 by default, see model): window-averaged probability that the u-nucleotide region ending at each position is unpaired (-W, -L, -u) and window-averaged base-pair probabilities.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -49,6 +49,12 @@
         "description": "Absolute temperature in Kelvin (default 310.15)",
         "default": 310.15,
         "exclusiveMinimum": 0
+      },
+      "model": {
+        "type": "string",
+        "description": "Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 as in ViennaRNA's rna_turner1999.par, bundled under the ViennaRNA licence; ViennaRNA 2.x loop rules).",
+        "enum": ["turner2004", "turner1999"],
+        "default": "turner2004"
       }
     },
     "required": [
@@ -93,6 +99,7 @@
     ]
   },
   "errors": [
+    {"code": 1002, "message": "Unknown energy model '{model}'; expected turner2004 or turner1999.", "condition": "model is not turner2004 or turner1999"},
     {"code": 1001, "message": "The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements).", "condition": "sequence length × maxUnpairedLength exceeds the largest array"},
     {"code": 1001, "message": "Sequence cannot be null or empty", "condition": "the sequence is null or empty"},
     {"code": 1002, "message": "Window size must be at least 2.", "condition": "windowSize < 2"},

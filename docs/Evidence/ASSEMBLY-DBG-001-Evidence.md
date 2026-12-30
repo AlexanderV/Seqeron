@@ -1463,3 +1463,27 @@ Real `spades.py` 3.15.5 (apt, `-t 1`), `tools/review/oracles/B10/spades_r36_swee
 **F3120 against the binary (round 16).** A search with the port under either incoming-edge order found seed 100806 (`--sc -k 25`, 47 unpaired reads): real `contigs.fasta` 165 / 30 / 50 bases equals the conjugate-id order; edge-id order gives 158 / 30 / 64 (`spades_incoming_order_real.py`, frozen).
 
 **Originally reported pair counts (F3456 text), rerun.** The R34c read sets and real logs survive: `--sc -k 33,49` `big_2` real 6812 = port 6812, `big_9` 7441 = 7441; default `err_1` 3330 = 3330 (the former port values 7482 and 3335 are gone with F3700-F3703).
+
+## SPAdes port speed (F4200-F4203): output unchanged
+
+Profiled with `perf` (`DOTNET_PerfMapEnabled=1`, `DOTNET_EnableWriteXorExecute=0`). Changes, none of which alters an output:
+
+- F4200: graph construction and the early tip clipper work on interned k-mer ids with in/out bit masks (`SequenceAssembler.SpadesKmerNodes.cs`) instead of strings, `SortedSet`s and a `HashSet<char>` per k-mer; (k+1)-mers are counted without a string per window.
+- F4201: `PePath` (exSPAnder `BidirectionalPath`) keeps start coordinates and one end coordinate; every push/pop had rewritten all cumulative lengths (quadratic on long paths).
+- F4202: the sequence mapper looks k-mers up by span; the gap closer maps the second mate only when the first one reaches a tip.
+- F4203: the k-mer index order computes the words of a k-mer once.
+
+Differential (`spades_speed_inputs.py` seeds 0-59, `spades_speed_driver.cs`, 13 modes, previous build against this one): 780/780 results byte-identical (every property and field, edge ids and enumeration order included; SPAdes' coverage-model abort in the same cases).
+
+Wall time on an idle 4-core machine, previous -> this build (datasets of `spades_meta_real.medium(seed)`, byte-identical results):
+
+| dataset | default | meta |
+|---|---|---|
+| medium105 (0.5 Mbp of reads) | 10.2 s -> 5.8 s | 6.4 s -> 1.8 s |
+| medium106 (2.4 Mbp) | 42.9 s -> 13.4 s | 37.4 s -> 10.6 s |
+| medium110 (5.6 Mbp) | 416.6 s -> 119.0 s | 227.9 s -> 105.2 s |
+| medium309 (6.2 Mbp) | 471.5 s -> 131.3 s | 251.3 s -> 118.5 s |
+
+`rand47` with a trusted contig library (a long extension path): 351.5 s -> 6.4 s.
+
+Remaining cost: on large inputs the string-based graph (construction, bulge removal, gap closing), with no single dominant step; on small inputs in non-meta, non-`--sc` modes the k-mer coverage model, whose likelihood evaluates `erfc` in emulated x87 `long double` (F2702, needed to reproduce the fit bit for bit).

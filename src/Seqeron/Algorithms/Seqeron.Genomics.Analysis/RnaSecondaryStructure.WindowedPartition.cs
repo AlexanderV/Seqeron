@@ -91,11 +91,30 @@ public static partial class RnaSecondaryStructure
         string sequence, int windowSize, int maxBasePairSpan, int maxUnpairedLength,
         int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
         CancellationToken cancellationToken = default)
+        => CalculateWindowedPartition(sequence, RnaEnergyParameters.Turner2004, windowSize, maxBasePairSpan, maxUnpairedLength,
+            minLoopSize, temperature, cancellationToken);
+
+    /// <summary>
+    /// <see cref="CalculateWindowedPartition(string, int, int, int, int, double, CancellationToken)"/> under the given
+    /// parameter set (<see cref="RnaEnergyParameters.Turner2004"/> gives the same result as that overload). For
+    /// <see cref="RnaEnergyParameters.Turner1999"/> and parsed files the values are those of ViennaRNA
+    /// <c>pfl_fold_up()</c> / <c>pfl_fold()</c> with the same file and its default model (see
+    /// <see cref="CalculatePartitionFunction(string, RnaEnergyParameters, int, double, CancellationToken)"/>).
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> or <paramref name="parameters"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Invalid W, L, u or temperature.</exception>
+    /// <exception cref="ArgumentException">The band tables (n × L, n × W, n × u) would exceed the largest array.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static WindowedPartitionResult CalculateWindowedPartition(
+        string sequence, RnaEnergyParameters parameters, int windowSize, int maxBasePairSpan, int maxUnpairedLength,
+        int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
+        CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(sequence);
+        ArgumentNullException.ThrowIfNull(parameters);
         ValidateTemperature(temperature);
         // T → 0: the floor model, as for the whole-sequence ensemble (see EnsembleModel).
-        var model = TurnerModel.ForTemperature(Math.Max(temperature, PfMinTemperature));
+        var model = parameters.ModelAt(Math.Max(temperature, PfMinTemperature), ensemble: true);
         if (windowSize < 2)
             throw new ArgumentOutOfRangeException(nameof(windowSize), "Window size must be at least 2.");
         if (maxBasePairSpan < 2)
@@ -216,10 +235,25 @@ public static partial class RnaSecondaryStructure
         string sequence, int windowSize, int maxBasePairSpan, int maxUnpairedLength,
         int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
         CancellationToken cancellationToken = default)
+        => CalculateWindowedUnpairedProbabilities(sequence, RnaEnergyParameters.Turner2004, windowSize, maxBasePairSpan,
+            maxUnpairedLength, minLoopSize, temperature, cancellationToken);
+
+    /// <summary>
+    /// <see cref="CalculateWindowedUnpairedProbabilities(string, int, int, int, int, double, CancellationToken)"/> under the
+    /// given parameter set.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> or <paramref name="parameters"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Invalid W, L, u or temperature.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static double[][] CalculateWindowedUnpairedProbabilities(
+        string sequence, RnaEnergyParameters parameters, int windowSize, int maxBasePairSpan, int maxUnpairedLength,
+        int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
+        CancellationToken cancellationToken = default)
     {
         if (maxUnpairedLength < 1)
             throw new ArgumentOutOfRangeException(nameof(maxUnpairedLength), "Unpaired region length must be at least 1.");
-        return CalculateWindowedPartition(sequence, windowSize, maxBasePairSpan, maxUnpairedLength, minLoopSize, temperature, cancellationToken)
+        return CalculateWindowedPartition(
+                sequence, parameters, windowSize, maxBasePairSpan, maxUnpairedLength, minLoopSize, temperature, cancellationToken)
             .UnpairedProbabilities;
     }
 
@@ -288,7 +322,7 @@ public static partial class RnaSecondaryStructure
         const int MAXLOOP = Dp_MAXLOOP;
         double rt = m.RT;
         int stride = f.Stride;
-        T[] usp = f.Usp;
+        T[] usp = f.Usp, umlp = f.Umlp;
         int ix(int a, int b) => a * stride + (b - a);
 
         // inLoop[from·stride + (to − from)]: weight of all structures (summed over windows) in which [from, to] is one unpaired
@@ -335,7 +369,7 @@ public static partial class RnaSecondaryStructure
                 T lead = default;
                 for (int j = Math.Max(k + minLoopSize + 1, f.Wm1FirstCol[k]); j <= jEnd; j++)
                     lead += o.Wmo[ix(a, j)] * f.Wm1[ix(k, j)];
-                if (lead.IsPositive) AddRun(a, k - 1, lead * usp[k - a]);
+                if (lead.IsPositive) AddRun(a, k - 1, lead * umlp[k - a]);
             }
         }
 
@@ -352,7 +386,7 @@ public static partial class RnaSecondaryStructure
                 {
                     int x = y - u + 1;
                     if (x - 1 < k + minLoopSize + 1) break;
-                    direct[u - 1][y] += wo * f.Wm1[ix(k, x - 1)] * usp[u];
+                    direct[u - 1][y] += wo * f.Wm1[ix(k, x - 1)] * umlp[u];
                 }
             }
         }

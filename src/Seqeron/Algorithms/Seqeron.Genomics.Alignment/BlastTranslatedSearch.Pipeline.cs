@@ -47,28 +47,31 @@ public static partial class BlastTranslatedSearch
     internal sealed class QueryWords
     {
         private readonly Dictionary<int, List<(int Query, int Offset)>> _lookup = [];
-        private readonly bool _compressed;
+        private readonly BlastCompressedWords? _longWords; // word sizes 5-7
 
         /// <param name="queries">Upper-case protein queries.</param>
-        /// <param name="wordSize">3 (BLOSUM62 words, every letter including B, Z, X and *) or 5 (compressed alphabet).</param>
-        /// <param name="threshold">Neighbourhood word score T (truncated to an integer for word size 3).</param>
-        public QueryWords(IReadOnlyList<string> queries, int wordSize, double threshold)
+        /// <param name="wordSize">3 (BLOSUM62 words, every letter including B, Z, X and *) or 5, 6, 7
+        /// (<see cref="BlastCompressedWords"/>).</param>
+        /// <param name="threshold">Neighbourhood word score T (truncated to an integer for BLOSUM62 words).</param>
+        /// <param name="rules">BLAST+ release rules of word size 5.</param>
+        public QueryWords(IReadOnlyList<string> queries, int wordSize, double threshold,
+            BlastLongWordRules rules = BlastLongWordRules.Current)
         {
-            _compressed = wordSize == BlastCompressedWords.WordSize;
+            _longWords = BlastCompressedWords.Supports(wordSize) ? BlastCompressedWords.For(wordSize, rules) : null;
             for (int i = 0; i < queries.Count; i++)
             {
                 string query = queries[i];
-                if (!_compressed)
+                if (_longWords is not { } longWords)
                 {
                     AddNeighbourhoodWords(query, i, (int)threshold);
                     continue;
                 }
 
-                byte[] codes = BlastCompositionAdjustment.Encode(query);
-                for (int j = 0; j + BlastCompressedWords.WordSize <= query.Length; j++)
+                byte[] codes = longWords.Encode(query);
+                for (int j = 0; j + longWords.WordSize <= query.Length; j++)
                 {
                     (int, int) entry = (i, j);
-                    BlastCompressedWords.ForEachWord(query, codes, j, threshold, word =>
+                    longWords.ForEachWord(query, codes, j, threshold, word =>
                     {
                         if (!_lookup.TryGetValue(word, out var list))
                             _lookup[word] = list = [];
@@ -86,9 +89,9 @@ public static partial class BlastTranslatedSearch
             var wordHits = new SortedDictionary<int, List<(int S, int Q)>?[]>();
             for (int f = 0; f < frames.Length; f++)
             {
-                var subjectWords = _compressed
-                    ? BlastCompressedWords.SubjectWords(frames[f].Protein)
-                    : NeighbourhoodSubjectWords(frames[f].Protein);
+                var subjectWords = _longWords is null
+                    ? NeighbourhoodSubjectWords(frames[f].Protein)
+                    : _longWords.SubjectWords(frames[f].Protein);
                 foreach (var (s, word) in subjectWords)
                 {
                     if (!_lookup.TryGetValue(word, out var entries))

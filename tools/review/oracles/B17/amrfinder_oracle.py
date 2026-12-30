@@ -4,8 +4,8 @@
 Reference: NCBI AMRFinderPlus (github.com/ncbi/amr, tag amrfinder_v4.2.22; `make amr_report amrfinder amrfinder_index
 fasta_check fasta2parts gff_check dna_mutation disruption2genesymbol`), database
 ftp.ncbi.nlm.nih.gov/pathogen/Antimicrobial_resistance/AMRFinderPlus/database/latest (2026-10-29.1; `amrfinder_index <db>`),
-BLAST+ 2.17.0, HMMER 3.4 (BLAST+ 2.12.0 gives other word-size-5 hits for tblastn -threshold 100: its compressed lookup
-loses exact words; 2.17.0 is the reference). No file of the database is stored in the repository.
+BLAST+ 2.17.0, HMMER 3.4 (BLAST+ 2.12.0 gives other word-size-5 hits for tblastn -threshold 100: it builds the ordinary,
+not the compressed, lookup at word size 5; 2.17.0 is the reference). No file of the database is stored in the repository.
 
 Random targets are derived from reference proteins (substitutions, truncations, indels, internal stops, fusions,
 frameshifts, contig-edge genes). The unmodified `amrfinder` produces the report; the same BLAST+/HMMER commands it runs

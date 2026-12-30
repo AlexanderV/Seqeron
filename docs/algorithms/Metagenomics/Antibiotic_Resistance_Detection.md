@@ -324,8 +324,8 @@ AMRFinderPlus: `tools/review/oracles/B17/amrfinder_oracle.py` runs the unmodifie
 2026-10-29.1, BLAST+ 2.17.0, HMMER 3.4) on random proteins and contigs derived from the reference proteins
 (substitutions, truncations, indels, internal stops, fusions, frameshifts, contig ends, N runs) and compares the whole
 report, both for the classification of the BLAST+ / HMMER output (`files`) and for the library's own searches
-(`search`). BLAST+ 2.12.0 is not a usable reference for `tblastn -word_size 5 -threshold 100`: its compressed-alphabet
-lookup loses exact words (two residues of one group no longer match), which 2.17.0 does not. `amrfinder_fixture.py` builds the unit-test fixture and records its reports.
+(`search`). BLAST+ 2.12.0 is not a reference for `tblastn -word_size 5 -threshold 100`: it builds the ordinary BLOSUM62
+lookup at word size 5 (only identical words reach T = 100), 2.17.0 the compressed one (`BlastLongWordRules`). `amrfinder_fixture.py` builds the unit-test fixture and records its reports.
 
 RGI contig input: `tools/review/oracles/B17/rgi_contig_oracle.py` runs the unmodified `RGI` class (commit c3b6446,
 Prodigal 2.6.3, BLAST+ 2.12.0) on contigs cut from random genomes with N runs and ambiguity codes; `prodigal_oracle.py`
