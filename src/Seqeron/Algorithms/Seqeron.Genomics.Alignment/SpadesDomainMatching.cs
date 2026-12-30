@@ -4,18 +4,19 @@ namespace Seqeron.Genomics.Alignment;
 /// <param name="Name">The <c>NAME</c> of the model (the domain name in the outputs).</param>
 /// <param name="Description">The <c>DESC</c> of the model; empty when it has none.</param>
 /// <param name="Length">The number of model positions (<c>LENG</c>).</param>
-public sealed record SpadesDomainModel(string Name, string Description, int Length);
+/// <param name="Nucleotide">A DNA / RNA model: it is matched against the untranslated scaffold strands.</param>
+public sealed record SpadesDomainModel(string Name, string Description, int Length, bool Nucleotide = false);
 
 /// <summary>The alignment of one domain of a hit: 1-based residue range in the translated frame and 1-based model range.</summary>
 public readonly record struct SpadesDomainAlignment(int SequenceFrom, int SequenceTo, int HmmFrom, int HmmTo);
 
-/// <summary>A reported and included <c>hmmsearch</c>-style hit of one reading frame.</summary>
-/// <param name="Frame">Index of the frame in the targets passed to <see cref="ISpadesDomainMatcher.Match"/>.</param>
+/// <summary>A reported and included <c>hmmsearch</c>-style hit of one target.</summary>
+/// <param name="Target">Index of the target in the list passed to <see cref="ISpadesDomainSearch.Match"/>.</param>
 /// <param name="Domains">All domains of the hit, ascending in the sequence.</param>
-public sealed record SpadesDomainHit(int Frame, IReadOnlyList<SpadesDomainAlignment> Domains);
+public sealed record SpadesDomainHit(int Target, IReadOnlyList<SpadesDomainAlignment> Domains);
 
 /// <summary>
-/// The protein profile search the SPAdes HMM stage needs (<c>hmmer::HMMMatcher</c>). Implemented in <c>Seqeron.Genomics.Analysis</c>
+/// The profile search the SPAdes HMM stage needs (<c>hmmer::HMMMatcher</c>). Implemented in <c>Seqeron.Genomics.Analysis</c>
 /// (<c>Plan7SpadesDomainMatcher</c>) on the Plan7 <c>hmmsearch</c> port.
 /// </summary>
 public interface ISpadesDomainMatcher
@@ -24,11 +25,22 @@ public interface ISpadesDomainMatcher
     IReadOnlyList<SpadesDomainModel> Models { get; }
 
     /// <summary>
-    /// Searches one model against the three translated reading frames of one contig with the gathering cutoffs (<c>--cut_ga</c>; a model without a
-    /// GA line reports every hit of score ≥ 0, as HMMER's unset cutoffs do there) and search space <paramref name="z"/> (<c>-Z</c> and <c>--domZ</c>),
-    /// and returns the reported and included hits, best first.
+    /// Starts the search of one model (one <c>HMMMatcher</c>). Its random generator is never re-seeded, so the calls of the returned search depend on their
+    /// order, as in the reference.
     /// </summary>
-    IReadOnlyList<SpadesDomainHit> Match(int model, IReadOnlyList<string> frames, double z);
+    ISpadesDomainSearch BeginModel(int model);
+}
+
+/// <summary>The search of one model over successive scaffolds.</summary>
+public interface ISpadesDomainSearch
+{
+    /// <summary>
+    /// Searches the model against the targets of one scaffold strand - its three translated reading frames, or the nucleotide sequence itself for a
+    /// nucleotide model - with the gathering cutoffs (<c>--cut_ga</c>; a model without a GA line, as every query-sequence model, reports every hit of
+    /// score ≥ 0, as HMMER's unset cutoffs do there) and search space <paramref name="z"/> (<c>-Z</c> and <c>--domZ</c>), and returns the reported and
+    /// included hits, best first.
+    /// </summary>
+    IReadOnlyList<SpadesDomainHit> Match(IReadOnlyList<string> targets, double z);
 }
 
 /// <summary>The <c>hmm_match</c> block of <c>hmm_mode.info</c>.</summary>
@@ -61,7 +73,14 @@ public sealed record SpadesDomainOptions
 public sealed record SpadesDomainMatch(string Contig, string Model, string Description, int Start, int End, string Sequence, string ContigSequence);
 
 /// <summary>One record of <c>gene_clusters.fasta</c>.</summary>
-public sealed record SpadesGeneCluster(string Name, string Sequence, int Cluster, int Candidate, int Domains);
+public sealed record SpadesGeneCluster(string Name, string Sequence, int Cluster, int Candidate, int Domains)
+{
+    /// <summary>
+    /// The text of <c>bgc_in_gfa/{Cluster}_{Candidate}.gfa</c>: the assembly-graph component of the edges of this ordering and their conjugates
+    /// (segments with <c>DP</c> = coverage and <c>KC</c> = k-mer multiplicity, links with a k-base overlap).
+    /// </summary>
+    public string Gfa { get; init; } = "";
+}
 
 /// <summary>The outputs of the SPAdes <c>DomainGraphConstruction</c> stage.</summary>
 /// <param name="Matches">The accepted domain alignments, model by model.</param>

@@ -6,7 +6,7 @@ namespace Seqeron.Genomics.Alignment;
 
 // The HMM stage of spades.py --corona / --custom-hmms / --bio, ablab/spades v3.15.5 (read as text): projects/spades/domain_matcher.cpp (DomainMatcher::MatchDomains),
 // domain_graph_construction.cpp (vertices, strong edges from the scaffolds, weak edges from short graph paths) and domain_graph.cpp (orderings, gene_clusters.fasta,
-// hmm_statistics.txt, domain_graph.dot). Not written: bgc_in_gfa/*.gfa (per-ordering subgraph dumps).
+// hmm_statistics.txt, domain_graph.dot, bgc_in_gfa/*.gfa through io/graph/gfa_writer.cpp GFAComponentWriter).
 
 public static partial class SequenceAssembler
 {
@@ -84,19 +84,22 @@ public static partial class SequenceAssembler
         return sb.ToString();
     }
 
-    /// <summary><c>DomainMatcher::MatchDomains</c>: six-frame search of every broken scaffold (both strands), model by model; <c>Z = 3 × broken scaffolds</c>.</summary>
+    /// <summary>
+    /// <c>DomainMatcher::MatchDomains</c>: every broken scaffold (both strands), model by model, in six frames for a protein model and as it is for a
+    /// nucleotide model; <c>Z = 3 × broken scaffolds</c> for both.
+    /// </summary>
     private static List<SpadesDomainMatch> MatchSpadesDomains(PeGraph g, PeContainer paths, ISpadesDomainMatcher matcher)
     {
         var broken = PeResolve.BreakScaffolds(g, paths, g.K);
         double z = 3.0 * broken.Count;
-        var sequences = new List<(long Id, string Sequence, string[] Frames)>();
+        var sequences = new List<(long Id, string Sequence, Lazy<string[]> Frames)>();
         foreach (var (p, c) in broken.Data)
         {
             if (p.Length <= 0) continue;
             foreach (var path in c.Length <= 0 ? new[] { p } : new[] { p, c })
             {
                 string s = PeResolve.MakeSequence(g, path);
-                sequences.Add((path.Id, s, new[] { SpadesTranslate(s, 0), SpadesTranslate(s, 1), SpadesTranslate(s, 2) }));
+                sequences.Add((path.Id, s, new Lazy<string[]>(() => new[] { SpadesTranslate(s, 0), SpadesTranslate(s, 1), SpadesTranslate(s, 2) })));
             }
         }
 
@@ -104,17 +107,20 @@ public static partial class SequenceAssembler
         for (int m = 0; m < matcher.Models.Count; m++)
         {
             var model = matcher.Models[m];
+            var search = matcher.BeginModel(m);
+            int step = model.Nucleotide ? 1 : 3;
             foreach (var (id, sequence, frames) in sequences)
             {
-                foreach (var hit in matcher.Match(m, frames, z))
+                foreach (var hit in search.Match(model.Nucleotide ? new[] { sequence } : frames.Value, z))
                 {
                     foreach (var d in hit.Domains)
                     {
                         if (d.HmmTo - d.HmmFrom < model.Length / 10) continue;        // fragmented hit
-                        int first = d.SequenceFrom * 3 + hit.Frame, second = d.SequenceTo * 3 + hit.Frame;
+                        // the reference's coordinates: 1-based residue positions times 3 plus the frame (frame 0 for a nucleotide model)
+                        int first = d.SequenceFrom * step + hit.Target, second = d.SequenceTo * step + hit.Target;
                         if (first > sequence.Length) continue;
                         int count = Math.Min(Math.Max(second - first, g.K + 1), sequence.Length - first);
-                        result.Add(new SpadesDomainMatch(id.ToString(CultureInfo.InvariantCulture) + "_" + hit.Frame.ToString(CultureInfo.InvariantCulture),
+                        result.Add(new SpadesDomainMatch(id.ToString(CultureInfo.InvariantCulture) + "_" + hit.Target.ToString(CultureInfo.InvariantCulture),
                             model.Name, model.Description, first, second, sequence.Substring(first, count), sequence));
                     }
                 }
@@ -601,7 +607,7 @@ public static partial class SequenceAssembler
                     string sequence = PeResolve.MakeSequence(_g, path);
                     clusters.Add(new SpadesGeneCluster(
                         string.Create(CultureInfo.InvariantCulture, $"NODE_{record++}_length_{sequence.Length}_cluster_{component}_candidate_{ordering}_domains_{vertices.Count}"),
-                        sequence, component, ordering, vertices.Count));
+                        sequence, component, ordering, vertices.Count) { Gfa = ComponentGfa(path) });
                     ordering++;
                 }
 
@@ -680,6 +686,43 @@ public static partial class SequenceAssembler
             }
 
             return path;
+        }
+
+        // DomainGraph::OutputComponent: GraphComponent::FromEdges(path edges, add_conjugate) written by GFAComponentWriter - edges by id, vertices by id
+        private string ComponentGfa(PePath path)
+        {
+            var edges = new SortedSet<int>();
+            for (int i = 0; i < path.Size; i++)
+            {
+                edges.Add(path.At(i));
+                edges.Add(_g.Conj(path.At(i)));
+            }
+
+            string Id(int e) => (Math.Min(e, _g.Conj(e)) + SpadesPairHashing.IdBias).ToString(CultureInfo.InvariantCulture);
+            string Oriented(int e) => Id(e) + (e <= _g.Conj(e) ? "\t+" : "\t-");
+
+            var sb = new StringBuilder();
+            foreach (int e in edges)
+            {
+                if (e > _g.Conj(e)) continue;
+                long kmers = (long)Math.Round(_g.Coverage(e) * _g.Length(e));
+                sb.Append("S\t").Append(Id(e)).Append('\t').Append(_g.Sequence(e)).Append("\tDP:f:").Append(((double)(float)_g.Coverage(e)).ToString("g6", CultureInfo.InvariantCulture))
+                    .Append("\tKC:i:").Append(kmers.ToString(CultureInfo.InvariantCulture)).Append('\n');
+            }
+
+            var rank = new Dictionary<string, int>(StringComparer.Ordinal);
+            foreach (string v in _g.Vertices()) rank[v] = rank.Count;
+            var vertices = new SortedSet<(int Rank, string Vertex)>(edges.SelectMany(e => new[] { _g.Start(e), _g.End(e) }).Select(v => (rank[v], v)));
+            foreach (var (position, v) in vertices)
+            {
+                if (position > rank[PeGraph.ConjVertex(v)]) continue;
+                foreach (int incoming in _g.Incoming(v).Where(edges.Contains))
+                    foreach (int outgoing in _g.Outgoing(v).Where(edges.Contains))
+                        sb.Append("L\t").Append(Oriented(incoming)).Append('\t').Append(Oriented(outgoing)).Append('\t')
+                            .Append(_g.K.ToString(CultureInfo.InvariantCulture)).Append("M\n");
+            }
+
+            return sb.ToString();
         }
 
         // PathWriter::ToPathString with the canonical edge ids
