@@ -37,6 +37,8 @@
     <ProjectReference Include="..\..\..\src\SuffixTree\Algorithms\SuffixTree.Persistent\SuffixTree.Persistent.csproj" />
     <!-- S3.6: the frozen copy of the S2 head (commit ff6d7a1e7: its reader and its builder), under an extern alias because it has the public type names of SuffixTree.Esa -->
     <ProjectReference Include="..\SuffixTree.Esa.FrozenS2\SuffixTree.Esa.FrozenS2.csproj" Aliases="FrozenS2" />
+    <!-- S3.9: the Genomics nucmer pipeline (FindSyntenicBlocks, FindNucmerAnchors and, by reflection, the private MgapsClusterer) is the differential of the chaining; only the tests reference it, SuffixTree.Esa never does -->
+    <ProjectReference Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Chromosome\Seqeron.Genomics.Chromosome.csproj" />
   </ItemGroup>
 
 </Project>

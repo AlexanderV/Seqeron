@@ -1,0 +1,127 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "grimage",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CalculateGrimAge",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L469",
+  "description": "DNAmGrimAge (Lu 2019, version 'v1') or GrimAge2 (Lu 2022, 'v2', default) of one sample: DNAm surrogates of plasma proteins and pack-years (+ log CRP and log HbA1c in v2) from the CpG beta-values and the chronological age, then the Cox score COX = sum weight * (surrogates, age, female) calibrated to years, (COX - m_cox) / sd_cox * sd_age + m_age. Missing CpGs are imputed by default with the Sesame blood medians as biolearn. Clock Foundation / UCLA licence terms apply to commercial use.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "methylationAtClockCpGs": {
+        "description": "Methylation values (CpG ID to beta 0..1)",
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        }
+      },
+      "chronologicalAge": {
+        "description": "Chronological age in years",
+        "type": "number"
+      },
+      "isFemale": {
+        "description": "True for a female sample",
+        "type": "boolean"
+      },
+      "version": {
+        "description": "'v2' (GrimAge2, default) or 'v1' (GrimAge)",
+        "type": "string"
+      },
+      "missingCpGHandling": {
+        "description": "Missing CpGs: 'ImputeReferenceMeans' (default), 'Throw' or 'Skip' (= beta 0, not a published procedure)",
+        "type": "string"
+      },
+      "referenceMeans": {
+        "description": "Reference mean beta per CpG for imputation (overrides referenceSet)",
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": {
+          "type": "number"
+        }
+      },
+      "referenceSet": {
+        "description": "Built-in imputation reference: 'sesame450k' (default, as biolearn) or 'sesame_epic'",
+        "type": "string"
+      }
+    },
+    "required": [
+      "methylationAtClockCpGs",
+      "chronologicalAge",
+      "isFemale"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "grimAge": {
+        "type": "number"
+      },
+      "coxScore": {
+        "type": "number"
+      },
+      "surrogates": {
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "grimAge",
+      "coxScore",
+      "surrogates"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Methylation map cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Unknown version (use 'v1' or 'v2')"
+    },
+    {
+      "code": 1001,
+      "message": "chronologicalAge must be finite"
+    },
+    {
+      "code": 1001,
+      "message": "A clock CpG is missing and missingCpGHandling is 'Throw'"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One unrelated CpG with Skip handling (every surrogate reduces to its intercept and age term; illustrates the call, not a recommended use)",
+      "input": {
+        "methylationAtClockCpGs": {
+          "cg00000029": 0.5
+        },
+        "chronologicalAge": 50,
+        "isFemale": true,
+        "version": "v2",
+        "missingCpGHandling": "Skip"
+      },
+      "output": {
+        "grimAge": 61.21899816362077,
+        "coxScore": 14.78138191216666,
+        "surrogates": {
+          "DNAmGDF15": 2443.366237895073,
+          "DNAmB2M": 1937299.16609172,
+          "DNAmCystatinC": 1221011.8647043286,
+          "DNAmTIMP1": 22206.49481496315,
+          "DNAmADM": 337.3540535947012,
+          "DNAmPAI1": -1129.60174404828,
+          "DNAmLeptin": 7210.06255474872,
+          "DNAmPACKYRS": -24.88982770852805,
+          "DNAmlogCRP": -0.231448447404901,
+          "DNAmlogA1C": 1.615775902778864
+        }
+      }
+    }
+  ]
+}

@@ -134,6 +134,23 @@ profiles ≤ 2.8e-11; DNAm ages (normalised) 29.179048671 / 27.751283037 / 39.81
 33.624764407 / 28.829349136 / 43.823176982 / 39.624080912 without normalisation. No Infinium design-type vector is used
 by the reference calibration (the audit's A12.1 premise), so none is embedded.
 
+
+### R5-A7 sources (further published clocks; opened 2026-12-30)
+
+| # | Source | Used for |
+|---|--------|----------|
+| 20 | Hannum et al. 2013 Mol Cell 49:359, Supplementary Table S3 (mmc2.xlsx, sheet Model_PrimaryData) | 71 CpG coefficients, no intercept; identical to biolearn, pyaging max diff 7.6e-7 |
+| 21 | Weidner et al. 2014 Genome Biol 15:R24, text of the three-CpG model | 38.0 - 26.4a - 23.7b + 164.7g; the third site is pyrosequenced next to cg17861230 |
+| 22 | Vidal-Bralo et al. 2016 Front Genet 7:126, Table 2 | 84.7 + 8 CpGs |
+| 23 | McEwen et al. 2019 PNAS (PedBE); kobor-lab `PedBE.Md` and `datcoefInteresting94.csv` | 94 CpGs, intercept -2.09734933574694; biolearn rounds to -2.1 |
+| 24 | Zhang et al. 2019 Genome Med 11:54; authors' `en.coef` and `pred.R` (CC BY 4.0) | 514 CpG elastic net, 65.79295, whole-array standardisation |
+| 25 | Lin et al. 2016 Aging 8:394 and Lu et al. 2019 Aging 11:5895 (DNAmTL) | 99 and 140 CpG tables: supplements not machine-reachable; biolearn (full precision) and pyaging (float32) agree to 1.5e-6 |
+| 26 | Lu et al. 2019 Aging 11:303 (GrimAge) and Lu et al. 2022 Aging 14:9484 (GrimAge2) | surrogate models; biolearn CSVs and pyaging agree to 4e-6; licence: Clock Foundation / UCLA |
+| 27 | Belsky et al. 2022 eLife 11:e73420; `danbelsky/DunedinPACE` R package (sysdata.rda sha356f3c31..., GPL-3) | 173 weights, intercept, 20,000 gold-standard means, PACEProjector procedure |
+| 28 | preprocessCore 1.68.0 `normalize.quantiles.use.target` (Bioconductor source, built locally) | `QuantileNormalization.NormalizeToTarget` values |
+| 29 | Bocklandt et al. 2011 PLoS ONE 6:e14821; US patent 10435743 B2 | model form only (EDARADD, EDARADD^2, NPTX2 on pyrosequencing %); no coefficients: BLOCKED |
+| 30 | biolearn 0.10.1 (BSD-3) and pyaging 0.6.6 (PyPI); Sesame data v1.17.1 (Artistic-2.0) | oracles and imputation medians |
+
 ## Documented Corner Cases and Failure Modes
 
 ### From the reference R implementations (sources #2, #3)
@@ -222,3 +239,4 @@ to 1e-12 (matrices) and 1e-6 (ages with BMIQ; 1e-9 without). The first oracle ru
 - **2026-12-26 (B15 audit R3-A12)**: traced the Sesame 450K medians to sesameData v1.17.1 `HM450.imputationDefault$Blood$median` rounded to 3 decimals (source #13, 486,425 / 486,425 rows); 450K vs EPIC difference measured; the "derivation undocumented" caveat is replaced by the recorded origin (what stays undocumented: the GEO accessions of the 2,000 blood arrays).
 - **2026-12-30 (B15 audit R4-A8)**: embedded the EPIC sibling (source #13, `EPIC.imputationDefault.rda` v1.17.1, 22,179,442 B, sha256 `2013fa19…a851d4`; `Blood` 866,553 rows, cnt 2000/1999): `Data/sesame_epic_clock_medians.csv` = `round(Blood$median, 3)` for the 1,100 clock CpGs on the EPIC array (1,100 / 1,100 equal; the 19 450K-only CpGs are absent from the EPIC table and are completed with the 450K median); licence Artistic-2.0 (modified reduced copy, stated in `.LICENSE.md`). Oracles: R (`tools/review/oracles/B15/sesame_epic_median_origin.R`) and biolearn 0.9.1 `hybrid_impute` with the EPIC vector (`sesame_epic_clock_ages_oracle.py`).
 - **2026-12-25 (B15 audit R2-A10)**: cohort `impute.knn` (`ImputeKnn`) and the multi-sample `StepwiseAnalysis.R` path (`CalculateEpigeneticAgeCohort`); sources #17-#19, tests K1-K6, MCP `impute_knn` / `epigenetic_age_cohort`.
+- **2026-12-30 (B15 audit R5-A7)**: embedded Hannum, Weidner, Vidal-Bralo, Lin, PedBE, DNAmTL, Zhang EN, GrimAge V1/V2 and DunedinPACE (sources #20-#30) with oracle-locked tests; Bocklandt 2011 BLOCKED (no coefficients in paper or patent).

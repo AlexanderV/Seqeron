@@ -1,0 +1,13 @@
+# S3.9 analysis: chaining of anchors (`MatchChaining.Cluster`)
+
+Work package S3.9 of the S3 stage: the clustering of anchors (maximal exact matches or maximal unique matches) by diagonal, gap and length, the `mgaps` model of MUMmer 3/4 (nucmer defaults `-c` 65, `-g` 90, `-d` 0.12, `-D` 5) without the extension and the alignment of nucmer. The record of the package is the section "S3.9 agent hand-off" of `../../../PROGRESS-S3.md` (the rows are registered in the section "S3.9 pre-registered rows" of the same file); this folder holds what the rows cite.
+
+| file | what |
+|---|---|
+| `run_cost.sh` | row R7 (G3): one fresh process per shape and repeat of the [Explicit] test `MatchChainingCostTests.Time_AtMost2xGenomics_On1e6Anchors`, a result file per process |
+| `run_memory.sh` | row R12 (a): one fresh process per cell and repeat of the [Explicit] test `MatchChainingMemoryTests.RssAnon_PeakSampler_AtMost320MB_At1e7Anchors` |
+| `mutants_s39.py`, `run_s39_mutants.py`, `equivalent_s39.tsv`, `results/audit/` | the hand-made mutants of the new code, the runner, the arguments for the equivalent ones and the verdict of each mutant (row R14) |
+| `scope_s39.sh`, `privacy_scan.sh` | the scope and the privacy scan of the package's commits (rows R17 and R18) |
+| `results/` | `red_head.txt` (the red suite: the build of the test project against the head without the code), the measurements, the policy stages |
+
+The test project references the Genomics project (`Seqeron.Genomics.Chromosome`) for the oracle only: the test code reaches the private `MgapsClusterer` and `FindNucmerClusters` of `GenomeAssemblyAnalyzer` by reflection; the product project does not reference Genomics, and Genomics is not changed.

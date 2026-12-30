@@ -57,6 +57,7 @@
     <EmbeddedResource Include="TestData\Disorder\espritz\espritz_driver_oracle.tsv" />
     <EmbeddedResource Include="TestData\Disorder\espritz\espritz_real_oracle.tsv" />
     <!-- EPIGEN-METHYL-001: Bismark methylation_call contexts (perl, unmodified) and scipy binomial/BH profile oracle. -->
+    <EmbeddedResource Include="TestData\Epigenetics\published_clocks_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_context_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\methylation_profile_binomial_oracle.tsv" />
     <!-- EPIGEN-BISULF-001: Bismark methylation_call over aligned reads (perl, unmodified), Bismark coverage2cytosine merge_CpG mode (perl, unmodified), methylpy non-conversion rate (python, verbatim). -->

@@ -1,0 +1,90 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "zhang_epigenetic_age",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CalculateZhangElasticNetAges",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L278",
+  "description": "DNAm age of a cohort by the Zhang et al. (2019, Genome Med 11:54) elastic-net predictor, exactly the authors' pred.R: a missing beta takes the mean of that CpG over the samples that have it (a CpG missing everywhere is dropped), every sample is standardised over ALL its CpGs (z-score), then 65.79295 + sum coef * z over the 514 clock CpGs found in the data (a missing clock CpG is skipped, as the script, unless missingCpGHandling is 'Throw'). Pass the whole array of every sample, not only the clock CpGs. Null = undefined (zero standard deviation).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "samples": {
+        "description": "One CpG ID to beta map per sample, each over the whole array",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "missingCpGHandling": {
+        "description": "Missing clock CpGs: 'Skip' (default, the authors' script) or 'Throw'",
+        "type": "string"
+      }
+    },
+    "required": [
+      "samples"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "ages": {
+        "type": "array",
+        "items": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      }
+    },
+    "required": [
+      "ages"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "samples must hold at least one non-null sample"
+    },
+    {
+      "code": 1001,
+      "message": "Unknown missingCpGHandling (use 'Skip' or 'Throw')"
+    },
+    {
+      "code": 1001,
+      "message": "At least two CpGs with a value are required"
+    },
+    {
+      "code": 1001,
+      "message": "A clock CpG is missing and missingCpGHandling is 'Throw'"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two samples with no clock CpG: the partial sum is the intercept",
+      "input": {
+        "samples": [
+          {
+            "cg1": 0.1,
+            "cg2": 0.9
+          },
+          {
+            "cg1": 0.2,
+            "cg2": 0.7
+          }
+        ]
+      },
+      "output": {
+        "ages": [
+          65.79295,
+          65.79295
+        ]
+      }
+    }
+  ]
+}

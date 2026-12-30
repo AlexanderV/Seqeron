@@ -66,6 +66,27 @@
     <EmbeddedResource Include="Data\sesame_epic_clock_medians.csv">
       <LogicalName>Seqeron.Genomics.Annotation.Data.sesame_epic_clock_medians.csv</LogicalName>
     </EmbeddedResource>
+    <!-- EPIGEN-AGE-001 (B15 R5-A7): coefficient tables of the further published clocks (Hannum, Weidner, Vidal-Bralo, Lin, PedBE,
+         DNAmTL, Zhang elastic net), GrimAge V1/V2, DunedinPACE and the Sesame medians of their CpGs; provenance, sha256 and
+         licences in Data/published_clock_coefficients.LICENSE.md. -->
+    <EmbeddedResource Include="Data\published_clock_coefficients.csv">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.published_clock_coefficients.csv</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Data\published_clock_450k_medians.csv">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.published_clock_450k_medians.csv</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Data\published_clock_epic_medians.csv">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.published_clock_epic_medians.csv</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Data\grimage_coefficients.csv">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.grimage_coefficients.csv</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Data\dunedinpace_model.csv">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.dunedinpace_model.csv</LogicalName>
+    </EmbeddedResource>
+    <EmbeddedResource Include="Data\dunedinpace_gold_standard_means.csv.gz">
+      <LogicalName>Seqeron.Genomics.Annotation.Data.dunedinpace_gold_standard_means.csv.gz</LogicalName>
+    </EmbeddedResource>
     <!-- EPIGEN-AGE-001 (B15 A12): the 21,368-probe gold standard (goldstandard2) of Horvath's DNAm-age calculator, target of the
          BMIQ calibration; provenance, sha256 and licence in Data/horvath_bmiq_goldstandard.LICENSE.md. -->
     <EmbeddedResource Include="Data\horvath_bmiq_goldstandard.csv.gz">
