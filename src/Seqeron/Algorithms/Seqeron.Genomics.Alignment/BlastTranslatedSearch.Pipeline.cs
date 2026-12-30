@@ -141,7 +141,7 @@ public static partial class BlastTranslatedSearch
         /// <summary>Database length of the statistics, in amino acids.</summary>
         public required long DatabaseLength { get; init; }
 
-        /// <summary>Number of database sequences of the length adjustment (1 for <c>-subject</c>).</summary>
+        /// <summary>Number of database sequences of the length adjustment (<c>-subject</c>: the number of subjects).</summary>
         public int DatabaseSequences { get; init; } = 1;
 
         public required int TwoHitWindow { get; init; }

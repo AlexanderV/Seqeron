@@ -77,6 +77,20 @@ size 5 indexes the ordinary BLOSUM62 words, and an unset threshold is the progra
 `tblastn-fast` / `blastp-fast` tasks are word size 6, T = 21 in 2.12.0 and word size 5, T = 20 in 2.16.0: set `WordSize`
 and the threshold to get either. Oracle `tools/review/oracles/B10/blast_long_words_oracle.py`.
 
+## Statistics of a `-subject` search (F4303)
+
+`BlastTranslatedSearch.Search` treats the subjects as one database, as `tblastn -subject` does (database-scan mode of
+`seqsrc_multiseq.cpp`; `BLAST_GapAlignSetUp`):
+
+- the word (ungapped) cut-off and the linking cut-off are computed once per query, for max(shortest non-empty subject, 10)
+  nucleotides / 3; a short subject therefore lowers the cut-offs for all subjects;
+- the length adjustment of the linked E-values counts every subject as a database sequence; the database length is
+  `-dbsize` / 3;
+- the E-value of an HSP uses the length of its own translated frame.
+
+The protein marker search has `-db` statistics (cut-off length 3). Oracle
+`tools/review/oracles/B10/tblastn_subject_set_oracle.py` (BLAST+ 2.12.0).
+
 ## Residue alphabet of the BLAST+ searches (F4300-F4302)
 
 `BlastProteinSearch`, `BlastTranslatedSearch`, `BlastProteinExtension`, the composition redo and the protein marker search

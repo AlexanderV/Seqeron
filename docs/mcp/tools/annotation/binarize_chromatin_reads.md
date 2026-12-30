@@ -18,7 +18,7 @@ ChromHMM BinarizeBed / BinarizeBam (v1.28): bins aligned reads (BED, or SAM text
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L193](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L193)
+- Source: [EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L194](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L194)
 - Algorithm: [Chromatin_State_Prediction.md](../../../algorithms/Epigenetics/Chromatin_State_Prediction.md) (section 5.3)
 
 ## Input Schema

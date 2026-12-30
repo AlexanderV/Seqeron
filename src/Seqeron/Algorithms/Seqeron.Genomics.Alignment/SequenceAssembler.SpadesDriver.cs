@@ -2,7 +2,7 @@ namespace Seqeron.Genomics.Alignment;
 
 /// <summary>
 /// The assembly mode of <c>spades.py</c> that selects the extra config files of <c>spades_iteration_stage.py</c> (<c>mode_config_mapping</c>): <c>--sc</c> adds <c>mda_mode.info</c>, <c>--isolate</c> adds <c>isolate_mode.info</c>
-/// (which is <c>careful_mode.info</c> and <c>--only-assembler</c>). The modes that run other pipelines (<c>--bio</c>, <c>--corona</c>) are not ported.
+/// (which is <c>careful_mode.info</c> and <c>--only-assembler</c>). <c>--corona</c> is <see cref="RnaViral"/> and <c>--bio</c> is <see cref="Meta"/> followed by the HMM stage (<see cref="SequenceAssembler.AssembleDeBruijnSpadesHmm"/>).
 /// </summary>
 public enum SpadesAssemblyMode
 {

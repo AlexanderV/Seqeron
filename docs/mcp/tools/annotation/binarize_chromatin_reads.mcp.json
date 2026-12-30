@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.BinarizeReads",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L193",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L194",
   "description": "ChromHMM BinarizeBed / BinarizeBam (v1.28): bins aligned reads (BED, or SAM text with format \"sam\") and calls a mark present when the bin read count reaches the Poisson threshold (lambda = mean count, or the control-scaled local mean), byte-equal to ChromHMM.jar. Returns, per cell type and chromosome, the 0/1/2 matrix (2 = mark without data), read counts, control counts and the binarized files. Files named in the table may be gzip compressed: a name ending in .gz is read as the jar reads it (send its bytes as base64 in the file's base64 member); gzip returns the binary files under their .gz names with the gzip bytes as base64 (-gzip).",
   "inputSchema": {
     "type": "object",

@@ -616,11 +616,42 @@ B 0.330 0.139 0.453; Z 0.308 0.124 0.365; U 0.336 0.142 0.658; `*` 0.448 0.200 1
 
 | Oracle (apt BLAST+ 2.12.0) | result after |
 |---|---|
-| `blast_special_residues_oracle.py`, seed 1, 600 cases (J, U, O, B, Z, X, `*`; word 3 / 5 / 6 / 7; comp_based_stats 0-3; SEG) | 1199 / 1200 runs, 3123 HSPs (blastp 600 / 600) |
+| `blast_special_residues_oracle.py`, seed 1, 600 cases (J, U, O, B, Z, X, `*`; word 3 / 5 / 6 / 7; comp_based_stats 0-3; SEG) | 1199 / 1200 runs, 3123 HSPs (blastp 600 / 600); 1200 / 1200 after F4303 |
 | `tblastn_marker_words_oracle.py`, seed 11, 120 cases, `juo` | 540 / 540 runs |
 | the same, seed 7, 200 cases (regression) | 918 / 918 |
 | `blast_long_words_oracle.py`, seed 1, 300 cases (regression) | 600 / 600 |
 
-F4303 (open, not caused by the letters; the code before this change gives the same): in the one differing `tblastn` run a
-weak HSP (raw 34, E 101) has two end points of equal score; `tblastn` reports the longer extent (query 178-216), the port
-the shorter prefix (178-193). It depends on the whole 246-residue query (a 76-residue tail of it agrees). Cause not yet traced.
+F4303 (defect, fixed; not caused by the letters): in the one differing `tblastn` run a weak HSP (raw 34, E 101) has two
+paths of equal score; `tblastn` reports query 178-216, the port reported 178-193. The alignment code and its tie-breaking were
+not at fault: an affine DP without X-drop from the seed (query 183) reaches the right-hand maximum at three cells (query
+193, 216, 218), and `ALIGN_EX` (`score > best_score`) keeps the first. BLAST+ has a second HSP, extended from a later
+ungapped segment of raw score 28 (query 210-216), and the common-start purge keeps the longer one. The port never saw that
+segment: its ungapped cut-off was 29.
+
+Sources read as text (NCBI BLAST+ 2.12.0, Debian `2.12.0+ds-3`): `seqsrc_multiseq.cpp` (`s_MultiSeqGetTotLen` returns the
+real total in database-scan mode, which `tblastn -subject` uses), `blast_engine.c` (`BLAST_OneSubjectUpdateParameters` runs
+only when that total is 0), `blast_setup.c` (`BLAST_GapAlignSetUp`: cut-offs once from `BlastSeqSrcGetMinSeqLen / 3`; the
+number of subjects is the number of database sequences), `seqsrc_multiseq.cpp` `s_MultiSeqGetMinLength` =
+max(shortest, `BLAST_SEQSRC_MINLENGTH` = 10).
+
+Binary check: BLAST+ switches from 178-193 to 178-216 at the E-value where `BLAST_SpougeEtoS` at that length gives 28:
+
+| subjects (nt) | length used | predicted | observed `-evalue` |
+|---|---|---|---|
+| 350 | 116 | 989.85 | between 989 and 990 |
+| 276 + 350 | 92 | 911.73 | between 911 and 912 |
+| 350 + 6 | 3 (floor 10 / 3) | 341.75 | between 341 and 342 |
+| 350 + 3000 | 116 | 989.85 | between 989 and 990 |
+
+(With the nucleotide length 350, which the port used, the switch would be near E = 1190.)
+
+`BlastTranslatedSearch.Search` now takes both cut-off lengths once from all subjects and passes their number to the length
+adjustment. E-values still use each frame's own length. The AMRFinder and StxTyper searches go through the same method.
+
+| Oracle (apt BLAST+ 2.12.0) | before | after |
+|---|---|---|
+| `blast_special_residues_oracle.py`, seed 1, 600 cases | 1199 / 1200 | 1200 / 1200, 3123 HSPs |
+| `tblastn_subject_set_oracle.py`, seed 1, 120 cases (1-60 subjects, `-dbsize` 3000 to 1e6) | 102 / 120 | 120 / 120, 4791 HSPs |
+| the same, seeds 2-5, 150 cases each | | 600 / 600, 25117 HSPs |
+| the same, seed 1, new cut-offs but one database sequence | | 113 / 120 |
+| `blast_long_words_oracle.py`, seed 1, 300 cases (regression) | 600 / 600 | 600 / 600 |

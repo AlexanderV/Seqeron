@@ -14,7 +14,7 @@ Estimate epigenetic age (Horvath-clock-style) from methylation at clock CpGs.
 
 ## Description
 
-Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the other two: Sesame 450K medians as in biolearn; referenceSet 'sesame_epic' selects the Sesame EPIC medians for EPIC-array data).
+Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG), 'hannum' (Hannum 2013, 71 CpG), 'weidner' (Weidner 2014, 3 CpG; the third CpG is the array probe cg17861230, the paper used a pyrosequenced neighbour), 'vidal_bralo' (Vidal-Bralo 2016, 8 CpG), 'lin' (Lin 2016, 99 CpG), 'pedbe' (McEwen 2019 buccal, 94 CpG, anti.trafo); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the others: Sesame 450K medians as in biolearn; referenceSet 'sesame_epic' selects the Sesame EPIC medians for EPIC-array data). DNAm telomere length, GrimAge, DunedinPACE and the Zhang 2019 elastic net are separate tools.
 
 The Horvath inverse calibration (`adult.age = 20`) is
 
@@ -44,7 +44,7 @@ an error; other probes are ignored) and each sample is beta-mixture quantile cal
 | `coefficients` | object or null | No | Clock coefficients (CpG ID → coefficient); required for model 'custom' / 'custom_linear', not allowed for the embedded clocks |
 | `intercept` | number | No | Model intercept added to the weighted sum (custom models only) |
 | `normalizeBmiq` | boolean | No | BMIQ-calibrate the whole profile to the gold standard of Horvath's calculator first (supply the whole array; fewer than 3000 of its 21368 probes may be missing); 'custom' and 'horvath2013' only |
-| `model` | string | No | 'custom' (default), 'custom_linear', 'horvath2013', 'skin_blood' or 'phenoage' |
+| `model` | string | No | 'custom' (default), 'custom_linear', 'horvath2013', 'skin_blood', 'phenoage', 'hannum', 'weidner', 'vidal_bralo', 'lin' or 'pedbe' |
 | `missingCpGHandling` | string or null | No | Missing clock CpGs: 'ImputeReferenceMeans', 'Throw' or 'Skip' (= β 0, not a published procedure); default 'Skip' for custom models, 'ImputeReferenceMeans' for embedded clocks |
 | `referenceMeans` | object or null | No | Reference mean β per CpG for imputation (overrides referenceSet) |
 | `referenceSet` | string | No | Built-in imputation reference: 'clock' (default: the clock's own default), 'sesame450k' (Sesame 450K medians, as biolearn) or 'sesame_epic' (Sesame EPIC blood medians, for EPIC-array data) |
