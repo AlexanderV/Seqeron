@@ -176,4 +176,22 @@ public class BlastProteinSearch_Tests
         Assert.That(hits[0].AlignedQuery.Replace("-", string.Empty), Is.EqualTo(TieQuery.Substring(2, 64)));
         Assert.That(hits[0].AlignedSubject.Replace("-", string.Empty), Is.EqualTo(TieSubject.Substring(218, 58)));
     }
+
+    // blastp 2.12.0+ -seg no -comp_based_stats 0 -subject on this pair: nident 88, length 93. (Its score, 462, is not reproduced:
+    // J and U are scored as X here, QUEUE request B18-1.)
+    [Test]
+    public void Search_Identities_CompareLettersAsBlastp()
+    {
+        const string common = "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQ";
+        const string tail = "ACDEFGHIKLMNPQRSTVWY";
+        var database = new BlastProteinSearch.Database([common + "OOWMKHHEDDYJOUCXA" + tail]);
+
+        var hit = database.Search(common + "JJWMKHHEDDYOOUUXX" + tail, new BlastProteinSearch.Options
+        {
+            SegFilterQuery = false,
+            CompositionBasedStatistics = BlastCompositionAdjustment.Mode.None,
+        }).Single();
+
+        Assert.That((hit.Identities, hit.Columns), Is.EqualTo((88, 93)));
+    }
 }
