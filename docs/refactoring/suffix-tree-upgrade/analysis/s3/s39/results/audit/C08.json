@@ -1,0 +1,1 @@
+{"id": "C08", "file": "ChainEngine.Chains.cs", "start": "2026-12-30T14:42:36Z", "build_s": 63.6, "test_s": 21.8, "status": "killed", "by": ["ACluster_WhoseDynamicProgramWouldPassTheBudget_IsRefusedByName", "TheLargestGroupDecides_NotTheNumberOfAnchors"], "end": "2026-12-30T14:44:01Z"}

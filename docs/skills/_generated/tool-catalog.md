@@ -121,7 +121,7 @@
 | `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 | `velveth_no_hash` | `VelvetReadFiles.Read` | [doc](../../mcp/tools/alignment/velveth_no_hash.md) |
 
-## Analysis (178 tools)
+## Analysis (180 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -245,6 +245,7 @@
 | `predict_disorder_domains` | `DisorderPredictor.PredictDisorderDomains` | [doc](../../mcp/tools/analysis/predict_disorder_domains.md) |
 | `predict_disorder_metapredict` | `DisorderPredictor.PredictMetapredict` | [doc](../../mcp/tools/analysis/predict_disorder_metapredict.md) |
 | `predict_disorder_metapredict_fasta` | `DisorderPredictor.PredictMetapredictFasta` | [doc](../../mcp/tools/analysis/predict_disorder_metapredict_fasta.md) |
+| `predict_dynamine` | `DisorderPredictor.PredictDynaMine` | [doc](../../mcp/tools/analysis/predict_dynamine.md) |
 | `predict_espritz` | `DisorderPredictor.PredictEspritz` | [doc](../../mcp/tools/analysis/predict_espritz.md) |
 | `predict_foldindex` | `DisorderPredictor.PredictFoldIndex` | [doc](../../mcp/tools/analysis/predict_foldindex.md) |
 | `predict_globplot` | `DisorderPredictor.PredictGlobPlot` | [doc](../../mcp/tools/analysis/predict_globplot.md) |
@@ -266,6 +267,7 @@
 | `predict_plddt_fasta` | `DisorderPredictor.PredictPlddtFasta` | [doc](../../mcp/tools/analysis/predict_plddt_fasta.md) |
 | `predict_replication_origin` | `GcSkewCalculator.PredictReplicationOrigin` | [doc](../../mcp/tools/analysis/predict_replication_origin.md) |
 | `predict_rna_structure` | `RnaSecondaryStructure.PredictStructure` | [doc](../../mcp/tools/analysis/predict_rna_structure.md) |
+| `predict_ronn` | `DisorderPredictor.PredictRonn` | [doc](../../mcp/tools/analysis/predict_ronn.md) |
 | `predict_sigma70_promoters` | `MotifFinder.PredictSigma70Promoters` | [doc](../../mcp/tools/analysis/predict_sigma70_promoters.md) |
 | `predict_signal_peptide` | `ProteinMotifFinder.PredictSignalPeptide` | [doc](../../mcp/tools/analysis/predict_signal_peptide.md) |
 | `predict_transmembrane_helices` | `ProteinMotifFinder.PredictTransmembraneHelices` | [doc](../../mcp/tools/analysis/predict_transmembrane_helices.md) |
@@ -304,7 +306,7 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (211 tools)
+## Annotation (216 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -330,10 +332,13 @@
 | `bedgraph_operate` | `EpigeneticsAnalyzer.OperateBedGraph` | [doc](../../mcp/tools/annotation/bedgraph_operate.md) |
 | `binarize_chromatin_reads` | `EpigeneticsAnalyzer.BinarizeReads` | [doc](../../mcp/tools/annotation/binarize_chromatin_reads.md) |
 | `binarize_read_counts` | `EpigeneticsAnalyzer.BinarizeReadCounts` | [doc](../../mcp/tools/annotation/binarize_read_counts.md) |
+| `bismark_alignment_report` | `EpigeneticsAnalyzer.FormatBismarkAlignmentReport` | [doc](../../mcp/tools/annotation/bismark_alignment_report.md) |
 | `bismark_bedgraph` | `EpigeneticsAnalyzer.ConvertBismarkToBedGraph` | [doc](../../mcp/tools/annotation/bismark_bedgraph.md) |
 | `bismark_cytosine_report` | `EpigeneticsAnalyzer.GenerateCytosineReport` | [doc](../../mcp/tools/annotation/bismark_cytosine_report.md) |
 | `bismark_methylation_calls` | `EpigeneticsAnalyzer.BismarkMethylationCalls` | [doc](../../mcp/tools/annotation/bismark_methylation_calls.md) |
-| `bismark_methylation_extractor_files` | `EpigeneticsAnalyzer.ToBismarkCallFiles` | [doc](../../mcp/tools/annotation/bismark_methylation_extractor_files.md) |
+| `bismark_methylation_extractor_files` | `EpigeneticsAnalyzer.ToBismarkCallFiles, `EpigeneticsAnalyzer.GenerateExtractorFiles`` | [doc](../../mcp/tools/annotation/bismark_methylation_extractor_files.md) |
+| `bismark_nucleotide_coverage` | `EpigeneticsAnalyzer.NucleotideCoverage` | [doc](../../mcp/tools/annotation/bismark_nucleotide_coverage.md) |
+| `bismark_summary_report` | `EpigeneticsAnalyzer.FormatBismarkSummaryReport` | [doc](../../mcp/tools/annotation/bismark_summary_report.md) |
 | `bisulfite_mbias` | `EpigeneticsAnalyzer.ComputeMBias` | [doc](../../mcp/tools/annotation/bisulfite_mbias.md) |
 | `bmiq_calibrate` | `EpigeneticsAnalyzer.BmiqCalibrate` | [doc](../../mcp/tools/annotation/bmiq_calibrate.md) |
 | `build_coexpression_network` | `TranscriptomeAnalyzer.BuildCoExpressionNetwork` | [doc](../../mcp/tools/annotation/build_coexpression_network.md) |
@@ -374,6 +379,7 @@
 | `compute_mipred_features` | `MiRnaAnalyzer.ComputeMiPredFeatures` | [doc](../../mcp/tools/annotation/compute_mipred_features.md) |
 | `compute_ta_3utr` | `MiRnaAnalyzer.ComputeTa3Utr / MiRnaAnalyzer.CountSeedSites3Utr` | [doc](../../mcp/tools/annotation/compute_ta_3utr.md) |
 | `compute_triplet_features` | `MiRnaAnalyzer.ComputeTripletFeatures` | [doc](../../mcp/tools/annotation/compute_triplet_features.md) |
+| `convert_bismark_genome` | `EpigeneticsAnalyzer.ConvertGenomeFiles` | [doc](../../mcp/tools/annotation/convert_bismark_genome.md) |
 | `convert_gene_table` | `EpigeneticsAnalyzer.ConvertGeneTable` | [doc](../../mcp/tools/annotation/convert_gene_table.md) |
 | `count_model_likelihood_ratio_test` | `TranscriptomeAnalyzer.CountModel.LikelihoodRatioTest` | [doc](../../mcp/tools/annotation/count_model_likelihood_ratio_test.md) |
 | `count_model_shrink_fold_changes` | `TranscriptomeAnalyzer.CountModel.ShrinkFoldChanges` | [doc](../../mcp/tools/annotation/count_model_shrink_fold_changes.md) |
@@ -439,6 +445,7 @@
 | `find_three_prime_compensatory_sites` | `MiRnaAnalyzer.FindThreePrimeCompensatorySites` | [doc](../../mcp/tools/annotation/find_three_prime_compensatory_sites.md) |
 | `fisher_exact_test` | `EpigeneticsAnalyzer.FisherExactProbability` | [doc](../../mcp/tools/annotation/fisher_exact_test.md) |
 | `fold_mirna_duplex` | `MiRnaAnalyzer.FoldMiRnaDuplex` | [doc](../../mcp/tools/annotation/fold_mirna_duplex.md) |
+| `format_bismark_sam` | `EpigeneticsAnalyzer.FormatBismarkSam` | [doc](../../mcp/tools/annotation/format_bismark_sam.md) |
 | `format_vcf_info` | `VariantAnnotator.FormatAsVcfInfo` | [doc](../../mcp/tools/annotation/format_vcf_info.md) |
 | `gene_set_enrichment_analysis` | `TranscriptomeAnalyzer.PerformGeneSetEnrichmentAnalysis` | [doc](../../mcp/tools/annotation/gene_set_enrichment_analysis.md) |
 | `generate_seed_variants` | `MiRnaAnalyzer.GenerateSeedVariants` | [doc](../../mcp/tools/annotation/generate_seed_variants.md) |

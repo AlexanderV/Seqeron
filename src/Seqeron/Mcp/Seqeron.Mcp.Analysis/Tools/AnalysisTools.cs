@@ -4004,6 +4004,42 @@ public partial class AnalysisTools
         return new IsUnstructToolResult(r.Probabilities, r.InPattern, r.Probabilities.Select(p => p > 0.5).ToArray());
     }
 
+    [McpServerTool(Name = "predict_dynamine", Title = "Protein dynamics — DynaMine", ReadOnly = true)]
+    [Description("DynaMine (Cilia et al. 2013, 2014): backbone and side-chain S2 order parameters (rigid > 0.8, flexible < 0.69 for the backbone; low values mark disorder) and the PPII, coil, sheet and helix propensities of every residue from the sequence alone, as the additive window models (bias + per-offset, per-amino-acid corrections) of the b2bTools 3.0.9 wheel. The window follows the reference (more than 51 residues: 51; 25-51: 25; 19-24: 19; otherwise the largest odd size up to the length; fewer than 5 residues: no prediction). type: all (default), backbone, sidechain, ppII, coil, sheet or helix.")]
+    public static DynaMineToolResult PredictDynaMine(
+        [Description("Protein sequence of at least 5 residues (whitespace skipped, upper-cased; characters other than the 20 amino acids count as the unknown residue X).")] string sequence,
+        [Description("Prediction type: all (default), backbone, sidechain, ppII, coil, sheet or helix.")] string type = "all",
+        [Description("Window size instead of the automatic one (a size of the model table, e.g. 5-25 odd, 38 for ppII/coil/sheet/helix, 51).")] int? forceWindow = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        string key = type?.Trim() ?? string.Empty;
+        IEnumerable<DisorderPredictor.DynaMineType> types;
+        if (key.Equals("all", StringComparison.OrdinalIgnoreCase))
+            types = Enum.GetValues<DisorderPredictor.DynaMineType>();
+        else if (Enum.TryParse<DisorderPredictor.DynaMineType>(key, ignoreCase: true, out var one) && Enum.IsDefined(one))
+            types = [one];
+        else
+            throw new ArgumentException($"Unknown type '{type}': use all, backbone, sidechain, ppII, coil, sheet or helix.", nameof(type));
+        return new DynaMineToolResult(types.Select(t =>
+        {
+            var r = DisorderPredictor.PredictDynaMine(sequence, t, forceWindow);
+            return new DynaMineTrackItem(t.ToString(), r.Window, r.Values);
+        }).ToArray());
+    }
+
+    [McpServerTool(Name = "predict_ronn", Title = "Disorder — RONN (bio-basis-function networks)", ReadOnly = true)]
+    [Description("RONN (Yang, Thomson, McNeil & Esnouf 2005): probability that each residue is natively disordered, from ten bio-basis-function networks that compare every 19-residue window with ~330 prototype fragments (BLOSUM62-like similarity) and convert the network output to a posterior with the disorder prior. Numerics and the ten prototype databases are those of BioJava JRONN (single precision). A residue is disordered when its score rounded to two decimals is above 0.5; regions are maximal runs of such residues.")]
+    public static RonnToolResult PredictRonn(
+        [Description("Protein sequence of at least 20 residues (whitespace skipped, upper-cased; letters A-Y; B, J, O, U and X read as alanine as in the reference; Z and other characters are rejected).")] string sequence,
+        [Description("Prior probability of disorder, strictly between 0 and 1 (default 0.53 as JRONN).")] double disorderPrior = 0.53)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        var r = DisorderPredictor.PredictRonn(sequence, (float)disorderPrior);
+        return new RonnToolResult(r.Scores, r.Disordered, r.Regions.Select(d => new DisorderSpanItem(d.Start, d.End)).ToArray());
+    }
+
     [McpServerTool(Name = "predict_metapredict_all", Title = "metapredict — predict_all (V1-V3 disorder + V1-V2 pLDDT)", ReadOnly = true)]
     [Description("metapredict predict_all: the disorder networks V1, V2 and V3 and the pLDDT regressors V1 and V2 (0-1 fractions) of one sequence in one call, clipped and rounded to 4 decimals in single precision as the reference. Needs the caller's metapredict installation or checkout root (all five network files: backend/networks and backend/ppLDDT/networks; the weights are not bundled).")]
     public static MetapredictAllToolResult PredictMetapredictAll(

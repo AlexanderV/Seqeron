@@ -94,10 +94,7 @@ public static partial class EpigeneticsAnalyzer
 
     private static IReadOnlyDictionary<string, double> LoadClockMedians(string resourceName)
     {
-        using Stream stream = typeof(EpigeneticsAnalyzer).Assembly
-            .GetManifestResourceStream(resourceName)
-            ?? throw new InvalidOperationException(
-                $"Embedded resource '{resourceName}' was not found.");
+        using Stream stream = EmbeddedResource.Open(typeof(EpigeneticsAnalyzer), resourceName);
 
         var table = new Dictionary<string, double>(1200, StringComparer.Ordinal);
         using var reader = new StreamReader(stream);

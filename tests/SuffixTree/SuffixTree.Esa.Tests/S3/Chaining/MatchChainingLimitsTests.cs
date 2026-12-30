@@ -7,7 +7,9 @@ namespace SuffixTree.Esa.Tests.S3.Chaining;
 [TestFixture]
 public class MatchChainingLimitsTests
 {
-    private static long Needed(long anchors, long group, long cluster) => MatchChaining.StateBytes(anchors, group) + (80 * cluster);
+    /// <summary>The budget that a call needs: the state of the grouping and of the records (<see cref="MatchChaining.StateBytes"/>, a bound that holds the call before its first set) and, while a set is processed, 32 bytes an anchor of the largest group, 80 bytes a member of the largest set and, with more than one group, the 4 bytes an anchor of the grouping that are still alive then (with one group there is no grouping).</summary>
+    private static long Needed(long anchors, long group, long cluster, int groups = 1)
+        => Math.Max(MatchChaining.StateBytes(anchors, group), ((groups > 1 ? 4 * anchors : 0) + (32 * group)) + (80 * cluster));
 
     [Test]
     public void StateBytes_IsTheStatedFormula()
@@ -83,7 +85,7 @@ public class MatchChainingLimitsTests
     {
         // two groups (the two strands): 60,000 and 40,000 anchors; the state is that of the larger group
         Anchor[] anchors = [.. Singles(60_000), .. Singles(40_000).Select(a => a with { Strand = Strand.Reverse })];
-        long needed = Needed(100_000, 60_000, 1);
+        long needed = Needed(100_000, 60_000, 1, groups: 2);
         var sink = new CountingSink();
         MatchChaining.Cluster(anchors, new ChainOptions(stateBudgetBytes: needed), ref sink);
         Assert.That(sink.Clusters, Is.EqualTo(100_000));
@@ -101,6 +103,62 @@ public class MatchChainingLimitsTests
         Assert.That((sink.Clusters, sink.Matches), Is.EqualTo((1L, 3000L)));
         NotSupportedException e = Assert.Throws<NotSupportedException>(() => MatchChaining.Cluster(anchors, new ChainOptions(1, stateBudgetBytes: exact - 1), ref sink))!;
         Assert.That(e.Message, Does.Contain("cluster").And.Contain("3000"));
+    }
+
+    [Test]
+    public void ASingleGroup_HoldsItsClustersWithinTheStateBytesOfTheGroup()
+    {
+        // one group has no grouping alive while its sets are processed: the dynamic program is budgeted on 32 bytes an anchor of the group (not 36), so a group at the edge of MaxGroupAnchors can still process a cluster
+        const int n = 10_000;
+        long budget = MatchChaining.StateBytes(n, n);
+        Assert.That(budget, Is.EqualTo(36L * n));
+        Anchor[] anchors = [.. Enumerable.Range(0, n).Select(i => i < 100 ? ChainKit.A(0, 1000 + (i * 21L), i * 21L, 20) : ChainKit.A(0, 100_000 + (i * 500L), 100_000 + (i * 500L), 70))];
+        var sink = new CountingSink();
+        MatchChaining.Cluster(anchors, new ChainOptions(1, stateBudgetBytes: budget), ref sink);
+        Assert.That(sink.Clusters, Is.EqualTo(1 + (n - 100)), "one cluster of 100 and the single anchors");
+        Assert.That(Needed(n, n, 100), Is.EqualTo(budget), "32 x 10,000 + 80 x 100 is below the state bytes of the group");
+        long cluster = (budget - (32L * n)) / 80;
+        Assert.That(cluster, Is.EqualTo(500L));
+        Anchor[] big = [.. Enumerable.Range(0, n).Select(i => ChainKit.A(0, 1000 + (i * 21L), i * 21L, 20))];
+        NotSupportedException e = Assert.Throws<NotSupportedException>(() => MatchChaining.Cluster(big, new ChainOptions(1, stateBudgetBytes: budget), ref sink))!;
+        Assert.That(e.Message, Does.Contain("cluster").And.Contain("10000"));
+    }
+
+    [Test]
+    public void ACluster_AmongSeveralGroups_CountsTheGroupingInItsBudget()
+    {
+        // two groups of 5,000 anchors (the strands), one cluster of 100 anchors: the state of the call is 4 x 10,000 (the grouping) + 32 x 5,000 (the records) = 200,000 bytes and the dynamic program 80 x 100 more
+        Anchor[] Group(Strand strand) => [.. Enumerable.Range(0, 5000).Select(i => i < 100 ? ChainKit.A(0, 1000 + (i * 21L), i * 21L, 20, strand) : ChainKit.A(0, 100_000 + (i * 500L), 100_000 + (i * 500L), 70, strand))];
+        Anchor[] anchors = [.. Group(Strand.Forward), .. Group(Strand.Reverse)];
+        long needed = Needed(10_000, 5000, 100, groups: 2);
+        Assert.That(needed, Is.EqualTo(MatchChaining.StateBytes(10_000, 5000) + 8000));
+        var sink = new CountingSink();
+        MatchChaining.Cluster(anchors, new ChainOptions(1, stateBudgetBytes: needed), ref sink);
+        Assert.That(sink.Clusters, Is.EqualTo(2 * (1 + 4900)));
+        NotSupportedException e = Assert.Throws<NotSupportedException>(() => MatchChaining.Cluster(anchors, new ChainOptions(1, stateBudgetBytes: needed - 1), ref sink))!;
+        Assert.That(e.Message, Does.Contain("cluster").And.Contain("100"));
+    }
+
+    [Test]
+    public void WhenNoGroupFits_TheMessageSaysSoAndNamesNoNegativeSize()
+    {
+        const int n = 1000;
+        Anchor[] anchors = Singles(n);
+        var sink = new CountingSink();
+        NotSupportedException e = Assert.Throws<NotSupportedException>(() => MatchChaining.Cluster(anchors, new ChainOptions(stateBudgetBytes: (8L * n) - 1), ref sink))!;
+        Assert.That(e.Message, Does.Contain("no group fits").And.Contain("at most 0 anchors").And.Not.Contain("-1"));
+        Assert.That(MatchChaining.MaxGroupAnchors(n, (8L * n) - 1), Is.EqualTo(-1L));
+        Assert.That(MatchChaining.MaxGroupAnchors(n, 8L * n), Is.EqualTo(n / 8L), "a budget of exactly 8 bytes an anchor holds a group of (8n - 4n) / 32");
+    }
+
+    [Test]
+    public void ABufferedEnumerable_IsBoundedByFortyBytesAnAnchor_ToTheByte()
+    {
+        const int n = 1000;
+        IEnumerable<Anchor> Lazy() => Enumerable.Range(0, n).Select(i => ChainKit.A(0, 1000 + (i * 500L), i * 500L, 70));
+        Assert.That(MatchChaining.Cluster(Lazy(), new ChainOptions(stateBudgetBytes: 40L * n)), Has.Count.EqualTo(n), "a budget of exactly 40 bytes an anchor holds the buffer");
+        NotSupportedException e = Assert.Throws<NotSupportedException>(() => MatchChaining.Cluster(Lazy(), new ChainOptions(stateBudgetBytes: (40L * n) - 1)))!;
+        Assert.That(e.Message, Does.Contain("buffered").And.Contain(((40L * n) - 1).ToString()));
     }
 
     [Test]

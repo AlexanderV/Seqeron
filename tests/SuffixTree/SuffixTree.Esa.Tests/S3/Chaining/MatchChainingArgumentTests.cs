@@ -57,6 +57,17 @@ public class MatchChainingArgumentTests
         Assert.That(e.Message, Does.Contain("index 1"));
     }
 
+    [Test]
+    public void ClusterPooled_DocumentsThatWithTheirSeparatorsExceedLongMaxValue_AreRefusedByName()
+    {
+        // one document of long.MaxValue - 1 letters and its separator fill the 63 bits exactly; one more document, even an empty one, does not fit
+        Assert.DoesNotThrow(() => MatchChaining.ClusterPooled([], [long.MaxValue - 1], ChainKit.Options()));
+        ArgumentException e = Assert.Throws<ArgumentException>(() => MatchChaining.ClusterPooled([], [long.MaxValue - 1, 0], ChainKit.Options()))!;
+        Assert.That(e.ParamName, Is.EqualTo("documentLengths"));
+        Assert.That(Assert.Throws<ArgumentException>(() => MatchChaining.ClusterPooled([], [long.MaxValue], ChainKit.Options()))!.ParamName, Is.EqualTo("documentLengths"));
+        Assert.That(Assert.Throws<ArgumentException>(() => MatchChaining.ClusterPooled([], [1L << 62, 1L << 62], ChainKit.Options()))!.ParamName, Is.EqualTo("documentLengths"));
+    }
+
     // ---- the options
 
     [Test]
@@ -123,6 +134,7 @@ public class MatchChainingArgumentTests
             (ChainKit.A(3, -1, 0, 10), "document 3"),
             (ChainKit.A(3, 0, -1, 10), "document 3"),
             (ChainKit.A(-5, 0, 0, 10), "document -5"),
+            (ChainKit.A(-1, 0, 0, 10), "document -1"),
             (ChainKit.A(3, long.MinValue, 0, 10), "document 3"),
         })
         {
@@ -243,6 +255,19 @@ public class MatchChainingArgumentTests
     }
 
     // ---- cancellation
+
+    [Test]
+    public void ACancelledToken_IsHonouredEvenWhenThereAreNoAnchors()
+    {
+        using var source = new CancellationTokenSource();
+        source.Cancel();
+        Assert.Throws<OperationCanceledException>(() => MatchChaining.Cluster([], ChainKit.Options(), source.Token));
+        Assert.Throws<OperationCanceledException>(() => MatchChaining.ClusterPooled([], [400], ChainKit.Options(), source.Token));
+        var sink = new CountingSink();
+        Assert.Throws<OperationCanceledException>(() => MatchChaining.Cluster(ReadOnlySpan<Anchor>.Empty, ChainKit.Options(), ref sink, source.Token));
+        Assert.Throws<OperationCanceledException>(() => MatchChaining.ClusterPooled(ReadOnlySpan<Anchor>.Empty, [400L], ChainKit.Options(), ref sink, source.Token));
+        Assert.That(sink.Clusters, Is.Zero);
+    }
 
     [Test]
     public void ACancelledToken_StopsBeforeTheWork()

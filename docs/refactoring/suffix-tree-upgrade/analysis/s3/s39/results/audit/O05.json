@@ -1,0 +1,1 @@
+{"id": "O05", "file": "ChainOptions.cs", "start": "2026-12-30T15:26:42Z", "build_s": 71.3, "test_s": 20.7, "status": "killed", "by": ["ANegativeDiagonalDifference_IsRefusedByName(-1L)"], "end": "2026-12-30T15:28:14Z"}

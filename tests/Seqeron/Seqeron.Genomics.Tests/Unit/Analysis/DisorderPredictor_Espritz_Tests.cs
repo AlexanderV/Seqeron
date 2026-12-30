@@ -109,6 +109,16 @@ public class DisorderPredictor_Espritz_Tests
     }
 
     [Test]
+    public void LongS_U017F_IsNotReadAsSerine_ButAsNonStandardLetter()   // R6-A8: ToUpperInvariant('\u017f') == 'S'
+    {
+        var e = Synthetic();
+        var x = DisorderPredictor.PredictEspritz("MKTXYIAK", e);
+        var longS = DisorderPredictor.PredictEspritz("MKT\u017fYIAK", e);
+        Assert.That(longS, Is.EqualTo(x));
+        Assert.That(longS, Is.Not.EqualTo(DisorderPredictor.PredictEspritz("MKTSYIAK", e)));
+    }
+
+    [Test]
     public void Thresholds_AreTheMobiDbLiteStateThresholds()
     {
         foreach (var f in new[] { DisorderPredictor.EspritzFlavor.D, DisorderPredictor.EspritzFlavor.N, DisorderPredictor.EspritzFlavor.X })

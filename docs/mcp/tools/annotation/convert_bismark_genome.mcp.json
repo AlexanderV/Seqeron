@@ -1,0 +1,180 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "convert_bismark_genome",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.ConvertGenomeFiles",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkGenomePreparation.cs#L31",
+  "description": "bismark_genome_preparation (v0.24.2) step II: the C->T and G->A bisulfite-converted genome FASTA files. Header '>name_CT_converted' / '>name_GA_converted' (name = first word of the original header), the sequence lines upper-cased with every character other than A, C, G, T, N (and line ends) turned into N, then all C into T (CT) or all G into A (GA); the input line structure is kept (no re-wrapping, so a last line without newline joins the next header, as in the script). One multi-FASTA per conversion (CT_conversion/genome_mfa.CT_conversion.fa, GA_conversion/genome_mfa.GA_conversion.fa) or with singleFasta one file per chromosome; slam applies T->C and A->G instead. Returns the files and the conversion totals. The bowtie2-build indexing step is not part of it.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "files": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "text"
+          ]
+        },
+        "description": "The FASTA files of the genome folder in the order the script reads them (its sorted glob): name and text"
+      },
+      "singleFasta": {
+        "type": "boolean",
+        "description": "Bismark --single_fasta: one converted file per chromosome",
+        "default": false
+      },
+      "slam": {
+        "type": "boolean",
+        "description": "Bismark --slam: T->C and A->G conversions",
+        "default": false
+      }
+    },
+    "required": [
+      "files"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "files": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "text": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "totalCtConversions": {
+        "type": "integer"
+      },
+      "totalGaConversions": {
+        "type": "integer"
+      },
+      "perChromosome": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "ctConversions": {
+              "type": "integer"
+            },
+            "gaConversions": {
+              "type": "integer"
+            }
+          }
+        }
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1003,
+      "message": "No files, not FASTA, empty or duplicate chromosome name"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two chromosomes in one file, lower case and an IUPAC code",
+      "input": {
+        "files": [
+          {
+            "name": "g.fa",
+            "text": ">chrA first\nACGTacgtNNRYCCGG\nGGCCAATT\n>chrB\nCGCGCGCG\nTTTTAAAA\n"
+          }
+        ]
+      },
+      "output": {
+        "files": [
+          {
+            "name": "CT_conversion/genome_mfa.CT_conversion.fa",
+            "text": ">chrA_CT_converted\nATGTATGTNNNNTTGG\nGGTTAATT\n>chrB_CT_converted\nTGTGTGTG\nTTTTAAAA\n"
+          },
+          {
+            "name": "GA_conversion/genome_mfa.GA_conversion.fa",
+            "text": ">chrA_GA_converted\nACATACATNNNNCCAA\nAACCAATT\n>chrB_GA_converted\nCACACACA\nTTTTAAAA\n"
+          }
+        ],
+        "totalCtConversions": 10,
+        "totalGaConversions": 10,
+        "perChromosome": [
+          {
+            "chromosome": "chrA",
+            "ctConversions": 6,
+            "gaConversions": 6
+          },
+          {
+            "chromosome": "chrB",
+            "ctConversions": 4,
+            "gaConversions": 4
+          }
+        ]
+      }
+    },
+    {
+      "name": "The same with --single_fasta",
+      "input": {
+        "files": [
+          {
+            "name": "g.fa",
+            "text": ">chrA first\nACGTacgtNNRYCCGG\n>chrB\nCGCGAAAA\n"
+          }
+        ],
+        "singleFasta": true
+      },
+      "output": {
+        "files": [
+          {
+            "name": "CT_conversion/chrA.CT_conversion.fa",
+            "text": ">chrA_CT_converted\nATGTATGTNNNNTTGG\n"
+          },
+          {
+            "name": "GA_conversion/chrA.GA_conversion.fa",
+            "text": ">chrA_GA_converted\nACATACATNNNNCCAA\n"
+          },
+          {
+            "name": "CT_conversion/chrB.CT_conversion.fa",
+            "text": ">chrB_CT_converted\nTGTGAAAA\n"
+          },
+          {
+            "name": "GA_conversion/chrB.GA_conversion.fa",
+            "text": ">chrB_GA_converted\nCACAAAAA\n"
+          }
+        ],
+        "totalCtConversions": 6,
+        "totalGaConversions": 6,
+        "perChromosome": [
+          {
+            "chromosome": "chrA",
+            "ctConversions": 4,
+            "gaConversions": 4
+          },
+          {
+            "chromosome": "chrB",
+            "ctConversions": 2,
+            "gaConversions": 2
+          }
+        ]
+      }
+    }
+  ]
+}

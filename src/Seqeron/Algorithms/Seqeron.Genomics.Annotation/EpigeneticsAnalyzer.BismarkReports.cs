@@ -223,43 +223,21 @@ public static partial class EpigeneticsAnalyzer
     public static string BismarkMethylationCalls(string chromosome, BisulfiteRead read)
     {
         ArgumentNullException.ThrowIfNull(chromosome);
-        return BismarkMethylationCalls(chromosome, CytosineContexts(chromosome), read);
+        return XmCall(chromosome, read);
     }
 
-    private static string BismarkMethylationCalls(string chromosome, (MethylationType?[] Top, MethylationType?[] Bottom) contexts, BisulfiteRead read)
+    // The literal port of Bismark's methylation_call (the one the SAM writer uses), so the string carries U/u for a cytosine whose downstream base is unknown, as the script writes it.
+    private static string XmCall(string chromosome, BisulfiteRead read)
     {
-        int length = read.Sequence.Length;
-        var xm = new char[length];
-        Array.Fill(xm, '.');
-
-        int[]? refPositions = read.Cigar is null ? null : AlignedReferencePositions(read);
-        Dictionary<int, int>? indexOfPosition = null;
-        if (refPositions is not null)
+        var strand = (read.ReverseStrand, read.ComplementaryStrand) switch
         {
-            indexOfPosition = new Dictionary<int, int>(length);
-            for (int i = 0; i < length; i++)
-            {
-                if (refPositions[i] >= 0)
-                    indexOfPosition[refPositions[i]] = i;
-            }
-        }
-
-        bool rightToLeft = read.ReverseStrand ^ read.ComplementaryStrand;
-        var calls = read.Cigar is null
-            ? CallsOfRead(contexts, read, rightToLeft, 0, length, 1, 0)
-            : CallsOfGappedRead(chromosome, read, rightToLeft, 0, length, 1, 0);
-        foreach (var call in calls)
-        {
-            int index = indexOfPosition is null ? call.Position - read.StartPosition : indexOfPosition[call.Position];
-            xm[index] = call.Type switch
-            {
-                MethylationType.CpG => call.Methylated ? 'Z' : 'z',
-                MethylationType.CHG => call.Methylated ? 'X' : 'x',
-                _ => call.Methylated ? 'H' : 'h',
-            };
-        }
-
-        return new string(xm);
+            (false, false) => BisulfiteStrand.OT,
+            (true, false) => BisulfiteStrand.OB,
+            (false, true) => BisulfiteStrand.CTOT,
+            _ => BisulfiteStrand.CTOB,
+        };
+        string cigar = read.Cigar ?? read.Sequence.Length.ToString(CultureInfo.InvariantCulture) + "M";
+        return BuildMate(chromosome, strand, read.StartPosition, cigar, read).Xm[5..];
     }
 
     /// <summary>The <c>XM:Z</c> strings of the unique alignments of <see cref="AlignBisulfiteReads"/> (<c>null</c> for the others), parallel to <paramref name="alignments"/>.</summary>
@@ -269,7 +247,6 @@ public static partial class EpigeneticsAnalyzer
     {
         ArgumentNullException.ThrowIfNull(genome);
         ArgumentNullException.ThrowIfNull(alignments);
-        var contexts = new Dictionary<string, (MethylationType?[] Top, MethylationType?[] Bottom)>(StringComparer.Ordinal);
         var result = new List<string?>();
         foreach (var a in alignments)
         {
@@ -279,7 +256,7 @@ public static partial class EpigeneticsAnalyzer
                 continue;
             }
 
-            result.Add(BismarkMethylationCalls(genome.GetChromosome(a.Chromosome), ContextsOf(genome, a.Chromosome, contexts), read));
+            result.Add(XmCall(genome.GetChromosome(a.Chromosome), read));
         }
 
         return result;
@@ -292,7 +269,6 @@ public static partial class EpigeneticsAnalyzer
     {
         ArgumentNullException.ThrowIfNull(genome);
         ArgumentNullException.ThrowIfNull(alignments);
-        var contexts = new Dictionary<string, (MethylationType?[] Top, MethylationType?[] Bottom)>(StringComparer.Ordinal);
         var result = new List<(string, string)?>();
         foreach (var a in alignments)
         {
@@ -303,8 +279,7 @@ public static partial class EpigeneticsAnalyzer
             }
 
             string sequence = genome.GetChromosome(a.Chromosome);
-            var c = ContextsOf(genome, a.Chromosome, contexts);
-            result.Add((BismarkMethylationCalls(sequence, c, read1), BismarkMethylationCalls(sequence, c, read2)));
+            result.Add((XmCall(sequence, read1), XmCall(sequence, read2)));
         }
 
         return result;

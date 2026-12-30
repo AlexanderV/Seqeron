@@ -105,3 +105,105 @@ Altschul & Erickson 1985 and uShuffle, Jiang et al. 2008); the training is repro
 | Licence status as found | Unknown: the supplements are journal supplementary files (Genome Research / Cell, copyright the publishers or authors; no licence statement in the files). The code is re-implemented, not copied (C# translation of the stated algorithm; comments cite the MATLAB variable names). Only facts are bundled (indices, lengths, motif flags, 11 pre-miRNA sequences that are miRBase hairpin subsequences); the files themselves, the tables and the figures are not in the repository. |
 | What Seqeron added | The C# port, API, input validation, XML documentation, the measured agreement with Table S1 (docs/Evidence/MIRNA-CLEAVAGE-001-Evidence.md; unit report F62), the reconciliation of the three coordinate systems, tests. |
 | Removal path | Delete `MiRnaAnalyzer.HairpIndex.cs`, `MiRnaHairpIndexReferenceData.cs`, `MiRnaAnalyzer_HairpIndex_Tests.cs`, `B13HeavyHairpIndex.cs` and the `ApicalUguGug*` members of `DroshaDicerCleavage` (+ MCP DTO fields); the rest of the miRNA module does not depend on them. |
+
+## Epigenetics, chromatin and disorder modules (B15; added by audit item R6-A12, 2026-12-30)
+
+Items 7-15 record the third-party data embedded by the B15 modules (`EpigeneticsAnalyzer*`, `DisorderPredictor*`). The per-file notes
+`src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/Data/*.LICENSE.md` and `.../Seqeron.Genomics.Analysis/Resources/{DynaMine,Ronn}/NOTICE.md`
+carry the full text; the Annotation notes are packed into the NuGet package under `third-party/` (R6-A12.3). Nothing here was deleted or
+decided: the licence questions are listed as open under "Open owner decisions" in `docs/Validation/review-2026-09/B15.md`. Retrieval dates
+below are those recorded in the per-file notes; checksums are of the files as embedded.
+
+### 7. Roadmap Epigenomics ChromHMM models — `Data/roadmap_chromhmm_15_coreMarks_model.txt`, `Data/roadmap_chromhmm_18_core_K27ac_model.txt`
+
+| | |
+|---|---|
+| What | Two verbatim ChromHMM `LearnModel` files (15-state coreMarks, 18-state core_K27ac) read by `EpigeneticsAnalyzer.ChromHmm`. |
+| Authors, citation | Roadmap Epigenomics Consortium (2015) Nature 518:317-330; Ernst J, Kellis M (2012) Nat Methods 9:215-216. |
+| Origin | `https://egg2.wustl.edu/roadmap/data/byFileType/chromhmmSegmentations/ChmmModels/{coreMarks,core_K27ac}/jointModel/final/model_{15_coreMarks,18_core_K27ac}.txt`; SHA-256 `bd6c09bd314e36e63a137695a62aefd5859fae72cbb1baf39b66f4e255ff7b58` / `36c47a46e256af8e3e8af3fcd9f4e413dddc4e60c07c4aabb8e561e18e35cf43`. |
+| Licence status as found | Public NIH Roadmap Epigenomics research data, no use restriction other than citation (no licence text in the files). |
+| What Seqeron added | Reader, forward-backward / Viterbi evaluator validated against `ChromHMM.jar` v1.28 (F26-F28). |
+| Removal path | Delete the two files and the `ChromHmm` model loader members, their tests and MCP tools. |
+
+### 8. Horvath BMIQ gold standard — `Data/horvath_bmiq_goldstandard.csv.gz`
+
+| | |
+|---|---|
+| What | Column `goldstandard2` of `probeAnnotation21kdatMethUsed.csv` (21,368 probes), the calibration vector of Horvath's calculator, used by `EpigeneticsAnalyzer.Bmiq`. |
+| Authors, citation | Horvath S (2013) Genome Biol 14:R115, doi:10.1186/gb-2013-14-10-r115. |
+| Origin | `github.com/aldringsvitenskap/epigeneticclock` (raw.githubusercontent.com, master), retrieved 2026-12-23; source file SHA-256 `03801fda343c7904df6f720368e054471dc6fd13c504b08e8267ac6b4806cb8b`; embedded file SHA-256 `0756e776ad2e410620a4a0d3f6031e3540a95bec84cda57af258ca520c7643f0`. |
+| Licence status as found | Paper and supplements CC BY 2.0; the repository is Apache-2.0 and states the original software is CC BY 2.0. Attribution required; changes (column subset, gzip) stated. |
+| What Seqeron added | The BMIQ C# port (the R/RPMM/`optim` sources are not copied). |
+| Removal path | Delete the file and `HorvathBmiqGoldStandard` / `HorvathBmiqProbes`; `BmiqCalibrate` already takes a caller-supplied gold standard. |
+
+### 9. Sesame blood medians — `Data/sesame_450k_clock_medians.csv`, `Data/sesame_epic_clock_medians.csv`, `Data/published_clock_450k_medians.csv`, `Data/published_clock_epic_medians.csv`
+
+| | |
+|---|---|
+| What | Per-probe blood beta-value medians (3 decimals) used to impute missing clock CpGs: 1,119 clock CpGs (450K, EPIC 1,100) and the 1,400 CpGs of the published clocks (item 10). |
+| Authors, citation | sesameData / SeSAMe, Zhou Lab: Zhou W, Triche TJ, Laird PW, Shen H (2018) Nucleic Acids Res 46(20):e123. biolearn developers (the 450K copy). |
+| Origin | sesameData v1.17.1 ExperimentHub `HM450.imputationDefault` / `EPIC.imputationDefault`, `Blood$median` (`https://mghp.osn.xsede.org/bir190004-bucket01/ExperimentHub/sesameData/v1.17.1/`), equal to biolearn 0.9.1 `biolearn/data/sesame_450k_median.csv` (486,425 of 486,425 rows). Retrieved 2026-12-23 (450K) and 2026-12-30 (EPIC; resource SHA-256 `2013fa19203ef2a5f85c5b5648563a6b88df4fc1c8617d173510494be7a851d4`). Embedded SHA-256: `c8bba031166313b669cb9c49f764e7d85cbb6052539df438f51364a75535296a` (450K), `5e3a98a4c7bfeb6eafbcda367020a7dff18c92c11fdb3d589129660c2aba171c` (EPIC), `d072e9c1d4ad4cd7d3aec6eeb0085bc2e7c9651c3ee609a288f03e6a96bb39a0`, `abac5479f38bff455e61c1d1855802b5a9dab7f83bb646947528ded674b6765e`. |
+| Licence status as found | sesameData: Artistic-2.0 (modified, reduced copy, modification stated in the notes); biolearn: BSD-3-clause, Copyright (c) 2023 The biolearn developers (the notice is reproduced in `sesame_450k_clock_medians.LICENSE.md` and packed with the library). |
+| What Seqeron added | Probe subsetting and rounding, `GetClockReferenceMedians`. |
+| Removal path | Delete the four files; imputation then needs caller-supplied `referenceMeans` (available). |
+
+### 10. Published epigenetic-clock tables — `Data/published_clock_coefficients.csv`, `Data/grimage_coefficients.csv`
+
+| | |
+|---|---|
+| What | Coefficients of Hannum, Weidner, Vidal-Bralo, Lin, PedBE, DNAmTL, Zhang elastic net; GrimAge V1 / V2 surrogate models and Cox weights (`EpigeneticsAnalyzer.PublishedClocks.cs`). |
+| Authors, citation | Hannum et al. 2013 Mol Cell 49:359; Weidner et al. 2014 Genome Biol 15:R24; Vidal-Bralo et al. 2016 Front Genet 7:126; Lin et al. 2016 Aging 8:394; McEwen et al. 2019 PNAS (PedBE); Lu et al. 2019 Aging 11:5895 (DNAmTL), 2019 Aging 11:303 and 2022 Aging 14:9484 (GrimAge); Zhang et al. 2019 Genome Med 11:54. PhenoAge and Horvath coefficients: Levine et al. 2018 Aging 10:573, Horvath 2013 / 2018. |
+| Origin | Papers' supplements or the authors' repositories where opened; Lin, DNAmTL and GrimAge from the BSD-3 `biolearn` copies cross-checked against `pyaging` (supplements behind bot checks). Retrieved 2026-12-30. SHA-256 `ae1d66e748e3e8041293864f05cd6d2611965ef399abeb8c801bb300930c2481` (coefficients), `38747d7dc1652f4175a5ad9cf853a5247ad42f30af3f28ca6b9c5cf9d69eaf50` (GrimAge). |
+| Licence status as found | Published results of the cited papers (attributed); Weidner CC BY 2.0, Vidal-Bralo CC BY 4.0, Zhang repository CC BY 4.0; biolearn BSD-3-clause. biolearn records for **PhenoAge, DNAmTL, GrimAge V1/V2**: "For cosmetics or life insurance applications, contact UCLA TDG regarding licensing status. For all other commercial usage contact the Clock Foundation." That restriction applies to the embedded GrimAge and DNAmTL (and PhenoAge) tables. |
+| What Seqeron added | Loaders, evaluators, validation against biolearn / pyaging (F182-F184). |
+| Removal path | Delete the files and the clocks that use them (`EpigeneticsAnalyzer.PublishedClocks.cs`, the PhenoAge table); the other clocks are independent. |
+
+### 11. DunedinPACE tables — `Data/dunedinpace_model.csv`, `Data/dunedinpace_gold_standard_means.csv.gz`
+
+| | |
+|---|---|
+| What | 173 model weights, intercept, model means and 20,000 gold-standard probe means. |
+| Authors, citation | Belsky DW, Caspi A, Corcoran DL, et al. (2022) eLife 11:e73420. |
+| Origin | R package `danbelsky/DunedinPACE`, `R/sysdata.rda` object `mPACE_Models` (SHA-256 `356f3c31...`), exported with `tools/review/oracles/B15/otherclocks/export_dunedinpace.R`; cross-checked against biolearn. Retrieved 2026-12-30. SHA-256 `d354eedd68b803ce77d30b4c00d59ba72800887f08837acf744d35bb38a4693d` / `47663e68073b527a2ec56206851424758ad2ab10aa8c386b69a5a29dced2ba9f`. |
+| Licence status as found | The package is GPL-3 (`License: GPL-3 + file LICENSE`). Whether a GPL-3 data table may be bundled in this MIT repository is an open owner decision. |
+| What Seqeron added | Reader and evaluator (F182-F184). |
+| Removal path | Delete both files and `DunedinPaceCoefficients` / `DunedinPaceGoldStandardMeans` / `CalculateDunedinPace`. |
+
+### 12. DynaMine models — `Resources/DynaMine/dynamine_models.txt`
+
+| | |
+|---|---|
+| What | The per-position corrections of the trained DynaMine models (all types and window sizes) summed per amino acid, as `repr` doubles. |
+| Authors, citation | Cilia E, Pancsa R, Tompa P, Lenaerts T, Vranken WF (2013) Nat Commun 4:2741; (2014) Nucleic Acids Res 42:W264. Bio2Byte / Vrije Universiteit Brussel. |
+| Origin | `b2bTools` 3.0.9 wheel (PyPI), `singleSeq/DynaMine/models/<type>/read<W>.model[_new].pkl.bz2`, via `tools/review/oracles/B15/dynamine/gen_dynamine.py codegen`. SHA-256 `e65116ade78d1c3ba18fb208f806cd73216abceda624636af231bc97d9a5c924`. |
+| Licence status as found | GNU GPL v3 (b2bTools). Open owner decision (F197). |
+| What Seqeron added | Loader and predictor (`DisorderPredictor.DynaMine.cs`). |
+| Removal path | Delete the file; the loader is its only consumer and the caller can supply it. |
+
+### 13. RONN prototype databases — `Resources/Ronn/model0.rec` ... `model9.rec`
+
+| | |
+|---|---|
+| What | Byte-identical copies of the BioJava `biojava-protein-disorder` resources (model data of RONN). Concatenated SHA-256 `4e981e405dc93bd1f7b1f006c3a764424f1f963ff17e3a4cd4142aca58494fc1`; per-file hashes via `sha256sum`. |
+| Authors, citation | Yang ZR, Thomson R, McNeil P, Esnouf RM (2005) Bioinformatics 21:3369-3376 (Oxford); JRONN 3.1 by Peter Troshin (BioJava). |
+| Origin | `github.com/biojava/biojava`, `biojava-protein-disorder/src/main/resources/org/biojava/nbio/ronn/model{0..9}.rec`; see `Resources/Ronn/NOTICE.md`. |
+| Licence status as found | BioJava module POM: LGPL v2.1; JRONN help text: Apache 2.0; the licence of the original RONN data is not stated. Open owner decision (F196). |
+| What Seqeron added | Reader and predictor (`DisorderPredictor.Ronn.cs`). |
+| Removal path | Delete the ten files; the caller can supply them. |
+
+### 14. IsUnstruct constants — `DisorderPredictor.IsUnstruct.cs`
+
+| | |
+|---|---|
+| What | The 21 energies, the coupling and boundary terms and the 171 tag patterns of `pred_del.cpp`, as C# constants. |
+| Authors, citation | Lobanov MY, Galzitskaya OV (2011) "The Ising model for prediction of disordered residues from protein sequence alone", Phys Biol 8:035004. |
+| Origin | `http://bioinfo.protres.ru/IsUnstruct/IsUnstruct_2.02.tar.gz` (v2.02), retrieved during F180. |
+| Licence status as found | None stated in the archive. Open owner decision (F180); numbers are the method's published parameters, no program code is copied. |
+| What Seqeron added | The C# evaluator and validation against the program's own outputs. |
+| Removal path | Delete `DisorderPredictor.IsUnstruct.cs` and its tests / MCP tool, or make the constants caller-supplied. |
+
+### 15. Ported algorithms with no bundled data
+
+`FindCpGIslandsEmboss` follows EMBOSS `newcpgreport` / `cpgplot` (GPL, read in F89) and the Gardiner-Garden / Frommer and Takai-Jones
+criteria; only the algorithm is re-implemented in C#, no EMBOSS code or data is copied. The metapredict network weights (R3-B4d) are
+not bundled: the loader reads caller-supplied `.pt` / `.ckpt` files (the upstream licence of the trained weights is listed under open owner decisions).

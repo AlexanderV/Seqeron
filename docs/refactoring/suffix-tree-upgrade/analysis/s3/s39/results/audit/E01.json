@@ -1,0 +1,1 @@
+{"id": "E01", "file": "ChainEngine.cs", "start": "2026-12-30T15:06:15Z", "build_s": 44.1, "test_s": 22.4, "status": "killed", "by": ["ABudgetOfExactlyTheBytes_IsAccepted_OneByteLess_IsRefusedByName", "ASingleGroup_HoldsItsClustersWithinTheStateBytesOfTheGroup", "ThePooledForm_HasTheSameLimits"], "end": "2026-12-30T15:07:21Z"}

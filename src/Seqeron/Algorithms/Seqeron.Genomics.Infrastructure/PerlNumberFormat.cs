@@ -127,6 +127,45 @@ public static class PerlNumberFormat
         return string.Create(CultureInfo.InvariantCulture, $"{sign}{body}e{(exponent < 0 ? '-' : '+')}{Math.Abs(exponent):00}");
     }
 
+    /// <summary>
+    /// C / Perl / Python <c>sprintf("%.&lt;precision&gt;g", value)</c> of any double: the shorter of the <c>%f</c> / <c>%e</c> forms by the C rule
+    /// (exponent X of the <c>%e</c> form: fixed when <c>-4 &lt;= X &lt; precision</c>), trailing zeros and a bare decimal point removed (exact value, ties to even),
+    /// e.g. <c>General(1234.125, 6)</c> = "1234.12", <c>General(1e-5, 6)</c> = "1e-05", <c>General(100000, 6)</c> = "100000", <c>General(1e6, 6)</c> = "1e+06".
+    /// NaN and the infinities are "nan" / "inf" / "-inf".
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="precision"/> is negative.</exception>
+    public static string General(double value, int precision)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(precision);
+        if (double.IsNaN(value))
+            return "nan";
+        if (double.IsInfinity(value))
+            return value > 0 ? "inf" : "-inf";
+        if (precision == 0)
+            precision = 1;
+        if (value == 0)
+            return double.IsNegative(value) ? "-0" : "0";
+
+        string scientific = Exp(value, precision - 1);
+        int exponent = int.Parse(scientific.AsSpan(scientific.IndexOf('e') + 1), NumberStyles.AllowLeadingSign, CultureInfo.InvariantCulture);
+        string text;
+        if (exponent >= -4 && exponent < precision)
+        {
+            text = FixedSigned(value, precision - 1 - exponent);
+            if (text.Contains('.'))
+                text = text.TrimEnd('0').TrimEnd('.');
+        }
+        else
+        {
+            int e = scientific.IndexOf('e');
+            string mantissa = scientific[..e];
+            if (mantissa.Contains('.'))
+                mantissa = mantissa.TrimEnd('0').TrimEnd('.');
+            text = mantissa + scientific[e..];
+        }
+        return text;
+    }
+
     private static (BigInteger Numerator, BigInteger Denominator) ExactRational(double value)
     {
         long bits = BitConverter.DoubleToInt64Bits(value);

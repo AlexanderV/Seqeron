@@ -1,0 +1,1 @@
+{"id": "C37", "file": "ChainEngine.Chains.cs", "start": "2026-12-30T15:00:40Z", "build_s": 89.0, "status": "unbuilt", "detail": ["src/SuffixTree/Algorithms/SuffixTree.Esa/ChainEngine.Chains.cs(189,27): error CS8602: Dereference of a possibly null reference."], "end": "2026-12-30T15:02:09Z"}

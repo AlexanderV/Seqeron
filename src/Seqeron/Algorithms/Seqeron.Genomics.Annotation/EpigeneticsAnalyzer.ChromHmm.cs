@@ -95,9 +95,7 @@ public static partial class EpigeneticsAnalyzer
 
         private static ChromHmmModel LoadEmbedded(string resource, string[] stateNames)
         {
-            using Stream stream = typeof(ChromHmmModel).Assembly.GetManifestResourceStream(resource)
-                ?? throw new InvalidOperationException($"Embedded ChromHMM model resource '{resource}' not found.");
-            using var reader = new StreamReader(stream);
+            using var reader = new StreamReader(EmbeddedResource.Open(typeof(ChromHmmModel), resource));
             return Parse(reader, stateNames);
         }
 

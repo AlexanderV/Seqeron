@@ -194,46 +194,108 @@ public static partial class EpigeneticsAnalyzer
         var contexts = CytosineContexts(reference);
         foreach (var read in reads)
         {
-            ValidateRead(read, options, nameof(reads));
-            var kept = TrimmedExtent(read.Sequence.Length, options.IgnoreFivePrime, options.IgnoreThreePrime);
-            if (!kept.Emits)
-                continue;
-            foreach (var call in read.Cigar is null
-                ? CallsOfRead(contexts, read, read.ReverseStrand ^ read.ComplementaryStrand, kept.From, kept.To, 1, options.MinBaseQuality)
-                : CallsOfGappedRead(reference, read, read.ReverseStrand ^ read.ComplementaryStrand, kept.From, kept.To, 1, options.MinBaseQuality))
+            foreach (var call in SingleReadCalls(reference, contexts, read, options))
                 yield return call;
         }
+    }
+
+    // The calls of one single-end read in sequencing order (the order the extractor writes them), after the M-bias trims. extractorSoftClipShift reproduces the script's start adjustment for --ignore
+    // (see ExtractorSoftClipShift) in the positions; the aggregating pipelines (CalculateMethylationFromBisulfite) keep the true positions.
+    private static IEnumerable<ReadCall> SingleReadCalls(
+        string reference, (MethylationType?[] Top, MethylationType?[] Bottom) contexts, BisulfiteRead read, BisulfiteCallingOptions options, bool extractorSoftClipShift = false)
+    {
+        ValidateRead(read, options, "reads");
+        var kept = TrimmedExtent(read.Sequence.Length, options.IgnoreFivePrime, options.IgnoreThreePrime);
+        if (!kept.Emits)
+            return [];
+        bool rightToLeft = read.ReverseStrand ^ read.ComplementaryStrand;
+        var calls = read.Cigar is null
+            ? CallsOfRead(contexts, read, rightToLeft, kept.From, kept.To, 1, options.MinBaseQuality)
+            : CallsOfGappedRead(reference, read, rightToLeft, kept.From, kept.To, 1, options.MinBaseQuality);
+        if (!extractorSoftClipShift)
+            return calls;
+        // single-end: the 3' shift of a '-' read is skipped when 5' bases are ignored as well
+        int front = options.IgnoreFivePrime;
+        if (rightToLeft)
+            front = options.IgnoreFivePrime == 0 ? options.IgnoreThreePrime : 0;
+        int shift = ExtractorSoftClipShift(read.Cigar, front);
+        return shift == 0 ? calls : calls.Select(c => c with { Position = c.Position + shift });
+    }
+
+    // bismark_methylation_extractor advances the start of a read by the number of bases removed from the front of the composite CIGAR as if every one of them (soft clips included) lay on the genome:
+    // `$start += $ignore + $D_count + $N_count - $I_count`. A soft clip consumes no genomic base, so for local alignments the script's positions are too large by the number of soft-clipped
+    // bases among the removed ones. This is that excess: the number of S operations the loop `shift`s as its final operation (after skipping D and N) in `front` iterations.
+    private static int ExtractorSoftClipShift(string? cigar, int front)
+    {
+        if (cigar is null || front <= 0)
+            return 0;
+        var ops = new Queue<char>();
+        foreach (System.Text.RegularExpressions.Match m in System.Text.RegularExpressions.Regex.Matches(cigar, "([0-9]+)([A-Z=])"))
+            for (int i = 0; i < int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture); i++)
+                ops.Enqueue(m.Groups[2].Value[0]);
+        int soft = 0;
+        for (int i = 0; i < front && ops.Count > 0; i++)
+        {
+            char op = ops.Dequeue();
+            while (op == 'D' && ops.Count > 0)
+                op = ops.Dequeue();
+            while (op == 'N' && ops.Count > 0)
+                op = ops.Dequeue();
+            if (op == 'S')
+                soft++;
+        }
+
+        return soft;
     }
 
     private static IEnumerable<ReadCall> PairedEndCalls(string reference, IEnumerable<BisulfiteReadPair> pairs, BisulfiteCallingOptions options)
     {
         var contexts = CytosineContexts(reference);
-        foreach (var (read1, read2) in pairs)
+        foreach (var pair in pairs)
         {
-            ValidatePair(read1, read2, options, nameof(pairs));
-
-            // Read 1 is sequenced right-to-left (forward coordinates) for OB and CTOT fragments; read 2 the other way round.
-            bool rightToLeft = read1.ReverseStrand ^ read1.ComplementaryStrand;
-            var first = TrimmedExtent(read1.Sequence.Length, options.IgnoreFivePrime, options.IgnoreThreePrime);
-            if (first.Emits)
-            {
-                foreach (var call in MateCalls(reference, contexts, read1, rightToLeft, first.From, first.To, 1, options.MinBaseQuality))
-                    yield return call;
-            }
-
-            var second = TrimmedExtent(read2.Sequence.Length, options.IgnoreFivePrimeRead2, options.IgnoreThreePrimeRead2);
-            if (!second.Emits)
-                continue;
-
-            // Forward-reference extent of the trimmed read 1 (first.From/To are sequencing-order indices): the lowest and highest aligned (M) position of the bases kept
-            // (bismark_methylation_extractor: end_read_1 = start + number of M/D positions - 1 of the trimmed CIGAR).
-            var (low, high) = KeptExtent(read1, rightToLeft, first.From, first.To);
-            foreach (var call in MateCalls(reference, contexts, read2, !rightToLeft, second.From, second.To, 2, options.MinBaseQuality))
-            {
-                if (!options.IncludeOverlap && (rightToLeft ? call.Position >= low : call.Position <= high))
-                    continue;
+            foreach (var call in PairCalls(reference, contexts, pair, options))
                 yield return call;
-            }
+        }
+    }
+
+    // The calls of one read pair: read 1 then read 2, read 2 without the positions read 1 covers (unless IncludeOverlap).
+    private static IEnumerable<ReadCall> PairCalls(
+        string reference, (MethylationType?[] Top, MethylationType?[] Bottom) contexts, BisulfiteReadPair pair, BisulfiteCallingOptions options, bool extractorSoftClipShift = false)
+    {
+        var (read1, read2) = pair;
+        ValidatePair(read1, read2, options, "pairs");
+
+        // Read 1 is sequenced right-to-left (forward coordinates) for OB and CTOT fragments; read 2 the other way round.
+        bool rightToLeft = read1.ReverseStrand ^ read1.ComplementaryStrand;
+        var first = TrimmedExtent(read1.Sequence.Length, options.IgnoreFivePrime, options.IgnoreThreePrime);
+        // the script's front-of-CIGAR start shifts (ExtractorSoftClipShift): read 1 loses its 3' bases at the front on a '-' pair, its 5' bases on a '+' pair; read 2 the other way round
+        int shift1 = 0, shift2 = 0;
+        if (extractorSoftClipShift)
+        {
+            shift1 = ExtractorSoftClipShift(read1.Cigar, rightToLeft ? options.IgnoreThreePrime : options.IgnoreFivePrime);
+            shift2 = ExtractorSoftClipShift(read2.Cigar, rightToLeft ? options.IgnoreFivePrimeRead2 : options.IgnoreThreePrimeRead2);
+        }
+        if (first.Emits)
+        {
+            foreach (var call in MateCalls(reference, contexts, read1, rightToLeft, first.From, first.To, 1, options.MinBaseQuality))
+                yield return call with { Position = call.Position + shift1 };
+        }
+
+        var second = TrimmedExtent(read2.Sequence.Length, options.IgnoreFivePrimeRead2, options.IgnoreThreePrimeRead2);
+        if (!second.Emits)
+            yield break;
+
+        // Forward-reference extent of the trimmed read 1 (first.From/To are sequencing-order indices): the lowest and highest aligned (M) position of the bases kept
+        // (bismark_methylation_extractor: end_read_1 = start + number of M/D positions - 1 of the trimmed CIGAR).
+        var (low, high) = KeptExtent(read1, rightToLeft, first.From, first.To);
+        low += shift1;
+        high += shift1;
+        foreach (var call in MateCalls(reference, contexts, read2, !rightToLeft, second.From, second.To, 2, options.MinBaseQuality))
+        {
+            var shifted = call with { Position = call.Position + shift2 };
+            if (!options.IncludeOverlap && (rightToLeft ? shifted.Position >= low : shifted.Position <= high))
+                continue;
+            yield return shifted;
         }
     }
 
@@ -360,37 +422,10 @@ public static partial class EpigeneticsAnalyzer
     {
         var ops = ParseCigar(read.Cigar!, read.Sequence.Length, nameof(read));
         int length = read.Sequence.Length;
-        var refPos = new int[length];
-        var pseudo = new System.Text.StringBuilder(length + 4);
-        char Flank(long p) => p >= 0 && p < reference.Length ? SequenceExtensions.ToUpperAscii(reference[(int)p]) : 'N';
-        pseudo.Append(Flank((long)read.StartPosition - 2)).Append(Flank((long)read.StartPosition - 1));
-        long r = read.StartPosition;
-        int q = 0;
-        foreach (var (count, op) in ops)
-        {
-            for (int k = 0; k < count; k++)
-            {
-                switch (op)
-                {
-                    case 'M':
-                        refPos[q] = (int)r;
-                        pseudo.Append(Flank(r));
-                        r++; q++;
-                        break;
-                    case 'I':
-                    case 'S':
-                        refPos[q] = -1;
-                        pseudo.Append('X');
-                        q++;
-                        break;
-                    default: // 'D'
-                        r++;
-                        break;
-                }
-            }
-        }
-        pseudo.Append(Flank(r)).Append(Flank(r + 1));
-        string genomic = pseudo.ToString();
+        // the pseudo-genome of the SAM writer (flank of 2, 'X' for I / S, nothing for D), see ExtractAlignedGenomic
+        var pseudo = ExtractAlignedGenomic(reference, read.StartPosition, ops.Select(o => new CigarOperation(o.Count, o.Op)).ToList());
+        var refPos = pseudo.ReferencePositions;
+        string genomic = pseudo.Left + pseudo.Aligned + pseudo.Right;
 
         char methylatedBase = read.ReverseStrand ? 'G' : 'C';
         char convertedBase = read.ReverseStrand ? 'A' : 'T';
@@ -399,7 +434,7 @@ public static partial class EpigeneticsAnalyzer
             int i = rightToLeft ? length - 1 - cycle : cycle;
             if (refPos[i] < 0)
                 continue;
-            if (GetMethylationContext(genomic, i + 2, read.ReverseStrand) is not { } context)
+            if (PseudoGenomeContext(genomic, i + 2, read.ReverseStrand) is not { } context)
                 continue;
             char b = SequenceCase.ToUpperAscii(read.Sequence[i]);
             if (b != methylatedBase && b != convertedBase)
@@ -408,6 +443,24 @@ public static partial class EpigeneticsAnalyzer
                 continue;
             yield return new ReadCall(refPos[i], read.ReverseStrand, context, b == methylatedBase, readNumber, cycle - from + 1);
         }
+    }
+
+    // The context of the cytosine at index p of the read-aligned pseudo-genome (the C of the forward strand, the G of a reverse-strand read), by the classifier of the SAM writer's methylation_call;
+    // an unknown context (N / X next to the cytosine) is not called.
+    private static MethylationType? PseudoGenomeContext(string genomic, int p, bool reverseStrand)
+    {
+        if (genomic[p] != (reverseStrand ? 'G' : 'C'))
+            return null;
+        var context = reverseStrand
+            ? BismarkContextOf(genomic[p - 1], genomic[p - 2], 'C')
+            : BismarkContextOf(genomic[p + 1], genomic[p + 2], 'G');
+        return context switch
+        {
+            BismarkContext.CpG => MethylationType.CpG,
+            BismarkContext.CHG => MethylationType.CHG,
+            BismarkContext.CHH => MethylationType.CHH,
+            _ => null,
+        };
     }
 
     // Bismark's gapped-read subset of the SAMv1 CIGAR: the grammar and length limits are Core.Cigar's; only M, I, D and S, every length positive, an M present and the query-consuming

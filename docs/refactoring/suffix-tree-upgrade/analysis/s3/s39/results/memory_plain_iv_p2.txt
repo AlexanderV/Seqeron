@@ -1,0 +1,2 @@
+S39-MEM cell=iv host=plain anchors=7777777 groups=1 pooled=False baselineMb=314.4 peakMb=563.1 deltaMb=248.7 samples=103 clusters=673898 matches=7501964 checksum=8434359621241760221 limitMb=320
+S39-MEM-VERDICT cell=iv host=plain met

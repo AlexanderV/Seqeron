@@ -30,7 +30,7 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
         "predict_imprinted_genes_from_allele_counts", "predict_roadmap_chromatin_state", "prune_chromatin_states",
         "refine_peak_summits", "reorder_chromatin_model",
         "filter_duplicate_reads", "random_sample_reads", "predict_fragment_size", "pileup_reads", "bedgraph_operate",
-        "combine_bedgraph_replicates", "differential_peaks", "call_variants_in_peaks", "deduplicate_bisulfite_alignments", "filter_non_converted_reads", "bismark_bedgraph", "bismark_cytosine_report", "bismark_methylation_calls", "bismark_methylation_extractor_files", "add_md_tags", "segment_chromatin_states", "simulate_bisulfite_conversion",
+        "combine_bedgraph_replicates", "differential_peaks", "call_variants_in_peaks", "deduplicate_bisulfite_alignments", "filter_non_converted_reads", "bismark_bedgraph", "bismark_cytosine_report", "bismark_methylation_calls", "bismark_methylation_extractor_files", "format_bismark_sam", "bismark_alignment_report", "bismark_nucleotide_coverage", "convert_bismark_genome", "bismark_summary_report", "add_md_tags", "segment_chromatin_states", "simulate_bisulfite_conversion",
     };
 
     protected override string ServerAssemblyName => "Seqeron.Mcp.Annotation";

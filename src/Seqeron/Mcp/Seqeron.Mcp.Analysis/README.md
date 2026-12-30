@@ -2,7 +2,7 @@
 
 MCP server — **K-mer, motif, repeat, complexity, RNA-structure and comparative-genomics analysis.**
 
-Exposes **177 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **180 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/analysis/`](../../../../docs/mcp/tools/analysis). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Analysis
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Analysis"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (177)
+## Tools (180)
 
 | Tool | Description |
 |------|-------------|
@@ -23,6 +23,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `alphabet_pwm_score_thresholds` | Score thresholds (FPR / FNR / balanced / patser) of an any-alphabet PWM from its discretised score distribution — Biopython pssm.distribution… |
 | `analyze_gc_content` | Comprehensive GC report: overall GC content, GC/AT skew, content/skew variances, and windowed GC profiles (`fraction=true` for [0,1]; `ambiguity=remove\|ignore\|weighted` for Biopython `gc_fraction` IUPAC handling). |
 | `analyze_kmers` | Aggregate k-mer statistics (Jellyfish stats fields): total, distinct (uniqueKmers/distinctKmers), singleton (count-1) k-mers, min/max/mean count, and Shannon entropy; optional Jellyfish -L/-U count filters and canonical (count -C) / acgtOnly modes. |
+| `assemble_spades_hmm` | SPAdes assembly followed by the HMM-guided gene-cluster stage (spades.py --custom-hmms / --corona / --bio). |
 | `at_skew` | Whole-sequence AT skew = (A - T) / (A + T). |
 | `base_pair_type` | Classification of an RNA base-pair candidate: WatsonCrick, Wobble, or null if bases cannot pair. |
 | `bulge_loop_energy` | Free energy of an RNA bulge loop (special-C bonus, n=1 stacking, degeneracy entropy from numStates). |
@@ -192,6 +193,8 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `predict_plddt` | metapredict predict_pLDDT: per-residue predicted AlphaFold2 pLDDT (0-100, 0-1 fraction, or rescaled disorder score) from the caller's V1 / V2 network file (networkPath / SEQERON_METAPREDICT_DATA). |
 | `predict_foldindex` | FoldIndex (Uversky charge-hydropathy) per-residue unfolded-region score, window 51; reproduces sherlocc.pl with sherloccRounding. |
 | `predict_isunstruct` | IsUnstruct 2.02 Ising-model probability that each residue is unstructured (pattern option all / hisTagOnly / none). |
+| `predict_dynamine` | DynaMine backbone / side-chain S2 order parameters and PPII, coil, sheet, helix propensities from the sequence alone (b2bTools 3.0.9 additive window models; type all / one). |
+| `predict_ronn` | RONN (BioJava JRONN numerics, ten bio-basis-function networks): per-residue probability of disorder, call and regions; prior default 0.53. |
 | `predict_metapredict_all` | metapredict predict_all: disorder V1-V3 and pLDDT V1-V2 of one sequence from the caller's metapredict install (SEQERON_METAPREDICT_DATA). |
 | `percent_disorder` | metapredict percent_disorder: percentage of disordered residues by threshold or by the IDRs of the domain decomposition. |
 | `predict_disorder_metapredict_fasta` | metapredict predict_disorder_fasta: per-residue disorder of every FASTA record (protfasta invalid-sequence handling). |

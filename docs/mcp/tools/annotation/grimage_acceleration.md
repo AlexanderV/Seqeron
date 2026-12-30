@@ -20,7 +20,7 @@ Needs at least two samples with different ages.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.PublishedClocks.cs#L526](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L526)
+- Source: [EpigeneticsAnalyzer.PublishedClocks.cs#L525](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L525)
 - Algorithm: [Epigenetic_Age_Estimation.md](../../../algorithms/Epigenetics/Epigenetic_Age_Estimation.md)
 
 ## Input Schema

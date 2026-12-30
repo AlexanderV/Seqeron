@@ -91,7 +91,12 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Methylation-extractor output to bedGraph / coverage (Bismark bismark2bedGraph) | `bismark_bedgraph` / `EpigeneticsAnalyzer.ConvertBismarkToBedGraph` |
 | Genome-wide cytosine report, NOMe-seq, merged CpG, DRACH (Bismark coverage2cytosine) | `bismark_cytosine_report` / `EpigeneticsAnalyzer.GenerateCytosineReport` |
 | XM:Z methylation call strings of aligned bisulfite reads (Bismark methylation_call) | `bismark_methylation_calls` / `EpigeneticsAnalyzer.BismarkMethylationCalls` |
-| Methylation-extractor context files from methylation sites (feeds `bismark_bedgraph`) | `bismark_methylation_extractor_files` / `EpigeneticsAnalyzer.ToBismarkCallFiles` |
+| Methylation-extractor context files from methylation sites (feeds `bismark_bedgraph`) or the raw per-read files, splitting report and M-bias | `bismark_methylation_extractor_files` / `EpigeneticsAnalyzer.ToBismarkCallFiles`, `GenerateExtractorFiles` |
+| SAM output (NM/MD/XM/XR/XG tags, FLAG 99/147/163/83) of aligned bisulfite reads / pairs (Bismark) | `format_bismark_sam` / `EpigeneticsAnalyzer.FormatBismarkSam` |
+| Alignment report text of a Bismark run (_SE_report.txt / _PE_report.txt) | `bismark_alignment_report` / `EpigeneticsAnalyzer.FormatBismarkAlignmentReport` |
+| Nucleotide coverage of aligned reads against the genome (Bismark bam2nuc) | `bismark_nucleotide_coverage` / `EpigeneticsAnalyzer.NucleotideCoverage` |
+| C->T / G->A converted genome FASTA files (Bismark genome preparation) | `convert_bismark_genome` / `EpigeneticsAnalyzer.ConvertGenomeFiles` |
+| Summary table of Bismark reports of several samples (bismark2summary) | `bismark_summary_report` / `EpigeneticsAnalyzer.FormatBismarkSummaryReport` |
 | MD:Z tags of SAM records from the reference (samtools calmd) | `add_md_tags` / `EpigeneticsAnalyzer.AddMdTags` |
 | Call SNVs / indels inside peaks from SAM alignments (MACS3 callvar, --fermi auto|on|off) | `call_variants_in_peaks` / `EpigeneticsAnalyzer.CallVariantsInPeaks` |
 | ATAC-seq accessible regions from paired-end fragments (MACS3 hmmratac, HMMRATAC) | `call_hmmratac` / `EpigeneticsAnalyzer.CallHmmRatac` |

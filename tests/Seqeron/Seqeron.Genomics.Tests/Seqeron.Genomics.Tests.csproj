@@ -51,6 +51,8 @@
     <EmbeddedResource Include="TestData\Disorder\metapredict_synth_*" />
     <EmbeddedResource Include="TestData\Disorder\foldindex_sherlocc_oracle.tsv" />
     <EmbeddedResource Include="TestData\Disorder\isunstruct_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\dynamine_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\ronn_oracle.tsv" />
     <EmbeddedResource Include="TestData\Disorder\espritz\synA.model" />
     <EmbeddedResource Include="TestData\Disorder\espritz\synB.model" />
     <EmbeddedResource Include="TestData\Disorder\espritz\atchley.txt" />
@@ -87,6 +89,11 @@
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_bedgraph_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_cytosine_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_c2c_layout_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_main_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_summary_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_genome_conversion_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_bam2nuc_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_extractor_files_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge_genome.fa" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge.cov" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge_clean.cov" />
@@ -122,6 +129,8 @@
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_parsers_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_formats_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_scaling_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\macs3_callpeak_files_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Infrastructure\number_format_python_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_bdgcmp_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_refinepeak_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_commands_oracle.jsonl.gz" />
@@ -770,4 +779,5 @@
   </ItemGroup>
 
   <ItemGroup><Compile Remove="Unit\Infrastructure\**;Helpers\ScriptedHandler.cs" /></ItemGroup>
+  <ItemGroup><Compile Include="Unit\Infrastructure\PerlNumberFormat_*.cs" /></ItemGroup>
 </Project>

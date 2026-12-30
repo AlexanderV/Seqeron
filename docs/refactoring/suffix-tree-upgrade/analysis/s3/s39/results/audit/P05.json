@@ -1,0 +1,1 @@
+{"id": "P05", "file": "ChainPlan.cs", "start": "2026-12-30T15:05:39Z", "build_s": 60.9, "test_s": 19.7, "status": "killed", "by": ["AStrandOutsideTheEnum_IsRefusedByNameWithItsIndexAndDocument"], "end": "2026-12-30T15:06:59Z"}

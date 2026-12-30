@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CalculateDunedinPace",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L643",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L642",
   "description": "DunedinPACE pace of aging (Belsky et al. 2022) of a cohort as the official PACEProjector: requires the proportion of the 173 model and 20,000 gold-standard probes, adds absent gold-standard probes with their gold mean, removes samples with too many missing probes, imputes probes missing in a few samples with the cohort mean and in many with the Dunedin model mean, quantile-normalises every sample to the gold-standard means and returns -1.9498585554021499 + sum weight * beta. EPICv2 replicate suffixes (TC / BC) are averaged and the proportion lowered to 0.7. The score depends on the cohort: pass whole cohorts. Null = NA.",
   "inputSchema": {
     "type": "object",

@@ -234,19 +234,7 @@ public static partial class EpigeneticsAnalyzer
         if (double.IsNaN(value)) return "NaN";
         if (double.IsInfinity(value)) return value > 0 ? "Infinity" : "-Infinity";
         if (value == 0) return double.IsNegative(value) ? "-0.0" : "0.0";
-        string r = Math.Abs(value).ToString("R", CultureInfo.InvariantCulture);
-        int exp = 0;
-        int e = r.IndexOf('E');
-        if (e >= 0) { exp = int.Parse(r[(e + 1)..], CultureInfo.InvariantCulture); r = r[..e]; }
-        int dot = r.IndexOf('.');
-        string digits = r.Replace(".", "");
-        int point = (dot < 0 ? r.Length : dot) + exp;
-        int lead = 0;
-        while (lead < digits.Length - 1 && digits[lead] == '0') lead++;
-        digits = digits[lead..];
-        point -= lead;
-        digits = digits.TrimEnd('0');
-        if (digits.Length == 0) digits = "0";
+        var (digits, point) = PythonNumberFormat.ShortestDigits(value);
         string sign = value < 0 ? "-" : "";
         double abs = Math.Abs(value);
         if (abs >= 1e-3 && abs < 1e7)

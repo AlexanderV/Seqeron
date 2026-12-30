@@ -456,12 +456,12 @@ public record CutoffAnalysisRowDto(double PValueScore, double QValueScore, long 
 public record PeakTrackSegmentDto(
     string Chromosome, int Start, int End, double Treatment, double Lambda, double PValueScore, double QValueScore);
 
-/// <summary>Result of call_peaks. BroadPeaks / CutoffAnalysis are null unless requested; UsedTreatmentTotal / UsedControlTotal are the tag counts after any down-sampling.</summary>
+/// <summary>Result of call_peaks. BroadPeaks / CutoffAnalysis are null unless requested; UsedTreatmentTotal / UsedControlTotal are the tag counts after any down-sampling; Files (file name -> text of the macs3 callpeak output files) is null unless outputFiles is set.</summary>
 public record CallPeaksResult(
     IReadOnlyList<CalledPeakDto> Peaks, double FragmentSize, int TagSize, long TreatmentTotal, long ControlTotal,
     IReadOnlyList<int> AlternativeFragmentSizes, IReadOnlyList<PeakTrackSegmentDto>? Track,
     IReadOnlyList<BroadPeakDto>? BroadPeaks = null, IReadOnlyList<CutoffAnalysisRowDto>? CutoffAnalysis = null,
-    long UsedTreatmentTotal = 0, long UsedControlTotal = 0);
+    long UsedTreatmentTotal = 0, long UsedControlTotal = 0, IReadOnlyDictionary<string, string>? Files = null);
 
 /// <summary>Result of parse_alignment_reads: the intervals ready for call_peaks, plus the tag size MACS3 derives from the file.</summary>
 public record ParsedAlignmentReadsResult(IReadOnlyList<ReadIntervalDto> Reads, int TagSize, bool PairedEnd, int Count);

@@ -287,6 +287,18 @@ Tests: `EpigeneticsAnalyzer_ChromHmmLearn_Tests` (Unit/Annotation) and `ChromHmm
 - Alignment text: `ParseElandReads`, `ParseElandMultiReads`, `ParseElandExportReads`, `ParseBowtieReads`, `ParseSamFragments` (the `-f BAMPE` rule on SAM text) are locked by `EpigeneticsAnalyzer_PeakCallingFormats_Tests` against `macs3 callpeak -f FORMAT` 3.1.0 (8 cases: peaks, tag size, treatment/control totals and the `filterdup` 5' ends; ELANDMULTI through the BED parser, see Evidence) plus unit tests of the documented lines, flags and errors.
 - Not provided: binary BAM (BLOCKED with proof, B15 R3-B3: no BAM reader in `Seqeron.Genomics.IO`; B27 IO-BAM-001 is open).
 
+## 10b3. Audit R5-A5 (B15): the text files of `macs3 callpeak`
+
+| Method | Class | Oracle / locked value |
+|--------|-------|-----------------------|
+| `PeakCallingResult.OutputFiles`, `FormatPeaksXls` (+ `Header` / `Table`), `FormatNarrowPeak`, `FormatSummitsBed`, `FormatBroadPeak`, `FormatGappedPeak`, `FormatTreatmentPileup`, `FormatControlLambda`, `FormatCutoffAnalysis` | Canonical | `macs3_callpeak_files_oracle.jsonl.gz` (generator `macs3_callpeak_files_simulate.py`): every file macs3 3.1.0 writes for the 80 runs of the callpeak / modes / scaling oracles (reads from those files), 7 `--trackline` runs and 3 Haswell runs; 307 files, 3 811 515 bytes, byte-equal; `-p` / `-q`, broad, `--call-summits`, `--cutoff-analysis`, `--down-sample`, `--ratio`, `--SPMR`, `--keep-dup all|auto`, `--shift`, `--nolambda`, paired-end, no control |
+| `FormatModelScript`, `PeakModelProfile`, `PeakCallingOptions.ModelDotKernel` | Canonical | `x_model.r` of 3 model runs (AVX-512 host) and of the same 3 runs under `OPENBLAS_CORETYPE=Haswell`, byte-equal including `ycorr` to the last digit |
+| `PerlNumberFormat.General` (`%.Ng`), `PythonNumberFormat.Repr` (float / str / list), `BytesRepr` | Canonical | CPython 3.13 over 5 617 doubles (ties at the 7th digit, 1e-5 / 1e16 switches, subnormals, DBL_MAX, random bit patterns, float32 widened), 0 differences |
+
+- Tests: `EpigeneticsAnalyzer_PeakCallingFiles_Tests` (4: 90-run byte equality, oracle covers every file kind and header variant, narrowPeak / summits row layout and track lines, mode / argument errors); `PerlNumberFormat_R5A5_Tests` (4 + table cases: printf `%g` table incl. ties, `repr` table, quotes and bytes, 5 617-double oracle); MCP `SequencingReadToolsTests` (+1: `call_peaks` `outputFiles` delegates to `OutputFiles`, default name `NA`, `modelDotKernel` error).
+- Test-project fix: `Unit\Infrastructure\**` was excluded from `Seqeron.Genomics.Tests.csproj` (B32 commit `0aecf2b1a`), so `PerlNumberFormat_R4A12_Tests` / `_R5A9_Tests` did not run; the `PerlNumberFormat_*.cs` files are re-included (the other Infrastructure files stay excluded, request to B32 / the lead).
+- Deviations kept visible: MACS3 ignores `--shift` for paired-end input (it sets it to 0), `CallPeaks` throws `ArgumentException`; `-f` formats other than BED / BEDPE only change the `# format =` header text (`PeakCallingRunInfo.InputFormat`); FRAG (`--max-count`) and binary BAM stay out (B15 R3-B3).
+
 ## 10c. Audit R2-A3.6 (B15): `macs3 hmmratac` (HMMRATAC)
 
 | Method | Class | Oracle / locked value |

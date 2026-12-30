@@ -45,4 +45,13 @@
     <EmbeddedResource Include="Resources\PF00400_WD40.hmm" />
   </ItemGroup>
 
+  <!-- DynaMine model table (b2bTools 3.0.9, GPL-3) and RONN prototype databases (BioJava biojava-protein-disorder, LGPL-2.1 / Apache-2.0): DISORDER-PRED-001.
+       Not MIT; see Resources/DynaMine/NOTICE.md and Resources/Ronn/NOTICE.md. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\DynaMine\dynamine_models.txt" />
+    <EmbeddedResource Include="Resources\Ronn\model*.rec" />
+    <None Include="Resources\DynaMine\NOTICE.md" Pack="true" PackagePath="third-party\DynaMine\" />
+    <None Include="Resources\Ronn\NOTICE.md" Pack="true" PackagePath="third-party\Ronn\" />
+  </ItemGroup>
+
 </Project>

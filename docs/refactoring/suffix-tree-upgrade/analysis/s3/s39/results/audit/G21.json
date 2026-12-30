@@ -1,0 +1,1 @@
+{"id": "G21", "file": "ChainEngine.Mgaps.cs", "start": "2026-12-30T14:22:08Z", "build_s": 101.6, "test_s": 30.9, "status": "killed", "by": ["AgainstFindSyntenicBlocks_On10000GeneratedCases", "AnchorsOfTheCollectionWalk_ChainLikeFindSyntenicBlocks", "ConstructedAnchors_EqualTheGenomicsClusterer_On10000Cases"], "end": "2026-12-30T14:24:21Z"}

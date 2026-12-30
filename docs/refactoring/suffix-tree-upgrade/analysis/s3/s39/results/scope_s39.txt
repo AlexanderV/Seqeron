@@ -1,0 +1,27 @@
+# S3.9 row R17: the own non-merge commits (title 'ST-S3: S3.9') over 3a8a605d .. HEAD (022c98a2)
+commits:
+  e7a7ca15 ST-S3: S3.9 pre-registered rows
+  66e96e48 ST-S3: S3.9 red suite: tests and analysis files against the types of the registered API (build fails with CS0
+  ad5b439d ST-S3: S3.9 code: MatchChaining.Cluster (mgaps port), the suite passes, public API additions listed
+  a4bf9c5c ST-S3: S3.9 measurements: time against Genomics (3 shapes x 3 processes), memory at 10^7 anchors (4 cells x 3
+  0ce1c6a1 ST-S3: S3.9 audit: 158 mutants of the new code (135 killed, 23 argued equivalent, 0 unargued survivors), test
+files of the own commits outside docs/refactoring/suffix-tree-upgrade, src/SuffixTree/Algorithms/SuffixTree.Esa, tests/SuffixTree/SuffixTree.Esa.Tests, tests/SuffixTree/SuffixTree.Esa.FrozenS2: 0
+files of the own commits under tests/SuffixTree/SuffixTree.Esa.Tests outside S3/Chaining, Api, Golden, skips.tsv, the project file: 
+csproj, props or workflow files, wiki, rebase_enzymes, apps among the own files (the test project file is the one expected: the project reference to the Genomics project for the oracle): docs/refactoring/suffix-tree-upgrade/analysis/s3/s39/probe/S39Probe.csproj tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj 
+files under src and apps among the own commits (new, or an existing file listed with its reason in the hand-off):
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/Anchor.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/AnchorSink.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/ChainCluster.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/ChainEngine.Chains.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/ChainEngine.Mgaps.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/ChainEngine.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/ChainOptions.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/ChainPlan.cs
+  new: src/SuffixTree/Algorithms/SuffixTree.Esa/MatchChaining.cs
+new files under src and apps: 9; existing files edited: 0
+existing files of src/SuffixTree and apps that are deleted at the head (diff-filter D; 0 expected): 0
+API snapshot additions file: removed lines 0, added lines 62
+existing test files of tests/SuffixTree/SuffixTree.Esa.Tests that the own commits changed (the project file, skips.tsv and the API list expected): tests/SuffixTree/SuffixTree.Esa.Tests/Api/public_api_additions.txt tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj tests/SuffixTree/SuffixTree.Esa.Tests/skips.tsv 
+lines removed from existing test files (skips.tsv, the project file and the API list excepted): 0
+grep gate (git grep -nw 'Tick|beforeRemove|afterOpen|EsaBuildSeam|BuildWith' -- src apps): 0 lines
+native call, runtime knob or unsafe keyword in the new product files: 0

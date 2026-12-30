@@ -25,11 +25,11 @@ control) and `--SPMR` (`spmr`: the returned `track` values divided by the depth 
 scaled to; peaks and scores unchanged; needs `includeTrack`) are checked against 32 further `macs3 callpeak -B` runs (narrowPeak,
 `treat_pileup.bdg`, `control_lambda.bdg`). MACS3 3.1.0 lists `--ratio` as "obsolete, no effect" in `--help` but applies it; this
 tool follows the code and the output. BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT and Bowtie text and the BAMPE rule on SAM text are parsed by
-`parse_alignment_reads`. Not provided: FRAG input and binary BAM.
+`parse_alignment_reads`. With `outputFiles` the tool also returns the text of the files `macs3 callpeak` writes (`PeakCallingResult.OutputFiles`), byte-equal to macs3 3.1.0 on 90 runs (307 files). Not provided: FRAG input and binary BAM.
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.PeakCalling.cs#L250](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L250)
+- Source: [EpigeneticsAnalyzer.PeakCalling.cs#L304](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L304)
 
 ## Input Schema
 
@@ -68,6 +68,14 @@ tool follows the code and the output. BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDE
 | `seed` | integer | No | Random seed of the down-sampling (--seed); default none (0) |
 | `ratio` | number | No | Custom treatment-to-control scaling ratio (--ratio, > 0) replacing the library-size ratio; needs a control; default none (1 = library sizes) |
 | `spmr` | boolean | No (default false) | Signal per million reads (--SPMR): divide the returned track's treatment and lambda values by the depth in millions of the library both were scaled to; needs includeTrack; peaks and scores unchanged; default false |
+| `outputFiles` | boolean | No (default false) | Also return the text of every file macs3 callpeak writes (`files`: file name -> text, byte-equal to macs3 3.1.0): `<name>_peaks.xls`, `<name>_peaks.narrowPeak` + `<name>_summits.bed` (or `<name>_peaks.broadPeak` + `<name>_peaks.gappedPeak` with broad), `<name>_model.r` when the fragment-size model was built, `<name>_treat_pileup.bdg` + `<name>_control_lambda.bdg` with includeTrack (-B) and `<name>_cutoff_analysis.txt` with cutoffAnalysis; default false |
+| `name` | string | No (default NA) | The -n name: prefix of the file names and of the peak names (`<name>_peak_N`); only used with outputFiles; default NA (the macs3 default) |
+| `commandLine` | string | No | Text recorded after `# Command line: ` in the `_peaks.xls` header (macs3 writes `sys.argv[1:]`); only used with outputFiles; default `callpeak -n <name>` |
+| `treatmentFileNames` | string[] | No | Treatment file names recorded in the `_peaks.xls` header (`# ChIP-seq file = [...]`); only used with outputFiles; default `['treatment.bed']` |
+| `controlFileNames` | string[] | No | Control file names recorded in the `_peaks.xls` header; used when a control is given; default `['control.bed']` |
+| `inputFormat` | string | No | The -f format name recorded in the `_peaks.xls` header (BED, BEDPE, SAM, ...); only used with outputFiles; default BED, or BEDPE with pairedEnd |
+| `trackLine` | boolean | No (default false) | --trackline: UCSC track lines at the top of the peak / summit / bedGraph files; only used with outputFiles; default false |
+| `modelDotKernel` | string | No (default avx512) | Summation order of the model cross-correlation: `avx512` (OpenBLAS SKYLAKEX kernel inside NumPy, default) or `avx2` (HASWELL / ZEN kernel); only the last digits of `_model.r` depend on it (they depend on the CPU that ran NumPy), so it matters for byte equality with macs3 on the CPU that wrote the file |
 
 ## Output Schema
 
@@ -81,6 +89,7 @@ tool follows the code and the output. BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDE
 | `broadPeaks[]` | object or null | With `broad`: `chromosome`, `start`, `end`, `peakNumber`, `pileup`, `foldEnrichment`, `pValueScore`, `qValueScore`, `score`, `thickStart`, `thickEnd`, `blockSizes`, `blockStarts` (gappedPeak) |
 | `cutoffAnalysis[]` | object or null | With `cutoffAnalysis`: `pValueScore`, `qValueScore`, `peakCount`, `totalLength`, `averageLength` (descending, as MACS3 writes) |
 | `usedTreatmentTotal`, `usedControlTotal` | integer | Tags used after down-sampling (equal to the totals otherwise) |
+| `files` | object or null | With `outputFiles`: file name -> exact text of the macs3 3.1.0 output file (`x_peaks.xls`, `x_peaks.narrowPeak`, `x_summits.bed`, `x_peaks.broadPeak`, `x_peaks.gappedPeak`, `x_model.r`, `x_treat_pileup.bdg`, `x_control_lambda.bdg`, `x_cutoff_analysis.txt`, as applicable) |
 
 ## Errors
 

@@ -1,0 +1,1 @@
+{"id": "O04", "file": "ChainOptions.cs", "start": "2026-12-30T15:21:05Z", "build_s": 56.4, "test_s": 20.5, "status": "killed", "by": ["ANonFiniteOrNegativeDiagonalFactor_IsRefusedByName(double.PositiveInfinity)"], "end": "2026-12-30T15:22:22Z"}

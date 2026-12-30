@@ -30,6 +30,8 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "predict_plddt",
         "predict_foldindex",
         "predict_isunstruct",
+        "predict_dynamine",
+        "predict_ronn",
         "predict_metapredict_all",
         "percent_disorder",
         "predict_disorder_metapredict_fasta",

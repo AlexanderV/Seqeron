@@ -26,7 +26,7 @@ public static partial class EpigeneticsAnalyzer
     // htslib seq_nt16_table: "=ACMGRSVTWYHKDBN" for both cases, everything else N
     private static int Nt16Code(char c)
     {
-        int index = CallvarBamBases.IndexOf(char.ToUpperInvariant(c));
+        int index = CallvarBamBases.IndexOf(SequenceCase.ToUpperAscii(c));
         return index < 0 ? 15 : index;
     }
 

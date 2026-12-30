@@ -1,0 +1,1 @@
+{"id": "P01", "file": "ChainPlan.cs", "start": "2026-12-30T15:03:00Z", "build_s": 160.4, "test_s": 20.1, "status": "killed", "by": ["ARefusedCall_AllocatesNoArray", "AnAnchorOfLengthZeroOrLess_IsRefusedByNameWithItsIndexAndDocument(0L)", "ARefusal_ComesBeforeAnyOutput"], "end": "2026-12-30T15:06:01Z"}
