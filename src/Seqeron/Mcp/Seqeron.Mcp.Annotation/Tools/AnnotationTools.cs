@@ -1253,16 +1253,17 @@ public partial class AnnotationTools
 
     /// <summary>Aggregate methylation sites into a global / CpG / CHG / CHH profile.</summary>
     [McpServerTool(Name = "methylation_profile", Title = "Epigenetics — Methylation Profile", ReadOnly = true)]
-    [Description("Aggregate methylation sites into a global/CpG/CHG/CHH profile of weighted methylation levels (Schultz 2012: Σ methylated reads / Σ reads) with per-position methylation. With nonConversionRate (given, or estimated from unmethylated controlSites as Σ methylated / Σ coverage — methylpy), only sites passing a per-context binomial test (Benjamini-Hochberg FDR) contribute methylated reads (Schultz 2012 Box 1; Lister 2009). subtractNonConversionRate additionally subtracts the rate from every level (Schultz 2012).")]
+    [Description("Aggregate methylation sites into a global/CpG/CHG/CHH profile of weighted methylation levels (Schultz 2012: Σ methylated reads / Σ reads) with per-position methylation. Without a rate the profile is ungated and levelCutoff (required) only sets the descriptive CpG count. With nonConversionRate (given, or estimated from unmethylated controlSites as Σ methylated / Σ coverage — methylpy), only sites passing a per-context binomial test (Benjamini-Hochberg FDR) contribute methylated reads (Schultz 2012 Box 1; Lister 2009). subtractNonConversionRate additionally subtracts the rate from every level (Schultz 2012).")]
     public static MethylationProfileDto MethylationProfile(
         [Description("Methylation sites to aggregate")] IReadOnlyList<MethylationSiteDto> sites,
-        [Description("Background (non-conversion + sequencing error) rate in [0,1]; omit for the ungated weighted level and the descriptive level >= 0.5 CpG count (or give controlSites)")] double? nonConversionRate = null,
+        [Description("Background (non-conversion + sequencing error) rate in [0,1]; omit for the ungated weighted level (then levelCutoff is required) or give controlSites / controlReads")] double? nonConversionRate = null,
         [Description("Benjamini-Hochberg FDR cutoff of the binomial test, in (0,1]; used only with a non-conversion rate (default 0.01)")] double fdr = 0.01,
         [Description("Measured cytosines of an unmethylated control (lambda, chloroplast, ...); the non-conversion rate is Σ methylated reads / Σ coverage. Not together with nonConversionRate")] IReadOnlyList<MethylationSiteDto>? controlSites = null,
         [Description("Subtract the non-conversion rate from every level of the profile (clamped at 0); needs nonConversionRate, controlSites or controlReads; default false")] bool subtractNonConversionRate = false,
         [Description("Reference sequence of an unmethylated control (e.g. lambda); with controlReads, instead of nonConversionRate / controlSites")] string? controlReference = null,
         [Description("Bisulfite reads aligned to controlReference; the rate is Σ methylated / Σ informative calls over both strands")] IReadOnlyList<BisulfiteReadDto>? controlReads = null,
-        [Description("Contexts counted in the control reads: any of CpG, CHG, CHH; default all three")] IReadOnlyList<string>? controlContexts = null)
+        [Description("Contexts counted in the control reads: any of CpG, CHG, CHH; default all three")] IReadOnlyList<string>? controlContexts = null,
+        [Description("Descriptive level cut-off in [0,1] for the CpG count (methylatedCpGSites = CpG sites with level >= levelCutoff) of the ungated profile; REQUIRED when no non-conversion rate / controlSites / controlReads is given (no source defines a default; the binomial gate is the exact method), ignored with a rate")] double? levelCutoff = null)
     {
         ArgumentNullException.ThrowIfNull(sites);
         if (controlSites is { Count: > 0 } && nonConversionRate is not null)
@@ -1284,10 +1285,13 @@ public partial class AnnotationTools
                 controlReads!.Select(r => new EpigeneticsAnalyzer.BisulfiteRead(r.ReadSequence, r.StartPosition, r.ReverseStrand)),
                 controlContexts is { Count: > 0 } ? ParseCytosineContexts(controlContexts, nameof(controlContexts)) : null);
 
+        if (rate is null && levelCutoff is null)
+            throw new ArgumentException("The ungated profile needs levelCutoff (descriptive CpG-count cut-off, no default); or give nonConversionRate, controlSites or controlReads for the binomial gate.", nameof(levelCutoff));
+
         var domainSites = sites.Select(FromDto);
         var profile = rate is { } r
             ? EpigeneticsAnalyzer.GenerateMethylationProfile(domainSites, r, fdr)
-            : EpigeneticsAnalyzer.GenerateMethylationProfile(domainSites);
+            : EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(domainSites, levelCutoff!.Value);
         if (subtractNonConversionRate)
             profile = EpigeneticsAnalyzer.SubtractNonConversionRate(profile, rate!.Value);
         return ToDto(profile);

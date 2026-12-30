@@ -55,6 +55,8 @@ name-drops it but its real subject is **DNA-shaped** annotation. Route by input:
 | ESpritz-D / -N / -X disorder (caller's ESpritz files) | `predict_espritz` / `DisorderPredictor.PredictEspritz` |
 | metapredict disorder domains (IDRs vs folded domains of a score profile or of the metapredict network score) | `predict_disorder_domains` / `DisorderPredictor.PredictDisorderDomains` · `.PredictMetapredictDomains` |
 | metapredict predicted pLDDT (caller's V1 / V2 network) | `predict_plddt` / `DisorderPredictor.PredictPlddt` |
+| FoldIndex (Uversky charge-hydropathy) / IsUnstruct (Ising) disorder | `predict_foldindex`, `predict_isunstruct` / `DisorderPredictor.PredictFoldIndex` · `.PredictIsUnstruct` |
+| metapredict predict_all, percent_disorder, FASTA batch | `predict_metapredict_all`, `percent_disorder`, `predict_disorder_metapredict_fasta`, `predict_plddt_fasta` |
 | MobiDB-lite consensus (8 predictors) and its members | `predict_mobidb_lite_consensus`, `predict_globplot`, `predict_iupred1`, `predict_disembl` / `DisorderPredictor` |
 | Single amino-acid disorder propensity / is-promoting | `disorder_propensity` · `is_disorder_promoting` / `DisorderPredictor.GetDisorderPropensity` · `.IsDisorderPromoting` |
 | Protein low-complexity (SEG) — from the disorder engine | `predict_low_complexity_seg` / `DisorderPredictor.PredictLowComplexityRegions` |

@@ -68,14 +68,14 @@
 
 | ID | Test Case | Description | Expected Outcome | Evidence |
 |----|-----------|-------------|------------------|----------|
-| M1 | Homopolymer ≥ W | 26×Q; every window H=0 ≤ K1 | exactly 1 segment (0, 25), Type "Q-rich" | Source 3 (`s_Entropy`=0), Source 4 |
+| M1 | Homopolymer ≥ W | 26×Q; every window H=0 ≤ K1 | exactly 1 segment (0, 25), Complexity 0 | Source 3 (`s_Entropy`=0), Source 4 |
 | M2 | Max-complexity sequence | all-20 AA ×2 (40 AA); every 12-window has ≥12 distinct, H ≥ log₂12 ≈ 3.585 > K2 | empty | Source 4 max-complexity; H=3.585 |
 | M3 | Four-types window triggers at default | `AAACCCDDDEEE`, H=2.0 ≤ K1=2.2 | exactly 1 segment (0,11) | hand-derived H=2.0 vs K1 |
 | M4 | Four-types window does NOT trigger at strict K1 | same input, K1=0.5; H=2.0 > 0.5 | empty | hand-derived H=2.0 vs strict cutoff |
 | M5 | Two-residue block | 12×A + 12×L; each window H ≤ 1.0 ≤ K1 | 1 merged segment (0, 23) | hand-derived H=1.0 |
-| M6 | Two separated runs | 20×Q + 60-AA diverse spacer + 20×A | (0,19) Q-rich and (80,99) A-rich | `seg -l` |
-| M7 | Dominant-residue label > 50 % | 20×A | Type "A-rich" | dominant-fraction label rule |
-| M8 | X/Y-rich label | 12×A + 12×L | "A/L-rich" | label rule |
+| M6 | Two separated runs | 20×Q + 60-AA diverse spacer + 20×A | (0,19) and (80,99), Complexity 0 each | `seg -l` |
+| M7 | Complexity = segment entropy | 20×A → 0 bits; 12×A + 12×L → 1 bit | Complexity 0 / 1 | Shannon entropy (seg header `complexity=`) |
+| M8 | Complexity equals the `seg -l` header value (R5-A3) | 12 sequences, 30 segments from the compiled ncbi-seg 0.0.20000620 | spans equal, Complexity within 0.005 | `seg -l` header |
 | M9 | Trigger window 4 | `AAACCCDDDEEE` | (0,11) | `seg 4` |
 | M10 | Extension threshold | `PTPPPMPMPQEDEDDDDDEDDE`, K2 2.5 vs 2.2 | (10,21) vs (0,8),(10,21) | `seg -l` |
 | M11 | Trim on real protein | human p53 P04637 | (62,88) | `seg -l` |
@@ -93,7 +93,7 @@
 |----|-----------|-------------|------------------|-------|
 | S1 | minLength filter | 12×Q with minLength=15 | empty (length 12 < 15) | post-filter |
 | S2 | Sequence shorter than W | 6×Q | empty | no full trigger window |
-| S3 | Exactly window length | 12×Q | 1 segment (0, 11), "Q-rich" | single window boundary |
+| S3 | Exactly window length | 12×Q | 1 segment (0, 11), Complexity 0 | single window boundary |
 | S4 | Case-insensitivity | lowercase vs uppercase poly-Q | identical segments | input upper-cased |
 
 ### 4.3 COULD Tests (Nice to have)
@@ -169,7 +169,7 @@
 | M4 | ✅ | Empty at strict K1=0.5 |
 | M5 | ✅ | Merged (0,23), H=1.0 |
 | M6 | ✅ | Two segments, exact boundaries |
-| M7 | ✅ | Type "A-rich" |
+| M7 | ✅ | Complexity 0 / 1 bit |
 | S1 | ✅ | minLength filter |
 | S2 | ✅ | short<W empty |
 | S3 | ✅ | exactly W → (0,11) |
@@ -184,11 +184,11 @@
 
 ## 6. Assumption Register
 
-**Total assumptions:** 1
+**Total assumptions:** 0 (the former region-label assumption was removed, F176)
 
 | # | Assumption | Used In |
 |---|-----------|---------|
-| 1 | Region-type label (`"X-rich"`/`"X/Y-rich"`) is a presentation extension (> 50 % dominant-residue rule) | M1, M7, M8 |
+| 1 | Resolved (F176): the unsourced `"X-rich"` label was replaced by the sourced `Complexity` (seg header entropy) | M1, M7, M8 |
 
 ---
 

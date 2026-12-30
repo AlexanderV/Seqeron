@@ -23,14 +23,14 @@ public class PredictLowComplexitySegTests
     [Test]
     public void PredictLowComplexitySeg_Binding_InvokesSuccessfully()
     {
-        // 26xQ -> one Q-rich low-complexity region spanning [0,25].
+        // 26xQ -> one low-complexity region (entropy 0) spanning [0,25].
         var polyQ = AnalysisTools.PredictLowComplexitySeg(new string('Q', 26)).Items;
         Assert.Multiple(() =>
         {
             Assert.That(polyQ, Has.Length.EqualTo(1));
             Assert.That(polyQ[0].Start, Is.EqualTo(0));
             Assert.That(polyQ[0].End, Is.EqualTo(25));
-            Assert.That(polyQ[0].Type, Is.EqualTo("Q-rich"));
+            Assert.That(polyQ[0].Complexity, Is.EqualTo(0.0).Within(1e-12));
         });
 
         // All 20 amino acids twice -> maximal complexity -> no region.

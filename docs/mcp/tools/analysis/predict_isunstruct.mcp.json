@@ -1,0 +1,111 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_isunstruct",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictIsUnstruct",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.IsUnstruct.cs#L91",
+  "description": "IsUnstruct 2.02 (Lobanov & Galzitskaya 2011): probability that each residue is unstructured from an exact one-dimensional Ising-chain partition function (residue-specific energies, state-change coupling, terminus terms, 171 expression-tag / linker patterns). 'unstructured' is probability > 0.5 as the program's 'U'. patterns: all (default), hisTagOnly, none (program option -use_pattern 2 / 1 / 0).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Protein sequence (whitespace skipped, upper-cased; characters other than the 20 amino acids count as the unknown residue)."
+      },
+      "patterns": {
+        "type": "string",
+        "description": "Pattern option: all (default), hisTagOnly or none.",
+        "default": "all"
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "probabilities": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "inPattern": {
+        "type": "array",
+        "items": {
+          "type": "boolean"
+        }
+      },
+      "unstructured": {
+        "type": "array",
+        "items": {
+          "type": "boolean"
+        }
+      }
+    },
+    "required": [
+      "probabilities",
+      "inPattern",
+      "unstructured"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Unknown patterns: use all, hisTagOnly or none"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Ten residues, all patterns",
+      "input": {
+        "sequence": "MKVLAAGIVG"
+      },
+      "output": {
+        "probabilities": [
+          0.983473918695826,
+          0.9501374848818652,
+          0.9031486169656807,
+          0.8843604195358629,
+          0.8824075487353203,
+          0.8824659906152575,
+          0.8845360139912194,
+          0.885705859207509,
+          0.912203776945029,
+          0.9735936985809831
+        ],
+        "inPattern": [
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ],
+        "unstructured": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true
+        ]
+      }
+    }
+  ]
+}

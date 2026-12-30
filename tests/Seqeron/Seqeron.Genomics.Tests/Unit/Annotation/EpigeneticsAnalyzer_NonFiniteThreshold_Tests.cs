@@ -30,7 +30,7 @@ public class EpigeneticsAnalyzer_NonFiniteThreshold_Tests
     private static readonly Case[] Cases =
     [
         // Bisulfite / methylation profile
-        new("SubtractNonConversionRate", "rate", v => SubtractNonConversionRate(GenerateMethylationProfile(Sites), v)),
+        new("SubtractNonConversionRate", "rate", v => SubtractNonConversionRate(GenerateMethylationProfileByLevel(Sites, 0.5), v)),
         new("GenerateMethylationProfile.nonConversionRate", "nonConversionRate", v => GenerateMethylationProfile(Sites, v)),
         new("GenerateMethylationProfile.fdr", "fdr", v => GenerateMethylationProfile(Sites, 0.0, v)),
         new("SimulateBisulfiteConversion.nonConversionRate", "rate", v => SimulateBisulfiteConversion("ACGCG", new HashSet<int> { 1 }, v, 0.0, 1)),

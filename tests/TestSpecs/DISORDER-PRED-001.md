@@ -229,3 +229,12 @@ Methods: `PredictDisorderDomains(scores, ...)` (= `get_domains` / `predict_disor
 
 Real V1/V2/V3 disorder files and V1/V2 pLDDT files of the PyPI sdist (not committed): domains identical on 15/15, pLDDT max |diff| 1.9e-5 unrounded, 47/4270 rounded values one step apart (Evidence).
 
+
+### R5-A6 / R5-A10 additions (F179-F181)
+
+| ID | Test | Reference value |
+|---|---|---|
+| FI1 | `DisorderPredictor_FoldIndex_Tests`: `SherloccRounding_ReproducesTheFoldIndexBlockOfSherloccPl` x 45 (9 sequences x windows 51 / 21 / 20 / 5 / 1, 1e-12, `na` edges), `Unrounded_StaysWithin...` x 45 (0.0035), closed forms (poly-E, poly-I), window placement (even window), `minimumUnfoldedLength`, guards | `foldindex_sherlocc_oracle.tsv` = unmodified sherlocc.pl FoldIndex block (perl 5.38) |
+| IU1 | `DisorderPredictor_IsUnstruct_Tests`: `MatchesTheCompiledReference` x 33 (11 sequences x pattern options 0/1/2, plp 1e-12, pattern flags exact), oracle exercises patterns and both states, guards / normalisation | `isunstruct_oracle.tsv` = `pred_del.cpp` of IsUnstruct 2.02 compiled from source |
+| MB1 | `DisorderPredictor_MetapredictBatch_Tests`: `PredictAll_...` x 8 (5 networks, 1.1e-4), `PercentDisorder_...` x 108 (1e-9, both modes, thresholds default / 0.3 / 0.7), FASTA x 20 (V1-V3 disorder, V1-V2 pLDDT, sequences exact), the six `InvalidSequenceAction` values and protfasta errors | `metapredict_synth_{all,percent,fasta}_oracle.tsv` = unmodified `metapredict.meta` on the synthetic networks; protfasta 0.1.28 |
+| MM1 | MCP `DisorderMetapredictBatchMcpTests` (8): `predict_foldindex`, `predict_isunstruct`, `predict_metapredict_all`, `percent_disorder`, `predict_disorder_metapredict_fasta`, `predict_plddt_fasta` against the same oracle rows, error mapping (`FormatException` -> `ArgumentException`); contract tests list the six tools |

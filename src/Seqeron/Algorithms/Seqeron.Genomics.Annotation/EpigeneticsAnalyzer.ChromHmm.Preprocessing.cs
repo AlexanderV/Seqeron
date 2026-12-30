@@ -185,7 +185,8 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="options">Options (defaults = ChromHMM's).</param>
     /// <returns>One entry per cell type (ordinal order) and chromosome (table order) with reads.</returns>
     /// <remarks>
-    /// <c>-gzip</c> (compression of the output files) is left to the caller; row splitting (<c>-splitrows -j</c>) is
+    /// <c>-gzip</c> (compression of the output files) is <c>ChromHmmTextFile.ToBytes(gzip: true)</c> /
+    /// <see cref="WriteChromHmmFiles"/> (<c>gzip: true</c>); row splitting (<c>-splitrows -j</c>) is
     /// <see cref="ChromHmmBinarizedChromosome.ToBinaryFiles"/>. ChromHMM keeps the "control present" flag of a chromosome
     /// across cell types; here it is per cell type (identical unless a later cell has reads but no control reads on a
     /// chromosome an earlier cell had control reads on).

@@ -217,7 +217,7 @@ public class EpigeneticsAnalyzer_Bisulfite_Tests
             new MethylationSite(5, MethylationType.CpG, "CG", 0.0, 30),
         };
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.5);
 
         Assert.Multiple(() =>
         {
@@ -243,7 +243,7 @@ public class EpigeneticsAnalyzer_Bisulfite_Tests
             new MethylationSite(5, MethylationType.CpG, "CG", 0.50, 2),
         };
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.5);
 
         Assert.Multiple(() =>
         {
@@ -270,7 +270,7 @@ public class EpigeneticsAnalyzer_Bisulfite_Tests
             new MethylationSite(7, MethylationType.CHG, "CAG", 0.0, 5),
         };
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.5);
 
         Assert.Multiple(() =>
         {
@@ -293,7 +293,7 @@ public class EpigeneticsAnalyzer_Bisulfite_Tests
             new MethylationSite(9, MethylationType.CHH, "CTT", 0.0, 8),
         };
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.5);
 
         Assert.Multiple(() =>
         {
@@ -317,7 +317,7 @@ public class EpigeneticsAnalyzer_Bisulfite_Tests
             new MethylationSite(5, MethylationType.CpG, "CG", 0.80, 100),
         };
 
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(sites);
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(sites, 0.5);
 
         Assert.Multiple(() =>
         {
@@ -334,7 +334,7 @@ public class EpigeneticsAnalyzer_Bisulfite_Tests
     [Test]
     public void GenerateProfile_NoSites_ReturnsZeroProfile()
     {
-        var profile = EpigeneticsAnalyzer.GenerateMethylationProfile(Array.Empty<MethylationSite>());
+        var profile = EpigeneticsAnalyzer.GenerateMethylationProfileByLevel(Array.Empty<MethylationSite>(), 0.5);
 
         Assert.Multiple(() =>
         {

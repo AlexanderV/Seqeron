@@ -50,7 +50,7 @@
         "type": "number",
         "minimum": 0,
         "maximum": 1,
-        "description": "Background (non-conversion + sequencing error) rate; omit for the ungated weighted level and the descriptive level >= 0.5 CpG count"
+        "description": "Background (non-conversion + sequencing error) rate; omit for the ungated weighted level (then levelCutoff is required) or give controlSites / controlReads"
       },
       "fdr": {
         "type": "number",
@@ -156,6 +156,15 @@
           ]
         },
         "default": null
+      },
+      "levelCutoff": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "minimum": 0,
+        "maximum": 1,
+        "description": "Descriptive level cut-off in [0, 1] of the CpG count (methylatedCpGSites = CpG sites with level >= levelCutoff) of the ungated profile; required when no nonConversionRate / controlSites / controlReads is given (no default), ignored otherwise"
       }
     },
     "required": [
@@ -183,7 +192,7 @@
       },
       "methylatedCpGSites": {
         "type": "integer",
-        "description": "CpG sites with level >= 0.5 (descriptive); with nonConversionRate: CpG sites passing the binomial test"
+        "description": "CpG sites with level >= levelCutoff (descriptive); with nonConversionRate: CpG sites passing the binomial test"
       },
       "methylationByPosition": {
         "type": "array",
@@ -258,7 +267,8 @@
             "methylationLevel": 0.5,
             "coverage": 4
           }
-        ]
+        ],
+        "levelCutoff": 0.5
       },
       "output": {
         "globalMethylation": 0.5,
@@ -326,7 +336,8 @@
     {
       "name": "Empty input",
       "input": {
-        "sites": []
+        "sites": [],
+        "levelCutoff": 0.5
       },
       "output": {
         "globalMethylation": 0,

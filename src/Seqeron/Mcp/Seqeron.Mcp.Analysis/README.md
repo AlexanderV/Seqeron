@@ -2,7 +2,7 @@
 
 MCP server — **K-mer, motif, repeat, complexity, RNA-structure and comparative-genomics analysis.**
 
-Exposes **171 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **177 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/analysis/`](../../../../docs/mcp/tools/analysis). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Analysis
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Analysis"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (171)
+## Tools (177)
 
 | Tool | Description |
 |------|-------------|
@@ -190,3 +190,9 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `predict_disembl` | DisEMBL 1.4 hot loops and REM465 scores as run by MobiDB-lite (neural networks + Savitzky-Golay 8, clipped at 0). Needs the caller's DisEMBL source headers russel.h, bfactor.h, missing.h (GPL, not bundled). |
 | `predict_mobidb_lite_consensus` | MobiDB-lite long-disorder consensus: >= 5 of 8 predictors (DisEMBL hot loops and REM465, ESpritz-D/-N/-X, GlobPlot, IUPred long/short) agree, morphology (3), merge of long IDRs, regions >= 20, flavor sub-regions. GlobPlot is always computed; IUPred 1.0 and DisEMBL when their directories are given or the server variables are set; every score vector can be supplied (ESpritz scores must be: closed-source program). Without all eight, force = true is required. |
 | `predict_plddt` | metapredict predict_pLDDT: per-residue predicted AlphaFold2 pLDDT (0-100, 0-1 fraction, or rescaled disorder score) from the caller's V1 / V2 network file (networkPath / SEQERON_METAPREDICT_DATA). |
+| `predict_foldindex` | FoldIndex (Uversky charge-hydropathy) per-residue unfolded-region score, window 51; reproduces sherlocc.pl with sherloccRounding. |
+| `predict_isunstruct` | IsUnstruct 2.02 Ising-model probability that each residue is unstructured (pattern option all / hisTagOnly / none). |
+| `predict_metapredict_all` | metapredict predict_all: disorder V1-V3 and pLDDT V1-V2 of one sequence from the caller's metapredict install (SEQERON_METAPREDICT_DATA). |
+| `percent_disorder` | metapredict percent_disorder: percentage of disordered residues by threshold or by the IDRs of the domain decomposition. |
+| `predict_disorder_metapredict_fasta` | metapredict predict_disorder_fasta: per-residue disorder of every FASTA record (protfasta invalid-sequence handling). |
+| `predict_plddt_fasta` | metapredict predict_pLDDT_fasta: per-residue predicted pLDDT of every FASTA record (protfasta invalid-sequence handling). |

@@ -132,7 +132,7 @@ Top strand (`CT`): C with downstream `G` → CpG (`Z`/`z`); `N`/`X` → unknown 
 ## Assumptions
 
 1. **ASSUMPTION: Per-cytosine level for sequence-only input is 0.** `FindMethylationSites(sequence)` has no bisulfite read data, so each site's `MethylationLevel` and `Coverage` are 0 until measured. This is a representational default (the site is *potentially* methylatable); it is not a claim from the sources that the level is zero. Used only by the sequence-only entry point; methylation values come from `CalculateMethylationFromBisulfite` (out of this unit's scope) or caller-supplied sites.
-2. **ASSUMPTION: "Methylated CpG" summary threshold in the profile (level ≥ 0.5) — single-argument overload only; the `nonConversionRate` overload uses the binomial test.** The `MethylatedCpGSites` count uses a 0.5 binary cutoff. Schultz (2012) recommends a binomial test rather than a fixed fraction cutoff; 0.5 is a descriptive convenience for the count field and does not affect the continuous methylation-level outputs, which follow Schultz (2012) exactly.
+2. **RESOLVED (audit R5-A4, F175): the fractional "methylated CpG" cut-off of the ungated profile is no longer a built-in assumption.** `GenerateMethylationProfileByLevel(sites, levelCutoff)` takes the cut-off as a required parameter (no default); the `nonConversionRate` overload uses the binomial test. Schultz (2012) recommends a binomial test rather than a fixed fraction cut-off and defines no default value (the earlier 0.5 had no source); the cut-off only affects the count field, never the continuous methylation-level outputs, which follow Schultz (2012) exactly.
 
 ---
 

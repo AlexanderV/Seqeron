@@ -982,7 +982,9 @@ public static partial class EpigeneticsAnalyzer
         return line;
     }
 
-    // PeakModel.smooth(window="flat"): moving average over the signal mirrored at both ends.
+    // PeakModel.smooth(window="flat"): moving average over the signal mirrored at both ends (fixed divisor `width`). Distinct from
+    // DisorderPredictor.SmoothIupred (edge-truncated centred mean, divisor = residues inside): different edge rules, and neither
+    // exists in StatisticsHelper / SequenceStatistics (R5-A9.3).
     private static double[] MovingAverage(double[] x, int width)
     {
         var padded = new List<double>(x.Length + 2 * width);

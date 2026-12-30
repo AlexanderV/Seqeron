@@ -1487,7 +1487,7 @@ public static partial class ProteinMotifFinder
     /// SEG complexity of a residue span: Shannon entropy (bits/residue) over its standard residues; other symbols are left
     /// out, as in the SEG state vector. The entropy is the canonical <see cref="SequenceComplexity.ShannonEntropyBits"/>.
     /// </summary>
-    private static double CalculateSegComplexity(ReadOnlySpan<char> residues)
+    internal static double CalculateSegComplexity(ReadOnlySpan<char> residues)
     {
         var counts = new int[MatrixResidues.Length];
         foreach (char residue in residues)

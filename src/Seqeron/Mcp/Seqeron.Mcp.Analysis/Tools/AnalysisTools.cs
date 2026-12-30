@@ -3660,7 +3660,7 @@ public partial class AnalysisTools
     }
 
     [McpServerTool(Name = "predict_low_complexity_seg", Title = "Disorder — SEG Low-Complexity Regions", ReadOnly = true)]
-    [Description("SEG algorithm (Wootton & Federhen 1993/1996, as the original seg program, options -t -m -o) for low-complexity protein regions: trigger K1, extension K2, probability-minimising trim; 0-based inclusive segments. Same algorithm as find_protein_low_complexity_regions with the seg defaults and dominant-residue labels.")]
+    [Description("SEG algorithm (Wootton & Federhen 1993/1996, as the original seg program, options -t -m -o) for low-complexity protein regions: trigger K1, extension K2, probability-minimising trim; 0-based inclusive segments. Each segment carries the Shannon entropy of its composition (bits/residue, the complexity= value of the seg header). Same algorithm and complexity value as find_protein_low_complexity_regions with the seg defaults.")]
     public static PredictLowComplexitySegResult PredictLowComplexitySeg(
         [Description("Protein sequence.")] string sequence,
         [Description("Trigger window length (default 12).")] int triggerWindow = 12,
@@ -3691,7 +3691,7 @@ public partial class AnalysisTools
         };
         var items = DisorderPredictor
             .PredictLowComplexityRegions(sequence, options, minLength)
-            .Select(t => new SegRegionItem(t.Start, t.End, t.Type))
+            .Select(t => new SegRegionItem(t.Start, t.End, t.Complexity))
             .ToArray();
         return new PredictLowComplexitySegResult(items);
     }
@@ -3967,6 +3967,149 @@ public partial class AnalysisTools
         string scale = returnDecimals ? "pLDDT fraction 0-1" : "pLDDT 0-100";
         if (asDisorderScore) scale = "disorder score 0-1";
         return new PlddtResult(DisorderPredictor.PredictPlddt(sequence, network, returnDecimals, asDisorderScore, plddtBase, plddtTop, normalized, roundValues), scale);
+    }
+
+    [McpServerTool(Name = "predict_foldindex", Title = "Disorder — FoldIndex (Uversky charge-hydropathy)", ReadOnly = true)]
+    [Description("FoldIndex (Uversky, Gillespie & Fink 2000; Prilusky et al. 2005) per-residue charge-hydropathy score of the window centred on each residue: 2.785 x <H> - |<R>| - 1.151 with <H> the mean Kyte-Doolittle hydropathy rescaled to 0-1 and <R> the mean net charge at pH 7 (K, R +1; D, E -1); negative = natively unfolded. Default window 51 as the server and Sherlocc; null where the window does not fit. sherloccRounding reproduces sherlocc.pl exactly (three-decimal tables and means).")]
+    public static FoldIndexToolResult PredictFoldIndex(
+        [Description("Protein sequence of the 20 standard amino acids (case-insensitive).")] string sequence,
+        [Description("Window size (default 51); an even window has one more residue on the left of the centre, as Sherlocc.")] int window = 51,
+        [Description("Reproduce sherlocc.pl: hydropathy table, window means and value rounded to three decimals (default false: unrounded formula).")] bool sherloccRounding = false,
+        [Description("Shortest reported unfolded region in residues (default 1; Sherlocc's conservative intervals are longer than 25, i.e. 26).")] int minimumUnfoldedLength = 1)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var result = DisorderPredictor.PredictFoldIndex(sequence, window, sherloccRounding, minimumUnfoldedLength);
+        return new FoldIndexToolResult(result.Window, result.Scores.Select(v => double.IsNaN(v) ? (double?)null : v).ToArray(),
+            result.Unfolded.Select(d => new DisorderSpanItem(d.Start, d.End)).ToArray());
+    }
+
+    [McpServerTool(Name = "predict_isunstruct", Title = "Disorder — IsUnstruct (Ising model)", ReadOnly = true)]
+    [Description("IsUnstruct 2.02 (Lobanov & Galzitskaya 2011): probability that each residue is unstructured from an exact one-dimensional Ising-chain partition function (residue-specific energies, state-change coupling, terminus terms, 171 expression-tag / linker patterns scored as structured-to-be-excluded). 'unstructured' is probability > 0.5 as the program's 'U'. patterns: all (default), hisTagOnly, none (program option -use_pattern 2 / 1 / 0).")]
+    public static IsUnstructToolResult PredictIsUnstruct(
+        [Description("Protein sequence (whitespace skipped, upper-cased; characters other than the 20 amino acids count as the unknown residue).")] string sequence,
+        [Description("Pattern option: all (default), hisTagOnly or none.")] string patterns = "all")
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        var option = patterns?.Trim().ToLowerInvariant() switch
+        {
+            "all" => DisorderPredictor.IsUnstructPatterns.All,
+            "histagonly" => DisorderPredictor.IsUnstructPatterns.HisTagOnly,
+            "none" => DisorderPredictor.IsUnstructPatterns.None,
+            _ => throw new ArgumentException($"Unknown patterns '{patterns}': use all, hisTagOnly or none.", nameof(patterns)),
+        };
+        var r = DisorderPredictor.PredictIsUnstruct(sequence, option);
+        return new IsUnstructToolResult(r.Probabilities, r.InPattern, r.Probabilities.Select(p => p > 0.5).ToArray());
+    }
+
+    [McpServerTool(Name = "predict_metapredict_all", Title = "metapredict — predict_all (V1-V3 disorder + V1-V2 pLDDT)", ReadOnly = true)]
+    [Description("metapredict predict_all: the disorder networks V1, V2 and V3 and the pLDDT regressors V1 and V2 (0-1 fractions) of one sequence in one call, clipped and rounded to 4 decimals in single precision as the reference. Needs the caller's metapredict installation or checkout root (all five network files: backend/networks and backend/ppLDDT/networks; the weights are not bundled).")]
+    public static MetapredictAllToolResult PredictMetapredictAll(
+        [Description("Protein sequence of the 20 standard amino acids (case-insensitive).")] string sequence,
+        [Description("Server-side path to a metapredict install / checkout root (or a directory holding the five network files); default: environment variable " + MetapredictDataVariable + ".")] string? networkPath = null,
+        [Description("Round to 4 decimals as metapredict does (default); false returns full precision.")] bool roundValues = true)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var networks = LoadWithDirectory(networkPath, MetapredictDataVariable, "metapredict networks", nameof(networkPath),
+            DisorderPredictor.MetapredictNetworkSet.LoadFromPath);
+        var r = DisorderPredictor.PredictMetapredictAll(sequence, networks, roundValues);
+        return new MetapredictAllToolResult(r.PlddtV1, r.PlddtV2, r.DisorderV1, r.DisorderV2, r.DisorderV3);
+    }
+
+    [McpServerTool(Name = "percent_disorder", Title = "Disorder — metapredict percent_disorder", ReadOnly = true)]
+    [Description("metapredict percent_disorder: the percentage of residues that are disordered (0-100, rounded to 3 decimals), either the fraction with a (4-decimal rounded) score at or above the threshold (mode 'threshold', default) or the fraction inside the IDRs of the domain decomposition (mode 'disorder_domains'). Default threshold: the network's own (V1 0.42, V2/V3 0.5). Needs the caller's network file (the weights are not bundled).")]
+    public static PercentDisorderToolResult PercentDisorder(
+        [Description("Protein sequence of the 20 standard amino acids (case-insensitive).")] string sequence,
+        [Description("Network generation: V1, V2 or V3 (default).")] string version = "V3",
+        [Description("Server-side path to the network file or directory; default: environment variable " + MetapredictDataVariable + ".")] string? networkPath = null,
+        [Description("Disorder threshold in [0,1]; default: the network's own.")] double? disorderThreshold = null,
+        [Description("'threshold' (default) or 'disorder_domains'.")] string mode = "threshold")
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (!Enum.TryParse<DisorderPredictor.MetapredictVersion>(version?.Trim(), ignoreCase: true, out var v) || !Enum.IsDefined(v))
+            throw new ArgumentException($"Unknown metapredict version '{version}': use V1, V2 or V3.", nameof(version));
+        var m = (mode ?? "").Trim().Replace("_", "").Replace("-", "");
+        if (!Enum.TryParse<DisorderPredictor.PercentDisorderMode>(m, ignoreCase: true, out var pm) || !Enum.IsDefined(pm))
+            throw new ArgumentException($"Unknown mode '{mode}': use 'threshold' or 'disorder_domains'.", nameof(mode));
+
+        var network = LoadWithDirectory(networkPath, MetapredictDataVariable, "metapredict network", nameof(networkPath),
+            p => DisorderPredictor.MetapredictNetwork.LoadFromPath(p, v));
+        double threshold = disorderThreshold ?? network.DefaultThreshold;
+        return new PercentDisorderToolResult(DisorderPredictor.PercentDisorder(sequence, network, threshold, pm), threshold,
+            pm == DisorderPredictor.PercentDisorderMode.Threshold ? "threshold" : "disorder_domains");
+    }
+
+    private static (string Header, string Sequence)[] ReadProteinFastaRecords(string fasta)
+    {
+        if (string.IsNullOrWhiteSpace(fasta))
+            throw new ArgumentException("FASTA text cannot be null or empty", nameof(fasta));
+        return FastaParser.Parse(fasta, new FastaReadOptions { Alphabet = SequenceAlphabet.Any, PreserveCase = true })
+            .Select(r => (r.Header, r.Sequence)).ToArray();
+    }
+
+    private static DisorderPredictor.InvalidSequenceAction ParseInvalidSequenceAction(string? action)
+    {
+        var a = (action ?? "").Trim().Replace("_", "").Replace("-", "");
+        if (!Enum.TryParse<DisorderPredictor.InvalidSequenceAction>(a, ignoreCase: true, out var parsed) || !Enum.IsDefined(parsed))
+            throw new ArgumentException($"Unknown invalidSequenceAction '{action}': use ignore, fail, remove, convert, convert-ignore or convert-remove.", nameof(action));
+        return parsed;
+    }
+
+    private static MetapredictFastaResult FastaResult(IReadOnlyList<DisorderPredictor.MetapredictFastaRecord> records, string scale) =>
+        new(records.Select(r => new MetapredictFastaItem(r.Header, r.Sequence, r.Scores)).ToArray(), scale);
+
+    [McpServerTool(Name = "predict_disorder_metapredict_fasta", Title = "Disorder — metapredict predict_disorder_fasta", ReadOnly = true)]
+    [Description("metapredict predict_disorder_fasta on FASTA text: the per-residue disorder score of every record (header = the whole line after '>'), rounded to 4 decimals as the reference. Non-standard residues are handled as protfasta read_fasta(invalid_sequence_action) does: 'convert' (default) maps B to N, U to C, X to G, Z to Q and deletes '*', '-' and blanks; a duplicate header, an empty record or a residue that stays invalid is an error. Needs the caller's network file (the weights are not bundled).")]
+    public static MetapredictFastaResult PredictDisorderMetapredictFasta(
+        [Description("FASTA text of protein records.")] string fasta,
+        [Description("Network generation: V1, V2 or V3 (default).")] string version = "V3",
+        [Description("Server-side path to the network file or directory; default: environment variable " + MetapredictDataVariable + ".")] string? networkPath = null,
+        [Description("Clip the scores to [0,1] as metapredict does (default).")] bool normalized = true,
+        [Description("protfasta invalid_sequence_action: ignore, fail, remove, convert (default), convert-ignore or convert-remove.")] string invalidSequenceAction = "convert")
+    {
+        var records = ReadProteinFastaRecords(fasta);
+        var action = ParseInvalidSequenceAction(invalidSequenceAction);
+        if (!Enum.TryParse<DisorderPredictor.MetapredictVersion>(version?.Trim(), ignoreCase: true, out var v) || !Enum.IsDefined(v))
+            throw new ArgumentException($"Unknown metapredict version '{version}': use V1, V2 or V3.", nameof(version));
+        var network = LoadWithDirectory(networkPath, MetapredictDataVariable, "metapredict network", nameof(networkPath),
+            p => DisorderPredictor.MetapredictNetwork.LoadFromPath(p, v));
+        try
+        {
+            return FastaResult(DisorderPredictor.PredictMetapredictFasta(records, network, normalized, action), "disorder score 0-1");
+        }
+        catch (FormatException e)
+        {
+            throw new ArgumentException(e.Message, nameof(fasta), e);
+        }
+    }
+
+    [McpServerTool(Name = "predict_plddt_fasta", Title = "pLDDT — metapredict predict_pLDDT_fasta", ReadOnly = true)]
+    [Description("metapredict predict_pLDDT_fasta on FASTA text: the predicted pLDDT (0-100, clipped, rounded to 4 decimals as the reference) of every record (header = the whole line after '>'); non-standard residues as protfasta read_fasta(invalid_sequence_action) (default convert). Needs the caller's pLDDT network file (the weights are not bundled).")]
+    public static MetapredictFastaResult PredictPlddtFasta(
+        [Description("FASTA text of protein records.")] string fasta,
+        [Description("Network generation: V1 or V2 (default).")] string version = "V2",
+        [Description("Server-side path to the network file or directory; default: environment variable " + MetapredictDataVariable + ".")] string? networkPath = null,
+        [Description("protfasta invalid_sequence_action: ignore, fail, remove, convert (default), convert-ignore or convert-remove.")] string invalidSequenceAction = "convert")
+    {
+        var records = ReadProteinFastaRecords(fasta);
+        var action = ParseInvalidSequenceAction(invalidSequenceAction);
+        if (!Enum.TryParse<DisorderPredictor.PlddtVersion>(version?.Trim(), ignoreCase: true, out var v) || !Enum.IsDefined(v))
+            throw new ArgumentException($"Unknown pLDDT network version '{version}': use V1 or V2.", nameof(version));
+        var network = LoadWithDirectory(networkPath, MetapredictDataVariable, "metapredict pLDDT network", nameof(networkPath),
+            p => DisorderPredictor.MetapredictNetwork.LoadFromPath(p, v));
+        try
+        {
+            return FastaResult(DisorderPredictor.PredictPlddtFasta(records, network, action), "pLDDT 0-100");
+        }
+        catch (FormatException e)
+        {
+            throw new ArgumentException(e.Message, nameof(fasta), e);
+        }
     }
 
     [McpServerTool(Name = "predict_espritz", Title = "Disorder — ESpritz (D / N / X)", ReadOnly = true)]
