@@ -317,5 +317,6 @@ levels 1.0 (coverage 10) and 0.0 (coverage 30) give weighted CpG methylation
 
 ## MCP exposure
 
-MCP: `deduplicate_bisulfite_alignments`, `filter_non_converted_reads`, `bismark_bedgraph`, `bismark_cytosine_report`, `merge_methylation_strands`, `methylation_from_bisulfite` (pairs, trimming, quality, cigar), `bisulfite_mbias`, `align_bisulfite_reads`, `methylation_from_bisulfite_reads`, `simulate_bisulfite_conversion`.
+MCP: `deduplicate_bisulfite_alignments`, `bismark_methylation_calls`, `filter_non_converted_reads`, `bismark_methylation_extractor_files`, `bismark_bedgraph`, `bismark_cytosine_report`, `merge_methylation_strands`, `methylation_from_bisulfite` (pairs, trimming, quality, cigar), `bisulfite_mbias`, `align_bisulfite_reads`, `methylation_from_bisulfite_reads`, `simulate_bisulfite_conversion`.
+- **2026-12-30**: Audit R4-A3 (B15) — MCP `bismark_methylation_calls` (XM:Z of reads, pairs or placed reads), `bismark_methylation_extractor_files` (context files; `bismark_bedgraph` accepts them as `callFiles`) and `add_md_tags` (samtools calmd).
 - **2026-12-23**: Audit R2-A5 (B15) — paired-end alignment, gapped paired calling, `--local`, `--non_bs_mm`, `--ambig_bam`, `--un`/`--ambiguous`, `--phred64-quals`, Bowtie 2 search options; MCP paired tools.

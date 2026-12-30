@@ -28,6 +28,17 @@
   </ItemGroup>
 
   <ItemGroup>
+    <!-- Bismark v0.24.2 / samtools calmd oracle files of the library tests, reused by BismarkCallsToolsTests. -->
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\bismark_aligner_genome.fa" Link="TestData\bismark_aligner_genome.fa" LogicalName="bismark_aligner_genome.fa" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\bismark_postalign_reads.fq" Link="TestData\bismark_postalign_reads.fq" LogicalName="bismark_postalign_reads.fq" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\bismark_postalign_reads_1.fq" Link="TestData\bismark_postalign_reads_1.fq" LogicalName="bismark_postalign_reads_1.fq" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\bismark_postalign_reads_2.fq" Link="TestData\bismark_postalign_reads_2.fq" LogicalName="bismark_postalign_reads_2.fq" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\bismark_postalign_xm_oracle.tsv" Link="TestData\bismark_postalign_xm_oracle.tsv" LogicalName="bismark_postalign_xm_oracle.tsv" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\bismark_postalign_bedgraph_oracle.tsv.gz" Link="TestData\bismark_postalign_bedgraph_oracle.tsv.gz" LogicalName="bismark_postalign_bedgraph_oracle.tsv.gz" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\macs3_callvar_oracle.jsonl.gz" Link="TestData\macs3_callvar_oracle.jsonl.gz" LogicalName="macs3_callvar_oracle.jsonl.gz" />
+  </ItemGroup>
+
+  <ItemGroup>
     <!-- DELLY-checked paired-end sample, shared with the library tests -->
     <Compile Include="..\Seqeron.Genomics.Tests\Unit\Annotation\StructuralVariantAnalyzer_DellyCall_Scenario.cs" Link="StructuralVariantAnalyzer_DellyCall_Scenario.cs" />
   </ItemGroup>

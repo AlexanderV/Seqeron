@@ -1,0 +1,105 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_espritz",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictEspritz",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.Espritz.cs#L125",
+  "description": "ESpritz (Walsh et al. 2012) per-residue disorder score: the mean over the ensemble of the flavour (D = DisProt, N = NMR, X = X-ray) of the BRNN 3.01 second-stage disorder probability, with the MobiDB-lite threshold of the flavour (D 0.5072, N 0.3089, X 0.1434) and the per-residue state (score > threshold). Needs the caller's copy of the ESpritz files (MobiDB-lite bin/ESpritz: model_definition/ensembleD|N|X, models, atchley; third-party, not bundled).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Protein sequence (case-insensitive); letters other than the 20 amino acids are encoded as zero vectors."
+      },
+      "flavor": {
+        "type": "string",
+        "description": "Flavour: D (default), N or X.",
+        "default": "D"
+      },
+      "espritzDirectory": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Server-side ESpritz directory; default: environment variable SEQERON_ESPRITZ_DATA."
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "flavor": {
+        "type": "string"
+      },
+      "scores": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "threshold": {
+        "type": "number"
+      },
+      "states": {
+        "type": "array",
+        "items": {
+          "type": "boolean"
+        }
+      }
+    },
+    "required": [
+      "flavor",
+      "scores",
+      "threshold",
+      "states"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Unknown ESpritz flavor: use D, N or X"
+    },
+    {
+      "code": 1001,
+      "message": "ESpritz files are third-party licensed and not bundled: give espritzDirectory or set SEQERON_ESPRITZ_DATA"
+    },
+    {
+      "code": 1001,
+      "message": "ESpritz files not usable under the directory"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three residues (synthetic ESpritz-D ensemble of the test suite)",
+      "input": {
+        "sequence": "MKV",
+        "flavor": "D",
+        "espritzDirectory": "/opt/espritz"
+      },
+      "output": {
+        "flavor": "D",
+        "scores": [
+          0.46260686942992996,
+          0.4759613107100558,
+          0.4572431949850951
+        ],
+        "threshold": 0.5072,
+        "states": [
+          false,
+          false,
+          false
+        ]
+      }
+    }
+  ]
+}

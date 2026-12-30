@@ -14,7 +14,7 @@ Bismark bismark2bedGraph: methylation extractor output to bedGraph and coverage.
 
 ## Description
 
-Bismark bismark2bedGraph: aggregate the calls of bismark_methylation_extractor context files (read name, strand + / -, chromosome, 1-based position, call letter Z/z (CpG), X/x (CHG), H/h (CHH); a first 'Bismark methylation extractor version' line is skipped) per position and write the bedGraph (track line + chromosome, start, end, percent methylation), the .bismark.cov coverage (1-based, + methylated and unmethylated counts) and the zero-based coverage. Only positions with at least cutoff calls are kept. Without cxContext only files whose name starts with CpG are read; chromosomes are written in the script's order (the sorted names of its temporary files, so the order of the files matters).
+Bismark bismark2bedGraph: aggregate the calls of bismark_methylation_extractor context files (read name, strand + / -, chromosome, 1-based position, call letter Z/z (CpG), X/x (CHG), H/h (CHH); a first 'Bismark methylation extractor version' line is skipped) per position and write the bedGraph (track line + chromosome, start, end, percent methylation), the .bismark.cov coverage (1-based, + methylated and unmethylated counts) and the zero-based coverage. Only positions with at least cutoff calls are kept. Without cxContext only files whose name starts with CpG are read; chromosomes are written in the script's order (the sorted names of its temporary files, so the order of the files matters). The aggregated files of bismark_methylation_extractor_files can be passed as callFiles (appended after files).
 
 See also: [bismark_cytosine_report](bismark_cytosine_report.md) (consumes the coverage), [methylation_from_bisulfite_reads](methylation_from_bisulfite_reads.md).
 
@@ -26,9 +26,10 @@ See also: [bismark_cytosine_report](bismark_cytosine_report.md) (consumes the co
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `files` | array | Yes | Context files (name, text lines), in command-line order |
+| `files` | array | Yes | Context files (name, text lines), in command-line order; may be empty when callFiles is given |
 | `cutoff` | integer | No (default 1) | Minimum number of calls at a position (>= 1) |
 | `cxContext` | boolean | No (default false) | Also use the CHG and CHH context files (--CX) |
+| `callFiles` | array or null | No | Already aggregated context files (the files of bismark_methylation_extractor_files), appended after files in this order |
 
 ## Output Schema
 

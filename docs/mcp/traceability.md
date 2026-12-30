@@ -219,6 +219,9 @@
 | filter_non_converted_reads | Annotation | EpigeneticsAnalyzer.FilterNonConversion | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L477 | 0/0 | – | – | Build-Ready |
 | bismark_bedgraph | Annotation | EpigeneticsAnalyzer.ConvertBismarkToBedGraph | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L627 | 0/0 | – | – | Build-Ready |
 | bismark_cytosine_report | Annotation | EpigeneticsAnalyzer.GenerateCytosineReport | Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L172 | 0/0 | – | – | Build-Ready |
+| bismark_methylation_calls | Annotation | EpigeneticsAnalyzer.BismarkMethylationCalls | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L223 | 0/0 | – | – | Build-Ready |
+| bismark_methylation_extractor_files | Annotation | EpigeneticsAnalyzer.ToBismarkCallFiles | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L595 | 0/0 | – | – | Build-Ready |
+| add_md_tags | Annotation | EpigeneticsAnalyzer.AddMdTags | Annotation/EpigeneticsAnalyzer.CallVariants.cs#L432 | 0/0 | – | – | Build-Ready |
 | call_hmmratac | Annotation | EpigeneticsAnalyzer.CallHmmRatac | Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L315 | 0/0 | – | – | Build-Ready |
 | binarize_chromatin_reads | Annotation | EpigeneticsAnalyzer.BinarizeReads | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L186 | 0/0 | – | – | Build-Ready |
 | merge_chromatin_binary | Annotation | EpigeneticsAnalyzer.MergeBinary | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L779 | 0/0 | – | – | Build-Ready |
@@ -461,6 +464,7 @@
 | predict_iupred3_redox | Analysis | DisorderPredictor.PredictIupred3Redox | Analysis/DisorderPredictor.cs#L1806 | 0/0 | – | – | Build-Ready |
 | predict_morfchibi | Analysis | DisorderPredictor.PredictMoRFchibi | Analysis/DisorderPredictor.MoRFchibi.cs#L179 | 0/0 | – | – | Build-Ready |
 | predict_disorder_metapredict | Analysis | DisorderPredictor.PredictMetapredict | Analysis/DisorderPredictor.Metapredict.cs#L233 | 0/0 | – | – | Build-Ready |
+| predict_espritz | Analysis | DisorderPredictor.PredictEspritz | Analysis/DisorderPredictor.Espritz.cs#L125 | 0/0 | – | – | Build-Ready |
 | predict_globplot | Analysis | DisorderPredictor.PredictGlobPlot | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L154 | 0/0 | – | – | Build-Ready |
 | predict_iupred1 | Analysis | DisorderPredictor.PredictIupred1 | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L315 | 0/0 | – | – | Build-Ready |
 | predict_disembl | Analysis | DisorderPredictor.PredictDisEmbl | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L470 | 0/0 | – | – | Build-Ready |

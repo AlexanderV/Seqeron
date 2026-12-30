@@ -146,6 +146,7 @@ Real-file parity (not committed): IUPred 1.0 long/short, GlobPlot, DisEMBL equal
 | E2 | `RealModelFiles_EqualBrnnLibraryDriver` D/N/X (8 sequences each; needs `SEQERON_ESPRITZ_DATA`, otherwise ignored) | same, real model files of MobiDB-lite `bin/ESpritz` |
 | E3 | case folding, non-standard letters = zero vectors, thresholds = `MobiDbLiteStateThresholds`, states, member scores, consensus with library scores, invalid inputs, `LoadFromDirectory` | spec / MobiDB-lite `consensus.py` |
 MCP: `PredictMobiDbLiteConsensus_EspritzDirectory_ComputesTheThreeEspritzTracks` (agreement = votes of the driver scores + GlobPlot). Unconfirmed against the original `disbin` programs: Atchley scale, X/U/B/Z handling, first p53 region (Docker package `tools/review/docker/B15/espritz/`).
+R4-A3 (F156): MCP `predict_espritz` (flavour D/N/X, `espritzDirectory` / `SEQERON_ESPRITZ_DATA`, scores + MobiDB-lite threshold + states): `DisorderEspritzToolTests` (8 tests: 5 oracle sequences x 3 flavours equal to the BRNN 3.01 driver at 1e-9, thresholds, server variable, argument errors) + the stdio contract example.
 
 ## Audit R3-A7 (B15): default `minRegionLength`
 

@@ -182,6 +182,10 @@ All four are the Perl scripts of Bismark v0.24.2 (raw.githubusercontent.com/Feli
 4. **`coverage2cytosine`**: report, `--CX`, `--zero_based`, `--ff`, `--coverage_threshold`, `--nome-seq`, `--gc`, `--merge_CpG`, `--discordance`, `--drach`, context summary; Perl `substr` negative offsets and `sprintf("%.6f")` ties verified on the installed perl 5.38. Oracle `bismark_postalign_cytosine_oracle.tsv.gz` (14 pipeline + 15 edge settings; edge corpus `bismark_postalign_edge_genome.fa`, `bismark_postalign_edge.cov`, `bismark_postalign_edge_clean.cov` with chromosome starts and ends, N, lower case, uncovered / unknown chromosomes, a chromosome in two coverage blocks, a 1/511 tie).
 5. Not opened / not ported: `--split_by_chromosome` and `--gzip` of `coverage2cytosine` change only the file layout; `--counts` of `bismark2bedGraph` is a no-op. No compiled binary was inspected.
 
+### Audit R4-A3 (B15) — MCP reachability of the public methods
+
+No new algorithm and no new source: the Bismark scripts of v0.24.2 and `samtools calmd` (htslib `bam_fillmd1_core`) are those of R3-A5 / R3-A3. The XM:Z strings (`BismarkMethylationCalls`), the extractor context files (`ToBismarkCallFiles`) and the MD tags (`AddMdTags`) had no MCP tool; `bismark_methylation_calls`, `bismark_methylation_extractor_files` and `add_md_tags` expose them, and the MCP tests lock them to the existing oracles (`bismark_postalign_xm_oracle.tsv`, `bismark_postalign_bedgraph_oracle.tsv.gz`, the `md` cases of `macs3_callvar_oracle.jsonl.gz`).
+
 ---
 
 ## Change History
