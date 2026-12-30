@@ -96,6 +96,24 @@ public class EpigeneticsAnalyzer_CallVariants_Tests
         }
     }
 
+    // ------------------------------------------------------------ binary BAM input (audit R6-A1)
+
+    [Test]
+    public void BinaryBamInput_MatchesMacs3_OnEveryOkCase()
+    {
+        // The oracle text of a case is `samtools view -h` of the BAM macs3 callvar read. Written back as a BAM by BamWriter (byte-equal to samtools' content) and
+        // passed as bytes, the same VCF rows must come out (callvar -t x.bam -c y.bam).
+        var cases = CallvarCases(_ => true).Where(c => c.Status == "ok").ToList();
+        Assert.That(cases, Has.Count.GreaterThanOrEqualTo(70));
+        foreach (var c in cases)
+        {
+            byte[] treatment = Seqeron.Genomics.IO.BamWriter.FromSamText(File(c.Treatment!));
+            byte[]? control = c.Control == null ? null : Seqeron.Genomics.IO.BamWriter.FromSamText(File(c.Control));
+            var variants = EpigeneticsAnalyzer.CallVariantsInPeaks(File(c.Peaks!), treatment, control, Options(c.Args));
+            Assert.That(EpigeneticsAnalyzer.FormatVariantsAsVcf(variants, includeHeader: false).TrimEnd('\n'), Is.EqualTo(c.Vcf), c.Id);
+        }
+    }
+
     // ------------------------------------------------------------ datasets with the default options
 
     [Test]

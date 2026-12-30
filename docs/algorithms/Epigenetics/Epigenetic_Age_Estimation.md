@@ -169,6 +169,33 @@ Oracles: biolearn 0.10.1 (linear clocks, GrimAge), the kobor-lab `PedBE.Md` code
 package (`PACEProjector`, preprocessCore 1.68.0) executed on shared deterministic profiles
 (`TestData/Epigenetics/published_clocks_oracle.tsv`); pyaging 0.6.6 agrees to 4e-6.
 
+### 2.10 Remaining catalogue clocks, mitotic clocks, BLUP, AltumAge and GP-age (B15 audit R6-A6 / R6-A5)
+
+Tables: `Data/published_clock_coefficients_r6.csv` and companions (provenance, licences and the sources actually opened in
+`Data/published_clock_coefficients_r6.LICENSE.md`; Evidence sources #31-#41).
+
+- `CalculateFurtherClock(FurtherPublishedClock, ...)` (17 clocks): Bohlin (gestational age, weeks), Knight (cord-blood gestational age, intercept 41.72579759),
+  Lee control / robust / refined robust (placental gestational age), Mayne (placental), Zhang 2017 mortality score (10 CpGs), HRSInCHPhenoAge, Ying AdaptAge / CausAge / DamAge,
+  EpiTOC1 (mean β of the 385 CpGs; `Skip` averages the CpGs present, as the authors' `epiTOC1`), StocH / StocP / StocZ (stochastic clocks), DNAmClockCortical (Horvath anti.trafo,
+  default reference `Ref_DNAm_brain_values`) and DunedinPoAm38 (pace of ageing of a single profile). Intercepts and transforms are those of the biolearn `model_gallery`
+  (Knight and DunedinPoAm38 intercepts replaced by the primary values). Missing CpGs: Sesame blood medians (`GetExtendedClockReferenceMedians`, 450K / EPIC), `Throw`, `Skip`.
+- `CalculateEpiToc2` (Teschendorff 2020): TNSC = 2 · mean over the 163 CpGs of `(β - β0) / (δ (1 - β0))` (`EpiToc2Parameters`; `epiTOC2.R`); `CalculateMiAge` (Youn and Wang 2018): the number of
+  divisions n in [10, 10000] minimising `Σ (c + b^(n-1) d - β)^2` over the 268 CpGs `(b, c, d)` (`MiAgeParameters`; a grid followed by Brent's method to 1e-8; the authors' `meffonym::miage` uses `optim`, agreement tested).
+- `CalculateZhangBlupAges` (Zhang 2019, 319,607 CpGs, intercept 91.15396): the same procedure as `CalculateZhangElasticNetAges` (probe-mean fill, per-sample standardisation
+  over all probes) with the BLUP weights.
+- `CalculateDunedinPoAm38` (cohort): the authors' `PoAmProjector` (quantile normalisation to the model means, `Σ weight · β + intercept`); a sample with too few probes gives `null`.
+- `CalculateAltumAge` (de Lima Camillo 2022): `x = (β - center) / (scale + 1e-8)` over 20,318 CpGs, six blocks of BatchNorm (inference, eps 0.001), linear (20318 -> 32 -> 32 -> 32 -> 32 -> 32 -> 1)
+  and SELU in single precision; the weights are read by the `TorchCheckpoint` reader of the Analysis assembly. Missing CpGs: Sesame medians (biolearn default), the training centres
+  (`GetAltumAgeCenters`, biolearn `altumage_center`) or `Skip` (biolearn `none`: missing = 0).
+- `CalculateGpAge(GpAgeModel, ...)` (Varshavsky 2023, models 10 / 30 / 71 / a / b / c with 10 / 30 / 71 / 18 / 32 / 21 CpGs): the posterior mean of the published Gaussian-process regression,
+  `variance · Σ_i exp(-||x - x_i||^2 / (2 l^2)) · alpha_i`, alpha = (K + (noise + 1e-8) I)^-1 Y precomputed from the published training data (8,085 or 8,337 profiles) and hyper-parameters.
+  `Skip` takes the training mean of a missing CpG.
+
+Not offered: OrganAge (plasma-protein input, not CpGs; BLOCKED, B15.md F237), Bocklandt 2011 and Garagnani 2012 (the biolearn tables are 1-CpG placeholders; BLOCKED).
+Oracles: the unmodified biolearn 0.10.1 `ModelGallery` (torch float32 for AltumAge), the authors' R code (`epiTOC1.R`, `epiTOC2.R`, `miage.r`, `pred.R`, `PoAmProjector.R`, `CorticalClock.r`) and the GPy
+prediction formula; tests `EpigeneticsAnalyzer_PublishedClocksR6_Tests`, `EpigeneticsAnalyzer_AltumAgeGpAge_Tests`. The CpG tables of Bohlin, Lee, Mayne, HRSInCHPhenoAge, Ying and Stoc* are the
+biolearn CSVs, cross-checked equal to the pyaging weights (3.6e-6); their primary supplements were not reachable.
+
 ## 3. Contract
 
 ### 3.1 Inputs and Parameters

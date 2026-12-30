@@ -216,6 +216,18 @@ var dmrs = EpigeneticsAnalyzer.FindDMRs(control, treatment).ToList();
 4. methylKit `calculateDiffMeth` reference manual (Fisher's exact test applied when one sample per group) and source `R/diffMeth.R` (`fast.fisher`, `p.adjusted`, `SLIMfunc`, `meth.diff`), `R/regionalize.R` (`tileMethylCounts`, `regionCounts`), methylKit 1.40.0 (Bioconductor source tarball). al2na/methylKit. https://github.com/al2na/methylKit/blob/master/man/calculateDiffMeth-methods.Rd
 5. Wang H-Q, Tuominen LK, Tsai C-J. 2011. SLIM: a sliding linear model for estimating the proportion of true null hypotheses in datasets with dependence structures. Bioinformatics 27(2):225–231. https://doi.org/10.1093/bioinformatics/btq650
 
+## methylKit sample QC and segmentation (B15 audit R6-A6)
+
+Beyond `calculateDiffMeth`, the unit offers the methylKit functions on the united methylation object (all in `EpigeneticsAnalyzer.MethylationQc.cs` / `.MethylationSegmentation.cs`; oracle: real methylKit 1.28.0 in R 4.3.3, Evidence 2026-12-30):
+
+- `PercentMethylation` (`percMethylation`: `100 * numCs / (numCs + numTs)`, NaN at coverage 0, row ids `chr.start.end`), `GetCorrelation` (`getCorrelation`: Pearson, Kendall tau-b via `StatisticsHelper.KendallTauB`, Spearman; pairwise complete observations).
+- `DiffMethPerChromosome` (`diffMethPerChr`: hyper = `qvalue < cutoff and meth.diff >= cutoff`, hypo symmetric; percentage relative to all sites of the chromosome; whole object: all rows).
+- `ClusterSamples` (`clusterSamples`: standard-deviation filter, distance `correlation` (1 - |r|) or R `dist` methods, `RHierarchicalClustering` = R `hclust` incl. `ward` = `ward.D`) and `PcaSamples` (`PCASamples`: `prcomp` through `PrincipalComponents` with `scale` / `center` / `transpose`; sdev, importance, rotation, scores).
+- `MethSeg` / `MethSegRaw` / `MethSegDiff` (`methSeg`): `FastSegmentation` (fastseg `segmentGeneral` types 1 and 2, `eps = 0` as `fastseg()` passes it), then `UnivariateMclust` (mclust `Mclust`, G = 1..9, models E / V, BIC) of the segment means for `seg.group`, optional `join.neighbours`; `MethSegToBed` (`methSeg2bed`: rtracklayer BED with the gray - green - darkgreen colour ramp).
+  Documented limits: more than 2000 segments need `MclustSubset` (R draws a random subset), R's second clustering after joining only feeds plots, chromosomes are processed in ordinal order.
+
+MCP: `percent_methylation`, `methylation_correlation`, `diff_meth_per_chromosome`, `cluster_methylation_samples`, `pca_methylation_samples`, `methylation_segmentation`, `methylation_segments_bed`.
+
 ## MCP exposure
 
 MCP: `annotate_dmrs`, `fisher_exact_test` (besides `find_dmrs`, whose `minCoverage`, `lowCoveragePercentile`, `maxCoverage`, `highCoveragePercentile`, `normalizeCoverage` parameters wire the pre-processing), `filter_methylation_by_coverage`, `normalize_methylation_coverage`.

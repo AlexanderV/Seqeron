@@ -6,23 +6,25 @@
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.ParseBedReads",
   "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.Parsers.cs#L40",
-  "description": "Parse alignment text the way macs3 callpeak -f reads it: BED (+/- strand, 5' end), BEDPE (fragments, first three columns), SAM text (flag filter, CIGAR-aware reverse 5' end, reference-name .fa suffix cut), ELAND (unique U0/U1/U2 lines), ELANDMULTI (unique hits of eland_multi lines), ELANDEXPORT (export alignment columns), BOWTIE (Bowtie 1 default output) or BAMPE (paired-end fragments from SAM text records: the MACS3 BAMPE rule min(POS, PNEXT) .. + |TLEN| for first mates of proper pairs). Returns call_peaks intervals, the tag size MACS3 derives (mean read length of the first 10 reads/lines; mean fragment length for BEDPE/BAMPE) and whether the intervals are fragments (pass that as pairedEnd). Binary BAM is not parsed here.",
+  "description": "Parse alignment text the way macs3 callpeak -f reads it: BED (+/- strand, 5' end), BEDPE (fragments, first three columns), SAM text (flag filter, CIGAR-aware reverse 5' end, reference-name .fa suffix cut), ELAND (unique U0/U1/U2 lines), ELANDMULTI (unique hits of eland_multi lines), ELANDEXPORT (export alignment columns), BOWTIE (Bowtie 1 default output) or BAMPE (paired-end fragments: the MACS3 BAMPE rule min(POS, PNEXT) .. + |TLEN| for first mates of proper pairs, from SAM text records or, with bamBase64, from a binary BAM file) or BAM (binary single-end BAM given as base64 in bamBase64: macs3 callpeak -f BAM, flag filter 4/256/512/2048 and paired-read rules, reverse 5' end past the CIGAR M/D/N/=/X, reference names kept as they are, tag size = mean l_seq of the first 10 records). Returns call_peaks intervals, the tag size MACS3 derives (mean read length of the first 10 reads/lines; mean fragment length for BEDPE/BAMPE) and whether the intervals are fragments (pass that as pairedEnd). Binary input is decoded by the BAM reader of the IO library (equal to samtools view); verified against macs3 3.1.0 callpeak / filterdup on BAM files.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "text": {
-        "description": "File text (in the given format; for BAMPE the SAM text of a paired-end BAM)",
-        "type": "string"
+        "description": "File text (in the given format; for BAMPE without bamBase64 the SAM text of a paired-end BAM); ignored for BAM and for BAMPE with bamBase64",
+        "type": "string",
+        "default": ""
       },
       "format": {
-        "description": "Format: BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT, BOWTIE or BAMPE (SAM text)",
+        "description": "Format: BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT, BOWTIE, BAM (binary, needs bamBase64) or BAMPE (SAM text, or binary with bamBase64)",
         "type": "string",
         "default": "BED"
+      },
+      "bamBase64": {
+        "description": "The BAM file bytes as base64 (formats BAM and BAMPE)",
+        "type": "string"
       }
-    },
-    "required": [
-      "text"
-    ]
+    }
   },
   "outputSchema": {
     "type": "object",
@@ -61,11 +63,11 @@
   "errors": [
     {
       "code": 1001,
-      "message": "text is empty or has no reads"
+      "message": "text is empty or has no reads; BAM without bamBase64"
     },
     {
       "code": 1003,
-      "message": "Malformed line, strand or unknown format"
+      "message": "Malformed line, strand, BAM bytes or unknown format"
     }
   ],
   "examples": [

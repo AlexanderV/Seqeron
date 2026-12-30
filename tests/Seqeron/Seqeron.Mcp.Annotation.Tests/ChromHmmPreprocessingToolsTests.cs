@@ -212,4 +212,16 @@ public class ChromHmmPreprocessingToolsTests
         });
         Assert.Throws<ArgumentException>(() => AnnotationTools.LoadChromatinBinaryFiles([new("notes.txt", "x")]));
     }
+
+    [Test]
+    public void BinarizeChromatinReads_Bam_ReadsBinaryFilesLikeTheSamText()
+    {
+        const string sam = "@SQ\tSN:c\tLN:1000\nq1\t0\tc\t301\t60\t36M\t*\t0\t0\tACGTACGTACGTACGTACGTACGTACGTACGTACGT\t" + "IIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIIII" + "\n";
+        var bam = new ChromatinTextFileDto("r.bam", "", Convert.ToBase64String(Seqeron.Genomics.IO.BamWriter.FromSamText(sam)));
+        var fromBam = AnnotationTools.BinarizeChromatinReads(Chromosome, "x\tK\tr.bam\n", [bam], "bam");
+        var fromSam = AnnotationTools.BinarizeChromatinReads(Chromosome, "x\tK\tr.sam\n", [new("r.sam", sam)], "sam");
+        Assert.That(fromBam.Chromosomes.Single().Signal!.Select(r => r[0]), Is.EqualTo(new[] { 0, 0, 1, 0, 0 }));
+        Assert.That(fromBam.Chromosomes.Single().Signal, Is.EqualTo(fromSam.Chromosomes.Single().Signal));
+        Assert.That(fromBam.Chromosomes.Single().Binary, Is.EqualTo(fromSam.Chromosomes.Single().Binary));
+    }
 }

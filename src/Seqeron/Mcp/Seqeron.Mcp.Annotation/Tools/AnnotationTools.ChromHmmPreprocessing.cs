@@ -47,12 +47,12 @@ public partial class AnnotationTools
 {
     /// <summary>ChromHMM BinarizeBed / BinarizeBam.</summary>
     [McpServerTool(Name = "binarize_chromatin_reads", Title = "Epigenetics — Binarize Aligned Reads for ChromHMM", ReadOnly = true)]
-    [Description("ChromHMM BinarizeBed / BinarizeBam (v1.28): bins aligned reads (BED text, or SAM text with format 'sam') and calls a mark present when the bin read count reaches the Poisson threshold (tail probability p, lambda = mean count, or the control-scaled local mean), reproducing ChromHMM.jar byte for byte. Input: the chromosome-length table, the cell-mark-file table text (cell TAB mark TAB file [TAB controlfile]) and the files (name, text). Returns, per cell type and chromosome, the 0/1/2 matrix (2 = mark without data), the read counts and the control counts.")]
+    [Description("ChromHMM BinarizeBed / BinarizeBam (v1.28): bins aligned reads (BED text, SAM text with format 'sam', or binary BAM files with format 'bam': each file gives its bytes as base64 and is processed as the SAM text samtools view -h prints for it) and calls a mark present when the bin read count reaches the Poisson threshold (tail probability p, lambda = mean count, or the control-scaled local mean), reproducing ChromHMM.jar byte for byte. Input: the chromosome-length table, the cell-mark-file table text (cell TAB mark TAB file [TAB controlfile]) and the files (name, text). Returns, per cell type and chromosome, the 0/1/2 matrix (2 = mark without data), the read counts and the control counts.")]
     public static BinarizeChromatinReadsResult BinarizeChromatinReads(
         [Description("Chromosome-length table")] IReadOnlyList<ChromatinChromosomeLengthDto> chromosomeLengths,
         [Description("Cell-mark-file table text: cell, mark, read file, optional control file (tab separated)")] string cellMarkTable,
-        [Description("The read and control files named in the table")] IReadOnlyList<ChromatinTextFileDto> files,
-        [Description("'bed' (default) or 'sam'")] string format = "bed",
+        [Description("The read and control files named in the table (text; with format 'bam' the BAM bytes as base64)")] IReadOnlyList<ChromatinTextFileDto> files,
+        [Description("'bed' (default), 'sam' (SAM text) or 'bam' (binary BAM files given as base64)")] string format = "bed",
         [Description("Bin size (-b)")] int binSize = 200,
         [Description("Shift of the 5' end (-n); default 100")] int? shift = null,
         [Description("Use the read/interval centre (-center)")] bool center = false,
@@ -78,7 +78,8 @@ public partial class AnnotationTools
     {
         ArgumentNullException.ThrowIfNull(chromosomeLengths);
         ArgumentNullException.ThrowIfNull(files);
-        var readFormat = ParseDmrChoice(format, nameof(format),
+        bool bam = string.Equals(format, "bam", StringComparison.OrdinalIgnoreCase);
+        var readFormat = bam ? EpigeneticsAnalyzer.ChromHmmReadFormat.Sam : ParseDmrChoice(format, nameof(format),
             ("bed", EpigeneticsAnalyzer.ChromHmmReadFormat.Bed), ("sam", EpigeneticsAnalyzer.ChromHmmReadFormat.Sam));
         var options = new EpigeneticsAnalyzer.ChromHmmBinarizeReadsOptions
         {
@@ -89,9 +90,10 @@ public partial class AnnotationTools
             SplitColumnsIndex = splitColumnsIndex, SplitColumnsSize = splitColumnsSize, PeaksRowSplitIndex = peaksRowSplitIndex,
             SplitRowsBins = splitRowsBins > 0 ? splitRowsBins : new EpigeneticsAnalyzer.ChromHmmBinarizeReadsOptions().SplitRowsBins
         };
-        var result = EpigeneticsAnalyzer.BinarizeReads(
-            readFormat, chromosomeLengths.Select(c => new EpigeneticsAnalyzer.ChromHmmChromosomeLength(c.Chromosome, c.Length)).ToList(),
-            cellMarkTable, ToFileMap(files, nameof(files)), options);
+        var lengths = chromosomeLengths.Select(c => new EpigeneticsAnalyzer.ChromHmmChromosomeLength(c.Chromosome, c.Length)).ToList();
+        var result = bam
+            ? EpigeneticsAnalyzer.BinarizeBam(lengths, cellMarkTable, ToBamFileMap(files, nameof(files)), options)
+            : EpigeneticsAnalyzer.BinarizeReads(readFormat, lengths, cellMarkTable, ToFileMap(files, nameof(files)), options);
         return new BinarizeChromatinReadsResult(result.Select(r => new ChromatinBinarizedChromosomeDto(
             r.Cell, r.Chromosome, r.Marks, r.Binary, r.Signal, r.ControlSignal,
             ToFileDtos(r.ToBinaryFiles(splitRowsBins), gzip))).ToList());
@@ -195,6 +197,20 @@ public partial class AnnotationTools
             // a gzip file (name ending in .gz) arrives as base64 bytes and is decompressed as the jar reads it; without Base64 the text is taken as it is
             string text = f.Base64 is null ? f.Text : EpigeneticsAnalyzer.ReadChromHmmText(f.Name, Convert.FromBase64String(f.Base64));
             if (!map.TryAdd(f.Name, text))
+                throw new ArgumentException($"The file name '{f.Name}' occurs twice.", parameter);
+        }
+
+        return map;
+    }
+
+    private static Dictionary<string, byte[]> ToBamFileMap(IReadOnlyList<ChromatinTextFileDto> files, string parameter)
+    {
+        var map = new Dictionary<string, byte[]>(StringComparer.Ordinal);
+        foreach (var f in files)
+        {
+            if (f.Base64 is null)
+                throw new ArgumentException($"The BAM file '{f.Name}' needs its bytes as base64 (the Base64 field).", parameter);
+            if (!map.TryAdd(f.Name, Convert.FromBase64String(f.Base64)))
                 throw new ArgumentException($"The file name '{f.Name}' occurs twice.", parameter);
         }
 

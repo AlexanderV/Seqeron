@@ -1,6 +1,6 @@
 # binarize_chromatin_reads
 
-ChromHMM BinarizeBed / BinarizeBam (v1.28) on inline BED or SAM text.
+ChromHMM BinarizeBed / BinarizeBam (v1.28) on inline BED or SAM text or binary BAM files (base64).
 
 ## Overview
 
@@ -14,7 +14,7 @@ ChromHMM BinarizeBed / BinarizeBam (v1.28) on inline BED or SAM text.
 
 ## Description
 
-ChromHMM BinarizeBed / BinarizeBam (v1.28): bins aligned reads (BED, or SAM text with format "sam") and calls a mark present when the bin read count reaches the Poisson threshold (lambda = mean count, or the control-scaled local mean), byte-equal to ChromHMM.jar. Returns, per cell type and chromosome, the 0/1/2 matrix (2 = mark without data), read counts, control counts and the binarized files.
+ChromHMM BinarizeBed / BinarizeBam (v1.28): bins aligned reads (BED, SAM text with format "sam", or binary BAM files with format "bam", each given as base64 and processed as the SAM text `samtools view -h` prints for it, `BamReader`; the jar scenarios of the 12 SAM runs give the same files from BAM input) and calls a mark present when the bin read count reaches the Poisson threshold (lambda = mean count, or the control-scaled local mean), byte-equal to ChromHMM.jar. Returns, per cell type and chromosome, the 0/1/2 matrix (2 = mark without data), read counts, control counts and the binarized files.
 
 ## Core Documentation Reference
 
@@ -27,8 +27,8 @@ ChromHMM BinarizeBed / BinarizeBam (v1.28): bins aligned reads (BED, or SAM text
 |-----------|------|----------|-------------|
 | `chromosomeLengths` | array | Yes | Chromosome-length table: {chromosome, length} |
 | `cellMarkTable` | string | Yes | Cell-mark-file table text: cell, mark, read file, optional control file (tab separated) |
-| `files` | array | Yes | Named files: {name, text} or, for a name ending in .gz, {name, base64} with the gzip bytes (read as the jar reads a .gz file) |
-| `format` | string | No | bed (default) or sam |
+| `files` | array | Yes | Named files: {name, text} or, for a name ending in .gz, {name, base64} with the gzip bytes (read as the jar reads a .gz file); with format `bam` every file is {name, base64} with the BAM bytes |
+| `format` | string | No | bed (default), sam (SAM text) or bam (binary BAM files given as base64) |
 | `binSize` | integer | No | -b, default 200 |
 | `shift` | integer | No | -n, default 100 |
 | `center` | boolean | No | -center |

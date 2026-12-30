@@ -153,6 +153,38 @@ public static partial class EpigeneticsAnalyzer
         return lines;
     }
 
+    /// <summary>
+    /// The BAM file <c>bismark --bam</c> writes (<c>samtools view -bSh</c> over the SAM of <see cref="FormatBismarkSam(BisulfiteGenome, IReadOnlyList{BisulfiteReadAlignment}, BismarkSamOptions?)"/>):
+    /// the same records and header, binary-encoded by <see cref="BamWriter"/>. The uncompressed content equals what samtools makes of the SAM text; the compressed bytes depend on the deflate implementation.
+    /// </summary>
+    /// <param name="genome">The genome the reads were aligned to.</param>
+    /// <param name="alignments">Alignments from <see cref="AlignBisulfiteReads"/>.</param>
+    /// <param name="options">SAM options; <c>null</c> = defaults. <see cref="BismarkSamOptions.NoHeader"/> is refused: a BAM needs the <c>@SQ</c> lines (samtools fails the same way).</param>
+    /// <param name="level">The deflate level of the BGZF blocks.</param>
+    /// <exception cref="ArgumentException">The options ask for no header.</exception>
+    public static byte[] FormatBismarkBam(
+        BisulfiteGenome genome, IReadOnlyList<BisulfiteReadAlignment> alignments, BismarkSamOptions? options = null,
+        System.IO.Compression.CompressionLevel level = System.IO.Compression.CompressionLevel.Optimal)
+    {
+        RequireBamHeader(options);
+        return BamWriter.FromSamLines(FormatBismarkSam(genome, alignments, options), level);
+    }
+
+    /// <summary>The paired-end form of <see cref="FormatBismarkBam(BisulfiteGenome, IReadOnlyList{BisulfiteReadAlignment}, BismarkSamOptions?, System.IO.Compression.CompressionLevel)"/>.</summary>
+    public static byte[] FormatBismarkBam(
+        BisulfiteGenome genome, IReadOnlyList<BisulfitePairAlignment> alignments, BismarkSamOptions? options = null,
+        System.IO.Compression.CompressionLevel level = System.IO.Compression.CompressionLevel.Optimal)
+    {
+        RequireBamHeader(options);
+        return BamWriter.FromSamLines(FormatBismarkSam(genome, alignments, options), level);
+    }
+
+    private static void RequireBamHeader(BismarkSamOptions? options)
+    {
+        if (options?.NoHeader == true)
+            throw new ArgumentException("A BAM file needs its header: --sam-no-hd cannot be combined with --bam.", nameof(options));
+    }
+
     private static (string Id, string Sample) ResolveReadGroup(BismarkSamOptions options)
     {
         if (options.ReadGroupSample is not null && options.ReadGroupId is null)

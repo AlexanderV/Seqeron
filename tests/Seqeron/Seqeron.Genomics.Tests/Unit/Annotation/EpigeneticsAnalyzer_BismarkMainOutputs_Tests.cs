@@ -194,6 +194,43 @@ public class EpigeneticsAnalyzer_BismarkMainOutputs_Tests
         Assert.That(diffs, Is.Empty, $"{run}: {diffs.Count} of {expected.Count} lines differ\n" + string.Join("\n", diffs.Take(5)));
     }
 
+    // R6-A1: `bismark --bam` = samtools view -bSh over the SAM. The oracle BAMs are what samtools 1.19.2 made of the real bismark SAM text (TestData/Bam/bam_samtools_oracle.jsonl.gz).
+    public static IEnumerable<string> BamRuns() => AllRuns().Where(r => !r.EndsWith("_nohd", StringComparison.Ordinal));
+
+    private static byte[] SamtoolsBam(string run) => Convert.FromBase64String(
+        Helpers.OracleData.ReadRows("bam_samtools_oracle.jsonl").Single(r => r.GetProperty("name").GetString() == "bismark_" + run).GetProperty("bam").GetString()!);
+
+    private static byte[] Decompressed(byte[] bgzf)
+    {
+        using var reader = new Seqeron.Genomics.IO.BgzfReader(new MemoryStream(bgzf));
+        using var output = new MemoryStream();
+        reader.CopyTo(output);
+        return output.ToArray();
+    }
+
+    [TestCaseSource(nameof(BamRuns))]
+    public void FormatBismarkBam_EqualsSamtoolsBamOfTheBismarkSam(string run)
+    {
+        var (alignment, sam, paired) = Run(run);
+        byte[] bam = paired
+            ? EpigeneticsAnalyzer.FormatBismarkBam(Genome(), EpigeneticsAnalyzer.AlignBisulfiteReadPairs(Genome(), Pairs(), alignment), sam)
+            : EpigeneticsAnalyzer.FormatBismarkBam(Genome(), EpigeneticsAnalyzer.AlignBisulfiteReads(Genome(), Reads(), alignment), sam);
+        byte[] expected = SamtoolsBam(run);
+        Assert.Multiple(() =>
+        {
+            Assert.That(Decompressed(bam), Is.EqualTo(Decompressed(expected)), $"{run}: BAM content");
+            Assert.That(Seqeron.Genomics.IO.BamReader.Read(expected).ToSamLines(), Is.EqualTo(Oracle()[(run, "sam")]), $"{run}: samtools BAM decodes to the bismark SAM");
+        });
+    }
+
+    [Test]
+    public void FormatBismarkBam_WithoutAHeader_IsRefused()
+    {
+        var (alignment, sam, _) = Run("se_d_nohd");
+        var alignments = EpigeneticsAnalyzer.AlignBisulfiteReads(Genome(), Reads(), alignment);
+        Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.FormatBismarkBam(Genome(), alignments, sam));
+    }
+
     [TestCaseSource(nameof(AllRuns))]
     public void AlignmentReport_EqualsBismark_LineByLine(string run)
     {

@@ -29,6 +29,8 @@
 
   <ItemGroup>
     <InternalsVisibleTo Include="Seqeron.Genomics.Tests" />
+    <!-- AltumAge (Annotation) reads its PyTorch state dict with TorchCheckpoint (B15 R6-A5.4). -->
+    <InternalsVisibleTo Include="Seqeron.Genomics.Annotation" />
   </ItemGroup>
 
   <!-- Turner 1999 parameters: ViennaRNA's rna_turner1999.par, under the ViennaRNA licence, NOT MIT (RNA-STRUCT-001).

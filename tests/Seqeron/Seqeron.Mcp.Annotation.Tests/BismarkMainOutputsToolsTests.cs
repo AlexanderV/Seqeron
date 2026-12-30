@@ -201,4 +201,15 @@ public class BismarkMainOutputsToolsTests
         Assert.Throws<ArgumentException>(() => AnnotationTools.FormatBismarkSam(Genome(), reads: Reads(), pairs: Pairs()));
         Assert.Throws<ArgumentException>(() => AnnotationTools.BismarkAlignmentReport(Genome()));
     }
+
+    [Test]
+    public void FormatBismarkSam_Bam_ReturnsTheBinaryFileOfTheSameRecords()
+    {
+        var result = AnnotationTools.FormatBismarkSam(Genome(), reads: Reads(), library: "NonDirectional", commandLine: "x", bam: true);
+        Assert.That(result.BamBase64, Is.Not.Null);
+        var decoded = Seqeron.Genomics.IO.BamReader.Read(Convert.FromBase64String(result.BamBase64!));
+        Assert.That(decoded.ToSamLines(), Is.EqualTo(result.Lines));
+        Assert.That(AnnotationTools.FormatBismarkSam(Genome(), reads: Reads(), library: "NonDirectional", commandLine: "x").BamBase64, Is.Null);
+        Assert.Throws<ArgumentException>(() => AnnotationTools.FormatBismarkSam(Genome(), reads: Reads(), library: "NonDirectional", noHeader: true, bam: true));
+    }
 }

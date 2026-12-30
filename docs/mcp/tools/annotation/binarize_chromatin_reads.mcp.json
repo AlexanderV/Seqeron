@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.BinarizeReads",
   "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L194",
-  "description": "ChromHMM BinarizeBed / BinarizeBam (v1.28): bins aligned reads (BED, or SAM text with format \"sam\") and calls a mark present when the bin read count reaches the Poisson threshold (lambda = mean count, or the control-scaled local mean), byte-equal to ChromHMM.jar. Returns, per cell type and chromosome, the 0/1/2 matrix (2 = mark without data), read counts, control counts and the binarized files. Files named in the table may be gzip compressed: a name ending in .gz is read as the jar reads it (send its bytes as base64 in the file's base64 member); gzip returns the binary files under their .gz names with the gzip bytes as base64 (-gzip).",
+  "description": "ChromHMM BinarizeBed / BinarizeBam (v1.28): bins aligned reads (BED text, SAM text with format 'sam', or binary BAM files with format 'bam': each file gives its bytes as base64 and is processed as the SAM text samtools view -h prints for it) and calls a mark present when the bin read count reaches the Poisson threshold (tail probability p, lambda = mean count, or the control-scaled local mean), reproducing ChromHMM.jar byte for byte. Input: the chromosome-length table, the cell-mark-file table text (cell TAB mark TAB file [TAB controlfile]) and the files (name, text). Returns, per cell type and chromosome, the 0/1/2 matrix (2 = mark without data), the read counts and the control counts.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -20,11 +20,11 @@
       },
       "files": {
         "type": "array",
-        "description": "Named files: {name, text} or, for a name ending in .gz, {name, base64} with the gzip bytes"
+        "description": "Named files: {name, text} or, for a name ending in .gz, {name, base64} with the gzip bytes; with format 'bam' every file is {name, base64} with the BAM bytes"
       },
       "format": {
         "type": "string",
-        "description": "bed (default) or sam"
+        "description": "bed (default), sam (SAM text) or bam (binary BAM files given as base64)"
       },
       "binSize": {
         "type": "integer",

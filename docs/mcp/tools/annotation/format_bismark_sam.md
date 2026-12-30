@@ -1,6 +1,6 @@
 # format_bismark_sam
 
-The SAM output of bismark (v0.24.2): NM, MD, XM, XR, XG, XA/XB, RG, YS tags, FLAG 0/16 or 99/147/163/83, header.
+The SAM output of bismark (v0.24.2): NM, MD, XM, XR, XG, XA/XB, RG, YS tags, FLAG 0/16 or 99/147/163/83, header; optionally as the BAM of `bismark --bam`.
 
 ## Overview
 
@@ -58,15 +58,17 @@ The SAM text bismark --bowtie2 --sam (v0.24.2) writes: the reads (or pairs) are 
 | Field | Type | Description |
 |-------|------|-------------|
 | `lines` | array |  |
+| `bamBase64` | string | The BAM file `bismark --bam` writes (`samtools view -bSh` of the SAM), base64; only with `bam`. Its uncompressed content equals `samtools view -b` of the SAM text on the 15 real bismark runs of the oracle; the compressed bytes depend on the deflate level |
 
 ## Errors
 
 | Code | Message |
 |------|---------|
-| 1003 | Give exactly one of reads or pairs |
+| 1003 | Give exactly one of reads or pairs; bam together with noHeader |
 | 1003 | oldFlag together with dovetail, or a read-group sample without the id, or an invalid option combination of the script |
 | `slam` | boolean | No (default false) | Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam |
 | `icpc` | boolean | No (default false) | Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores |
+| `bam` | boolean | No (default false) | Bismark --bam: also return the alignments as a binary BAM file (`bamBase64`); not with `noHeader` |
 
 ## Examples
 

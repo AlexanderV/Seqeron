@@ -36,6 +36,10 @@
     <EmbeddedResource Include="TestData\Syri\plotsr_col_ler_chr5.tsv" />
     <!-- EPIGEN-CPG-001 (B15 R2-A8): EMBOSS newcpgreport 6.6.0 output and the cpg_lh (UCSC cpgIslandExt) transcription oracle. -->
     <EmbeddedResource Include="TestData\CpGIslands\*.tsv" />
+    <!-- IO-BAM-001 (B15 R6-A1): 42 generated SAM files and the BAM / SAM text samtools 1.19.2 makes of them (tools/review/oracles/B15/bam_samtools_oracle.py). -->
+    <EmbeddedResource Include="TestData\Bam\bam_samtools_oracle.jsonl.gz" />
+    <!-- IO-BAM-001 / EPIGEN-CHROM-001 (B15 R6-A1): macs3 3.1.0 callpeak / filterdup / hmmratac on BAM files made by samtools (tools/review/oracles/B15/macs3_bam_input_oracle.py). -->
+    <EmbeddedResource Include="TestData\Bam\macs3_bam_input_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Azimuth\nopos_oracle.csv" />
     <!-- DISORDER-LC-001: segments reported by the original SEG program (ncbi-seg). -->
     <EmbeddedResource Include="TestData\Disorder\ncbi_seg_oracle.tsv" />
@@ -62,6 +66,16 @@
     <EmbeddedResource Include="TestData\Disorder\espritz\espritz_real_oracle.tsv" />
     <!-- EPIGEN-METHYL-001: Bismark methylation_call contexts (perl, unmodified) and scipy binomial/BH profile oracle. -->
     <EmbeddedResource Include="TestData\Epigenetics\published_clocks_oracle.tsv" />
+    <!-- EPIGEN-AGE-001 (B15 R6-A5): biolearn 0.10.1 / pred.R / PoAmProjector / EpiMitClocks / meffonym rows (tools/review/oracles/B15/otherclocks_r6). -->
+    <EmbeddedResource Include="TestData\Epigenetics\published_clocks_r6_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\altumage_gpage_oracle.tsv" />
+    <!-- EPIGEN-DMR-001 (B15 R6-A6): methylKit 1.28.0 percMethylation / getCorrelation / clusterSamples / PCASamples / diffMethPerChr (tools/review/oracles/B15/methylkit_qc). -->
+    <EmbeddedResource Include="TestData\Epigenetics\methylkit_qc_oracle.tsv" />
+    <!-- EPIGEN-DMR-001 (B15 R6-A6.3): methSeg / methSeg2bed oracle (real methylKit 1.28.0 + fastseg 1.48.0 + mclust 6.1.4 + rtracklayer). -->
+    <EmbeddedResource Include="TestData\Epigenetics\methseg_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\methseg_A.bed" />
+    <EmbeddedResource Include="TestData\Epigenetics\methseg_A_notrack.bed" />
+    <EmbeddedResource Include="TestData\Epigenetics\methseg_A_nocolor.bed" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_context_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\methylation_profile_binomial_oracle.tsv" />
     <!-- EPIGEN-BISULF-001: Bismark methylation_call over aligned reads (perl, unmodified), Bismark coverage2cytosine merge_CpG mode (perl, unmodified), methylpy non-conversion rate (python, verbatim). -->

@@ -443,7 +443,7 @@ public partial class AnnotationTools
 
     /// <summary>Call narrow peaks from aligned reads (MACS3 callpeak).</summary>
     [McpServerTool(Name = "call_peaks", Title = "Epigenetics — Call Peaks (MACS3 callpeak)", ReadOnly = true)]
-    [Description("Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Optional --call-summits (sub-peaks a, b, ...), --broad (bdgbroadcall: broadPeak/gappedPeak regions, --broad-cutoff), --cutoff-analysis table and --down-sample with --seed (numpy RandomState parity); --ratio (custom treatment/control scaling; needs a control) and --SPMR (signal per million reads in the returned track; needs includeTrack); verified against macs3 3.1.0 output files. Not provided: FRAG/binary BAM input (use parse_alignment_reads for BED/BEDPE/SAM/ELAND/ELANDMULTI/ELANDEXPORT/BOWTIE text and BAMPE SAM text).")]
+    [Description("Call ATAC-/ChIP-seq narrow peaks from aligned reads with the MACS3 3.1.0 callpeak algorithm (Zhang 2008): duplicate filtering, paired-peak fragment-size model (needs >= 100 paired peaks; otherwise use noModel or fixBimodal) or fixed extension, pileup, local lambda from control, Poisson -log10 p and Benjamini-Hochberg q scores. Optional --call-summits (sub-peaks a, b, ...), --broad (bdgbroadcall: broadPeak/gappedPeak regions, --broad-cutoff), --cutoff-analysis table and --down-sample with --seed (numpy RandomState parity); --ratio (custom treatment/control scaling; needs a control) and --SPMR (signal per million reads in the returned track; needs includeTrack); verified against macs3 3.1.0 output files. Input files: parse_alignment_reads turns BED/BEDPE/SAM/ELAND/ELANDMULTI/ELANDEXPORT/BOWTIE text, BAMPE SAM text and binary BAM / BAMPE files (base64) into the reads and fragments passed here. Not provided: FRAG input.")]
     public static CallPeaksResult CallPeaks(
         [Description("Treatment reads (0-based half-open, with strand) or, with pairedEnd, fragments")] IReadOnlyList<ReadIntervalDto> treatment,
         [Description("Control (input) reads or fragments; omit for no control")] IReadOnlyList<ReadIntervalDto>? control = null,
@@ -562,14 +562,22 @@ public partial class AnnotationTools
 
     /// <summary>Parse BED / BEDPE / SAM / ELAND / ELANDMULTI / ELANDEXPORT / BOWTIE / BAMPE text into call_peaks intervals (MACS3 parsers).</summary>
     [McpServerTool(Name = "parse_alignment_reads", Title = "Epigenetics — Parse Alignment Reads (MACS3 -f formats)", ReadOnly = true)]
-    [Description("Parse alignment text the way macs3 callpeak -f reads it: BED (+/- strand, 5' end), BEDPE (fragments, first three columns), SAM text (flag filter, CIGAR-aware reverse 5' end, reference-name .fa suffix cut), ELAND (unique U0/U1/U2 lines), ELANDMULTI (unique hits of eland_multi lines), ELANDEXPORT (export alignment columns), BOWTIE (Bowtie 1 default output) or BAMPE (paired-end fragments from SAM text records: the MACS3 BAMPE rule min(POS, PNEXT) .. + |TLEN| for first mates of proper pairs). Returns call_peaks intervals, the tag size MACS3 derives (mean read length of the first 10 reads/lines; mean fragment length for BEDPE/BAMPE) and whether the intervals are fragments (pass that as pairedEnd). Binary BAM is not parsed here.")]
+    [Description("Parse alignment text the way macs3 callpeak -f reads it: BED (+/- strand, 5' end), BEDPE (fragments, first three columns), SAM text (flag filter, CIGAR-aware reverse 5' end, reference-name .fa suffix cut), ELAND (unique U0/U1/U2 lines), ELANDMULTI (unique hits of eland_multi lines), ELANDEXPORT (export alignment columns), BOWTIE (Bowtie 1 default output) or BAMPE (paired-end fragments: the MACS3 BAMPE rule min(POS, PNEXT) .. + |TLEN| for first mates of proper pairs, from SAM text records or, with bamBase64, from a binary BAM file) or BAM (binary single-end BAM given as base64 in bamBase64: macs3 callpeak -f BAM, flag filter 4/256/512/2048 and paired-read rules, reverse 5' end past the CIGAR M/D/N/=/X, reference names kept as they are, tag size = mean l_seq of the first 10 records). Returns call_peaks intervals, the tag size MACS3 derives (mean read length of the first 10 reads/lines; mean fragment length for BEDPE/BAMPE) and whether the intervals are fragments (pass that as pairedEnd). Binary input is decoded by the BAM reader of the IO library (equal to samtools view); verified against macs3 3.1.0 callpeak / filterdup on BAM files.")]
     public static ParsedAlignmentReadsResult ParseAlignmentReads(
-        [Description("File text (in the given format; for BAMPE the SAM text of a paired-end BAM)")] string text,
-        [Description("Format: BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT, BOWTIE or BAMPE (SAM text)")] string format = "BED")
+        [Description("File text (in the given format; for BAMPE without bamBase64 the SAM text of a paired-end BAM); ignored for BAM and for BAMPE with bamBase64")] string text = "",
+        [Description("Format: BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT, BOWTIE, BAM (binary, needs bamBase64) or BAMPE (SAM text, or binary with bamBase64)")] string format = "BED",
+        [Description("The BAM file bytes as base64 (formats BAM and BAMPE)")] string? bamBase64 = null)
     {
         ArgumentNullException.ThrowIfNull(text);
-        var parsed = (format ?? "").ToUpperInvariant() switch
+        string upper = (format ?? "").ToUpperInvariant();
+        if (upper == "BAM" && bamBase64 is null)
+            throw new ArgumentException("format BAM needs bamBase64 (the BAM file bytes as base64).", nameof(bamBase64));
+        if (bamBase64 is not null && upper is not ("BAM" or "BAMPE"))
+            throw new ArgumentException("bamBase64 is only used with the formats BAM and BAMPE.", nameof(bamBase64));
+        var parsed = upper switch
         {
+            "BAM" => EpigeneticsAnalyzer.ParseBamReads(Convert.FromBase64String(bamBase64!)),
+            "BAMPE" when bamBase64 is not null => EpigeneticsAnalyzer.ParseBamFragments(Convert.FromBase64String(bamBase64)),
             "BED" => EpigeneticsAnalyzer.ParseBedReads(text),
             "BEDPE" => EpigeneticsAnalyzer.ParseBedpeFragments(text),
             "SAM" => EpigeneticsAnalyzer.ParseSamReads(text),
@@ -578,7 +586,7 @@ public partial class AnnotationTools
             "ELANDEXPORT" => EpigeneticsAnalyzer.ParseElandExportReads(text),
             "BOWTIE" => EpigeneticsAnalyzer.ParseBowtieReads(text),
             "BAMPE" => EpigeneticsAnalyzer.ParseSamFragments(text),
-            _ => throw new ArgumentException("format must be BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT, BOWTIE or BAMPE.", nameof(format)),
+            _ => throw new ArgumentException("format must be BED, BEDPE, SAM, ELAND, ELANDMULTI, ELANDEXPORT, BOWTIE, BAM or BAMPE.", nameof(format)),
         };
         return new ParsedAlignmentReadsResult(
             parsed.Reads.Select(r => new ReadIntervalDto(r.Chromosome, r.Start, r.End, r.ReverseStrand)).ToList(),
@@ -797,10 +805,10 @@ public partial class AnnotationTools
 
     /// <summary>Variants inside peak regions from SAM alignments (MACS3 callvar, --fermi auto|on|off).</summary>
     [McpServerTool(Name = "call_variants_in_peaks", Title = "Epigenetics — Call Variants in Peaks (MACS3 callvar)", ReadOnly = true)]
-    [Description("macs3 callvar (SAPPER): SNVs and small indels inside peak regions from coordinate-sorted SAM text (treatment and optional control). Reads need MD tags (samtools calmd) or pass the reference sequences and the tags are computed (calmd semantics). Per peak the reference is rebuilt from CIGAR + MD, every position gets treatment/control allele counts and Phred base qualities, the two top alleles are scored by four binomial-quality models (homozygous major/minor, heterozygous without/with allele preference, BIC) and the genotype of the best model is reported when its genotype quality passes the cut-offs; deletions are merged and anchored as MACS3 does (including its str(bytes) anchor quirk). Returns the variants and the VCF text macs3 writes (Python %.2f rounding, single-precision values). --fermi auto (default; assembles a peak whose first-pass calls contain an indel or a reference-biased 0/1 call) and --fermi on (always) assemble the reads of each peak locally with a C# port of fermi-lite (error correction, FMD-index unitigs, graph cleaning), align the unitigs to the peak reference (Smith-Waterman of swalign.c), map the reads onto the unitigs and call the variants from the unitig columns; --fermi off keeps the first pass. Verified against macs3 3.1.0 on 74 simulated --fermi off runs and 130 --fermi auto|on runs (option sweeps, edge cases; rows identical) and against the fermi-lite C code on 28 read sets (unitigs identical). With --fermi on a peak without any unitig makes macs3 fail with a TypeError, the tool reports an error. Reads are taken from the peak chromosome only (macs3 3.1.0 mixes in the reads of neighbouring chromosomes from a shared BGZF block, a defect); a peak with N-operation reads shorter than the peak reference fails as in macs3 (error).")]
+    [Description("macs3 callvar (SAPPER): SNVs and small indels inside peak regions from coordinate-sorted SAM text or binary BAM files (treatment and optional control; BAM as base64 in treatmentBamBase64 / controlBamBase64, decoded by the BAM reader of the IO library and processed as the SAM text samtools view -h prints for it; verified against macs3 callvar on BAM files). Reads need MD tags (samtools calmd) or pass the reference sequences and the tags are computed (calmd semantics). Per peak the reference is rebuilt from CIGAR + MD, every position gets treatment/control allele counts and Phred base qualities, the two top alleles are scored by four binomial-quality models (homozygous major/minor, heterozygous without/with allele preference, BIC) and the genotype of the best model is reported when its genotype quality passes the cut-offs; deletions are merged and anchored as MACS3 does (including its str(bytes) anchor quirk). Returns the variants and the VCF text macs3 writes (Python %.2f rounding, single-precision values). --fermi auto (default; assembles a peak whose first-pass calls contain an indel or a reference-biased 0/1 call) and --fermi on (always) assemble the reads of each peak locally with a C# port of fermi-lite (error correction, FMD-index unitigs, graph cleaning), align the unitigs to the peak reference (Smith-Waterman of swalign.c), map the reads onto the unitigs and call the variants from the unitig columns; --fermi off keeps the first pass. Verified against macs3 3.1.0 on 74 simulated --fermi off runs and 130 --fermi auto|on runs (option sweeps, edge cases; rows identical) and against the fermi-lite C code on 28 read sets (unitigs identical). With --fermi on a peak without any unitig makes macs3 fail with a TypeError, the tool reports an error. Reads are taken from the peak chromosome only (macs3 3.1.0 mixes in the reads of neighbouring chromosomes from a shared BGZF block, a defect); a peak with N-operation reads shorter than the peak reference fails as in macs3 (error).")]
     public static CallVariantsInPeaksResult CallVariantsInPeaks(
         [Description("Peak rows: 'chrom start end' per line (BED, 0-based half-open; further columns ignored)")] string peaks,
-        [Description("Treatment alignments as SAM text with @SQ header lines, coordinate sorted, MD tags unless references are given")] string treatmentSam,
+        [Description("Treatment alignments as SAM text with @SQ header lines, coordinate sorted, MD tags unless references are given; omit when treatmentBamBase64 is given")] string? treatmentSam = null,
         [Description("Control alignments as SAM text (-c); omit for none")] string? controlSam = null,
         [Description("Reference sequences; when given the MD tags of both SAM inputs are computed from them (samtools calmd)")] IReadOnlyList<ReferenceSequenceDto>? references = null,
         [Description("Minimum base quality (-Q); default 20")] int minBaseQuality = 20,
@@ -813,11 +821,16 @@ public partial class AnnotationTools
         [Description("Local assembly with fermi-lite (-F / --fermi): auto (default), on or off")] string fermi = "auto",
         [Description("Minimal read overlap of the assembly (--fermi-overlap); default 30 (the second round uses half of it)")] int fermiOverlap = 30,
         [Description("Include the VCF header in vcf; default true")] bool includeVcfHeader = true,
-        [Description("##fileDate of the VCF header (yyyyMMdd); default today")] string? fileDate = null)
+        [Description("##fileDate of the VCF header (yyyyMMdd); default today")] string? fileDate = null,
+        [Description("Treatment alignments as a binary BAM file (base64), coordinate sorted, MD tags unless references are given; alternative to treatmentSam")] string? treatmentBamBase64 = null,
+        [Description("Control alignments as a binary BAM file (base64); alternative to controlSam")] string? controlBamBase64 = null)
     {
         ArgumentNullException.ThrowIfNull(peaks);
-        ArgumentNullException.ThrowIfNull(treatmentSam);
         ArgumentNullException.ThrowIfNull(fermi);
+        if ((treatmentSam is null) == (treatmentBamBase64 is null))
+            throw new ArgumentException("Give exactly one of treatmentSam and treatmentBamBase64.", nameof(treatmentSam));
+        if (controlSam is not null && controlBamBase64 is not null)
+            throw new ArgumentException("Give at most one of controlSam and controlBamBase64.", nameof(controlSam));
         var fermiMode = fermi.ToLowerInvariant() switch
         {
             "auto" => EpigeneticsAnalyzer.CallVariantsFermiMode.Auto,
@@ -852,9 +865,12 @@ public partial class AnnotationTools
             referenceMap = map;
         }
 
-        var variants = EpigeneticsAnalyzer.CallVariantsInPeaks(peaks, treatmentSam, controlSam, options, referenceMap);
+        // a BAM file is the SAM text samtools view -h prints for it (the header lists the references)
+        string treatmentText = treatmentSam ?? Seqeron.Genomics.IO.BamReader.Read(Convert.FromBase64String(treatmentBamBase64!)).ToSamText();
+        string? controlText = controlBamBase64 is null ? controlSam : Seqeron.Genomics.IO.BamReader.Read(Convert.FromBase64String(controlBamBase64)).ToSamText();
+        var variants = EpigeneticsAnalyzer.CallVariantsInPeaks(peaks, treatmentText, controlText, options, referenceMap);
         string vcf = EpigeneticsAnalyzer.FormatVariantsAsVcf(
-            variants, EpigeneticsAnalyzer.ReadSamReferences(treatmentSam.Split('\n')), fileDate, programArguments: null, includeHeader: includeVcfHeader);
+            variants, EpigeneticsAnalyzer.ReadSamReferences(treatmentText.Split('\n')), fileDate, programArguments: null, includeHeader: includeVcfHeader);
         return new CallVariantsInPeaksResult(variants.Select(ToDto).ToList(), vcf);
     }
 
@@ -866,10 +882,10 @@ public partial class AnnotationTools
 
     /// <summary>ATAC-seq accessible regions with HMMRATAC (MACS3 hmmratac).</summary>
     [McpServerTool(Name = "call_hmmratac", Title = "Epigenetics — HMMRATAC Accessible Regions (MACS3 hmmratac)", ReadOnly = true)]
-    [Description("MACS3 hmmratac (HMMRATAC, Tarbell & Liu 2019) on paired-end ATAC-seq fragments: EM estimate of the mono-/di-/tri-nucleosomal fragment-length means and stddevs, four digested fragment-size signals, fold-change training regions (lower..upper), a 3-state Gaussian (full covariance) or Poisson HMM trained with Baum-Welch (hmmlearn parity, seeded), posterior decoding of the candidate regions, and the nucleosome-open-nucleosome accessible regions refined on the fold-change signal. Input: BEDPE (chrom left right) or FRAG (chrom left right barcode count) text. Optional: --model JSON of an earlier run (skips training), -t training regions, -e blacklist, --remove-dup (BEDPE only), --pileup-short, --no-fragem, --barcodes / --max-count (FRAG), --cutoff-analysis-only. Reproduces every macs3 3.1.0 output file value for value (narrowPeak, states, likelihoods, model JSON, cutoff analysis); the last accessible region of the file is not reported, as in MACS3. BAM input is not parsed here.")]
+    [Description("MACS3 hmmratac (HMMRATAC, Tarbell & Liu 2019) on paired-end ATAC-seq fragments: EM estimate of the mono-/di-/tri-nucleosomal fragment-length means and stddevs, four digested fragment-size signals, fold-change training regions (lower..upper), a 3-state Gaussian (full covariance) or Poisson HMM trained with Baum-Welch (hmmlearn parity, seeded), posterior decoding of the candidate regions, and the nucleosome-open-nucleosome accessible regions refined on the fold-change signal. Input: BEDPE (chrom left right) or FRAG (chrom left right barcode count) text, or a binary BAM file (format BAMPE, bamBase64: the MACS3 BAMPE rule min(POS, PNEXT) .. + |TLEN| for first mates of proper pairs). Optional: --model JSON of an earlier run (skips training), -t training regions, -e blacklist, --remove-dup (BEDPE only), --pileup-short, --no-fragem, --barcodes / --max-count (FRAG), --cutoff-analysis-only. Reproduces every macs3 3.1.0 output file value for value (narrowPeak, states, likelihoods, model JSON, cutoff analysis); the last accessible region of the file is not reported, as in MACS3. Verified against macs3 hmmratac -f BAMPE on a BAM file.")]
     public static CallHmmRatacResult CallHmmRatac(
-        [Description("Fragment file text (BEDPE or FRAG)")] string fragments,
-        [Description("Format: BEDPE (default) or FRAG")] string format = "BEDPE",
+        [Description("Fragment file text (BEDPE or FRAG); ignored for BAMPE")] string fragments = "",
+        [Description("Format: BEDPE (default), FRAG or BAMPE (binary BAM in bamBase64)")] string format = "BEDPE",
         [Description("Lower fold-change cutoff of the training regions (-l); default 10")] double lowerCutoff = 10,
         [Description("Upper fold-change cutoff of the training regions (-u); default 20")] double upperCutoff = 20,
         [Description("Four initial fragment-length means (--means); default 50 200 400 600")] IReadOnlyList<double>? fragmentMeans = null,
@@ -896,7 +912,8 @@ public partial class AnnotationTools
         [Description("Cutoff analysis steps (--cutoff-analysis-steps); default 100")] int cutoffAnalysisSteps = 100,
         [Description("Return only the cutoff analysis table (--cutoff-analysis-only); default false")] bool cutoffAnalysisOnly = false,
         [Description("Also return the posterior probability bedGraphs of the three states; default false")] bool includeLikelihoods = false,
-        [Description("Also return the background state runs in states; default false (MACS3 writes open and nuc only)")] bool includeBackgroundStates = false)
+        [Description("Also return the background state runs in states; default false (MACS3 writes open and nuc only)")] bool includeBackgroundStates = false,
+        [Description("The BAM file bytes as base64 (format BAMPE)")] string? bamBase64 = null)
     {
         ArgumentNullException.ThrowIfNull(fragments);
         static List<EpigeneticsAnalyzer.GenomicInterval>? Intervals(string? text) => string.IsNullOrWhiteSpace(text)
@@ -938,23 +955,32 @@ public partial class AnnotationTools
             Barcodes = barcodes is null ? null : new HashSet<string>(barcodes),
             MaxCount = maxCount,
         };
-        bool frag = (format ?? "").ToUpperInvariant() switch
+        string upperFormat = (format ?? "").ToUpperInvariant();
+        bool frag = upperFormat switch
         {
-            "BEDPE" => false,
+            "BEDPE" or "BAMPE" => false,
             "FRAG" => true,
-            _ => throw new ArgumentException("format must be BEDPE or FRAG.", nameof(format)),
+            _ => throw new ArgumentException("format must be BEDPE, FRAG or BAMPE.", nameof(format)),
         };
+        if (upperFormat == "BAMPE" && bamBase64 is null)
+            throw new ArgumentException("format BAMPE needs bamBase64 (the BAM file bytes as base64).", nameof(bamBase64));
+        if (bamBase64 is not null && upperFormat != "BAMPE")
+            throw new ArgumentException("bamBase64 is only used with the format BAMPE.", nameof(bamBase64));
+        // BEDPE and BAMPE both give paired-end fragments; FRAG has its own record type
+        EpigeneticsAnalyzer.ParsedReads Pairs() => upperFormat == "BAMPE"
+            ? EpigeneticsAnalyzer.ParseBamFragments(Convert.FromBase64String(bamBase64!))
+            : EpigeneticsAnalyzer.ParseBedpeFragments(fragments);
         if (cutoffAnalysisOnly)
         {
             string report = frag
                 ? EpigeneticsAnalyzer.HmmRatacCutoffAnalysis(EpigeneticsAnalyzer.ParseFragFragments(fragments), options)
-                : EpigeneticsAnalyzer.HmmRatacCutoffAnalysis(EpigeneticsAnalyzer.ParseBedpeFragments(fragments), options);
+                : EpigeneticsAnalyzer.HmmRatacCutoffAnalysis(Pairs(), options);
             return new CallHmmRatacResult(report, null, null, 0, null, null, null, null, null, null, null);
         }
 
         var r = frag
             ? EpigeneticsAnalyzer.CallHmmRatac(EpigeneticsAnalyzer.ParseFragFragments(fragments), options)
-            : EpigeneticsAnalyzer.CallHmmRatac(EpigeneticsAnalyzer.ParseBedpeFragments(fragments), options);
+            : EpigeneticsAnalyzer.CallHmmRatac(Pairs(), options);
         static List<BedGraphRecordDto> Track(IEnumerable<EpigeneticsAnalyzer.BedGraphRecord> t) => t.Select(b => new BedGraphRecordDto(b.Chromosome, b.Start, b.End, b.Value)).ToList();
         return new CallHmmRatacResult(
             r.CutoffAnalysis, r.FragmentMeans, r.FragmentStandardDeviations, r.FragmentCount, r.Model.ToJson(), r.ModelConverged,
