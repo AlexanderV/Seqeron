@@ -1,0 +1,79 @@
+# package-end stages of the orchestrator verification of S3.8 (head d9e4341d3, own worktree; times are the machine clock, UTC, 2026-12-30)
+## chain1
+02:27:35 chain start head d9e4341d stages python workflow build default persistent emproto
+02:27:35 S python
+02:27:36 python rc=0
+02:27:36 S workflow
+02:27:36 workflow rc=0
+02:27:36 S build
+02:27:39 build rc=0
+02:27:39 S default
+03:17:50 default rc=1
+03:17:50 skips default rc=0
+03:17:50 S persistent
+03:18:15 persistent rc=0
+03:18:15 S emproto
+03:32:29 emproto rc=0
+03:32:29 ALLDONE
+## chain2
+04:55:16 chain start head d9e4341d stages exhaustive fuzz harness harness2
+04:55:16 S exhaustive
+06:19:25 exhaustive rc=0
+06:19:25 S fuzz
+06:33:53 fuzz rc=0
+06:33:53 S harness
+06:46:34 harness seed 20261230 rc=0
+06:46:34 S harness2
+07:00:19 harness seed 20261231 rc=0
+07:00:19 ALLDONE
+## chain3
+07:02:03 chain start head d9e4341d stages checked
+07:02:03 S checked
+07:03:54 build checked rc=0
+07:51:54 checked rc=1
+07:51:54 skips checked rc=0
+07:51:54 ALLDONE
+## default.log
+Failed!  - Failed:     1, Passed: 15662, Skipped:    39, Total: 15702, Duration: 50 m 3 s - SuffixTree.Esa.Tests.dll (net10.0)
+  Failed ReadsRacingDispose_OfAFileBackedTree_CompleteOrThrowObjectDisposed_AndNeverTouchTheUnmappedView [20 m]
+## persistent.log
+Passed!  - Failed:     0, Passed:   672, Skipped:     0, Total:   672, Duration: 15 s - SuffixTree.Persistent.Tests.dll (net10.0)
+## emproto.log
+Passed!  - Failed:     0, Passed:   533, Skipped:     3, Total:   536, Duration: 13 m 53 s - SuffixTree.EmProto.Tests.dll (net10.0)
+## exhaustive.log
+Passed!  - Failed:     0, Passed:   138, Skipped:     0, Total:   138, Duration: 1 h 24 m - SuffixTree.Esa.Tests.dll (net10.0)
+## fuzz.log
+Passed!  - Failed:     0, Passed:    41, Skipped:     0, Total:    41, Duration: 14 m 25 s - SuffixTree.Esa.Tests.dll (net10.0)
+## harness.log
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 12 m 38 s - SuffixTree.Esa.Tests.dll (net10.0)
+## harness2.log
+Passed!  - Failed:     0, Passed:     1, Skipped:     0, Total:     1, Duration: 13 m 43 s - SuffixTree.Esa.Tests.dll (net10.0)
+## checked.log
+Failed!  - Failed:     1, Passed: 15681, Skipped:    20, Total: 15702, Duration: 47 m 53 s - SuffixTree.Esa.Tests.dll (net10.0)
+  Failed ReadsRacingDispose_OfAFileBackedTree_CompleteOrThrowObjectDisposed_AndNeverTouchTheUnmappedView [20 m]
+## skips_default.log
+### Skip accounting (default build)
+
+- results in the run: 17118
+- executed: 15663
+- skipped (ignore rows of the list): 39
+- explicit, not selected: 1416
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (39 skipped, 1416 explicit not selected)
+## skips_checked.log
+### Skip accounting (checked build)
+
+- results in the run: 17118
+- executed: 15682
+- skipped (ignore rows of the list): 20
+- explicit, not selected: 1416
+- unlisted skips: 0
+
+the skips of the run are exactly the skips of the list: holds (20 skipped, 1416 explicit not selected)
+## fuzz reports
+==> <dir> <==
+full differential fuzz: master seed 20261230, 758.7 s, 211051 cases, 0 failure(s)
+
+==> <dir> <==
+full differential fuzz: master seed 20261231, 823.6 s, 218417 cases, 0 failure(s)

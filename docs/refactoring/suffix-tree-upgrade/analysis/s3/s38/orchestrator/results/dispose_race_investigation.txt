@@ -1,0 +1,25 @@
+# the dispose-race investigation: the child of FacadeDisposeRaceTests by hand on the S3.8 head and on the S3.7 head (same container)
+## S3.8 head
+RESULT dispose-in-visitor nodes=12981 expected=12981
+RESULT in-flight nodes=32459 expected=32459
+  Passed ADisposeFromInsideAVisitor_DoesNotDeadlock_AndTheTraversalFinishes [81 ms]
+  Passed ADisposeThatArrivesInsideAReadOfAnotherThread_DoesNotUnmapUnderIt [350 ms]
+RESULT many trees failures=0
+  Passed ManyTreesOfOneFile_DisposedWhileTheirReadersRun_LeaveTheOthersIntact [194 ms]
+RESULT race rounds=80 threads=4 completed=499 disposed=320 wrong=0 other=0
+  Passed ReaderThreads_RacingDispose_EitherCompleteTheCall_OrThrowObjectDisposed [1 s]
+  Failed ReaderThreads_RacingDispose_OfAnInMemoryTree_CompleteOrThrowObjectDisposed_WhileTheCollectorMovesMemory [17 m 7 s]
+RESULT lazy results after Dispose: ObjectDisposedException
+  Passed TheLazyResults_OfADisposedTree_ThrowObjectDisposed_NeverReadTheUnmappedView [6 s]
+## S3.7 head
+RESULT dispose-in-visitor nodes=12981 expected=12981
+RESULT in-flight nodes=32459 expected=32459
+RESULT many trees failures=0
+  Passed ADisposeFromInsideAVisitor_DoesNotDeadlock_AndTheTraversalFinishes [75 ms]
+  Passed ADisposeThatArrivesInsideAReadOfAnotherThread_DoesNotUnmapUnderIt [347 ms]
+  Passed ManyTreesOfOneFile_DisposedWhileTheirReadersRun_LeaveTheOthersIntact [185 ms]
+RESULT race rounds=80 threads=4 completed=488 disposed=320 wrong=0 other=0
+  Passed ReaderThreads_RacingDispose_EitherCompleteTheCall_OrThrowObjectDisposed [1 s]
+  Failed ReaderThreads_RacingDispose_OfAnInMemoryTree_CompleteOrThrowObjectDisposed_WhileTheCollectorMovesMemory [22 m 20 s]
+RESULT lazy results after Dispose: ObjectDisposedException
+  Passed TheLazyResults_OfADisposedTree_ThrowObjectDisposed_NeverReadTheUnmappedView [4 m 1 s]
