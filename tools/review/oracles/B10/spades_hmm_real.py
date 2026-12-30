@@ -7,6 +7,10 @@ gets strong (scaffold) and weak (graph path) edges. Recorded: reads, models, gen
 to raw_contigs.fasta / raw_scaffolds.fasta in this mode), hmm_statistics.txt, domain_graph.dot, raw contigs and scaffolds.
 
     SPADES_INSTALLED_HMMS=bio|corona (read by os.environ) sweeps with the installed model files instead.
+    SPADES_QUERY=aa|fa|dna|mix|tandem (F4521-): --custom-hmms with a directory of protein query files (.aa), DNA query files (.fa / .fna), DNA profiles
+    (.hmm), all of them together, or protein profiles; the genomes hold tandem domain copies (multi-domain regions: the never re-seeded generator).
+    SPADES_QUERY=rng (seeds 0..24): one protein query and a genome per line of spades_hmm_rng_cases.txt, inputs on which a re-seeded and a never
+    re-seeded generator give different domain coordinates (two weak tandem arrays).
     python3 -I spades_hmm_real.py <mode> <work dir> <out.jsonl.gz> <first seed> <end seed>      # mode: custom | corona | bio | meta | sc | isolate | plasmid | metaplasmid | rna
 """
 import gzip, json, os, random, shutil, subprocess, sys
@@ -101,6 +105,100 @@ def reads(seed, genomes, L, ins, sd, err):
     idx = list(range(len(p1))); r.shuffle(idx)
     return [p1[i] for i in idx], [p2[i] for i in idx]
 
+def tandem_sample(seed, names, gene_of):
+    """As sample(), with genes from gene_of(r, name) and runs of 2-4 copies of a domain close together."""
+    r = random.Random(seed * 1009 + 11)
+    repeats = [rand(r, r.randint(90, 400)) for _ in range(2)]
+    genomes = []
+    for _ in range(r.randint(1, 2)):
+        g = rand(r, r.randint(100, 600))
+        for _ in range(r.randint(2, 5)):
+            name = r.choice(names)
+            x = gene_of(r, name)
+            if r.random() < 0.45:
+                for _ in range(r.randint(1, 3)):
+                    x += rand(r, 3 * r.randint(0, 12)) + gene_of(r, name)
+            g += x
+            g += r.choice(repeats) if r.random() < 0.3 else rand(r, r.randint(20, 900))
+        g += rand(r, r.randint(50, 500))
+        if r.random() < 0.5: g = rc(g)
+        cov = r.choice([15, 30, 60, 150])
+        genomes.append((g, cov))
+        if r.random() < 0.2:
+            genomes.append((mutate(r, g, 0.01), max(3, cov // 6)))
+    return genomes
+
+def query_inputs(seed, d, kind):
+    """A directory d/hmms of query / profile files and the genomes that carry their domains; returns [(file name, text)] in os.listdir order."""
+    r = random.Random(seed * 7919 + 3)
+    names = r.sample(['AMP', 'AT', 'CStart', 'KS', 'KR', 'TE', 'domX', 'domY'], r.randint(2, 4))
+    os.makedirs(d + '/hmms')
+    protein = {n: ''.join(r.choice(AA) for _ in range(r.randint(25, 110))) for n in names}
+    dna = {n: ''.join(r.choice(CODONS[c]) for c in protein[n]) for n in names}
+    def write(name, text):
+        opener = gzip.open if name.endswith('.gz') else open
+        with opener(d + '/hmms/' + name, 'wt') as f: f.write(text)
+    def wrap(seq):
+        return ''.join(seq[i:i + 60] + '\n' for i in range(0, len(seq), 60))
+    def records(seqs, noise, letters):
+        out = ''
+        for n in seqs:
+            q = ''.join(r.choice(letters) if r.random() < noise else c for c in seqs[n])
+            out += '>%s%s\n%s' % (n, ' query of %s' % n if r.random() < 0.5 else '', wrap(q.lower() if r.random() < 0.15 else q))
+        return out
+    def family(n, anc, letters, alphabet, rate):
+        sto = d + '/' + n + '.sto'
+        with open(sto, 'w') as f:
+            f.write('# STOCKHOLM 1.0\n')
+            for i in range(8):
+                f.write('m%d %s\n' % (i, ''.join(r.choice(letters) if r.random() < rate else c for c in anc)))
+            f.write('//\n')
+        subprocess.run(['hmmbuild', alphabet, '--seed', '42', '-n', n, d + '/' + n + '.hmm', sto], check=True, capture_output=True)
+        out = []
+        for line in open(d + '/' + n + '.hmm').read().split('\n'):
+            if line.startswith(('DATE', 'COM ')): continue
+            if line.startswith('STATS LOCAL MSV') and r.random() < 0.5:
+                out.append('GA    12.00;' if alphabet == '--dna' else 'GA    25.00 20.00;')
+            out.append(line)
+        return '\n'.join(out)
+    gz = '.gz' if r.random() < 0.25 else ''
+    parts = [names] if kind != 'mix' else [names[0::3], names[1::3], names[2::3]]
+    kinds = [kind] if kind != 'mix' else r.sample(['aa', 'fa', 'dna'], 3)
+    for part, k in zip(parts, kinds):
+        if not part: continue
+        if k == 'aa':
+            write('q%s.aa%s' % (part[0], gz), records({n: protein[n] for n in part}, 0.05, AA + 'XBZ'))
+        elif k == 'fa':
+            write('q%s.%s%s' % (part[0], r.choice(['fa', 'fna']), gz), records({n: dna[n] for n in part}, 0.04, 'ACGTNRY'))
+        elif k == 'dna':
+            for n in part:
+                write(n + '.hmm' + gz, family(n, dna[n], 'ACGT', '--dna', 0.1))
+        else:
+            for n in part:
+                write(n + '.hmm' + gz, family(n, protein[n], AA, '--amino', 0.15))
+    def gene_of(r, n):
+        if r.random() < 0.5:                                  # DNA near the query (nucleotide models); synonymous codons otherwise
+            x = mutate(r, dna[n], r.choice([0.0, 0.03, 0.08, 0.15]))
+        else:
+            x = ''.join(r.choice(CODONS[r.choice(AA) if r.random() < 0.08 else c]) for c in protein[n])
+        if r.random() < 0.15:
+            a = r.randrange(0, len(x) // 2); x = x[a:a + r.randint(len(x) // 8, len(x))]
+        return x
+    files = []
+    for f in os.listdir(d + '/hmms'):
+        opener = gzip.open if f.endswith('.gz') else open
+        with opener(d + '/hmms/' + f, 'rt') as h: files.append((f, h.read()))
+    return files, tandem_sample(seed, names, gene_of)
+
+def rng_inputs(seed, d):
+    line = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'spades_hmm_rng_cases.txt')).read().split('\n')[seed]
+    _, domain, coding = line.split()
+    r = random.Random(seed)
+    os.makedirs(d + '/hmms')
+    query = '>rep\n%s\n' % domain
+    open(d + '/hmms/q.aa', 'w').write(query)
+    return [('q.aa', query)], [(rand(r, 300) + coding + rand(r, 300), 40)]
+
 def fasta(path):
     out, cur = [], None
     if not os.path.exists(path): return out
@@ -123,19 +221,24 @@ def one(mode, seed, work):
     r = random.Random(seed * 13 + 5)
     names = r.sample(['AMP', 'AT', 'CStart', 'KS', 'KR', 'TE', 'domX', 'domY'], r.randint(2, 5))
     installed = os.environ.get('SPADES_INSTALLED_HMMS')          # 'bio' or 'corona'
-    if installed:
+    query = os.environ.get('SPADES_QUERY')
+    files = None
+    if query:
+        files, genomes = rng_inputs(seed, d) if query == 'rng' else query_inputs(seed, d, query)
+        models, hmms = None, d + '/hmms'
+    elif installed:
         models, anc = installed_models(installed, d)
         names = r.sample(sorted(anc), r.randint(2, 4))
         hmms = d + '/hmms'
     else:
         models, anc = build_models(seed, d, names)
         hmms = d + '/models.hmm'
-    if not installed: open(hmms, 'w').write(models)
-    genomes = sample(seed, names, anc)
+    if not (installed or query): open(hmms, 'w').write(models)
+    if not query: genomes = sample(seed, names, anc)
     L = r.choice([75, 100, 150])
     if mode in ('plasmid', 'metaplasmid'):                               # circular replicons (reads across the origin)
         genomes = [(g + g[:600], c) for g, c in genomes]
-    r1, r2 = reads(seed, genomes, L, r.choice([220, 300, 450]), 30, r.choice([0.0, 0.002, 0.008]))
+    r1, r2 = reads(seed, genomes, L, r.choice([220, 300, 450]), 30, 0.0 if query == 'rng' else r.choice([0.0, 0.002, 0.008]))
     write_fastq(d + '/r1.fq', r1); write_fastq(d + '/r2.fq', r2)
     flags = {'custom': [], 'corona': ['--corona'], 'bio': ['--bio'], 'meta': ['--meta'], 'sc': ['--sc'], 'isolate': ['--isolate'], 'plasmid': ['--plasmid'],
              'metaplasmid': ['--metaplasmid'], 'rna': ['--rna']}[mode]
@@ -146,7 +249,10 @@ def one(mode, seed, work):
         sys.stderr.write('seed %d failed: %s\n' % (seed, p.stdout[-2000:])); return None
     o = d + '/a'
     last = o + '/K%d' % max(int(x[1:]) for x in os.listdir(o) if x[0] == 'K' and x[1:].isdigit())
-    return {'name': '%s_%d' % (mode, seed), 'mode': mode, 'models': models, 'r1': r1, 'r2': r2,
+    gfa = {f: text(last + '/bgc_in_gfa/' + f) for f in sorted(os.listdir(last + '/bgc_in_gfa'))} if os.path.isdir(last + '/bgc_in_gfa') else {}
+    head = {'name': '%s_%s%d' % (mode, query + '_' if query else '', seed), 'mode': mode, 'gfa': gfa}
+    head.update({'files': files} if query else {'models': models})
+    return {**head, 'r1': r1, 'r2': r2,
             'contigs': [s for _, s in fasta(o + '/raw_contigs.fasta')], 'scaffolds': [s for _, s in fasta(o + '/raw_scaffolds.fasta')],
             'clusters': fasta(last + '/gene_clusters.fasta'), 'statistics': text(o + '/hmm_statistics.txt'), 'dot': text(o + '/domain_graph.dot')}
 
