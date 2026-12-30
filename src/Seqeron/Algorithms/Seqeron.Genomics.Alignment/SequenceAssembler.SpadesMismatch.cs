@@ -219,9 +219,12 @@ public static partial class SequenceAssembler
             var ranges = new List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)>();
             if (sequence.Length < k1) return ranges;
 
-            bool FindKmer(string kmer, int kmerPos)
+            var lookup = index.GetAlternateLookup<ReadOnlySpan<char>>();
+            var mapped = _kmerMap.GetAlternateLookup<ReadOnlySpan<char>>();
+
+            bool FindKmer(ReadOnlySpan<char> kmer, int kmerPos)
             {
-                if (!index.TryGetValue(kmer, out var position)) return false;
+                if (!lookup.TryGetValue(kmer, out var position)) return false;
                 if (ranges.Count == 0 || ranges[^1].edge != position.edge || kmerPos != ranges[^1].initEnd || position.offset + 1 < ranges[^1].mapEnd)
                 {
                     ranges.Add((position.edge, kmerPos, kmerPos + 1, position.offset, position.offset + 1));
@@ -235,7 +238,7 @@ public static partial class SequenceAssembler
                 return true;
             }
 
-            bool TryThread(string kmer, int kmerPos)
+            bool TryThread(ReadOnlySpan<char> kmer, int kmerPos)
             {
                 var last = ranges[^1];
                 int edgeLength = Length(last.edge);
@@ -249,9 +252,10 @@ public static partial class SequenceAssembler
                 }
                 else
                 {
+                    char nucleotide = kmer[k1 - 1];
                     foreach (int next in Outs(En(last.edge)))
                     {
-                        if (_edges[next].Seq[k1 - 1] != kmer[k1 - 1]) continue;
+                        if (_edges[next].Seq[k1 - 1] != nucleotide) continue;
                         ranges.Add((next, kmerPos, kmerPos + 1, 0, 1));
                         return true;
                     }
@@ -260,31 +264,38 @@ public static partial class SequenceAssembler
                 return false;
             }
 
-            bool ProcessKmer(string kmer, int kmerPos, bool tryThread)
+            // the k-mer map (KmerMapper) replaces a k-mer by its root; a k-mer without an entry stands for itself
+            void FindSubstituted(ReadOnlySpan<char> kmer, int kmerPos)
+            {
+                if (mapped.ContainsKey(kmer)) FindKmer(SubstituteKmer(new string(kmer)), kmerPos);
+                else FindKmer(kmer, kmerPos);
+            }
+
+            bool ProcessKmer(ReadOnlySpan<char> kmer, int kmerPos, bool tryThread)
             {
                 if (tryThread)
                 {
                     if (!TryThread(kmer, kmerPos))
                     {
-                        FindKmer(SubstituteKmer(kmer), kmerPos);
+                        FindSubstituted(kmer, kmerPos);
                         return false;
                     }
 
                     return true;
                 }
 
-                if (_kmerMap.ContainsKey(kmer))
+                if (mapped.ContainsKey(kmer))
                 {
-                    FindKmer(SubstituteKmer(kmer), kmerPos);
+                    FindSubstituted(kmer, kmerPos);
                     return false;
                 }
 
                 return FindKmer(kmer, kmerPos);
             }
 
-            bool thread = ProcessKmer(sequence.Substring(0, k1), 0, false);
+            bool thread = ProcessKmer(sequence.AsSpan(0, k1), 0, false);
             for (int i = k1; i < sequence.Length; i++)
-                thread = ProcessKmer(sequence.Substring(i - k1 + 1, k1), i - k1 + 1, thread);
+                thread = ProcessKmer(sequence.AsSpan(i - k1 + 1, k1), i - k1 + 1, thread);
             return ranges;
         }
     }

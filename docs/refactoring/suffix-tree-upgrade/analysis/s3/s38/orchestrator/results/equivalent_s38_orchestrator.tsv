@@ -1,0 +1,18 @@
+mutant	file	line	change	argument
+3	External/Sesa/DerivedViews.cs	215	+ -> -	DerivedViews.Open: the Bits view built here is never dereferenced (CollectionIndex reads only Sections, Count and Array; DocumentMap builds its own view with OpenBits): dead data; a smell, reported as a finding
+5	External/Sesa/DerivedSectionChecks.cs	114	> -> >=	the DOCMAP check of the Structure level (Start(k) <= n) runs first and refuses a start above n; the extra boundary of the DOCBITS check can never be reached
+26	External/Sesa/DerivedSectionWriter.cs	101	|| -> &&	DerivedSectionWriter.Stage guard map.Count != r || map.TextLength != n: the same two facts are refused earlier by name (COLLECTION against DOCMAP count, DOCMAP length against the header); defence in depth, unreachable through any container the earlier checks pass
+46	External/Sesa/DerivedViews.cs	115	8 -> 9	ReadOnlySpan length 8 -> 9 in DocArrayView.Get: the read still takes 8 bytes
+56	External/Sesa/DerivedSectionChecks.cs	114	1 -> 0	same line as #5, boundary n+1 against n: the DOCMAP check has already refused a start above n
+62	EsaDerivedSections.cs	139	0 -> 1	DocArrayBuildBytes(0) -> (1): the same value (72) for both lengths
+63	External/Sesa/DerivedPasses.cs	21	16 -> 17	CancelEvery 2^16 -> 2^16+1: the cancellation latency of the pass, not an answer
+74	CollectionIndex.cs	266	|| -> &&	Locator(): `locator is not null || ...` -> `&&`: when the locator exists it is rebuilt and the CompareExchange returns the existing one: same answer, one allocation more (a performance difference, measured by the allocation clause of R18 on the collection without sections: 0 B)
+75	EsaDerivedSections.cs	108	> -> >=	clamp `total > long.MaxValue ? long.MaxValue : total` -> `>=`: equal at the boundary value
+77	EsaDerivedSections.cs	124	1 -> 2	binary search midpoint `+1` -> `+2` in MaxDocCountBuildDocuments: the predicate is monotone, the search ends at the same value (limits2 cells)
+82	External/Sesa/DerivedViews.cs	116	64 -> 63	`shift + width > 64` -> 63: the extra bits are masked off by the following mask
+88	External/Sesa/DerivedLayout.cs	21	<= -> <	ArrayWidth: documents <= 2 ? 1 -> documents < 2 ? 1: for documents = 2 the formula gives 64 - lzcnt(1) = 1
+89	External/Sesa/DerivedPasses.cs	20	512 -> 511	BlockRanks 512 -> 511: the batching of the pass only
+98	CollectionIndex.cs	266	> -> >=	StartsCacheLimit comparison `>` -> `>=` at 2^22 documents: answers identical, only whether the cache of the starts is built
+116	External/Sesa/DerivedPasses.cs	43	8 -> 9	ReadOnlySpan length 8 -> 9 in the pass: the read still takes 8 bytes
+136	DocumentMap.cs	179	0 -> 1	FindByBits: `offset = 0` -> 1: a dead store, the value is overwritten before any read
+141	External/Sesa/DerivedSectionChecks.cs	65	1 -> 2	DocCountView over n+2 entries instead of n+1: the verification loop stops at n and the padding check uses its own formula

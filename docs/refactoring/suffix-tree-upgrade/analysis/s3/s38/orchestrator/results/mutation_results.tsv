@@ -1,0 +1,154 @@
+mutant	file	line	change	verdict	killed_by
+0	External/Sesa/DerivedViews.cs	116	* -> +	killed	phase 1: differential
+1	External/Sesa/DerivedViews.cs	115	8 -> 7	killed	phase 1: differential
+2	External/Sesa/DerivedViews.cs	116	1 -> 0	killed	phase 1: differential
+3	External/Sesa/DerivedViews.cs	215	+ -> -	equivalent (argued)	
+4	External/Sesa/DerivedLayout.cs	36	/ -> *	killed	phase 1: differential
+5	External/Sesa/DerivedSectionChecks.cs	114	> -> >=	equivalent (argued)	
+6	External/Sesa/DerivedSectionChecks.cs	78	8 -> 7	killed	phase 2: corr2
+7	External/Sesa/DerivedViews.cs	76	8 -> 7	killed	phase 1: differential
+8	External/Sesa/DerivedViews.cs	100	- -> +	killed	phase 1: differential
+9	External/Sesa/DerivedSectionWriter.cs	155	+ -> -	killed	phase 1: differential
+10	DocumentMap.cs	173	< -> <=	killed	phase 1: differential
+11	External/Sesa/DerivedPasses.cs	33	|| -> &&	killed	phase 1: addtry
+12	External/Sesa/DerivedLayout.cs	36	2 -> 1	killed	phase 1: differential
+13	EsaIndexBuilder.cs	99	!= -> ==	killed	phase 1: refuse
+14	EsaDerivedSections.cs	107	+ -> -	killed	phase 1: limits
+15	External/Sesa/DerivedPasses.cs	30	0 -> 1	killed	phase 1: differential
+16	External/Sesa/DerivedViews.cs	175	1 -> 2	killed	phase 1: differential
+17	External/Sesa/SesaFormat.cs	121	18 -> 19	rejected	
+18	External/Sesa/DerivedPasses.cs	42	4 -> 5	killed	phase 1: differential
+19	EsaDerivedSections.cs	26	1 -> 0	killed	phase 2: limits2
+20	External/Sesa/DerivedLayout.cs	57	!= -> ==	killed	phase 1: differential
+21	External/Sesa/DerivedViews.cs	169	6 -> 5	killed	phase 1: differential
+22	External/Sesa/DerivedSectionWriter.cs	169	true -> false	killed	phase 1: differential
+23	External/Sesa/DerivedSectionChecks.cs	102	+ -> -	killed	phase 1: differential
+24	External/Sesa/DerivedViews.cs	169	63 -> 64	killed	phase 1: differential
+25	External/Sesa/DerivedViews.cs	176	1 -> 0	killed	phase 1: differential
+26	External/Sesa/DerivedSectionWriter.cs	101	|| -> &&	equivalent (argued)	
+27	External/Sesa/DerivedViews.cs	70	64 -> 63	killed	phase 1: differential
+28	External/Sesa/DerivedSectionChecks.cs	65	+ -> -	killed	phase 1: differential
+29	External/Sesa/DerivedSectionWriter.cs	101	!= -> ==	killed	phase 1: differential
+30	External/Sesa/DerivedPasses.cs	118	64 -> 63	killed	phase 1: differential
+31	External/Sesa/DerivedSectionChecks.cs	98	8 -> 9	killed	phase 1: differential
+32	External/Sesa/DerivedViews.cs	56	64 -> 63	killed	phase 1: differential
+33	CollectionIndex.Documents.cs	246	<= -> <	killed	phase 1: differential
+34	External/Sesa/DerivedSectionWriter.cs	120	0 -> 1	rejected	
+35	External/Sesa/DerivedSectionChecks.cs	140	7 -> 6	killed	phase 1: differential
+36	External/Sesa/DerivedSectionChecks.cs	106	+ -> -	killed	phase 1: differential
+37	External/Sesa/DerivedSectionChecks.cs	141	1 -> 0	killed	phase 1: corr
+38	External/Sesa/DerivedViews.cs	76	8 -> 7	killed	phase 1: differential
+39	External/Sesa/DerivedSectionChecks.cs	143	8 -> 7	killed	phase 1: corr
+40	External/Sesa/DerivedSectionChecks.cs	114	|| -> &&	killed	phase 1: corr
+41	External/Sesa/DerivedViews.cs	49	|| -> &&	killed	phase 3: ADocArrayView_ChecksTheRangeOfEveryIndex_ByParamName
+42	CollectionIndex.Documents.cs	261	true -> false	killed	phase 1: differential
+43	External/Sesa/DerivedPasses.cs	82	- -> +	killed	phase 1: differential
+44	External/Sesa/DerivedViews.cs	266	!= -> ==	killed	phase 1: differential
+45	External/Sesa/SesaHeaderReader.cs	116	&& -> ||	killed	phase 1: differential
+46	External/Sesa/DerivedViews.cs	115	8 -> 9	equivalent (argued)	
+47	External/Sesa/DerivedViews.cs	114	63 -> 64	killed	phase 1: differential
+48	EsaDerivedSections.cs	143	+ -> -	killed	phase 1: limits
+49	External/Sesa/DerivedSectionWriter.cs	147	- -> +	killed	phase 1: differential
+50	External/Sesa/SesaBuilder.cs	743	!= -> ==	killed	phase 1: differential
+51	External/Sesa/DerivedSectionChecks.cs	95	< -> <=	killed	phase 1: differential
+52	External/Sesa/DerivedPasses.cs	124	8 -> 9	killed	phase 1: differential
+53	External/Sesa/DerivedPasses.cs	137	* -> +	killed	phase 1: differential
+54	External/Sesa/DerivedViews.cs	69	>> -> <<	killed	phase 1: differential
+55	CollectionIndex.Documents.cs	255	< -> <=	killed	phase 1: differential
+56	External/Sesa/DerivedSectionChecks.cs	114	1 -> 0	equivalent (argued)	
+57	External/Sesa/DerivedViews.cs	67	>> -> <<	killed	phase 1: differential
+58	EsaDerivedSections.cs	124	1 -> 0	rejected	
+59	External/Sesa/DerivedSectionChecks.cs	106	* -> +	killed	phase 1: differential
+60	External/Sesa/DerivedSectionChecks.cs	142	/ -> *	killed	phase 1: differential
+61	DocumentMap.cs	182	0 -> 1	killed	phase 1: differential
+62	EsaDerivedSections.cs	139	0 -> 1	equivalent (argued)	
+63	External/Sesa/DerivedPasses.cs	21	16 -> 17	equivalent (argued)	
+64	External/Sesa/DerivedSectionChecks.cs	98	+ -> -	killed	phase 1: differential
+65	External/Sesa/DerivedPasses.cs	113	<< -> >>	killed	phase 1: differential
+66	External/Sesa/DerivedViews.cs	182	- -> +	killed	phase 1: differential
+67	External/Sesa/DerivedPasses.cs	38	+ -> -	killed	phase 1: differential
+68	EsaDerivedSections.cs	139	0 -> 1	killed	phase 1: refuse
+69	External/Sesa/DerivedPasses.cs	66	0 -> 1	killed	phase 1: differential
+70	External/Sesa/SesaHeaderReader.cs	116	!= -> ==	killed	phase 1: differential
+71	EsaDerivedSections.cs	106	1 -> 2	killed	phase 1: differential
+72	External/Sesa/DerivedSectionChecks.cs	84	0 -> 1	killed	phase 1: differential
+73	External/Sesa/DerivedPasses.cs	138	63 -> 64	killed	phase 1: differential
+74	CollectionIndex.cs	266	|| -> &&	equivalent (argued)	
+75	EsaDerivedSections.cs	108	> -> >=	equivalent (argued)	
+76	External/Sesa/DerivedLayout.cs	24	64 -> 65	killed	phase 1: differential
+77	EsaDerivedSections.cs	124	1 -> 2	equivalent (argued)	
+78	External/Sesa/DerivedViews.cs	50	* -> +	killed	phase 1: differential
+79	External/Sesa/DerivedLayout.cs	33	1 -> 2	killed	phase 1: differential
+80	External/Sesa/DerivedLayout.cs	27	+ -> -	killed	phase 1: differential
+81	External/Sesa/DerivedSectionWriter.cs	120	!= -> ==	killed	phase 1: differential
+82	External/Sesa/DerivedViews.cs	116	64 -> 63	equivalent (argued)	
+83	External/Sesa/DerivedLayout.cs	27	8 -> 9	killed	phase 1: differential
+84	EsaDerivedSections.cs	172	0 -> 1	rejected	
+85	External/Sesa/DerivedLayout.cs	24	- -> +	killed	phase 1: differential
+86	External/Sesa/DerivedViews.cs	169	1 -> 0	killed	phase 1: differential
+87	EsaDerivedSections.cs	28	* -> +	killed	phase 1: limits
+88	External/Sesa/DerivedLayout.cs	21	<= -> <	equivalent (argued)	
+89	External/Sesa/DerivedPasses.cs	20	512 -> 511	equivalent (argued)	
+90	External/Sesa/DerivedViews.cs	276	1 -> 0	killed	phase 1: differential
+91	External/Sesa/DerivedPasses.cs	33	> -> >=	killed	phase 1: differential
+92	External/Sesa/DerivedPasses.cs	43	0 -> 1	killed	phase 1: differential
+93	EsaDerivedSections.cs	120	> -> >=	killed	phase 2: limits2
+94	External/Sesa/DerivedSectionWriter.cs	92	< -> <=	killed	phase 1: differential
+95	External/Sesa/DerivedSectionChecks.cs	52	- -> +	killed	phase 1: differential
+96	External/Sesa/DerivedPasses.cs	34	7 -> 6	killed	phase 1: differential
+97	External/Sesa/DerivedViews.cs	165	63 -> 62	killed	phase 1: differential
+98	CollectionIndex.cs	266	> -> >=	equivalent (argued)	
+99	External/Sesa/DerivedLayout.cs	12	1 -> 0	killed	phase 1: differential
+100	External/Sesa/DerivedSectionWriter.cs	134	0 -> 1	killed	phase 1: differential
+101	External/Sesa/DerivedSectionChecks.cs	141	!= -> ==	killed	phase 1: differential
+102	External/Sesa/DerivedSectionChecks.cs	77	1 -> 2	killed	phase 1: corr
+103	External/Sesa/DerivedPasses.cs	141	64 -> 65	killed	phase 1: differential
+104	External/Sesa/DerivedSectionChecks.cs	84	>> -> <<	killed	phase 1: differential
+105	External/Sesa/DerivedPasses.cs	77	0 -> 1	killed	phase 1: differential
+106	External/Sesa/DerivedSectionChecks.cs	126	< -> <=	killed	phase 1: differential
+107	External/Sesa/DerivedSectionChecks.cs	142	63 -> 64	killed	phase 1: corr
+108	EsaIndexBuilder.cs	87	0 -> 1	rejected	
+109	External/Sesa/DerivedLayout.cs	59	0 -> 1	rejected	
+110	External/Sesa/DerivedLayout.cs	27	8 -> 7	killed	phase 1: differential
+111	External/Sesa/DerivedPasses.cs	141	8 -> 9	killed	phase 1: differential
+112	External/Sesa/DerivedSectionChecks.cs	36	1 -> 2	killed	phase 1: differential
+113	External/Sesa/DerivedViews.cs	182	1 -> 0	killed	phase 1: differential
+114	EsaDerivedSections.cs	140	40 -> 41	killed	phase 2: limits2
+115	EsaDerivedSections.cs	181	1024 -> 1025	killed	phase 3: ARunThatNestsDeeperThanTheStack_IsRefusedByName_AndLeavesTheContainerAndNothingElse;TheLimitsOfTheBuilds_AreExactAtTheirEdges
+116	External/Sesa/DerivedPasses.cs	43	8 -> 9	equivalent (argued)	
+117	External/Sesa/DerivedViews.cs	145	* -> +	killed	phase 1: differential
+118	External/Sesa/SesaBuilder.cs	487	!= -> ==	killed	phase 1: refuse
+119	External/Sesa/DerivedSectionChecks.cs	102	* -> +	killed	phase 1: differential
+120	EsaDerivedSections.cs	26	1 -> 2	killed	phase 2: limits2
+121	External/Sesa/DerivedViews.cs	164	0 -> 1	killed	phase 1: differential
+122	External/Sesa/DerivedSectionChecks.cs	141	1 -> 2	killed	phase 1: differential
+123	External/Sesa/DerivedPasses.cs	34	>> -> <<	killed	phase 1: differential
+124	External/Sesa/DerivedViews.cs	116	64 -> 65	killed	phase 1: differential
+125	External/Sesa/DerivedSectionChecks.cs	77	+ -> -	killed	phase 1: differential
+126	External/Sesa/DerivedSectionWriter.cs	39	== -> !=	killed	phase 1: differential
+127	External/Sesa/DerivedSectionChecks.cs	98	+ -> -	killed	phase 1: differential
+128	External/Sesa/DerivedLayout.cs	42	+ -> -	killed	phase 1: differential
+129	EsaDerivedSections.cs	107	1 -> 0	killed	phase 1: limits
+130	External/Sesa/DerivedViews.cs	116	8 -> 7	killed	phase 1: differential
+131	External/Sesa/SesaFormat.cs	175	>= -> >	killed	phase 1: addtry
+132	External/Sesa/DerivedViews.cs	310	0 -> 1	killed	phase 1: differential
+133	External/Sesa/DerivedViews.cs	159	>> -> <<	killed	phase 1: differential
+134	External/Sesa/DerivedPasses.cs	43	+ -> -	killed	phase 1: differential
+135	External/Sesa/DerivedSectionChecks.cs	98	* -> +	killed	phase 1: differential
+136	DocumentMap.cs	179	0 -> 1	equivalent (argued)	
+137	External/Sesa/DerivedViews.cs	116	64 -> 65	killed	phase 1: differential
+138	External/Sesa/DerivedSectionChecks.cs	48	1 -> 0	killed	phase 1: differential
+139	External/Sesa/DerivedSectionWriter.cs	153	0 -> 1	killed	phase 1: differential
+140	External/Sesa/DerivedPasses.cs	119	- -> +	killed	phase 1: differential
+141	External/Sesa/DerivedSectionChecks.cs	65	1 -> 2	equivalent (argued)	
+142	External/Sesa/DerivedPasses.cs	138	63 -> 62	killed	phase 1: differential
+143	External/Sesa/DerivedViews.cs	266	1 -> 0	killed	phase 1: differential
+144	External/Sesa/DerivedPasses.cs	42	4 -> 3	killed	phase 1: differential
+145	External/Sesa/DerivedViews.cs	116	8 -> 9	killed	phase 1: differential
+146	External/Sesa/DerivedViews.cs	49	< -> <=	killed	phase 1: differential
+147	External/Sesa/DerivedSectionWriter.cs	183	< -> <=	killed	phase 1: differential
+148	External/Sesa/DerivedSectionChecks.cs	139	7 -> 8	killed	phase 1: corr
+149	External/Sesa/DerivedViews.cs	116	8 -> 7	killed	phase 1: differential
+150	External/Sesa/DerivedSectionWriter.cs	189	0 -> 1	killed	phase 1: differential
+151	External/Sesa/DerivedViews.cs	182	- -> +	killed	phase 1: differential
+152	External/Sesa/DerivedSectionChecks.cs	66	0 -> 1	killed	phase 4: corr3

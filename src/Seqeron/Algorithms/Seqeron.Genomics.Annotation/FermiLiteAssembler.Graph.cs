@@ -1,5 +1,7 @@
 #pragma warning disable S108, S1264, S3358, S3241, S4487, S1144, S1118 // literal port of C code: empty loop bodies, nested ternaries and C-shaped helpers are kept so that the code can be compared line by line with fermi-lite
 
+using System.Runtime.InteropServices;
+
 namespace Seqeron.Genomics.Annotation;
 
 // EPIGEN-CHROM-001 (audit R3-A3.9) — fermi-lite, part 3: the unitig graph (mag.c), its cleaning, the closed-bubble popping (bubble.c mag_g_pop_simple with the local
@@ -95,7 +97,7 @@ public static partial class FermiLiteAssembler
     private static void RmDup(List<Ku128> r)
     {
         if (r.Count > 1)
-            IntroSort(r, r.Count, Ku128XLt);
+            BwaKsort.IntroSort(CollectionsMarshal.AsSpan(r), r.Count, Ku128XLt);
         int l, cnt = 0;
         for (l = 0; l < r.Count; ++l)
         {
@@ -332,7 +334,7 @@ public static partial class FermiLiteAssembler
             a.Add(p);
         }
 
-        IntroSort(a, a.Count, VLt1);
+        BwaKsort.IntroSort(CollectionsMarshal.AsSpan(a), a.Count, VLt1);
         foreach (var p in a)
             VDel(g, p);
     }
@@ -346,7 +348,7 @@ public static partial class FermiLiteAssembler
                 a.Add(p);
         }
 
-        IntroSort(a, a.Count, VLt1);
+        BwaKsort.IntroSort(CollectionsMarshal.AsSpan(a), a.Count, VLt1);
         foreach (var p in a)
             VTransDel(g, p, minOvlp);
     }
@@ -363,7 +365,7 @@ public static partial class FermiLiteAssembler
             a.Add(p);
         }
 
-        IntroSort(a, a.Count, VLt1);
+        BwaKsort.IntroSort(CollectionsMarshal.AsSpan(a), a.Count, VLt1);
         for (int i = a.Count - 1; i >= 0; --i)
         {
             var p = a[i];

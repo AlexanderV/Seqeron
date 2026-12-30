@@ -1,0 +1,41 @@
+DocArrayBuildBytes(0) = 72
+DocArrayBuildBytes(1) = 72
+DocArrayBuildBytes(510) = 140
+DocArrayBuildBytes(511) = 140
+DocArrayBuildBytes(512) = 140
+DocArrayBuildBytes(1022) = 208
+DocArrayBuildBytes(1000000) = 132876
+DocArrayBuildBytes(100000000) = 13281288
+DocArrayBuildBytes(500000000) = 66406288
+DocArrayBuildBytes(2105263000) = 279605260
+DocArrayBuildBytes(2108235199) = 280000000
+DocArrayBuildBytes(2108235200) = 280000068
+DocCountBuildBytes(1,1) = 32856
+DocCountBuildBytes(1000,5) = 33024
+DocCountBuildBytes(100000000,24) = 13314256
+DocCountBuildBytes(100000000,1048575) = 21702664
+DocCountBuildBytes(100000000,4194304) = 46868496
+DocCountBuildBytes(500000000,26695117) = 280000000
+DocCountBuildBytes(500000000,26695118) = 280000008
+MaxDocCountBuildDocuments(100000000,280000000) = 33335742
+MaxDocCountBuildDocuments(500000000,280000000) = 26695117
+MaxDocCountBuildDocuments(1000,280000000) = 34995877
+MaxDocCountBuildDocuments(1000,1000000) = 120877
+MaxDocCountBuildDocuments(100000000,14000000) = 85742
+MaxDocCountBuildDocuments(1000,40000) = 877
+MaxDocCountBuildDocuments(1000,1) = 0
+MaxDocArrayTextLength(280000000) = 2108235199
+MaxDocArrayTextLength(1000000) = 7528895
+MaxDocArrayTextLength(100) = 447
+MaxDocArrayTextLength(13281288) = 100000191
+MaxDocArrayTextLength(13281289) = 100000191
+DefaultBuildBudgetBytes=280000000 MaxDocuments=4294967294 MaxListed=8388608
+EX:ArgumentOutOfRangeException:textLength
+EX:ArgumentOutOfRangeException:textLength
+EX:ArgumentOutOfRangeException:documents
+ok 34359771208
+ok 34359771200
+EX:ArgumentOutOfRangeException:textLength
+EX:ArgumentOutOfRangeException:budgetBytes
+EX:ArgumentOutOfRangeException:budgetBytes
+EX:ArgumentOutOfRangeException:budgetBytes

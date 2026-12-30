@@ -316,6 +316,12 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - Library result: every case equal (text byte for byte; bdgdiff scores at the printed `%.6g`).
 - Open (superseded): `macs3 callvar` was added afterwards (10c4); `--fermi auto|on` was added in 10c5.
 
+## B10 p5 (2026-12-29): one `ks_introsort` port
+
+- `FermiLiteAssembler` used its own port of `ks_introsort`/`ks_combsort`, identical to `BwaKsort` (Alignment) but over `IList<T>`; it now calls `BwaKsort` on the list's span.
+- Oracle `tools/review/oracles/B10/ksort_shared_htslib_oracle.c` (`htslib/ksort.h`, apt `libhts-dev` 1.19): 9,867 key arrays (n 0-20,000, 1 to 2^31 distinct keys, sorted / reversed / organ-pipe, McIlroy adversaries with and without ties), 18,686,007 comparisons. Old fermi-lite port, shared port over an array and over a list span: 0 differences in the comparator-call sequence and the output order; the comb sort branch ran 135 times per port.
+- Test: `BwaKsort_SharedIntroSort_Tests` (5 golden cases from the C oracle).
+
 ## Change History
 
 - **2026-12-26 (B15 audit R3-A3)**: `filterdup`, `randsample`, `predictd`, `pileup`, `bdgopt`, `cmbreps`, `bdgdiff` (`MacsCommands` API + 7 MCP tools); MACS3 3.1.0 `p2q` regression recorded.

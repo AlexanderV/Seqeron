@@ -103,6 +103,8 @@ public static partial class RnaSecondaryStructure
         public required int Stride;     // band width: cell (i,j) lives at i*Stride + (j−i); pairs span at most Stride nucleotides
         public required T Us;
         public required T[] Usp;   // Usp[k] = Us^k
+        public required T Uml;     // weight of an unpaired multiloop nucleotide: Us·e^{−ML_BASE/RT} (Us when ML_BASE = 0)
+        public required T[] Umlp;  // Umlp[k] = Uml^k
         public required T[] V;     // V̂(i,j)  pair (i,j) closes the structure
         public required T[] Wm;    // ŴM(i,j) multiloop segment with ≥ 1 branch
         public required T[] Wm1;   // ŴM1(i,j) multiloop segment with exactly 1 branch starting at i
@@ -161,14 +163,31 @@ public static partial class RnaSecondaryStructure
     public static PartitionFunctionResult CalculatePartitionFunction(
         string sequence, int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
         CancellationToken cancellationToken = default)
+        => CalculatePartitionFunction(sequence, RnaEnergyParameters.Turner2004, minLoopSize, temperature, cancellationToken);
+
+    /// <summary>
+    /// <see cref="CalculatePartitionFunction(string, int, double, CancellationToken)"/> under the given parameter set
+    /// (<see cref="RnaEnergyParameters.Turner2004"/> gives the same result as that overload). For
+    /// <see cref="RnaEnergyParameters.Turner1999"/> and parsed files the result is that of ViennaRNA <c>fc.pf()</c> /
+    /// <c>bpp()</c> with the same file and its default model: the Boltzmann factors use smoothed dangle and exterior /
+    /// multibranch mismatch energies (<c>pf_smooth = 1</c>), so they differ slightly from the energies of
+    /// <see cref="CalculateFreeEnergy(string, string, RnaEnergyParameters, double)"/>; the MFE structure and its energy are
+    /// those of <see cref="CalculateMfeStructure(string, RnaEnergyParameters, int, double, CancellationToken)"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="sequence"/> or <paramref name="parameters"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> is not a positive finite number.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static PartitionFunctionResult CalculatePartitionFunction(
+        string sequence, RnaEnergyParameters parameters, int minLoopSize = 3,
+        double temperature = DefaultTemperatureKelvin, CancellationToken cancellationToken = default)
     {
         ArgumentNullException.ThrowIfNull(sequence);
-        var model = ModelFor(temperature);
+        var model = EnsembleModelFor(parameters, temperature);
         minLoopSize = ClampMinLoop(minLoopSize);
 
         string seq = NormalizeRna(sequence);
         int n = seq.Length;
-        var mfe = CalculateMfeStructure(seq, minLoopSize, temperature, cancellationToken);
+        var mfe = CalculateMfeStructure(seq, parameters, minLoopSize, temperature, cancellationToken);
         var noPairs = new Dictionary<(int, int), double>();
 
         byte[] s = TurnerModel.Encode(seq);
@@ -183,7 +202,8 @@ public static partial class RnaSecondaryStructure
         }
 
         // The ensemble (and the MFE that scales it) at the floor temperature when T is below it (T → 0).
-        var (ensembleModel, ensembleMfe) = EnsembleModel(temperature, model, s, n, minLoopSize, mfe.FreeEnergy, cancellationToken);
+        var (ensembleModel, ensembleMfe) = EnsembleModel(
+            parameters, temperature, model, s, n, minLoopSize, mfe.FreeEnergy, cancellationToken);
         var ensemble = FillGlobalEnsemble(ensembleModel, s, n, minLoopSize, ensembleMfe, cancellationToken);
 
         double g = -ensembleModel.RT * ensemble.LogZ + 0.0; // + 0.0 turns −0 into +0 for Z = 1
@@ -221,13 +241,22 @@ public static partial class RnaSecondaryStructure
             mfeProbability, 2.0 * diversity, new string(centroid), temperature);
     }
 
+    // ModelFor for the Boltzmann factors.
+    private static TurnerModel EnsembleModelFor(RnaEnergyParameters parameters, double temperature)
+    {
+        ArgumentNullException.ThrowIfNull(parameters);
+        ValidateTemperature(temperature);
+        return parameters.ModelAt(temperature, ensemble: true);
+    }
+
     // T → 0: below PfMinTemperature every ensemble already is its ground state, while ΔG/RT would soon lose all
     // precision, so the recursions run on the floor model (with its own MFE).
     private static (TurnerModel Model, double Mfe) EnsembleModel(
-        double temperature, TurnerModel model, byte[] s, int n, int minLoopSize, double mfe, CancellationToken ct)
+        RnaEnergyParameters parameters, double temperature, TurnerModel model, byte[] s, int n, int minLoopSize, double mfe,
+        CancellationToken ct)
     {
         if (temperature >= PfMinTemperature) return (model, mfe);
-        var floor = TurnerModel.ForTemperature(PfMinTemperature);
+        var floor = parameters.ModelAt(PfMinTemperature, ensemble: true);
         return (floor, MinimumEnergy(floor, s, n, minLoopSize, ct: ct));
     }
 
@@ -320,7 +349,19 @@ public static partial class RnaSecondaryStructure
         string rnaSequence, int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
         CancellationToken cancellationToken = default)
     {
-        var r = CalculatePartitionFunction(rnaSequence ?? string.Empty, minLoopSize, temperature, cancellationToken);
+        return CalculateUnpairedProbabilities(rnaSequence, RnaEnergyParameters.Turner2004, minLoopSize, temperature, cancellationToken);
+    }
+
+    /// <summary>
+    /// <see cref="CalculateUnpairedProbabilities(string, int, double, CancellationToken)"/> under the given parameter set;
+    /// see <see cref="CalculatePartitionFunction(string, RnaEnergyParameters, int, double, CancellationToken)"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    public static UnpairedProbabilityResult CalculateUnpairedProbabilities(
+        string rnaSequence, RnaEnergyParameters parameters, int minLoopSize = 3,
+        double temperature = DefaultTemperatureKelvin, CancellationToken cancellationToken = default)
+    {
+        var r = CalculatePartitionFunction(rnaSequence ?? string.Empty, parameters, minLoopSize, temperature, cancellationToken);
         return new UnpairedProbabilityResult(r.PartitionFunction, r.BasePairProbabilities, r.UnpairedProbabilities, r.EnsembleFreeEnergy);
     }
 
@@ -369,16 +410,35 @@ public static partial class RnaSecondaryStructure
         int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
         CancellationToken cancellationToken = default)
     {
+        return CalculateRegionUnpairedProbability(
+            rnaSequence, RnaEnergyParameters.Turner2004, windowEnd, windowLength, minLoopSize, temperature, cancellationToken);
+    }
+
+    /// <summary>
+    /// <see cref="CalculateRegionUnpairedProbability(string, int, int, int, double, CancellationToken)"/> under the given
+    /// parameter set, with the Boltzmann factors of
+    /// <see cref="CalculatePartitionFunction(string, RnaEnergyParameters, int, double, CancellationToken)"/> (for a
+    /// parameter file: ViennaRNA <c>pfl_fold_up(seq, u, n, n)</c> with that file).
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="temperature"/> ≤ 0, or the window does not fit in the sequence.</exception>
+    /// <exception cref="OperationCanceledException"><paramref name="cancellationToken"/> was cancelled.</exception>
+    public static double CalculateRegionUnpairedProbability(
+        string rnaSequence, RnaEnergyParameters parameters, int windowEnd, int windowLength,
+        int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
+        CancellationToken cancellationToken = default)
+    {
         return Math.Exp(LogRegionUnpairedProbability(
-            rnaSequence, windowEnd, windowLength, minLoopSize, temperature, cancellationToken).LogP);
+            rnaSequence, parameters, windowEnd, windowLength, minLoopSize, temperature, cancellationToken).LogP);
     }
 
     // ln P(region unpaired) ≤ 0, kept in the log domain so that ΔG_open stays finite where P underflows a double, with
     // the RT of the ensemble it belongs to (the floor's when T → 0).
     private static (double LogP, double Rt) LogRegionUnpairedProbability(
-        string rnaSequence, int windowEnd, int windowLength, int minLoopSize, double temperature, CancellationToken ct)
+        string rnaSequence, RnaEnergyParameters parameters, int windowEnd, int windowLength, int minLoopSize, double temperature,
+        CancellationToken ct)
     {
-        var model = ModelFor(temperature);
+        var model = EnsembleModelFor(parameters, temperature);
         if (windowLength <= 0)
             throw new ArgumentOutOfRangeException(nameof(windowLength), "Window length must be positive.");
         minLoopSize = ClampMinLoop(minLoopSize);
@@ -396,7 +456,7 @@ public static partial class RnaSecondaryStructure
         if (!HasPairablePositions(s, minLoopSize))
             return (0.0, model.RT); // no pair can form anywhere → the region is unpaired with probability 1.
 
-        if (temperature < PfMinTemperature) model = TurnerModel.ForTemperature(PfMinTemperature);
+        if (temperature < PfMinTemperature) model = parameters.ModelAt(PfMinTemperature, ensemble: true);
         double logP = model.RT >= PfDoubleMinRt
             && TryLogRegionRatioDouble(model, s, n, minLoopSize, windowStart, windowEnd, ct) is { } fast
                 ? fast
@@ -564,8 +624,23 @@ public static partial class RnaSecondaryStructure
         int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
         CancellationToken cancellationToken = default)
     {
+        return CalculateRegionOpeningEnergy(
+            rnaSequence, RnaEnergyParameters.Turner2004, windowEnd, windowLength, minLoopSize, temperature, cancellationToken);
+    }
+
+    /// <summary>
+    /// <see cref="CalculateRegionOpeningEnergy(string, int, int, int, double, CancellationToken)"/> under the given
+    /// parameter set; see
+    /// <see cref="CalculateRegionUnpairedProbability(string, RnaEnergyParameters, int, int, int, double, CancellationToken)"/>.
+    /// </summary>
+    /// <exception cref="ArgumentNullException"><paramref name="parameters"/> is null.</exception>
+    public static double CalculateRegionOpeningEnergy(
+        string rnaSequence, RnaEnergyParameters parameters, int windowEnd, int windowLength,
+        int minLoopSize = 3, double temperature = DefaultTemperatureKelvin,
+        CancellationToken cancellationToken = default)
+    {
         var (logP, rt) = LogRegionUnpairedProbability(
-            rnaSequence, windowEnd, windowLength, minLoopSize, temperature, cancellationToken);
+            rnaSequence, parameters, windowEnd, windowLength, minLoopSize, temperature, cancellationToken);
         return -rt * logP + 0.0; // + 0.0 turns −0 into +0
     }
 
@@ -574,11 +649,12 @@ public static partial class RnaSecondaryStructure
     /// <paramref name="forbiddenStart"/> ≤ <paramref name="forbiddenEnd"/> every pair incident to that window is excluded.
     /// </summary>
     /// <remarks>
-    /// Unambiguous decomposition of the SAME energy model as FillDp (d2 dangles, linear multiloop, ML_base = 0 ⇒ an
-    /// unpaired multiloop nucleotide has weight 1), each term carrying the scale us per nucleotide it spans:
+    /// Unambiguous decomposition of the SAME energy model as FillDp (d2 dangles, linear multiloop), each term carrying the
+    /// scale us per nucleotide it spans; um = us·e^{−ML_base/RT} is an unpaired multiloop nucleotide (ML_base = 0 in the
+    /// bundled sets):
     /// <code>
-    ///   ŴM1(i,j) = ŴM1(i,j−1)·us + V̂(i,j)·e^{−Mstem(i,j)/RT}                (one branch starting at i)
-    ///   ŴM(i,j)  = Σ_k [ us^(k−i) + ŴM(i,k−1) ]·ŴM1(k,j)                      (≥ 1 branch)
+    ///   ŴM1(i,j) = ŴM1(i,j−1)·um + V̂(i,j)·e^{−Mstem(i,j)/RT}                (one branch starting at i)
+    ///   ŴM(i,j)  = Σ_k [ um^(k−i) + ŴM(i,k−1) ]·ŴM1(k,j)                      (≥ 1 branch)
     ///   V̂(i,j)  = e^{−H}·us^len + Σ e^{−I}·V̂(p,q)·us^(unpaired+2) + GGUC corr. + e^{−Mclose}·us²·Σ_k ŴM(i+1,k−1)·ŴM1(k,j−1)
     ///   Ŵ(j)     = Ŵ(j−1)·us + Σ_i Ŵ(i−1)·V̂(i,j)·e^{−Ext(i,j)/RT}
     /// </code>
@@ -595,6 +671,17 @@ public static partial class RnaSecondaryStructure
         var usp = new T[n + 3];
         usp[0] = T.One;
         for (int k = 1; k < usp.Length; k++) usp[k] = usp[k - 1] * us;
+
+        // ML_BASE is 0 in the bundled sets, not necessarily in a parameter file.
+        T uml = us;
+        T[] umlp = usp;
+        if (m.MlBase != 0.0)
+        {
+            uml = us * T.Exp(-m.MlBase / rt);
+            umlp = new T[usp.Length];
+            umlp[0] = T.One;
+            for (int k = 1; k < umlp.Length; k++) umlp[k] = umlp[k - 1] * uml;
+        }
 
         // Band storage: only pairs spanning at most maxSpan (= L of RNAplfold) exist, so cell (i,j) is stored at
         // i*stride + (j−i). maxSpan ≥ n is the whole-sequence ensemble (stride n, all cells).
@@ -650,7 +737,7 @@ public static partial class RnaSecondaryStructure
                 // ŴM1 / ŴM: multiloop parts, only meaningful for 0 < i, j < n−1 (neighbours exist).
                 if (i > 0 && j < n - 1)
                 {
-                    T w1 = j - 1 >= i + minLoopSize + 1 ? wm1[ij - 1] * us : default;
+                    T w1 = j - 1 >= i + minLoopSize + 1 ? wm1[ij - 1] * uml : default;
                     if (v[ij].IsPositive) w1 += v[ij] * T.Exp(-m.MultiloopStem(s, i, j) / rt);
                     wm1[ij] = w1;
                     if (w1.IsPositive)
@@ -664,7 +751,7 @@ public static partial class RnaSecondaryStructure
                     {
                         var branch = wm1[ix(k, j)];
                         if (branch.IsNotPositive) continue;
-                        var before = usp[k - i]; // Dp_ML_base = 0 ⇒ the unpaired prefix has weight 1 (× scale)
+                        var before = umlp[k - i]; // the unpaired prefix
                         if (k > i) before += wm[ix(i, k - 1)];
                         w += before * branch;
                     }
@@ -699,7 +786,7 @@ public static partial class RnaSecondaryStructure
 
         return new PfInside<T>
         {
-            N = n, Stride = stride, Us = us, Usp = usp, V = v, Wm = wm, Wm1 = wm1, Wl = wl,
+            N = n, Stride = stride, Us = us, Usp = usp, Uml = uml, Umlp = umlp, V = v, Wm = wm, Wm1 = wm1, Wl = wl,
             WmFirstCol = wmFirstCol, Wm1FirstCol = wm1FirstCol, Wm1LastStart = wm1LastStart, WmLastStart = wmLastStart,
             Restricted = restricted,
         };
@@ -840,9 +927,8 @@ public static partial class RnaSecondaryStructure
     {
         const int MAXLOOP = Dp_MAXLOOP;
         double rt = m.RT;
-        T us = f.Us;
         int stride = f.Stride;
-        T[] usp = f.Usp, v = f.V, wm = f.Wm, wm1 = f.Wm1;
+        T[] usp = f.Usp, umlp = f.Umlp, v = f.V, wm = f.Wm, wm1 = f.Wm1;
         int ix(int a, int b) => a * stride + (b - a);
 
         var vo = new T[n * stride];     // Ōv
@@ -893,13 +979,13 @@ public static partial class RnaSecondaryStructure
                     {
                         var wo = wmo[ix(i2, j)];
                         if (wo.IsZero) continue;
-                        t += wo * ((i > i2 ? wm[ix(i2, i - 1)] : default) + usp[i - i2]);
+                        t += wo * ((i > i2 ? wm[ix(i2, i - 1)] : default) + umlp[i - i2]);
                     }
                     for (int i0 = Math.Max(Math.Max(0, j + 2 - stride), mlFirstStart[j + 1]),
                              i0Max = Math.Min(i - minLoopSize - 3, wmLastStart[i - 1] - 1); i0 <= i0Max; i0++)
                         t += mlOut[ix(i0, j + 1)] * wm[ix(i0 + 1, i - 1)];
                     wm1o[ij] = t;
-                    go[ij] = t + (j + 1 <= n - 2 && span < stride ? us * go[ij + 1] : default);
+                    go[ij] = t + (j + 1 <= n - 2 && span < stride ? f.Uml * go[ij + 1] : default);
                 }
 
                 if (v[ij].IsPositive)

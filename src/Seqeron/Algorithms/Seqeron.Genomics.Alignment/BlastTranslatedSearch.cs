@@ -4,22 +4,35 @@ using Seqeron.Genomics.Infrastructure;
 namespace Seqeron.Genomics.Alignment;
 
 /// <summary>
-/// A BLAST+ <c>tblastn -task tblastn-fast -subject</c> search of protein queries against nucleotide subjects: word size 5 on
-/// the compressed alphabet, two-hit ungapped and gapped X-drop extension (<see cref="BlastProteinExtension"/>) of the six
+/// A BLAST+ <c>tblastn -subject</c> search of protein queries against nucleotide subjects, by default with
+/// <c>-word_size 5</c> (the compressed alphabet of the <c>tblastn-fast</c> task): two-hit ungapped and gapped X-drop extension (<see cref="BlastProteinExtension"/>) of the six
 /// translated frames, HSP sum statistics (<see cref="BlastSumStatistics"/>) and Spouge E-values with an effective database
 /// length (<c>-dbsize</c>), without composition-based statistics and without SEG (<c>-comp_based_stats 0 -seg no</c>).
 /// The pipeline itself is shared with the protein marker search (<c>-db</c> statistics, composition-based statistics).
 /// </summary>
 public static partial class BlastTranslatedSearch
 {
-    /// <summary>Settings of a search. Word size 5 is fixed; <c>amrfinder</c> runs <c>-threshold 100 -window_size 15 -dbsize 10000</c>.</summary>
+    /// <summary>Settings of a search. <c>amrfinder</c> runs <c>-word_size 5 -threshold 100 -window_size 15 -dbsize 10000</c>.</summary>
     public sealed record Options
     {
         /// <summary><c>-evalue</c> (default 10).</summary>
         public double MaxEValue { get; init; } = 10.0;
 
-        /// <summary><c>-threshold</c>: neighbourhood word score over the compressed alphabet (default 19.3).</summary>
-        public double Threshold { get; init; } = BlastCompressedWords.DefaultThreshold;
+        private readonly double? _threshold;
+
+        /// <summary><c>-threshold</c>: neighbourhood word score. Unset, it is what BLAST+ takes for <see cref="WordSize"/> under
+        /// <see cref="WordRules"/>: 13 for word size 3; 19.3 / 21 / 20.25 for 5 / 6 / 7 (<see cref="BlastLongWordRules.Current"/>)
+        /// or 13 (<see cref="BlastLongWordRules.BlastPlus212"/>).</summary>
+        public double Threshold
+        {
+            get => _threshold ?? (WordSize == BlastProteinExtension.WordSize
+                ? TblastnThreshold
+                : BlastCompressedWords.DefaultThreshold(WordSize, WordRules, TblastnThreshold));
+            init => _threshold = value;
+        }
+
+        /// <summary>The BLAST+ release whose word sizes 5 to 7 are followed (default: 2.16.0 and later).</summary>
+        public BlastLongWordRules WordRules { get; init; } = BlastLongWordRules.Current;
 
         /// <summary><c>-window_size</c>: two-hit window (default 40).</summary>
         public int TwoHitWindow { get; init; } = 40;
@@ -34,14 +47,16 @@ public static partial class BlastTranslatedSearch
         public int GeneticCodeTable { get; init; } = 1;
 
         /// <summary>
-        /// <c>-word_size</c>: 5 (default) is <c>-task tblastn-fast</c>, the compressed alphabet; 3 is <c>-task tblastn</c>, the BLOSUM62
-        /// neighbourhood words of <see cref="Threshold"/> (an integer score, as <c>-threshold 100</c>).
+        /// <c>-word_size</c>: 5 (default), 6 or 7 (long words, see <see cref="WordRules"/>; the <c>tblastn-fast</c> task of
+        /// BLAST+ 2.12.0 is 6 with <c>-threshold 21</c>) or 3 (<c>-task tblastn</c>, BLOSUM62 words).
         /// </summary>
-        public int WordSize { get; init; } = BlastCompressedWords.WordSize;
+        public int WordSize { get; init; } = 5;
 
         /// <summary><c>-gapextend</c> (default 1, with gap existence 11; StxTyper runs 2). Must be a BLOSUM62 row of the NCBI tables.</summary>
         public int GapExtend { get; init; } = ProteinAligner.DefaultGapExtend;
     }
+
+    private const double TblastnThreshold = 13; // BLAST_WORD_THRESHOLD_TBLASTN
 
     /// <summary>One HSP. Query coordinates are 0-based inclusive; nucleotide coordinates are 1-based inclusive on the given
     /// strand, with <paramref name="SubjectStart"/> &gt; <paramref name="SubjectEnd"/> on the minus strand, as BLAST+ writes them.</summary>
@@ -63,7 +78,7 @@ public static partial class BlastTranslatedSearch
 
         var queryText = queries.Select(q => SequenceCase.ToUpperAscii(q ?? string.Empty)).ToArray();
         long totalLength = queryText.Sum(q => (long)q.Length);
-        var words = new QueryWords(queryText, options.WordSize, options.Threshold);
+        var words = new QueryWords(queryText, options.WordSize, options.Threshold, options.WordRules);
 
         var found = new Dictionary<int, List<(double EValue, int Score, int Subject, List<Hit> Hits)>>();
         if (queries.Count > 0)
@@ -146,8 +161,8 @@ public static partial class BlastTranslatedSearch
 
     private static void Validate(Options options)
     {
-        if (options.WordSize != BlastCompressedWords.WordSize && options.WordSize != BlastProteinExtension.WordSize)
-            throw new ArgumentOutOfRangeException(nameof(options), options.WordSize, "The word size must be 3 or 5.");
+        if (!BlastCompressedWords.Supports(options.WordSize) && options.WordSize != BlastProteinExtension.WordSize)
+            throw new ArgumentOutOfRangeException(nameof(options), options.WordSize, "The word size must be 3, 5, 6 or 7.");
         if (options.GapExtend is not (1 or 2))
             throw new ArgumentOutOfRangeException(nameof(options), options.GapExtend, "The gap extension must be 1 or 2 (gap existence 11).");
         if (!(options.MaxEValue > 0))
