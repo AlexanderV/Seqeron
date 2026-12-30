@@ -418,3 +418,9 @@ MCP `BuscoProteinsToolTests`: `AssessBuscoProteinsCompleteness_Busco5_EqualsReal
 `BlastSpecialResidues_Tests` (Alignment): `ProteinSearch_ScoresAndCountsAsBlastp` (17 blastp 2.12.0 values: J, U, O, B, Z,
 X; comp_based_stats 0 and 2), `UngappedKarlinBlock_CountsTheLettersBlastCounts` (7 printed Lambda / K / H),
 `LocalAlign_UsesTheBlastTable`, `RecordedBlast212Runs_AreReproduced` (40 runs of `blast_special_residues_oracle.py`).
+
+## Statistics of a `tblastn -subject` search (F4303)
+
+`BlastTranslatedSubjectSet_Tests` (Alignment): `CutoffsFollowTheShortestSubject` (4 cases: the reported extent of the F4303
+HSP on both sides of the BLAST+ 2.12.0 switch points `-evalue` 989/990 and 911/912), `RecordedBlast212Runs_AreReproduced`
+(frozen runs of `blast_special_residues_oracle.py` and `tblastn_subject_set_oracle.py`, 2-60 subjects of unequal length).

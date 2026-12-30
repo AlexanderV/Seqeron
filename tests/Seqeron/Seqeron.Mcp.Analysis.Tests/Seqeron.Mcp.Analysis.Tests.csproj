@@ -23,6 +23,7 @@
     <EmbeddedResource Include="..\..\..\src\Seqeron\Algorithms\Seqeron.Genomics.Analysis\Resources\*.hmm" LinkBase="TestData\Profile" />
     <!-- synthetic MoRFchibi 2.0 files (shared writer + torch pickle + oracle) -->
     <Compile Include="..\Seqeron.Genomics.Tests\Helpers\Mc2SyntheticFiles.cs" Link="Helpers\Mc2SyntheticFiles.cs" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\spades_f4500_hmm_real.jsonl.gz" Link="TestData\Assembly\spades_f4500_hmm_real.jsonl.gz" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\mc2_synth_data.pkl" Link="TestData\Disorder\mc2_synth_data.pkl" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\mc2_synth_oracle.tsv" Link="TestData\Disorder\mc2_synth_oracle.tsv" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\metapredict_synth_*" LinkBase="TestData\Disorder" />

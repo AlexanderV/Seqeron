@@ -89,13 +89,13 @@ public class BlastSpecialResidues_Tests
         });
     }
 
-    private static List<string> Reference(JsonElement run)
+    internal static List<string> Reference(JsonElement run)
         => [.. run.GetProperty("blast").EnumerateArray()
             .Select(h => Row(h[0].GetString()!, h[1].GetString()!, h[2].GetInt32(), h[3].GetInt32(), h[4].GetInt32(), h[5].GetInt32(),
                 h[6].GetDouble(), h[7].GetDouble(), h[8].GetDouble(), h[9].GetInt32()))
             .Order(StringComparer.Ordinal)];
 
-    private static List<string> Port(JsonElement run)
+    internal static List<string> Port(JsonElement run)
     {
         string query = run.GetProperty("query").GetString()!;
         var subjects = run.GetProperty("subjects").EnumerateArray().Select(s => s.GetString()!).ToList();
@@ -108,7 +108,7 @@ public class BlastSpecialResidues_Tests
                 WordSize = word,
                 WordRules = BlastLongWordRules.BlastPlus212,
                 MaxEValue = evalue,
-                EffectiveDatabaseLength = 1_000_000,
+                EffectiveDatabaseLength = run.TryGetProperty("dbsize", out var size) ? size.GetInt64() : 1_000_000,
             };
             return [.. BlastTranslatedSearch.Search([query], subjects, options)
                 .Select(h => Row($"c{h.SubjectIndex}", h.Frame > 0 ? "+" : "-", Math.Min(h.SubjectStart, h.SubjectEnd) - 1,

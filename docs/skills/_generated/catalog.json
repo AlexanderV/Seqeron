@@ -165,7 +165,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
     "docPath": "docs/mcp/tools/alignment/assemble_de_bruijn_spades.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L277"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L280"
   },
   {
     "tool": "assemble_idba_ud",
@@ -480,7 +480,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.FindOverlapsFmIndex",
     "docPath": "docs/mcp/tools/alignment/find_overlaps_fm_index.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.FmIndex.cs#L1146"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.FmIndex.cs#L1152"
   },
   {
     "tool": "find_with_edits",
@@ -810,6 +810,13 @@
     "methodId": "KmerAnalyzer.AnalyzeKmers",
     "docPath": "docs/mcp/tools/analysis/analyze_kmers.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/KmerAnalyzer.cs#L3167"
+  },
+  {
+    "tool": "assemble_spades_hmm",
+    "server": "Analysis",
+    "methodId": "SequenceAssembler.AssembleDeBruijnSpadesHmm",
+    "docPath": "docs/mcp/tools/analysis/assemble_spades_hmm.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDomains.cs"
   },
   {
     "tool": "at_skew",
@@ -2587,7 +2594,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.EvalSubset",
     "docPath": "docs/mcp/tools/annotation/eval_chromatin_subset.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L367"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L359"
   },
   {
     "tool": "fickett_scan",
