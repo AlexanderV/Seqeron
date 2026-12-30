@@ -2100,6 +2100,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L448"
   },
   {
+    "tool": "altumage",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CalculateAltumAge",
+    "docPath": "docs/mcp/tools/annotation/altumage.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AltumAgeGpAge.cs#L84"
+  },
+  {
     "tool": "analyze_hairpindex",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.AnalyzeHairpIndex",
@@ -2457,6 +2464,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1316"
   },
   {
+    "tool": "cluster_methylation_samples",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.ClusterSamples",
+    "docPath": "docs/mcp/tools/annotation/cluster_methylation_samples.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MethylationQc.cs#L235"
+  },
+  {
     "tool": "cluster_split_reads",
     "server": "Annotation",
     "methodId": "StructuralVariantAnalyzer.ClusterSplitReads",
@@ -2639,6 +2653,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs"
   },
   {
+    "tool": "diff_meth_per_chromosome",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.DiffMethPerChromosome",
+    "docPath": "docs/mcp/tools/annotation/diff_meth_per_chromosome.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MethylationQc.cs#L184"
+  },
+  {
     "tool": "differential_expression",
     "server": "Annotation",
     "methodId": "TranscriptomeAnalyzer.AnalyzeDifferentialExpression",
@@ -2674,6 +2695,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L642"
   },
   {
+    "tool": "dunedin_poam38",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CalculateDunedinPoAm38",
+    "docPath": "docs/mcp/tools/annotation/dunedin_poam38.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocksR6.cs#L401"
+  },
+  {
     "tool": "enrichment_score",
     "server": "Annotation",
     "methodId": "TranscriptomeAnalyzer.CalculateEnrichmentScore",
@@ -2693,6 +2721,13 @@
     "methodId": "EpigeneticsAnalyzer.CalculateEpigeneticAgeCohort",
     "docPath": "docs/mcp/tools/annotation/epigenetic_age_cohort.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ImputeKnn.cs#L421"
+  },
+  {
+    "tool": "epitoc2",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CalculateEpiToc2",
+    "docPath": "docs/mcp/tools/annotation/epitoc2.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocksR6.cs#L274"
   },
   {
     "tool": "eval_chromatin_subset",
@@ -3045,6 +3080,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L2263"
   },
   {
+    "tool": "gp_age",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CalculateGpAge",
+    "docPath": "docs/mcp/tools/annotation/gp_age.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AltumAgeGpAge.cs#L221"
+  },
+  {
     "tool": "grimage",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateGrimAge",
@@ -3178,6 +3220,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/StructuralVariantAnalyzer.cs#L1523"
   },
   {
+    "tool": "methylation_correlation",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.GetCorrelation",
+    "docPath": "docs/mcp/tools/annotation/methylation_correlation.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MethylationQc.cs#L136"
+  },
+  {
     "tool": "methylation_from_bisulfite",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfite",
@@ -3204,6 +3253,27 @@
     "methodId": "EpigeneticsAnalyzer.GenerateMethylationProfile",
     "docPath": "docs/mcp/tools/annotation/methylation_profile.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L820"
+  },
+  {
+    "tool": "methylation_segmentation",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.MethSeg",
+    "docPath": "docs/mcp/tools/annotation/methylation_segmentation.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MethylationSegmentation.cs#L60"
+  },
+  {
+    "tool": "methylation_segments_bed",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.MethSegToBed",
+    "docPath": "docs/mcp/tools/annotation/methylation_segments_bed.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MethylationSegmentation.cs#L166"
+  },
+  {
+    "tool": "miage",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CalculateMiAge",
+    "docPath": "docs/mcp/tools/annotation/miage.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocksR6.cs#L302"
   },
   {
     "tool": "mirna_seed_sequence",
@@ -3262,6 +3332,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantAnnotator.cs#L1469"
   },
   {
+    "tool": "pca_methylation_samples",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.PcaSamples",
+    "docPath": "docs/mcp/tools/annotation/pca_methylation_samples.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MethylationQc.cs#L291"
+  },
+  {
     "tool": "pct_from_branch_length",
     "server": "Annotation",
     "methodId": "MiRnaAnalyzer.PctFromBranchLength",
@@ -3274,6 +3351,13 @@
     "methodId": "TranscriptomeAnalyzer.CalculatePearsonCorrelation",
     "docPath": "docs/mcp/tools/annotation/pearson_correlation.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/TranscriptomeAnalyzer.cs#L1253"
+  },
+  {
+    "tool": "percent_methylation",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.PercentMethylation",
+    "docPath": "docs/mcp/tools/annotation/percent_methylation.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MethylationQc.cs#L114"
   },
   {
     "tool": "perform_pca",
@@ -3400,6 +3484,13 @@
     "methodId": "EpigeneticsAnalyzer.StatePruning",
     "docPath": "docs/mcp/tools/annotation/prune_chromatin_states.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L42"
+  },
+  {
+    "tool": "published_clock",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CalculateFurtherClock",
+    "docPath": "docs/mcp/tools/annotation/published_clock.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocksR6.cs#L174"
   },
   {
     "tool": "quantile_normalize",
@@ -3561,6 +3652,13 @@
     "methodId": "VariantCaller.ToVcfLines",
     "docPath": "docs/mcp/tools/annotation/variants_to_vcf.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/VariantCaller.cs#L398"
+  },
+  {
+    "tool": "zhang_blup_age",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.CalculateZhangBlupAges",
+    "docPath": "docs/mcp/tools/annotation/zhang_blup_age.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocksR6.cs#L380"
   },
   {
     "tool": "zhang_epigenetic_age",
