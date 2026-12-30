@@ -20,21 +20,6 @@ internal readonly struct CollectingSink(List<(long Document, Strand Strand, Chai
     public void Add(long documentId, Strand strand, ReadOnlySpan<ChainMatch> matches) => into.Add((documentId, strand, matches.ToArray()));
 }
 
-/// <summary>A struct sink that keeps nothing but the counts (the A1 form).</summary>
-internal struct CountingSink : IChainSink
-{
-    internal long Clusters;
-    internal long Matches;
-    internal long Checksum;
-
-    public void Add(long documentId, Strand strand, ReadOnlySpan<ChainMatch> matches)
-    {
-        Clusters++;
-        Matches += matches.Length;
-        Checksum = unchecked((Checksum * 31) + documentId + (long)strand + matches[0].ReferenceOffset + matches[^1].QueryOffset);
-    }
-}
-
 /// <summary>A struct sink that cancels a token after it has been given a number of clusters.</summary>
 internal struct CancellingSink(CancellationTokenSource source, int after) : IChainSink
 {
