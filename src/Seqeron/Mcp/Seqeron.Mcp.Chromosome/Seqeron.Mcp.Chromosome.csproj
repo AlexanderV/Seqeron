@@ -34,6 +34,8 @@
   <ItemGroup>
     <!-- one copy of the call-tool error filter (B16 F49), shared as in Seqeron.Mcp.Parsers (QUEUE R22) -->
     <Compile Include="..\Seqeron.Mcp.Population\ToolErrorMessages.cs" Link="ToolErrorMessages.cs" />
+    <!-- documented refusals (InvalidOperation / NotSupported / InvalidData), one copy with the Alignment server (B10) -->
+    <Compile Include="..\Seqeron.Mcp.Alignment\DocumentedRefusals.cs" Link="DocumentedRefusals.cs" />
   </ItemGroup>
 
 </Project>

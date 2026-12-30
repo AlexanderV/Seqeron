@@ -21,6 +21,15 @@
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Profile\busco_proteins_real_*.jsonl.gz" Link="TestData\%(Filename)%(Extension)" LogicalName="%(Filename)%(Extension)" />
   </ItemGroup>
 
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);CHROMOSOME_SERVER</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- stdout / stderr stream test of the stdio servers (B10), one copy with the Alignment server tests -->
+    <Compile Include="..\Seqeron.Mcp.Alignment.Tests\StdioStreamTests.cs" Link="StdioStreamTests.cs" />
+  </ItemGroup>
+
   <ItemGroup>
     <ProjectReference Include="..\..\..\src\Seqeron\Mcp\Seqeron.Mcp.Chromosome\Seqeron.Mcp.Chromosome.csproj" />
     <ProjectReference Include="..\Seqeron.Mcp.Tests.Contracts\Seqeron.Mcp.Tests.Contracts.csproj" />

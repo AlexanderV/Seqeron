@@ -99,3 +99,9 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `process_sga_asqg` | Reads ASQG text as SGUtil::loadASQG does (jts/sga master SGUtil.cpp, SQG/ASQG.cpp, SQG.h): |
 | `assemble_sga_asqg` | The whole of `sga assemble` 0.10.15 on ASQG text from `sga overlap` (containment rounds, simplify, trim, smoothing, contig renaming; `hashOrder` follows the real program's vertex order). |
 | `sga_filter_reads` | `sga filter`: duplicate / substring removal, rare k-mer filter (k 27, x 3), optional homopolymer and low-complexity checks over the read set's FM-index; pass and discard FASTA. |
+
+## Errors and logging
+
+Input errors and documented refusals (the reference program's abort, an unsupported option combination, an invalid data file,
+a limitation-policy stop) reach the client with their message; an unexpected internal error is reported only as
+`An error occurred invoking '<tool>'`. stdout carries only JSON-RPC messages; all log lines go to stderr.
