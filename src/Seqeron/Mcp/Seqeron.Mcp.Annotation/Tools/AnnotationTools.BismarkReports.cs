@@ -33,7 +33,10 @@ public record BismarkBedGraphToolResult(
 /// <summary>Result of bismark_cytosine_report; files that the options do not request are empty.</summary>
 public record BismarkCytosineReportResult(
     string Report, string ContextSummary, string NomeCoverage, string GpCReport, string GpCCoverage, string MergedCpGCoverage, string DiscordantCpGCoverage,
-    string DrachReport, string DrachCoverage);
+    string DrachReport, string DrachCoverage, IReadOnlyList<BismarkOutputFileDto>? Files = null);
+
+/// <summary>An output file of coverage2cytosine with the name the script gives it (<c>.gz</c> with --gzip: <c>GzipBase64</c> holds the gzip bytes, <c>Text</c> the uncompressed text).</summary>
+public record BismarkOutputFileDto(string Name, string Text, string? GzipBase64 = null);
 
 /// <summary>MCP tools for the Bismark stages after the aligner; every tool delegates to <see cref="EpigeneticsAnalyzer"/>.</summary>
 public partial class AnnotationTools
@@ -119,27 +122,37 @@ public partial class AnnotationTools
         [Description("Also write the GpC report (--gc)")] bool gcContext = false,
         [Description("Merge the two strands of every CpG (--merge_CpG)")] bool mergeCpG = false,
         [Description("With mergeCpG: write CpGs whose strands differ by more than this percentage (1..100) to the discordant file")] int? discordance = null,
-        [Description("m6A DRACH report instead of the cytosine report (--drach)")] bool drach = false)
+        [Description("m6A DRACH report instead of the cytosine report (--drach)")] bool drach = false,
+        [Description("One report per chromosome (--split_by_chromosome); with it, or with gzip, the result lists the script's output files in 'files'")] bool splitByChromosome = false,
+        [Description("gzip compressed output files (--gzip): names end in .gz and carry the gzip bytes as base64")] bool gzip = false,
+        [Description("The -o/--output name the file names derive from (files)")] string outputName = "x")
     {
         ArgumentNullException.ThrowIfNull(coverage);
         var genome = chromosomes is { Count: > 0 }
             ? chromosomes.Select(c => new KeyValuePair<string, string>(c.Name, c.Sequence)).ToList()
             : throw new ArgumentException("Give at least one reference chromosome", nameof(chromosomes));
         var records = EpigeneticsAnalyzer.ParseBismarkCoverage(coverage);
+        bool layout = splitByChromosome || gzip;
         if (drach)
         {
             var d = EpigeneticsAnalyzer.GenerateDrachReport(genome, records, coverageThreshold);
-            return new BismarkCytosineReportResult(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, d.FormatReport(), d.FormatCoverage());
+            var drachFiles = layout ? ToBismarkFileDtos(EpigeneticsAnalyzer.GenerateDrachReportFiles(genome, records, coverageThreshold, splitByChromosome, gzip, outputName)) : null;
+            return new BismarkCytosineReportResult(string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, string.Empty, d.FormatReport(), d.FormatCoverage(), drachFiles);
         }
 
-        var report = EpigeneticsAnalyzer.GenerateCytosineReport(genome, records, new EpigeneticsAnalyzer.CytosineReportOptions
+        var options = new EpigeneticsAnalyzer.CytosineReportOptions
         {
             CxContext = cxContext, ZeroBased = zeroBased, Threshold = coverageThreshold, TetraContext = tetraContext, NomeSeq = nomeSeq,
-            GcContext = gcContext, MergeCpG = mergeCpG, Discordance = discordance,
-        });
+            GcContext = gcContext, MergeCpG = mergeCpG, Discordance = discordance, SplitByChromosome = splitByChromosome, Gzip = gzip,
+        };
+        var report = EpigeneticsAnalyzer.GenerateCytosineReport(genome, records, options);
+        var files = layout ? ToBismarkFileDtos(EpigeneticsAnalyzer.GenerateCytosineReportFiles(genome, records, options, outputName)) : null;
         return new BismarkCytosineReportResult(
             report.FormatReport(), report.FormatContextSummary(), EpigeneticsAnalyzer.FormatSixDecimalCoverage(report.NomeCoverage),
             EpigeneticsAnalyzer.FormatCytosineRows(report.GpCRows), EpigeneticsAnalyzer.FormatSixDecimalCoverage(report.GpCCoverage),
-            EpigeneticsAnalyzer.FormatSixDecimalCoverage(report.MergedCpG), EpigeneticsAnalyzer.FormatSixDecimalCoverage(report.DiscordantCpG), string.Empty, string.Empty);
+            EpigeneticsAnalyzer.FormatSixDecimalCoverage(report.MergedCpG), EpigeneticsAnalyzer.FormatSixDecimalCoverage(report.DiscordantCpG), string.Empty, string.Empty, files);
     }
+
+    private static List<BismarkOutputFileDto> ToBismarkFileDtos(IEnumerable<EpigeneticsAnalyzer.CytosineReportFile> files) =>
+        files.Select(f => new BismarkOutputFileDto(f.Name, f.Text, f.IsGzip ? Convert.ToBase64String(f.ToBytes()) : null)).ToList();
 }

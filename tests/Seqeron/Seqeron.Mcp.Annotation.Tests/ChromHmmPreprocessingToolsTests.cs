@@ -1,5 +1,6 @@
 using NUnit.Framework;
 using Seqeron.Mcp.Annotation.Tools;
+using Seqeron.Genomics.Annotation;
 
 namespace Seqeron.Mcp.Annotation.Tests;
 
@@ -164,5 +165,51 @@ public class ChromHmmPreprocessingToolsTests
             Assert.That(defaults.Segments.Select(s => s.State), Is.EqualTo(new[] { 1 }));
             Assert.That(many.Segments.Select(s => s.State), Is.EqualTo(new[] { 2 }));
         });
+    }
+
+    [Test]
+    public void GzipFiles_AreReadAsBase64_AndWrittenWithGzipNames()
+    {
+        // a gzip read file arrives as base64 under its .gz name and is decompressed as the jar reads it; -gzip names the outputs <name>.gz
+        byte[] gz = new EpigeneticsAnalyzer.ChromHmmTextFile("r.bed.gz", Bed()).ToBytes(gzip: true);
+        var plain = AnnotationTools.BinarizeChromatinReads(Chromosome, "x\tK\tr.bed\n", [new("r.bed", Bed())]);
+        var zipped = AnnotationTools.BinarizeChromatinReads(Chromosome, "x\tK\tr.bed.gz\n", [new("r.bed.gz", "", Convert.ToBase64String(gz))], gzip: true);
+
+        var file = zipped.Chromosomes.Single().BinaryFiles.Single();
+        Assert.Multiple(() =>
+        {
+            Assert.That(zipped.Chromosomes.Single().Binary, Is.EqualTo(plain.Chromosomes.Single().Binary));
+            Assert.That(file.Name, Is.EqualTo("x_c_binary.txt.gz"));
+            Assert.That(file.Text, Is.EqualTo(plain.Chromosomes.Single().BinaryFiles.Single().Text));
+            Assert.That(EpigeneticsAnalyzer.ReadChromHmmText(file.Name, Convert.FromBase64String(file.Base64!)), Is.EqualTo(file.Text));
+        });
+        Assert.Throws<InvalidDataException>(() => AnnotationTools.BinarizeChromatinReads(Chromosome, "x\tK\tr.bed.gz\n", [new("r.bed.gz", "", Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes("plain")))]));
+
+        var merged = AnnotationTools.MergeChromatinBinary([new("a", [new("y_binary.txt.gz", "", Convert.ToBase64String(new EpigeneticsAnalyzer.ChromHmmTextFile("y", "x\tc\nM1\n1\n1\n").ToBytes(true)))])], gzip: true);
+        Assert.That(merged.Files.Single().Name, Is.EqualTo("x_c_binary.txt.gz"));
+        Assert.That(merged.Files.Single().Text, Is.EqualTo("x\tc\nM1\n1\n1\n"));
+    }
+
+    [Test]
+    public void LoadChromatinBinaryFiles_SelectsAndSortsTheBinaryFiles_AndFeedsTheLearner()
+    {
+        var loaded = AnnotationTools.LoadChromatinBinaryFiles(
+        [
+            new("b_binary.txt.gz", "", Convert.ToBase64String(new EpigeneticsAnalyzer.ChromHmmTextFile("b", "c\tchr2\nM1\tM2\n0\t1\n").ToBytes(true))),
+            new("a_binary.txt", "c\tchr1\nM1\tM2\n1\t0\n1\t1\n"),
+            new(".h_binary.txt", "junk"),
+            new("notes.txt", "junk")
+        ]);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(loaded.FileNames, Is.EqualTo(new[] { "a_binary.txt", "b_binary.txt.gz" }));
+            Assert.That(loaded.Cells, Is.EqualTo(new[] { "c", "c" }));
+            Assert.That(loaded.Chromosomes, Is.EqualTo(new[] { "chr1", "chr2" }));
+            Assert.That(loaded.Marks, Is.EqualTo(new[] { "M1", "M2" }));
+            Assert.That(loaded.Sequences, Is.EqualTo(new[] { new[] { new[] { 1, 0 }, new[] { 1, 1 } }, new[] { new[] { 0, 1 } } }));
+            Assert.That(loaded.Warnings, Is.Empty);
+        });
+        Assert.Throws<ArgumentException>(() => AnnotationTools.LoadChromatinBinaryFiles([new("notes.txt", "x")]));
     }
 }

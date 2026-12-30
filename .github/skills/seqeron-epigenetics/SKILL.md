@@ -94,7 +94,7 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | MD:Z tags of SAM records from the reference (samtools calmd) | `add_md_tags` / `EpigeneticsAnalyzer.AddMdTags` |
 | Call SNVs / indels inside peaks from SAM alignments (MACS3 callvar, --fermi auto|on|off) | `call_variants_in_peaks` / `EpigeneticsAnalyzer.CallVariantsInPeaks` |
 | ATAC-seq accessible regions from paired-end fragments (MACS3 hmmratac, HMMRATAC) | `call_hmmratac` / `EpigeneticsAnalyzer.CallHmmRatac` |
-| Binarize aligned reads (BED / SAM) for ChromHMM; merge binarized marks; gene table to TSS/TES/exon annotations | `binarize_chromatin_reads` / `merge_chromatin_binary` / `convert_gene_table` |
+| Binarize aligned reads (BED / SAM) for ChromHMM; merge binarized marks; gene table to TSS/TES/exon annotations | `binarize_chromatin_reads` / `merge_chromatin_binary` / `convert_gene_table` (gzip files: base64 + `gzip`); load a LearnModel input directory: `load_chromatin_binary_files` |
 | Prune chromatin states of the largest model; evaluate a mark subset against the full model | `prune_chromatin_states` / `eval_chromatin_subset` |
 | Imprinted genes from allele-specific methylation | `predict_imprinted_genes` / `EpigeneticsAnalyzer.PredictImprintedGenes` |
 

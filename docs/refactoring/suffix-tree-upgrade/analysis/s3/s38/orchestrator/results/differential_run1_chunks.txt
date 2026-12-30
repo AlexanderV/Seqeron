@@ -1,0 +1,8 @@
+{'byte_eq_all_wa': 250, 'payload_checks': 3000, 'D': 984420, 'Q': 339912, 'refused': 20376, 'cases': 250} BAD 0
+{'byte_eq_all_wa': 250, 'payload_checks': 3000, 'D': 917256, 'Q': 344736, 'refused': 20772, 'cases': 250} BAD 0
+{'byte_eq_all_wa': 250, 'payload_checks': 3000, 'D': 953064, 'Q': 371340, 'refused': 20232, 'cases': 250} BAD 0
+{'byte_eq_all_wa': 250, 'payload_checks': 3000, 'D': 870348, 'Q': 323244, 'refused': 20556, 'cases': 250} BAD 0
+{'byte_eq_all_wa': 250, 'payload_checks': 3000, 'D': 882204, 'Q': 333936, 'refused': 20412, 'cases': 250} BAD 0
+{'byte_eq_all_wa': 250, 'payload_checks': 3000, 'D': 857664, 'Q': 352080, 'refused': 20268, 'cases': 250} BAD 0
+{'byte_eq_all_wa': 250, 'payload_checks': 3000, 'D': 940944, 'Q': 335808, 'refused': 20340, 'cases': 250} BAD 0
+{'byte_eq_all_wa': 250, 'payload_checks': 3000, 'D': 854208, 'Q': 321696, 'refused': 20340, 'cases': 250} BAD 0

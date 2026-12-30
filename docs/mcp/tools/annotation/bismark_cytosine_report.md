@@ -1,6 +1,6 @@
 # bismark_cytosine_report
 
-Bismark coverage2cytosine: genome-wide cytosine report, NOMe-seq, merged CpG.
+Bismark coverage2cytosine: genome-wide cytosine report, NOMe-seq, merged CpG, `--split_by_chromosome`, `--gzip`.
 
 ## Overview
 
@@ -14,13 +14,13 @@ Bismark coverage2cytosine: genome-wide cytosine report, NOMe-seq, merged CpG.
 
 ## Description
 
-Bismark coverage2cytosine: from a Bismark coverage file (chromosome, start, end, percent, methylated, unmethylated; 1-based) and the reference genome write the genome-wide cytosine report (chromosome, position, strand, methylated, unmethylated, C-context CG/CHG/CHH, trinucleotide; both strands, covered or not) and the context summary. Options as the script: cxContext (--CX), zeroBased, coverageThreshold, tetraContext (--ff), nomeSeq (--nome-seq: GpC report, NOMe CpG report with upstream A/T only, coverage threshold >= 1), gcContext (--gc), mergeCpG (--merge_CpG) with discordance 1..100 (--discordance), drach (--drach: m6A DRACH motifs, covered chromosomes). Genome sequence is case-insensitive. Combinations the script rejects raise an error. The script's --split_by_chromosome and --gzip only change the file layout and are not provided.
+Bismark coverage2cytosine: from a Bismark coverage file (chromosome, start, end, percent, methylated, unmethylated; 1-based) and the reference genome write the genome-wide cytosine report (chromosome, position, strand, methylated, unmethylated, C-context CG/CHG/CHH, trinucleotide; both strands, covered or not) and the context summary. Options as the script: cxContext (--CX), zeroBased, coverageThreshold, tetraContext (--ff), nomeSeq (--nome-seq: GpC report, NOMe CpG report with upstream A/T only, coverage threshold >= 1), gcContext (--gc), mergeCpG (--merge_CpG) with discordance 1..100 (--discordance), drach (--drach: m6A DRACH motifs, covered chromosomes). Genome sequence is case-insensitive. Combinations the script rejects raise an error. splitByChromosome (--split_by_chromosome) and gzip (--gzip) additionally return, in `files`, the output files of the script with the names it derives from outputName.
 
 See also: [bismark_bedgraph](bismark_bedgraph.md) (produces the coverage), [merge_methylation_strands](merge_methylation_strands.md).
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BismarkCytosineReport.cs#L172](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L172)
+- Source: [EpigeneticsAnalyzer.BismarkCytosineReport.cs#L192](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L192)
 
 ## Input Schema
 
@@ -37,6 +37,9 @@ See also: [bismark_bedgraph](bismark_bedgraph.md) (produces the coverage), [merg
 | `mergeCpG` | boolean | No (default false) | Merge the two strands of every CpG (--merge_CpG) |
 | `discordance` | integer | No | With mergeCpG: write CpGs whose strands differ by more than this percentage (1..100) to the discordant file |
 | `drach` | boolean | No (default false) | m6A DRACH report instead of the cytosine report (--drach) |
+| `splitByChromosome` | boolean | No (default false) | One report per chromosome (--split_by_chromosome); with it, or with gzip, the result lists the script's output files in `files` |
+| `gzip` | boolean | No (default false) | gzip compressed output files (--gzip): names end in .gz and carry the gzip bytes as base64 |
+| `outputName` | string | No (default x) | The -o/--output name the file names derive from (`files`) |
 
 ## Output Schema
 
@@ -51,6 +54,7 @@ See also: [bismark_bedgraph](bismark_bedgraph.md) (produces the coverage), [merg
 | `discordantCpGCoverage` | string | The discordant_CpG_evidence.cov text (--discordance) |
 | `drachReport` | string | The _DRACH_report.txt text (--drach) |
 | `drachCoverage` | string | The _DRACH.cov text (--drach) |
+| `files` | array or null | With splitByChromosome or gzip: the script's output files `{name, text, gzipBase64}` (names as the script derives them from outputName, e.g. `x.chrA.CpG_report.txt.gz`; `gzipBase64` only for .gz names; all but the last context summary are empty, as in the script) |
 
 ## Errors
 

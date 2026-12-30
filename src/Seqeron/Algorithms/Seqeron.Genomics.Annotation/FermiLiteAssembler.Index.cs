@@ -1,5 +1,7 @@
 #pragma warning disable S108, S1264, S3358, S3241, S4487, S1144, S1118 // literal port of C code: empty loop bodies, nested ternaries and C-shaped helpers are kept so that the code can be compared line by line with fermi-lite
 
+using System.Runtime.InteropServices;
+
 namespace Seqeron.Genomics.Annotation;
 
 // EPIGEN-CHROM-001 (audit R3-A3.9) — fermi-lite, part 2: the FMD-index of the reads and their reverse complements (misc.c fml_fmi_gen, rld0.c / mrope.c semantics) and
@@ -435,7 +437,7 @@ public static partial class FermiLiteAssembler
 
                 int c = (int)((curr[0].Info >> 32) & 0xf);
                 s.Add((byte)Comp(c));
-                IntroSort(curr, curr.Count, InfoLt);
+                BwaKsort.IntroSort(CollectionsMarshal.AsSpan(curr), curr.Count, InfoLt);
                 ulong last = curr[0].Info >> 32;
                 cat[0] = 0;
                 var first = curr[0];

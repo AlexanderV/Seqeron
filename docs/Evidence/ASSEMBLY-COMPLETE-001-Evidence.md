@@ -566,4 +566,33 @@ Oracle `tools/review/oracles/B10/tblastn_marker_words_oracle.py` (driver `tblast
 | marker path vs `-db`, seed 1 (`-comp_based_stats` 0, 2; `-sum_stats` true / false), identical runs | 705 / 1010 | all |
 | seed 7: marker path and `-subject -dbsize 1000000` runs, identical | 769 / 918 | 901 / 918 |
 
-The 17 remaining seed-7 runs are all `-task tblastn-fast -word_size 5 -threshold 19.3`; the previous code differs on the same word-size-5 cases. The port finds the missing hits with a lower threshold, so its compressed-alphabet neighbourhood (`BlastCompressedWords`, at T = 19.3) is smaller than BLAST+'s: open, outside this item. Seed 1 `-subject` word size 3 has two runs whose E-value differs by one unit of the third printed digit (7.7256e-07 / `7.72e-07`, 1.08507e-10 / `1.08e-10`), as before.
+The 17 seed-7 runs counted as differing above were all `-task tblastn-fast -word_size 5 -threshold 19.3`; they are closed
+by F4100 (below): 918 / 918. Seed 1 `-subject` word size 3 has two runs whose E-value differs by one unit of the third printed digit (7.7256e-07 / `7.72e-07`, 1.08507e-10 / `1.08e-10`), as before.
+
+## Word sizes 5, 6 and 7 of the protein searches (F4100-F4102)
+
+Sources read as text: BLAST+ 2.12.0 (Debian source `2.12.0+ds-3`), 2.16.0 (`2.16.0+ds-7`) and `ncbi-cxx-toolkit-public`
+master: `blast_aalookup.c`, `blast_aalookup.h`, `blast_aascan.c`, `blast_stat.c`, `blast_options.c`, `blast_options.h`,
+`blast_options_local_priv.hpp`, `blast_options_handle.cpp`, `blast_args.cpp`.
+
+| Rule | 2.12.0 | 2.16.0 / master |
+|---|---|---|
+| `SetWordSize`: compressed lookup table from word size | above 5 (so 5 uses the ordinary 28-letter table) | above 4 |
+| `-word_size` 5 / 6 / 7 without `-threshold` | program default (blastp 11, tblastn 13) | 19.3 / 21 / 20.25 (`blast_args.cpp`) |
+| `-task blastp-fast` / `tblastn-fast` | word size 6, T = 21 | word size 5, T = 20 |
+
+The word-5 misses (F4100) were not a word-building error: the compressed table of the port equals that of 2.16.0 (frequency
+ratios 784 / 784, alphabet, scale, recursion, scanner), while 2.12.0 builds the ordinary table, which also indexes query
+words holding X, B, Z, J, U or `*` (the compressed one skips letters outside its alphabet). `BlastLongWordRules.BlastPlus212`
+selects the 2.12.0 behaviour; the default (`Current`) is unchanged.
+
+| Oracle (apt BLAST+ 2.12.0) | before | after |
+|---|---|---|
+| `tblastn_marker_words_oracle.py`, seed 7, 200 cases | 901 / 918 runs | 918 / 918 |
+| `blast_long_words_oracle.py`, seed 1, 300 cases (`tblastn -subject` and `blastp -db`, word sizes 5 / 6 / 7, `-threshold` given or omitted, `-task *-fast`, queries with X, B, Z, `*`) | word sizes 6 and 7 not accepted | 600 / 600 runs, 1179 HSPs |
+| the same, seed 2, 80 cases | | 160 / 160 runs, 317 HSPs |
+
+With J and U among the random query letters (seed 1) 57 / 600 runs differ, all of them with J or U in the query: the port
+reads J, U and O as X (documented alphabet limit of `BlastProteinSearch`, also at word size 3), BLAST+ scores J with its own
+row and U as C. Not changed here. The current rules could not be run against a binary (no BLAST+ 2.16 or later is
+installed); they rest on the sources above and on the B17 AMRFinderPlus fixtures recorded with BLAST+ 2.17.0, which pass.

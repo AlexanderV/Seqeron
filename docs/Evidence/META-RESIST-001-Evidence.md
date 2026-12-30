@@ -200,8 +200,8 @@ None for the alignment model (the `blastn` megablast heuristic on both strands).
   `stxtyper_oracle.py`, fixture `amrfinder_organism_fixture.py`.
 
 - **2026-12-25**: review B17 WP20: AMRFinderPlus classification. Opened: ncbi/amr tag `amrfinder_v4.2.22` (built from
-  source and run), AMRFinderPlus database 2026-10-29.1, BLAST+ 2.17.0 binaries (2.12.0 loses exact words of the
-  compressed lookup at `-threshold 100`), BLAST+ source (`blast_aalookup.c`, `blast_aascan.c`, `blast_stat.c`,
+  source and run), AMRFinderPlus database 2026-10-29.1, BLAST+ 2.17.0 binaries (2.12.0 builds the ordinary,
+  not the compressed, lookup at word size 5; see F4100 in ASSEMBLY-COMPLETE-001 Evidence), BLAST+ source (`blast_aalookup.c`, `blast_aascan.c`, `blast_stat.c`,
   `blast_parameters.c`, `blast_setup.c`, `blast_engine.c`). Oracle `tools/review/oracles/B17/amrfinder_oracle.py`.
 
 - **2026-12-25**: review B17 WP21: RGI contig input (ORF calling and nudges); blastp query composition.

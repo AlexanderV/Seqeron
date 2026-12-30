@@ -5,14 +5,14 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.MergeBinary",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L779",
-  "description": "ChromHMM MergeBinary (v1.28): column-wise merge of binarized (or signal) files of different mark subsets held in several sub-directories; a set without the file contributes 0. Marks must be unique across sets. Optional row splitting writes all rows (the plain-text -splitrows mode of ChromHMM v1.28 keeps only the first row of each split).",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L786",
+  "description": "ChromHMM MergeBinary (v1.28): column-wise merge of binarized (or signal) files of different mark subsets held in several sub-directories; a set without the file contributes 0. Marks must be unique across sets. Optional row splitting writes all rows (the plain-text -splitrows mode of ChromHMM v1.28 keeps only the first row of each split). Input files whose name ends in .gz are gzip (base64 bytes in the file's base64 member); gzip names the merged files .gz and returns the gzip bytes as base64 (-gzip).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "sets": {
         "type": "array",
-        "description": "Sub-directories: {name, files:[{name,text}]}"
+        "description": "Sub-directories: {name, files:[{name,text} or {name,base64} for .gz names]}"
       },
       "fileType": {
         "type": "string",
@@ -21,6 +21,11 @@
       "rowsPerFile": {
         "type": "integer",
         "description": "-splitrows -j; 0 = one file per cell and chromosome"
+      },
+      "gzip": {
+        "type": "boolean",
+        "description": "gzip the returned files (-gzip): names end in .gz and carry the gzip bytes as base64",
+        "default": false
       }
     },
     "required": [
@@ -32,7 +37,7 @@
     "properties": {
       "files": {
         "type": "array",
-        "description": "Merged files {name, text}"
+        "description": "Merged files {name, text, base64 (gzip bytes, with gzip)}"
       }
     }
   },

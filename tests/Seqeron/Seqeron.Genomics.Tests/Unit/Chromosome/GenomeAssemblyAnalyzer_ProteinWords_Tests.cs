@@ -61,7 +61,8 @@ public class GenomeAssemblyAnalyzer_ProteinWords_Tests
     }
 
     // Recorded tblastn runs on which the previous private driver (and, for -subject, BlastTranslatedSearch) differed: -db runs are
-    // replayed through FindProteinMarkerHits, -subject -dbsize 1000000 runs (word size 3 and 5) through BlastTranslatedSearch.
+    // replayed through FindProteinMarkerHits, -subject -dbsize 1000000 runs (word size 3 and 5, BLAST+ 2.12.0 rules) through
+    // BlastTranslatedSearch.
     [Test]
     public void RecordedTblastnRuns_AreReproduced()
     {
@@ -105,6 +106,7 @@ public class GenomeAssemblyAnalyzer_ProteinWords_Tests
             {
                 WordSize = word,
                 Threshold = word == 3 ? 13 : 19.3,
+                WordRules = BlastLongWordRules.BlastPlus212, // recorded with BLAST+ 2.12.0
                 MaxEValue = maxEValue,
                 EffectiveDatabaseLength = 1_000_000,
             };

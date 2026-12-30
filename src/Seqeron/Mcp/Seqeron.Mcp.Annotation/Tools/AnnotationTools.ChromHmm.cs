@@ -22,6 +22,11 @@ public record ChromatinModelResult(
     double? LogLikelihood, int? Iterations, IReadOnlyList<string> MarkDisplayOrder,
     IReadOnlyList<ChromatinSegmentDto>? Segments = null);
 
+/// <summary>Result of load_chromatin_binary_files: the binarized files of a LearnModel input directory in ChromHMM's file order.</summary>
+public record ChromatinBinaryDataResult(
+    IReadOnlyList<string> FileNames, IReadOnlyList<string> Cells, IReadOnlyList<string> Chromosomes, IReadOnlyList<string> Marks,
+    int[][][] Sequences, IReadOnlyList<string> Warnings);
+
 /// <summary>Result of chromatin_overlap_enrichment.</summary>
 public record ChromatinOverlapEnrichmentResult(
     IReadOnlyList<int> States, IReadOnlyList<string> Categories, IReadOnlyList<double> GenomePercent,
@@ -95,6 +100,19 @@ public partial class AnnotationTools
         var data = sequences.Select(s => (IReadOnlyList<IReadOnlyList<int>>)s!).ToList();
         var result = EpigeneticsAnalyzer.LearnChromHmmModel(data, markNames, numStates, options);
         return ToModelResult(result.Model, ordering, result.LogLikelihood, result.Iterations, result.MarkDisplayOrder);
+    }
+
+    /// <summary>ChromHMM LearnModel input directory.</summary>
+    [McpServerTool(Name = "load_chromatin_binary_files", Title = "Epigenetics — Load Binarized ChromHMM Files", ReadOnly = true)]
+    [Description("Load the binarized files of a ChromHMM LearnModel input directory (loadDataFileStubs of v1.28): of the given files only those whose name contains _binary and does not start with a dot are used, sorted by name; a name ending in .gz is gzip (send its bytes as base64, or the decompressed text). Each file is 'cell TAB chromosome', the mark header and one 0/1/2 value per mark per line. Returns the file order, cells, chromosomes, marks and the sequences (files x bins x marks) that learn_chromatin_model takes; header-name mismatches are returned as the jar's warnings.")]
+    public static ChromatinBinaryDataResult LoadChromatinBinaryFiles(
+        [Description("Files (name, text; or name ending in .gz with gzip bytes as base64)")] IReadOnlyList<ChromatinTextFileDto> files)
+    {
+        ArgumentNullException.ThrowIfNull(files);
+        var data = EpigeneticsAnalyzer.LoadChromHmmBinaryData(ToFileMap(files, nameof(files)));
+        return new ChromatinBinaryDataResult(
+            data.FileNames, data.Cells, data.Chromosomes, data.Marks,
+            data.Sequences.Select(s => s.Select(b => b.ToArray()).ToArray()).ToArray(), data.Warnings);
     }
 
     /// <summary>ChromHMM Reorder.</summary>

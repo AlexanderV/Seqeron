@@ -267,6 +267,7 @@ Servers: `A` = Annotation, `X` = Analysis. `⚠` = guarded / documented-limited 
 | `call_hmmratac` | A | MACS3 hmmratac (HMMRATAC) accessible regions from paired-end ATAC fragments | `EpigeneticsAnalyzer.CallHmmRatac` |
 | `binarize_chromatin_reads` | A | ChromHMM BinarizeBed / BinarizeBam on inline BED / SAM text. | `EpigeneticsAnalyzer.BinarizeReads` |
 | `merge_chromatin_binary` | A | ChromHMM MergeBinary. | `EpigeneticsAnalyzer.MergeBinary` |
+| `load_chromatin_binary_files` | A | ChromHMM LearnModel input directory (binary files, gzip aware). | `EpigeneticsAnalyzer.LoadChromHmmBinaryData` |
 | `convert_gene_table` | A | ChromHMM ConvertGeneTable. | `EpigeneticsAnalyzer.ConvertGeneTable` |
 | `prune_chromatin_states` | A | ChromHMM StatePruning. | `EpigeneticsAnalyzer.StatePruning` |
 | `eval_chromatin_subset` | A | ChromHMM EvalSubset. | `EpigeneticsAnalyzer.EvalSubset` |

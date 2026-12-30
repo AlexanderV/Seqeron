@@ -25,4 +25,18 @@ public static class ArgumentGuard
         if (!(value >= 0))
             throw new ArgumentOutOfRangeException(paramName, value, "The value must not be negative.");
     }
+
+    /// <summary>Throws unless <paramref name="value"/> is a finite number (NaN and ±infinity are rejected).</summary>
+    public static void ThrowIfNotFinite(double value, [CallerArgumentExpression(nameof(value))] string? paramName = null)
+    {
+        if (!double.IsFinite(value))
+            throw new ArgumentOutOfRangeException(paramName, value, "The value must be a finite number.");
+    }
+
+    /// <summary>Throws unless the optional <paramref name="value"/> is absent or a finite number.</summary>
+    public static void ThrowIfNotFinite(double? value, [CallerArgumentExpression(nameof(value))] string? paramName = null)
+    {
+        if (value is { } v)
+            ThrowIfNotFinite(v, paramName);
+    }
 }

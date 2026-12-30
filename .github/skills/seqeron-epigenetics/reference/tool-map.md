@@ -91,6 +91,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 |---|---|---|---|
 | `predict_chromatin_state` | `EpigeneticsAnalyzer.PredictChromatinState` | ChromHMM-style (Ernst & Kellis 2012) over six marks binarised at 0.5, priority: BivalentPromoter → BivalentEnhancer → ActivePromoter → Active/WeakEnhancer → Transcribed → Repressed → Heterochromatin → LowSignal. Signals **0..1** or throws. | `predict_chromatin_state.md` |
 | `learn_chromatin_model` | `EpigeneticsAnalyzer.LearnChromHmmModel` | ChromHMM LearnModel (Baum-Welch) on binarized mark matrices; jar defaults. | `learn_chromatin_model.md` |
+| `load_chromatin_binary_files` | `EpigeneticsAnalyzer.LoadChromHmmBinaryData` | Directory-walk of ChromHMM LearnModel input (`_binary` files, hidden skipped, `.gz` aware); gives the sequences for `learn_chromatin_model`. | `load_chromatin_binary_files.md` |
 | `reorder_chromatin_model` | `EpigeneticsAnalyzer.ChromHmmModel.ReorderStates` | ChromHMM Reorder. | `reorder_chromatin_model.md` |
 | `compare_chromatin_models` | `EpigeneticsAnalyzer.CompareModels` | ChromHMM CompareModels (best emission correlation per state). | `compare_chromatin_models.md` |
 | `chromatin_overlap_enrichment` | `EpigeneticsAnalyzer.OverlapEnrichment` | ChromHMM OverlapEnrichment of a segmentation for annotations. | `chromatin_overlap_enrichment.md` |

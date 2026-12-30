@@ -527,6 +527,7 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="expectedModel">
     /// Expected-CpG model of the O/E criterion (default Gardiner-Garden &amp; Frommer; Saxonov et al. 2006 optional).
     /// </param>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minGc"/> or <paramref name="minCpGRatio"/> is NaN or infinite (checked when called, not when enumerated).</exception>
     public static IEnumerable<(int Start, int End, double GcContent, double CpGRatio)>
         FindCpGIslands(
             string sequence,
@@ -537,6 +538,15 @@ public static partial class EpigeneticsAnalyzer
             int? windowLength = null,
             int minWindowCpGCount = 0,
             CpGExpectedModel expectedModel = CpGExpectedModel.GardinerGardenFrommer)
+    {
+        ArgumentGuard.ThrowIfNotFinite(minGc);
+        ArgumentGuard.ThrowIfNotFinite(minCpGRatio);
+        return FindCpGIslandsIterator(sequence, minLength, minGc, minCpGRatio, joinGap, windowLength, minWindowCpGCount, expectedModel);
+    }
+
+    private static IEnumerable<(int Start, int End, double GcContent, double CpGRatio)> FindCpGIslandsIterator(
+        string sequence, int minLength, double minGc, double minCpGRatio, int joinGap, int? windowLength, int minWindowCpGCount,
+        CpGExpectedModel expectedModel)
     {
         int window = windowLength ?? Math.Min(minLength, TakaiJonesWindow);
         if (string.IsNullOrEmpty(sequence) || minLength < 1 || window < 1
@@ -1057,6 +1067,7 @@ public static partial class EpigeneticsAnalyzer
         ChromatinStateMethod method = ChromatinStateMethod.Roadmap18)
     {
         ArgumentNullException.ThrowIfNull(modifications);
+        ArgumentGuard.ThrowIfNotFinite(presenceThreshold);
         if (!Enum.IsDefined(method))
             throw new ArgumentOutOfRangeException(nameof(method), method, "Unknown chromatin-state method.");
         return AnnotateHistoneModificationsCore(modifications, presenceThreshold, method);
@@ -1154,6 +1165,7 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="minWidth">Minimum peak length in bp (&gt;= 0); default 200 = <c>-l</c> (<see cref="MacsBdgPeakCallMinLength"/>).</param>
     /// <param name="maxGap">Maximum gap in bp between above-cutoff bins merged into one peak (&gt;= 0); default 30 = <c>-g</c> (<see cref="MacsBdgPeakCallMaxGap"/>).</param>
     /// <exception cref="ArgumentException">A score is NaN or two samples share a position.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="threshold"/> is NaN or infinite.</exception>
     public static IEnumerable<AccessibilityRegion> FindAccessibleRegions(
         IEnumerable<(int Position, double Signal)> accessibilitySignal,
         double threshold = MacsBdgPeakCallCutoff,
@@ -1176,8 +1188,7 @@ public static partial class EpigeneticsAnalyzer
         int binWidth)
     {
         ArgumentNullException.ThrowIfNull(accessibilitySignal);
-        if (double.IsNaN(threshold))
-            throw new ArgumentOutOfRangeException(nameof(threshold), "The threshold must not be NaN.");
+        ArgumentGuard.ThrowIfNotFinite(threshold);
         ArgumentOutOfRangeException.ThrowIfNegative(minWidth);
         ArgumentOutOfRangeException.ThrowIfNegative(maxGap);
         ArgumentOutOfRangeException.ThrowIfLessThan(binWidth, 1);
@@ -1637,6 +1648,7 @@ public static partial class EpigeneticsAnalyzer
     {
         ArgumentNullException.ThrowIfNull(methylationAtClockCpGs);
         ArgumentNullException.ThrowIfNull(coefficients);
+        ArgumentGuard.ThrowIfNotFinite(intercept);
         if (coefficients.Count == 0)
             throw new ArgumentException("Clock coefficient table cannot be empty.", nameof(coefficients));
         if (!Enum.IsDefined(missingHandling))
@@ -1730,20 +1742,22 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
     /// <param name="missingHandling">Treatment of missing clock CpGs (default: impute reference means).</param>
     /// <param name="referenceMeans">Reference mean β per CpG for imputation; default (null) = <see cref="Sesame450kClockMedians"/>.</param>
+    /// <param name="referencePlatform">Array platform selecting the default reference when <paramref name="referenceMeans"/> is null: 450K (default, as biolearn) or EPIC (<see cref="GetClockReferenceMedians"/>).</param>
     /// <returns>Estimated DNAm age in years from the built-in Horvath skin &amp; blood clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
     /// <exception cref="ArgumentException">A clock CpG is missing and cannot be imputed.</exception>
     public static double CalculateSkinBloodAge(
         IReadOnlyDictionary<string, double> methylationAtClockCpGs,
         ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.ImputeReferenceMeans,
-        IReadOnlyDictionary<string, double>? referenceMeans = null)
+        IReadOnlyDictionary<string, double>? referenceMeans = null,
+        ClockReferencePlatform referencePlatform = ClockReferencePlatform.Hm450)
     {
         return CalculateEpigeneticAge(
             methylationAtClockCpGs,
             HorvathSkinBloodCoefficientsTable,
             HorvathSkinBloodIntercept,
             missingHandling,
-            referenceMeans ?? Sesame450kClockMediansTable.Value);
+            referenceMeans ?? GetClockReferenceMedians(referencePlatform));
     }
 
     /// <summary>
@@ -1767,20 +1781,22 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
     /// <param name="missingHandling">Treatment of missing clock CpGs (default: impute reference means).</param>
     /// <param name="referenceMeans">Reference mean β per CpG for imputation; default (null) = <see cref="Sesame450kClockMedians"/>.</param>
+    /// <param name="referencePlatform">Array platform selecting the default reference when <paramref name="referenceMeans"/> is null: 450K (default, as biolearn) or EPIC (<see cref="GetClockReferenceMedians"/>).</param>
     /// <returns>Estimated DNAm PhenoAge in years from the built-in Levine PhenoAge clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
     /// <exception cref="ArgumentException">A clock CpG is missing and cannot be imputed.</exception>
     public static double CalculatePhenoAge(
         IReadOnlyDictionary<string, double> methylationAtClockCpGs,
         ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.ImputeReferenceMeans,
-        IReadOnlyDictionary<string, double>? referenceMeans = null)
+        IReadOnlyDictionary<string, double>? referenceMeans = null,
+        ClockReferencePlatform referencePlatform = ClockReferencePlatform.Hm450)
     {
         return CalculatePhenoAge(
             methylationAtClockCpGs,
             PhenoAgeCoefficientsTable,
             PhenoAgeIntercept,
             missingHandling,
-            referenceMeans ?? Sesame450kClockMediansTable.Value);
+            referenceMeans ?? GetClockReferenceMedians(referencePlatform));
     }
 
     /// <summary>

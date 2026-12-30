@@ -55,7 +55,7 @@ non-standard residues) plus the parameters above. `find_protein_low_complexity_r
 | Code | Message |
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
-| — | `triggerWindow` below 1, `maxTrim` or `minHighComplexityLength` below 0 are rejected (out of range) |
+| — | `triggerWindow` below 1, `maxTrim` or `minHighComplexityLength` below 0 are rejected (out of range); `triggerThreshold` / `extensionThreshold` NaN or infinite are rejected (`ArgumentOutOfRangeException`) |
 
 ## Examples
 

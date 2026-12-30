@@ -165,7 +165,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
     "docPath": "docs/mcp/tools/alignment/assemble_de_bruijn_spades.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L275"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L277"
   },
   {
     "tool": "assemble_idba_ud",
@@ -1589,6 +1589,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L238"
   },
   {
+    "tool": "predict_disorder_domains",
+    "server": "Analysis",
+    "methodId": "DisorderPredictor.PredictDisorderDomains",
+    "docPath": "docs/mcp/tools/analysis/predict_disorder_domains.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.Metapredict.Domains.cs#L39"
+  },
+  {
     "tool": "predict_disorder_metapredict",
     "server": "Analysis",
     "methodId": "DisorderPredictor.PredictMetapredict",
@@ -1694,6 +1701,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.cs#L1624"
   },
   {
+    "tool": "predict_plddt",
+    "server": "Analysis",
+    "methodId": "DisorderPredictor.PredictPlddt",
+    "docPath": "docs/mcp/tools/analysis/predict_plddt.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.Metapredict.cs#L311"
+  },
+  {
     "tool": "predict_replication_origin",
     "server": "Analysis",
     "methodId": "GcSkewCalculator.PredictReplicationOrigin",
@@ -1796,7 +1810,7 @@
     "server": "Analysis",
     "methodId": "RnaSecondaryStructure.CalculatePartitionFunction",
     "docPath": "docs/mcp/tools/analysis/rna_partition_function.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L161"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L163"
   },
   {
     "tool": "rna_pseudoknot_structure",
@@ -1810,7 +1824,7 @@
     "server": "Analysis",
     "methodId": "RnaSecondaryStructure.CalculateRegionUnpairedProbability",
     "docPath": "docs/mcp/tools/analysis/rna_region_accessibility.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L367"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L408"
   },
   {
     "tool": "rna_structure_energy",
@@ -2111,7 +2125,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.BinarizeReads",
     "docPath": "docs/mcp/tools/annotation/binarize_chromatin_reads.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L186"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L193"
   },
   {
     "tool": "binarize_read_counts",
@@ -2132,7 +2146,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.GenerateCytosineReport",
     "docPath": "docs/mcp/tools/annotation/bismark_cytosine_report.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L172"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L192"
   },
   {
     "tool": "bismark_methylation_calls",
@@ -2982,6 +2996,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L128"
   },
   {
+    "tool": "load_chromatin_binary_files",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.LoadChromHmmBinaryData",
+    "docPath": "docs/mcp/tools/annotation/load_chromatin_binary_files.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Files.cs#L168"
+  },
+  {
     "tool": "log2_transform",
     "server": "Annotation",
     "methodId": "TranscriptomeAnalyzer.Log2Transform",
@@ -3007,7 +3028,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.MergeBinary",
     "docPath": "docs/mcp/tools/annotation/merge_chromatin_binary.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L779"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L786"
   },
   {
     "tool": "merge_methylation_strands",
@@ -3574,7 +3595,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.ConvertWindowMaskerCounts",
     "docPath": "docs/mcp/tools/chromosome/convert_windowmasker_counts.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L904"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L929"
   },
   {
     "tool": "decompose_alpha_satellite",
@@ -4015,7 +4036,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts",
     "docPath": "docs/mcp/tools/chromosome/windowmasker_counts.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L505"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L530"
   },
   {
     "tool": "calculate_similarity",
