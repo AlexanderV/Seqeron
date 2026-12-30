@@ -1624,6 +1624,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.Metapredict.Batch.cs#L185"
   },
   {
+    "tool": "predict_dynamine",
+    "server": "Analysis",
+    "methodId": "DisorderPredictor.PredictDynaMine",
+    "docPath": "docs/mcp/tools/analysis/predict_dynamine.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.DynaMine.cs#L108"
+  },
+  {
     "tool": "predict_espritz",
     "server": "Analysis",
     "methodId": "DisorderPredictor.PredictEspritz",
@@ -1769,6 +1776,13 @@
     "methodId": "RnaSecondaryStructure.PredictStructure",
     "docPath": "docs/mcp/tools/analysis/predict_rna_structure.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.cs#L1988"
+  },
+  {
+    "tool": "predict_ronn",
+    "server": "Analysis",
+    "methodId": "DisorderPredictor.PredictRonn",
+    "docPath": "docs/mcp/tools/analysis/predict_ronn.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.Ronn.cs#L119"
   },
   {
     "tool": "predict_sigma70_promoters",
