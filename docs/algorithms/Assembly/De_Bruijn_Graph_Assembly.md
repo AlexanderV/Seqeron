@@ -579,7 +579,7 @@ Opt-in values of `SpadesAssemblyMode` (MCP `mode`): `RnaViral` (`rnaviral`), `Mo
 
 **Verification** (before_rr, contigs, scaffolds or records equal to the binary): `tools/review/oracles/B10/spades_{rnaviral,moleculo,metaplasmid}_real.py`, frozen rows `spades_f4400_rnaviral_real`, `spades_f4420_moleculo_real`, `spades_f4440_metaplasmid_real`; held-out sweeps in the Evidence file.
 
-### 5.3.4e HMM-guided assembly: `--custom-hmms`, `--corona`, `--bio` (B10 F4500-F4507)
+### 5.3.4e HMM-guided assembly: `--custom-hmms`, `--corona`, `--bio` (B10 F4500-F4524)
 
 `AssembleDeBruijnSpadesHmm(reads, libraries, matcher, …)` (MCP `assemble_spades_hmm`) is the assembly of a mode followed by the SPAdes `domain_graph_construction` stage over its final paths ("exSPAnder paths"); `AnalyzeSpadesDomains` runs the stage on an existing path-extension result. Source: `projects/spades/{pipeline,domain_matcher,domain_graph_construction,domain_graph,restricted_edges_filling}.cpp`, `common/hmm/hmmmatcher.cpp` (v3.15.5, read as text).
 
@@ -591,10 +591,13 @@ Opt-in values of `SpadesAssemblyMode` (MCP `mode`): `RnaViral` (`rnaviral`), `Mo
 
 - **Profile search** (`ISpadesDomainMatcher`, implemented in Analysis by `Plan7SpadesDomainMatcher` on `Plan7ProfileHmm.HmmSearch`): paths broken at gaps, both strands, three frames (`aa::translate`: stops are `X`), `--cut_ga` (a model without GA line: thresholds 0), F1 0.02, F2 0.001, F3 = F2, Z = domZ = 3 × broken scaffolds; alignments with `hmm_to - hmm_from < LENG / 10` are skipped. No profile data is embedded.
 - **Domain graph**: a vertex per alignment threaded through the graph; strong edges between consecutive domains of one scaffold (only the non-canonical path of a pair is walked), weak edges over graph paths of at most 4000 bases between domains near contig ends.
-- **Outputs**: `gene_clusters.fasta`, `hmm_statistics.txt`, `domain_graph.dot` (`bgc_in_gfa/*.gfa` dumps are not written).
+- **Outputs**: `gene_clusters.fasta`, `hmm_statistics.txt`, `domain_graph.dot` and, per gene cluster, `bgc_in_gfa/{component}_{candidate}.gfa` (F4523, `SpadesGeneCluster.Gfa`: the edges of the ordering and their conjugates, `DP` = coverage, `KC` = k-mer multiplicity, links in vertex-id order).
 - **Reference behaviour reproduced**: (1) `DomainGraph::PathToSequence` calls `LAGapAnalyzer::FixGap` and discards the result, so non-adjacent edges are always joined with a k-base overlap; (2) `--bio` restricted edges never act: `DomainMatcher` writes `restricted_edges.fasta` to the K directory, `RestrictedEdgesFilling` reads `temp_anti/restricted_edges.fasta`; (3) with `--metaplasmid` the last resolution runs on the emptied graph and nothing is matched.
 - **Not ported**: `.aa` / `.fa` / `.fna` query files (single-sequence models, `HMMSequenceBuilder`) and nucleotide profiles; the matcher does not carry the random generator across targets (the reference sets `do_reseeding FALSE`).
-- **Path and edge numbers**: the `path_frame_n` vertex names use this port's path ids. In 2 of 110 held-out `--corona` / `--custom-hmms` datasets of the first sweep two edge ids of the `--rnaviral` graph are exchanged; only the `Edge order` text differs.
+- **Path and edge numbers**: the `path_frame_n` vertex names use this port's path ids. Edge ids equal those of SPAdes (F4520): the vertices of a removed component, the max-flow component sets and the complex-tip candidates are processed in vertex-id order (`std::set<VertexId>`), not in k-mer order; 286 of 286 real runs give identical `hmm_statistics.txt` (with its `Edge order` lines), `gene_clusters.fasta` and `bgc_in_gfa`.
+- **Query files (F4521)**: as `domain_matcher.cpp`, `.aa` files are protein queries and `.fa` / `.fna` files (also `.gz`) DNA queries; each record becomes a model by `Plan7ProfileHmm.BuildFromSequence` (`p7_SingleBuilder` of the HMMER that SPAdes bundles: BLOSUM62 / DNA1, gap open 0.1, extend 0.4; E-value parameters simulated with the Easel LCG, seed 42). Such models have no GA line, so `--cut_ga` reports every hit of score >= 0; the `E = 0.01` the reference sets at the same time has no effect.
+- **Nucleotide models (F4522)**: DNA / RNA profiles (and DNA queries) run through the ordinary `hmmsearch` pipeline on each scaffold strand untranslated; `Plan7ProfileHmm.ParseAll(reader, allowNucleotide: true)` reads them.
+- **Random generator (F4524)**: `hmmer::HMMMatcher` sets `do_reseeding = FALSE`; one generator per model runs across all scaffolds, so the envelopes of multi-domain regions depend on the order of the targets. 8 of 25 constructed datasets differ under per-region re-seeding (the `hmmsearch` default, still used by `HmmSearch`).
 
 ### 5.3.5 SPAdes BayesHammer read error correction (R8-WP3, F750-F754)
 
