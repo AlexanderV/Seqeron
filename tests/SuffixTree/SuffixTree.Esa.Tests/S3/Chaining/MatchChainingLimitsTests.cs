@@ -125,6 +125,43 @@ public class MatchChainingLimitsTests
     }
 
     [Test]
+    public void ACluster_AmongSeveralGroups_CountsTheGroupingInItsBudget()
+    {
+        // two groups of 5,000 anchors (the strands), one cluster of 100 anchors: the state of the call is 4 x 10,000 (the grouping) + 32 x 5,000 (the records) = 200,000 bytes and the dynamic program 80 x 100 more
+        Anchor[] Group(Strand strand) => [.. Enumerable.Range(0, 5000).Select(i => i < 100 ? ChainKit.A(0, 1000 + (i * 21L), i * 21L, 20, strand) : ChainKit.A(0, 100_000 + (i * 500L), 100_000 + (i * 500L), 70, strand))];
+        Anchor[] anchors = [.. Group(Strand.Forward), .. Group(Strand.Reverse)];
+        long needed = Needed(10_000, 5000, 100, groups: 2);
+        Assert.That(needed, Is.EqualTo(MatchChaining.StateBytes(10_000, 5000) + 8000));
+        var sink = new CountingSink();
+        MatchChaining.Cluster(anchors, new ChainOptions(1, stateBudgetBytes: needed), ref sink);
+        Assert.That(sink.Clusters, Is.EqualTo(2 * (1 + 4900)));
+        NotSupportedException e = Assert.Throws<NotSupportedException>(() => MatchChaining.Cluster(anchors, new ChainOptions(1, stateBudgetBytes: needed - 1), ref sink))!;
+        Assert.That(e.Message, Does.Contain("cluster").And.Contain("100"));
+    }
+
+    [Test]
+    public void WhenNoGroupFits_TheMessageSaysSoAndNamesNoNegativeSize()
+    {
+        const int n = 1000;
+        Anchor[] anchors = Singles(n);
+        var sink = new CountingSink();
+        NotSupportedException e = Assert.Throws<NotSupportedException>(() => MatchChaining.Cluster(anchors, new ChainOptions(stateBudgetBytes: (8L * n) - 1), ref sink))!;
+        Assert.That(e.Message, Does.Contain("no group fits").And.Contain("at most 0 anchors").And.Not.Contain("-1"));
+        Assert.That(MatchChaining.MaxGroupAnchors(n, (8L * n) - 1), Is.EqualTo(-1L));
+        Assert.That(MatchChaining.MaxGroupAnchors(n, 8L * n), Is.EqualTo(n / 8L), "a budget of exactly 8 bytes an anchor holds a group of (8n - 4n) / 32");
+    }
+
+    [Test]
+    public void ABufferedEnumerable_IsBoundedByFortyBytesAnAnchor_ToTheByte()
+    {
+        const int n = 1000;
+        IEnumerable<Anchor> Lazy() => Enumerable.Range(0, n).Select(i => ChainKit.A(0, 1000 + (i * 500L), i * 500L, 70));
+        Assert.That(MatchChaining.Cluster(Lazy(), new ChainOptions(stateBudgetBytes: 40L * n)), Has.Count.EqualTo(n), "a budget of exactly 40 bytes an anchor holds the buffer");
+        NotSupportedException e = Assert.Throws<NotSupportedException>(() => MatchChaining.Cluster(Lazy(), new ChainOptions(stateBudgetBytes: (40L * n) - 1)))!;
+        Assert.That(e.Message, Does.Contain("buffered").And.Contain(((40L * n) - 1).ToString()));
+    }
+
+    [Test]
     public void ThePooledForm_HasTheSameLimits()
     {
         const int n = 50_000;

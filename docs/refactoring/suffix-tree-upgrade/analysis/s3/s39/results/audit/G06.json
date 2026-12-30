@@ -1,0 +1,1 @@
+{"id": "G06", "file": "ChainEngine.Mgaps.cs", "start": "2026-12-30T14:13:34Z", "build_s": 57.5, "test_s": 24.8, "status": "killed", "by": ["AdjacentAnchorsOnOneDiagonal_AreMergedButOneLetterApartTheyAreChained", "ConstructedAnchors_EqualTheGenomicsClusterer_On10000Cases"], "end": "2026-12-30T14:14:57Z"}

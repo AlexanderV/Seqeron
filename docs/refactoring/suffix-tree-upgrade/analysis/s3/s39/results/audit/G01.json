@@ -1,0 +1,1 @@
+{"id": "G01", "file": "ChainEngine.Mgaps.cs", "start": "2026-12-30T14:05:33Z", "build_s": 450.8, "test_s": 18.3, "status": "killed", "by": ["AnyPermutationOfTheInput_GivesTheSameOutput", "ConstructedAnchors_EqualTheGenomicsClusterer_On10000Cases", "EqualAnchorsAndEqualStartPairs_InAnyPosition_GiveTheSameOutput"], "end": "2026-12-30T14:13:22Z"}

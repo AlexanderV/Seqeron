@@ -167,4 +167,40 @@ public class MatchChainingLongTests
         IReadOnlyList<ChainCluster> got = MatchChaining.Cluster([ChainKit.A(id, 100, 0, 70, Strand.Reverse), ChainKit.A(id - 1, 100, 0, 70)], ChainKit.Options());
         Assert.That(got.Select(c => (c.DocumentId, c.Strand)), Is.EqualTo(new[] { (id - 1, Strand.Forward), (id, Strand.Reverse) }));
     }
+
+    // ---- added after the code, for the mutants that the first audit pass left alive: the products and sums at the edge of 64 bits
+
+    [Test]
+    public void TheFloatingProduct_AtExactlyTwoToThe63_Saturates_InsteadOfWrapping()
+    {
+        // factor 2^20 x gap 2^43 = 2^63 exactly: (long) of that is not a long; the threshold is long.MaxValue, so a difference of 2^50 links
+        const long len = 1L << 52, gap = 1L << 43, difference = 1L << 50;
+        ChainOptions options = new(1, 1L << 44, 1048576.0, 5);
+        Anchor a = ChainKit.A(0, 0, 0, len), b = ChainKit.A(0, len + gap - difference, len + gap, len);
+        Assert.That(MatchChaining.Cluster([a, b], options).Single().Matches, Has.Count.EqualTo(2));
+    }
+
+    [Test]
+    public void TheTotalOfAChain_SaturatesAtLongMaxValue()
+    {
+        // A (0, 0, 2^62) and B, overlapping A by 10 on the query and by 9 on the reference (2 diagonals apart in the way that costs 11): the untrimmed total is 2^62 + (2^62 + 5) = long.MaxValue + 6
+        const long x = 1L << 62, y = (1L << 62) + 5, overlap = 10;
+        Anchor a = ChainKit.A(0, 0, 0, x), b = ChainKit.A(0, x - overlap + 1, x - overlap, y);
+        IReadOnlyList<ChainCluster> got = MatchChaining.Cluster([a, b], new ChainOptions(long.MaxValue, long.MaxValue, 0.12, 5));
+        ChainCluster c = got.Single();
+        Assert.That(c.Matches, Has.Count.EqualTo(2), "the total saturates at long.MaxValue, which reaches the minimum of long.MaxValue");
+        Assert.That(c.Matches[1].Overlap, Is.EqualTo(overlap));
+        Assert.That(c.Length, Is.EqualTo(x + (y - overlap)));
+    }
+
+    [Test]
+    public void ADiagonalDistanceAboveTwoToThe63_NeverMakesAChainThroughAMiddleMatch()
+    {
+        // A and C are 2^64 - 34 diagonals apart, B lies between them and links both: the penalty of A -> C overflows 64 unsigned bits and must not chain them
+        const long top = long.MaxValue;
+        Anchor a = ChainKit.A(0, top - 15, 1, 10), b = ChainKit.A(0, 1L << 62, 1L << 62, 10), c = ChainKit.A(0, 1, top - 15, 10);
+        IReadOnlyList<ChainCluster> got = MatchChaining.Cluster([a, b, c], new ChainOptions(1, long.MaxValue, 1e300, 0));
+        Assert.That(got.Select(x => x.Matches.Count), Is.EqualTo(new[] { 1, 1, 1 }));
+        Assert.That(got.Select(x => x.Matches[0].ReferenceOffset), Is.EqualTo(new[] { top - 15, 1L << 62, 1L }));
+    }
 }

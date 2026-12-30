@@ -1,0 +1,1 @@
+{"id": "C34", "file": "ChainEngine.Chains.cs", "start": "2026-12-30T14:58:46Z", "build_s": 95.7, "test_s": 19.0, "status": "killed", "by": ["TheLengthOfACluster_IsTheSumOfTheTrimmedLengths_AndTheMinimumUsesTheUntrimmedSum", "TheTrimmedLinesOfTheCorpus_AreReproducedLineByLine", "MgapsCorpus_200Of200_ClusterExtentsAndMatches_Equal"], "end": "2026-12-30T15:00:40Z"}
