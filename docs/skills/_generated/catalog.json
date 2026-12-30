@@ -1589,6 +1589,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/ProteinMotifFinder.CoiledCoils.cs#L168"
   },
   {
+    "tool": "predict_compositional_bias_flps",
+    "server": "Analysis",
+    "methodId": "DisorderPredictor.DetectCompositionalBiasFasta",
+    "docPath": "docs/mcp/tools/analysis/predict_compositional_bias_flps.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.Fps.cs"
+  },
+  {
     "tool": "predict_disembl",
     "server": "Analysis",
     "methodId": "DisorderPredictor.PredictDisEmbl",

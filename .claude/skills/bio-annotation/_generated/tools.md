@@ -121,6 +121,7 @@
 | `predict_anchor2` | Analysis | `DisorderPredictor.PredictAnchor2` | [doc](../../../../docs/mcp/tools/analysis/predict_anchor2.md) |
 | `predict_chou_fasman` | Analysis | `SequenceStatistics.PredictSecondaryStructure` | [doc](../../../../docs/mcp/tools/analysis/predict_chou_fasman.md) |
 | `predict_coiled_coils` | Analysis | `ProteinMotifFinder.PredictCoiledCoils` | [doc](../../../../docs/mcp/tools/analysis/predict_coiled_coils.md) |
+| `predict_compositional_bias_flps` | Analysis | `DisorderPredictor.DetectCompositionalBiasFasta` | [doc](../../../../docs/mcp/tools/analysis/predict_compositional_bias_flps.md) |
 | `predict_disembl` | Analysis | `DisorderPredictor.PredictDisEmbl` | [doc](../../../../docs/mcp/tools/analysis/predict_disembl.md) |
 | `predict_disorder` | Analysis | `DisorderPredictor.PredictDisorder` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder.md) |
 | `predict_disorder_domains` | Analysis | `DisorderPredictor.PredictDisorderDomains` | [doc](../../../../docs/mcp/tools/analysis/predict_disorder_domains.md) |
