@@ -7,14 +7,19 @@ extendActiveBlocksRight, isBlockSubstring, calculateBlockErrorRate), Algorithm/O
 partitionBlockList, removeContainmentBlocks), Algorithm/SearchHistory.cpp (countDifferences, normalize), Util.h isErrorRateAcceptable.
 
 The BWT is built by naive suffix sorting of the '$'-terminated reads (suffix string, then read id), NOT with a concatenated text, so it is
-independent of the C# suffix-array construction.
+independent of the C# suffix-array construction. The seed de-duplication (std::sort + std::unique) calls the real libstdc++ std::sort through a
+shim compiled here with g++, because which of several seeds with one BWT range survives depends on the order of its unstable introsort.
 
   python3 sga_fmindex_oracle.py gen  <seed> <n_cases>   -> jsonl on stdout
   python3 sga_fmindex_oracle.py brute-check <seed> <n>  -> compares exhaustive exact/inexact search with brute force and prints recall
 """
+import ctypes
 import json
+import os
 import random
+import subprocess
 import sys
+import tempfile
 
 import struct
 _TOL = struct.unpack('f', struct.pack('f', 0.000001))[0]
@@ -22,6 +27,34 @@ SYM = '$ACGT'
 CODE = {c: i for i, c in enumerate(SYM)}
 COMP = {'A': 'T', 'C': 'G', 'G': 'C', 'T': 'A', '$': '$'}
 
+
+_SHIM = r"""
+#include <algorithm>
+struct K { long lo, hi; int i; };
+extern "C" void seed_order(const long* lo, const long* hi, int n, int* out) {
+    K* k = new K[n];
+    for (int i = 0; i < n; ++i) k[i] = K{lo[i], hi[i], i};
+    std::sort(k, k + n, [](const K& a, const K& b) { return a.lo == b.lo ? a.hi < b.hi : a.lo < b.lo; });
+    for (int i = 0; i < n; ++i) out[i] = k[i].i;
+    delete[] k;
+}
+"""
+_shim = None
+
+def std_sort_seeds(seeds):
+    """The order in which libstdc++ std::sort(compareLeftRange) leaves the seeds."""
+    global _shim
+    if _shim is None:
+        d = tempfile.mkdtemp()
+        with open(os.path.join(d, 'shim.cpp'), 'w') as f: f.write(_SHIM)
+        subprocess.run(['g++', '-O2', '-shared', '-fPIC', '-o', os.path.join(d, 'shim.so'), os.path.join(d, 'shim.cpp')], check=True)
+        _shim = ctypes.CDLL(os.path.join(d, 'shim.so'))
+    n = len(seeds)
+    lo = (ctypes.c_long * n)(*[s['rng'][0][0] for s in seeds])
+    hi = (ctypes.c_long * n)(*[s['rng'][0][1] for s in seeds])
+    out = (ctypes.c_int * n)()
+    _shim.seed_order(lo, hi, n, out)
+    return [seeds[i] for i in out]
 
 def comp(s): return ''.join(COMP[c] for c in s)
 def rev(s): return s[::-1]
@@ -484,7 +517,7 @@ def find_blocks_inexact(w, bwt, rbwt, flags, min_overlap, er, seed_len, seed_str
                                 nxt.append(br)
         cur, nxt = nxt, []
         if steps % ass == 0:
-            cur.sort(key=lambda s: (s['rng'][0][0], s['rng'][0][1]))
+            cur = std_sort_seeds(cur)
             uniq = []
             for s in cur:
                 if not uniq or uniq[-1]['rng'][0] != s['rng'][0]:

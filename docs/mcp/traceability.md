@@ -228,7 +228,7 @@
 | merge_chromatin_binary | Annotation | EpigeneticsAnalyzer.MergeBinary | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L786 | 0/0 | – | – | Build-Ready |
 | convert_gene_table | Annotation | EpigeneticsAnalyzer.ConvertGeneTable | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L935 | 0/0 | – | – | Build-Ready |
 | prune_chromatin_states | Annotation | EpigeneticsAnalyzer.StatePruning | Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L42 | 0/0 | – | – | Build-Ready |
-| eval_chromatin_subset | Annotation | EpigeneticsAnalyzer.EvalSubset | Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L367 | 0/0 | – | – | Build-Ready |
+| eval_chromatin_subset | Annotation | EpigeneticsAnalyzer.EvalSubset | Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L359 | 0/0 | – | – | Build-Ready |
 | align_bisulfite_reads | Annotation | EpigeneticsAnalyzer.AlignBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L347 | 0/0 | – | – | Build-Ready |
 | methylation_from_bisulfite_reads | Annotation | EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L765 | 0/0 | – | – | Build-Ready |
 | align_bisulfite_read_pairs | Annotation | EpigeneticsAnalyzer.AlignBisulfiteReadPairs | Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs | 0/0 | – | – | Build-Ready |
@@ -537,14 +537,14 @@
 | correct_reads_bayes_hammer | Alignment | SequenceAssembler.CorrectReadsBayesHammer | Alignment/SequenceAssembler.BayesHammer.cs | 0/0 | – | – | Build-Ready |
 | estimate_spades_pair_info | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPairInfo | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L180 | 0/0 | – | – | Build-Ready |
 | estimate_spades_distances | Alignment | SequenceAssembler.AssembleDeBruijnSpadesDistances | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDistanceEstimation.cs#L129 | 0/0 | – | – | Build-Ready |
-| estimate_spades_paths | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPathExtend | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L669 | 0/0 | – | – | Build-Ready |
+| estimate_spades_paths | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPathExtend | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L685 | 0/0 | – | – | Build-Ready |
 | process_sga_string_graph | Alignment | SequenceAssembler.ProcessSgaStringGraph | Alignment/SequenceAssembler.StringGraphRemodel.cs | 0/0 | – | – | Build-Ready |
 | process_sga_asqg | Alignment | SequenceAssembler.ProcessSgaAsqg | SequenceAssembler.Asqg.cs#L176 | 0/0 | – | – | Build-Ready |
 | assemble_sga_asqg | Alignment | SequenceAssembler.AssembleSgaAsqg | SequenceAssembler.Asqg.cs#L212 | 0/0 | – | – | Build-Ready |
 | sga_overlap_asqg | Alignment | SequenceAssembler.SgaOverlapAsqg | SequenceAssembler.SgaOverlap.cs#L329 | 0/0 | – | – | Build-Ready |
 | sga_filter_reads | Alignment | SequenceAssembler.SgaFilterReads | Seqeron.Genomics.Alignment/SequenceAssembler.SgaFilter.cs | 0/0 | – | – | Build-Ready |
 | assemble_de_bruijn_multik | Alignment | SequenceAssembler.AssembleDeBruijnMultiK | Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L60 | 0/0 | – | – | Build-Ready |
-| assemble_de_bruijn_spades | Alignment | SequenceAssembler.AssembleDeBruijnSpades | Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L277 | 0/0 | – | – | Build-Ready |
+| assemble_de_bruijn_spades | Alignment | SequenceAssembler.AssembleDeBruijnSpades | Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L280 | 0/0 | – | – | Build-Ready |
 | build_scaffold_links | Alignment | SequenceAssembler.BuildScaffoldLinks | Seqeron.Genomics.Alignment/SequenceAssembler.cs#L1789 | 0/0 | – | – | Build-Ready |
 | build_scaffold_links_from_pairs | Alignment | SequenceAssembler.BuildScaffoldLinksFromPairs | Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L114 | 0/0 | – | – | Build-Ready |
 | bundle_mate_edges | Alignment | SequenceAssembler.BundleMateEdges | Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2272 | 0/0 | – | – | Build-Ready |

@@ -46,7 +46,7 @@ public static partial class BlastCompositionRedo
                 throw new ArgumentOutOfRangeException(nameof(mode), mode, "comp_based_stats is 0, 1, 2 or 3.");
 
             _mode = mode;
-            _original = EncodeProtein(query);
+            _original = BlastProteinExtension.Codes(query);
             // for the scores blastp reads selenocysteine (U) as C and pyrrolysine (O) as X; identities compare the input letters
             _query = (byte[])_original.Clone();
             for (int i = 0; i < _query.Length; i++)
@@ -62,7 +62,7 @@ public static partial class BlastCompositionRedo
                 BlastProteinExtension.FinalXDropBits * Math.Log(2) / _gappedLambda);
             if (mode == BlastCompositionAdjustment.Mode.None)
             {
-                _matrix = PlainMatrix;
+                _matrix = BlastProteinExtension.Matrix;
             }
             else
             {
@@ -79,12 +79,12 @@ public static partial class BlastCompositionRedo
         public ProteinAlignmentResult Preliminary(string subject)
         {
             ArgumentNullException.ThrowIfNull(subject);
-            byte[] data = EncodeProtein(subject);
+            byte[] data = BlastProteinExtension.Codes(subject);
             int open = ProteinAligner.DefaultGapOpen, ext = ProteinAligner.DefaultGapExtend;
-            var (score, sEnd, qEnd) = SmithWatermanScoreOnly(data, _query, PlainMatrix, open, ext);
+            var (score, sEnd, qEnd) = SmithWatermanScoreOnly(data, _query, BlastProteinExtension.Matrix, open, ext);
             if (score <= 0)
                 return default;
-            var (sStart, qStart) = SmithWatermanFindStart(data, _query, PlainMatrix, open, ext, sEnd, qEnd, score);
+            var (sStart, qStart) = SmithWatermanFindStart(data, _query, BlastProteinExtension.Matrix, open, ext, sEnd, qEnd, score);
             return new ProteinAlignmentResult(score, qStart, qEnd, sStart, sEnd, 0, 0);
         }
 
@@ -155,7 +155,7 @@ public static partial class BlastCompositionRedo
             original = data = [];
             if (_query.Length == 0 || subject.Length == 0) return false;
 
-            original = EncodeProtein(subject);
+            original = BlastProteinExtension.Codes(subject);
             data = original;
             if (_mode == BlastCompositionAdjustment.Mode.None)
                 return true;
@@ -218,42 +218,6 @@ public static partial class BlastCompositionRedo
             return (new ProteinAlignmentResult(found / (double)_scale, qStart, qStart + queryExtent - 1,
                 sStart, sStart + subjectExtent - 1, identities, ops.Count), ops);
         }
-    }
-
-    private static byte[] EncodeProtein(string protein)
-    {
-        var data = BlastCompositionAdjustment.Encode(protein);
-        for (int i = 0; i < data.Length; i++)
-            if (data[i] == 0) data[i] = BlastCompositionAdjustment.XChar; // '-' is not a residue
-        return data;
-    }
-
-    // BlastScoreBlkProteinMatrixLoad (blast_stat.c): sm_blosum62 in NCBIstdaa; U scores as C, O as X, the gap letter never
-    private static readonly int[,] PlainMatrix = BuildPlainMatrix();
-
-    private static int[,] BuildPlainMatrix()
-    {
-        const int n = BlastCompositionAdjustment.AlphabetSize;
-        var letters = BlastCompositionData.Blosum62ScoreLetters;
-        var matrix = new int[n, n];
-        for (int i = 0; i < n; i++)
-            for (int j = 0; j < n; j++)
-                matrix[i, j] = BlastCompositionAdjustment.ScoreMin;
-
-        for (int i = 0; i < letters.Length; i++)
-            for (int j = 0; j < letters.Length; j++)
-                matrix[BlastCompositionAdjustment.FromLabel(letters[i]), BlastCompositionAdjustment.FromLabel(letters[j])] =
-                    BlastCompositionData.Blosum62Scores[i * letters.Length + j];
-
-        const int u = BlastCompositionAdjustment.Selenocysteine, o = BlastCompositionAdjustment.OChar;
-        for (int i = 0; i < n; i++)
-        {
-            matrix[u, i] = matrix[BlastCompositionAdjustment.CChar, i];
-            matrix[i, u] = matrix[i, BlastCompositionAdjustment.CChar];
-            matrix[o, i] = matrix[BlastCompositionAdjustment.XChar, i];
-            matrix[i, o] = matrix[i, BlastCompositionAdjustment.XChar];
-        }
-        return matrix;
     }
 
     private static bool IsForbidden(List<(int Start, int End)> ranges, int subjectPosition)

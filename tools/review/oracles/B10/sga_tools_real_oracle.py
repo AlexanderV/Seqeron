@@ -1,12 +1,12 @@
 #!/usr/bin/env python3
 """Differential oracle: Seqeron SgaRmdup / SgaFmMerge / SgaCorrect vs the installed `sga` 0.10.15.
 
-Usage: sga_tools_real_oracle.py HARNESS_DLL WORKDIR {rmdup|fmmerge|correct} N [SEED]
+Usage: sga_tools_real_oracle.py HARNESS_DLL WORKDIR {rmdup|rmdupr|overlapr|fmmerge|correct} N [SEED]
 HARNESS_DLL is a console program that reads a batch file ("dir cmd key=value ...") and writes dir/our.out (and our.dups, our.metrics).
 Random genomes (with repeats) and reads with substitutions, both strands, duplicates and substrings are written per case; both tools run; outputs are compared byte for byte.
 `--emit FILE` (env EMIT) appends the real program's outputs of the first cases as a JSON-lines corpus.
 """
-import json, os, random, subprocess, sys
+import gzip, json, os, random, subprocess, sys
 
 COMP = str.maketrans("ACGT", "TGCA")
 def rc(s): return s.translate(COMP)[::-1]
@@ -24,7 +24,27 @@ def genome(rng, n):
 def mutate(rng, s, rate):
     return "".join(rng.choice([c for c in "ACGT" if c != ch]) if rng.random() < rate else ch for ch in s)
 
+def repeat_reads(rng):
+    """Reads dominated by short tandem repeats: many search seeds share a BWT interval, so the std::sort + std::unique of
+    findOverlapBlocksInexact (which of those seeds survives) decides NumDuplicates and the reported error counts."""
+    unit = rng.choice(["GC", "AT", "A", "CAG", "GCGCGT"])
+    g = genome(rng, 120)[:40] + unit * (160 // len(unit)) + genome(rng, 120)[:40]
+    L = rng.choice([30, 40, 50, 70]); reads = []
+    for i in range(rng.randrange(2, 90)):
+        a = rng.randrange(0, len(g) - L); s = g[a:a + L]
+        if reads and rng.random() < 0.15: s = rng.choice(reads)
+        if rng.random() < 0.5: s = rc(s)
+        if rng.random() < 0.4: s = mutate(rng, s, 0.05)
+        reads.append(s)
+    return reads
+
 def make(rng, kind):
+    if kind in ("rmdupr", "overlapr"):
+        e = rng.choice([0.02, 0.05, 0.1, 0.15])
+        reads = repeat_reads(rng)
+        if kind == "rmdupr": return reads, None, {"e": e}, ["-e", str(e)]
+        m = rng.randrange(15, 30)
+        return reads, None, {"m": m, "e": e}, ["-m", str(m), "-e", str(e), "-t", "1"]
     if kind == "rmdup":
         g = genome(rng, rng.randrange(100, 300))
         e = rng.choice([0, 0, 0.02, 0.05, 0.1])
@@ -110,12 +130,13 @@ def main():
         for f in os.listdir(d): os.remove(os.path.join(d, f))
         reads, quals, opts, args = make(rng, kind)
         write_reads(d + "/reads.fa", reads, quals)
-        sub = {"rmdup": "rmdup", "fmmerge": "fm-merge", "correct": "correct"}[kind]
+        sub = {"rmdup": "rmdup", "rmdupr": "rmdup", "fmmerge": "fm-merge", "correct": "correct", "overlapr": "overlap"}[kind]
         idx = subprocess.run(["sga", "index", "-a", "sais", "reads.fa"], cwd=d, capture_output=True, text=True)
         assert idx.returncode == 0, idx.stderr
-        p = subprocess.run(["sga", sub] + args + ["-o", "real.out", "reads.fa"], cwd=d, capture_output=True, text=True, timeout=600)
+        out = [] if kind == "overlapr" else ["-o", "real.out"]
+        p = subprocess.run(["sga", sub] + args + out + ["reads.fa"], cwd=d, capture_output=True, text=True, timeout=600)
         cases.append((d, p, reads, quals, opts, args))
-        batch.append(d + " " + kind + " " + " ".join(f"{k}={v}" for k, v in opts.items()))
+        batch.append(d + " " + kind.rstrip("r") + " " + " ".join(f"{k}={v}" for k, v in opts.items()))
     open(work + f"/{kind}.batch", "w").write("\n".join(batch) + "\n")
     subprocess.run(["dotnet", dll, work + f"/{kind}.batch"], check=True)
     ok = fail = crashed = 0
@@ -126,10 +147,16 @@ def main():
             crashed += 1
             if not err: print("real failed, ours did not:", d, p.stderr[-200:])
             continue
-        real_out = read(d + ("/real.fa" if kind == "rmdup" else "/real.out"))
-        real_dups = read(d + "/real.dups.fa") if kind == "rmdup" else read(d + "/reads.discard.fa") if kind == "correct" else ""
+        rmd = kind.startswith("rmdup")
+        real_out = read(d + ("/real.fa" if rmd else "/real.out"))
+        real_dups = read(d + "/real.dups.fa") if rmd else read(d + "/reads.discard.fa") if kind == "correct" else ""
         our = (read(d + "/our.out"), read(d + "/our.dups") if kind != "fmmerge" else "")
-        same = not err and our == (real_out, real_dups)
+        if kind == "overlapr":  # VT and ED records of the ASQG (the HT line carries the file name)
+            body = lambda t: [l for l in t.split("\n") if l[:2] in ("VT", "ED")]
+            with gzip.open(d + "/reads.asqg.gz", "rt") as f: real_out = f.read()
+            same = not err and body(our[0]) == body(real_out)
+        else:
+            same = not err and our == (real_out, real_dups)
         if same and kind == "correct": same = read(d + "/our.metrics") == read(d + "/real.metrics")
         if same:
             ok += 1

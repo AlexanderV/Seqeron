@@ -412,3 +412,9 @@ MCP `BuscoProteinsToolTests`: `AssessBuscoProteinsCompleteness_Busco5_EqualsReal
 | `WordSize5_WordsWithX_AreIndexedOnlyByBlast212` | `WWXDDDDWWW`: one HSP (23.9 bits) under 2.12.0 rules, none under the current ones |
 | `DefaultThreshold_FollowsWordSizeAndRules` | 13 / 19.3 / 21 / 20.25 and the 2.12.0 program defaults |
 | `Search_UnsupportedWordSize_Throws` | word sizes 2, 4, 8 are rejected |
+
+## Special residues of the protein searches (F4300-F4303)
+
+`BlastSpecialResidues_Tests` (Alignment): `ProteinSearch_ScoresAndCountsAsBlastp` (17 blastp 2.12.0 values: J, U, O, B, Z,
+X; comp_based_stats 0 and 2), `UngappedKarlinBlock_CountsTheLettersBlastCounts` (7 printed Lambda / K / H),
+`LocalAlign_UsesTheBlastTable`, `RecordedBlast212Runs_AreReproduced` (40 runs of `blast_special_residues_oracle.py`).

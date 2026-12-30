@@ -157,7 +157,9 @@ public static partial class SequenceAssembler
         /// <summary><c>EdgeRemovingAlgorithm</c> with <c>DeadEndCondition ∧ LengthUpperBound</c> (a fresh instance per run, canonical edges in id order, new edges included).</summary>
         private sealed class PlasmidDeadEndRemover : PersistentAlgo
         {
-            public PlasmidDeadEndRemover(SpadesGraph g) : base(g) { }
+            private readonly IReadOnlySet<string>? _forbidden;        // IsAllowedCondition (metaplasmid: the initial tip ends)
+
+            public PlasmidDeadEndRemover(SpadesGraph g, IReadOnlySet<string>? forbidden = null) : base(g) => _forbidden = forbidden;
 
             protected override bool Interesting(int e) => true;
 
@@ -166,6 +168,7 @@ public static partial class SequenceAssembler
                 string s = G.St(e), t = G.En(e);
                 bool DeadEnd(string v) => G.InCount(v) * G.OutCount(v) == 0;
                 if (!((DeadEnd(t) || DeadEnd(s)) && G.OutCount(t) + G.InCount(s) >= 1) || G.Length(e) > SpadesPlasmidLongEdgeLength) return false;
+                if (_forbidden != null && (_forbidden.Contains(s) || _forbidden.Contains(t))) return false;
                 G.DeleteEdge(e);
                 return true;
             }
@@ -296,7 +299,7 @@ public static partial class SequenceAssembler
             return new SpadesChromosomeRemovalReport(chromosome, first?.Fraction ?? 0, edgesBefore, _edges.Count);
         }
 
-        private void FilterSmallComponents(PlasmidComponents components, double chromosome)
+        private void FilterSmallComponents(PlasmidComponents components, double chromosome, IReadOnlySet<string>? forbidden = null)
         {
             // the component sizes the vertices had before this subroutine
             var oldVertexWeights = new Dictionary<string, long>(components.Vertex, StringComparer.Ordinal);
@@ -338,7 +341,8 @@ public static partial class SequenceAssembler
                 }
 
                 PlasmidCompressAll();
-                PlasmidSimplify();
+                if (forbidden == null) PlasmidSimplify();
+                else PlasmidSimplify(forbidden);
                 if (VertexCount() == size) break;
             }
         }

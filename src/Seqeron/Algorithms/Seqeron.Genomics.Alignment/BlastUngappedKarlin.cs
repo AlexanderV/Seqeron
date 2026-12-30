@@ -39,25 +39,21 @@ public static class BlastUngappedKarlin
     public static readonly Block Standard = new(0.3176, 0.134, 0.401);
 
     /// <summary>
-    /// <c>Blast_ScoreBlkKbpUngappedCalc</c> for one protein query. Residues other than the 20 standard letters are ambiguous
-    /// (<c>sbp->ambiguous_res</c>) and are not counted. Returns <see cref="Standard"/> when the parameters cannot be computed
-    /// (empty query or non-negative expected score).
+    /// <c>Blast_ScoreBlkKbpUngappedCalc</c> for one protein query, as <c>blastp</c> and <c>tblastn</c> compute it
+    /// (<c>blast_setup.c</c> declares only X ambiguous): every residue but X takes part in the query composition with its
+    /// matrix row (J, B, Z, U and the stop '*' included); pyrrolysine (O), which BLAST+ replaces by X, and other symbols do
+    /// not. Returns <see cref="Standard"/> when the parameters cannot be computed (empty query or non-negative expected score).
     /// </summary>
-    public static Block Compute(string query) => Compute(query, onlyStandardResidues: true);
-
-    // NCBI blast_setup.c declares only X ambiguous for protein queries, so B, Z and the stop '*' take part in the query
-    // composition with their matrix rows (blastp, onlyStandardResidues = false; verified against BLAST+ 2.12.0).
-    internal static Block Compute(string query, bool onlyStandardResidues)
+    public static Block Compute(string query)
     {
         ArgumentNullException.ThrowIfNull(query);
-        int rows = onlyStandardResidues ? 20 : ProteinAligner.Labels.Length;
-        int ambiguous = ProteinAligner.Labels.IndexOf('X');
+        const int rows = BlastCompositionAdjustment.AlphabetSize;
         var comp = new double[rows];
         double total = 0;
         foreach (char ch in query)
         {
-            int i = ProteinAligner.Labels.IndexOf(SequenceCase.ToUpperAscii(ch));
-            if (i >= 0 && i < rows && i != ambiguous) { comp[i]++; total++; }
+            int i = BlastProteinExtension.Codes(ch);
+            if (i != BlastCompositionAdjustment.XChar && i != BlastCompositionAdjustment.OChar) { comp[i]++; total++; }
         }
         if (total == 0) return Standard;
 
@@ -67,7 +63,8 @@ public static class BlastUngappedKarlin
         for (int a = 0; a < rows; a++)
             for (int b = 0; b < 20; b++)
             {
-                int s = BlastProteinExtension.Matrix[a, b];
+                if (comp[a] == 0) continue;
+                int s = BlastProteinExtension.Matrix[a, BlastProteinExtension.Codes(ProteinAligner.Labels[b])];
                 sprob[s - lo] += comp[a] / total * Background[b];
             }
         return ComputeFromScoreProbabilities(sprob, lo) ?? Standard;

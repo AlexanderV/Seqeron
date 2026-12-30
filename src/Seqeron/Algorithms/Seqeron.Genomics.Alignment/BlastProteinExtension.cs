@@ -47,31 +47,38 @@ public static class BlastProteinExtension
     internal const byte OpSub = 0, OpDel = 1, OpIns = 2;
     private const int MinInt = int.MinValue / 2;
     private const byte Sub = 0, Del = 1, Ins = 2; // Del: subject residue against a gap; Ins: query residue against a gap
+    /// <summary>
+    /// The BLOSUM62 matrix of every BLAST+ protein alignment, over the 28 NCBIstdaa codes of <see cref="Codes(string)"/>
+    /// (<c>BlastScoreBlkProteinMatrixLoad</c>, <c>blast_stat.c</c>): the C++ toolkit table <c>sm_blosum62</c>, which has its own
+    /// rows for J, B, Z, X and '*', with selenocysteine (U) scored as C and pyrrolysine (O) as X. It differs from the matrix
+    /// file behind <see cref="ProteinAligner"/> in the ambiguity codes (X scores -1 against every residue, B-N and Z-Q 4,
+    /// W-Z -2, B-Z 0).
+    /// </summary>
     internal static readonly int[,] Matrix = BuildMatrix();
 
     private static int[,] BuildMatrix()
     {
-        int n = ProteinAligner.Labels.Length;
-        var m = new int[n, n];
+        const int n = BlastCompositionAdjustment.AlphabetSize;
+        var letters = BlastCompositionData.Blosum62ScoreLetters;
+        var matrix = new int[n, n];
         for (int i = 0; i < n; i++)
             for (int j = 0; j < n; j++)
-                m[i, j] = ProteinAligner.Score(ProteinAligner.Labels[i], ProteinAligner.Labels[j]);
+                matrix[i, j] = BlastCompositionAdjustment.ScoreMin;
 
-        // BLAST+ uses the C++ toolkit matrix (util/tables/sm_blosum62.c, NCBISM_Blosum62), which differs from the matrix
-        // file behind ProteinAligner in the ambiguity codes: X scores -1 against every residue, B-N and Z-Q score 4, W-Z -2, B-Z 0.
-        int x = ProteinAligner.Labels.IndexOf('X');
+        for (int i = 0; i < letters.Length; i++)
+            for (int j = 0; j < letters.Length; j++)
+                matrix[BlastCompositionAdjustment.FromLabel(letters[i]), BlastCompositionAdjustment.FromLabel(letters[j])] =
+                    BlastCompositionData.Blosum62Scores[i * letters.Length + j];
+
+        const int u = BlastCompositionAdjustment.Selenocysteine, o = BlastCompositionAdjustment.OChar;
         for (int i = 0; i < n; i++)
-            if (ProteinAligner.Labels[i] != '*')
-                m[i, x] = m[x, i] = -1;
-        Set('N', 'B', 4);
-        Set('Q', 'Z', 4);
-        Set('W', 'Z', -2);
-        Set('B', 'Z', 0);
-        return m;
-
-        void Set(char a, char b, int score)
-            => m[ProteinAligner.Labels.IndexOf(a), ProteinAligner.Labels.IndexOf(b)]
-                = m[ProteinAligner.Labels.IndexOf(b), ProteinAligner.Labels.IndexOf(a)] = score;
+        {
+            matrix[u, i] = matrix[BlastCompositionAdjustment.CChar, i];
+            matrix[i, u] = matrix[i, BlastCompositionAdjustment.CChar];
+            matrix[o, i] = matrix[BlastCompositionAdjustment.XChar, i];
+            matrix[i, o] = matrix[i, BlastCompositionAdjustment.XChar];
+        }
+        return matrix;
     }
 
     /// <summary>Derived cut-offs and X-drop values (raw scores).</summary>
@@ -183,12 +190,16 @@ public static class BlastProteinExtension
         public List<(byte Op, int Count)>? Script { get; set; }
         /// <summary>Aligned columns with identical residues (filled by the traceback / re-evaluation).</summary>
         public int Identities { get; set; }
-        /// <summary>Aligned columns with a positive BLOSUM62 score (identities included).</summary>
+        /// <summary>Aligned columns BLAST+ counts as positives (<see cref="IsPositive"/>).</summary>
         public int Positives { get; set; }
         /// <summary>Alignment length in columns (matches, mismatches and gap columns).</summary>
         public int Columns { get; set; }
     }
 
+    /// <summary>
+    /// NCBIstdaa codes of a protein, the alphabet of the BLOSUM62 table of the search (case-insensitive; J, U and O keep their
+    /// own codes; any other symbol, the gap included, reads as X).
+    /// </summary>
     public static byte[] Codes(string s)
     {
         var r = new byte[s.Length];
@@ -199,8 +210,15 @@ public static class BlastProteinExtension
 
     internal static byte Codes(char residue)
     {
-        int k = ProteinAligner.Labels.IndexOf(SequenceCase.ToUpperAscii(residue));
-        return (byte)(k < 0 ? 22 : k);
+        int k = BlastCompositionAdjustment.FromLabel(residue);
+        return (byte)(k == 0 ? BlastCompositionAdjustment.XChar : k); // 0 is the gap, not a residue
+    }
+
+    /// <summary>The optimal local alignment (Smith-Waterman-Gotoh, gap 11 + k·1) under the BLAST+ table <see cref="Matrix"/>.</summary>
+    public static ProteinAlignment LocalAlign(string query, string subject)
+        {
+        byte[] q = Codes(query), s = Codes(subject);
+        return ProteinAligner.LocalAlignAffine(query, subject, q, s, Matrix, isPositive: IsPositive);
     }
 
     // ---------------- ungapped two-hit ----------------
@@ -908,6 +926,11 @@ public static class BlastProteinExtension
         return final;
     }
 
+    // The "Positives" of BLAST+ output: identical letters (X-X and O-O included), or a positive matrix score. The formatter's
+    // table has no J, so a J pair counts only when identical, although J-I, J-L, J-M and J-V score above zero.
+    private static bool IsPositive(byte q, byte s)
+        => q == s || (q != BlastCompositionAdjustment.JChar && s != BlastCompositionAdjustment.JChar && Matrix[q, s] > 0);
+
     public static void Tally(Hsp h, byte[] q)
     {
         int qi = h.QStart, si = h.SStart, ident = 0, pos = 0, cols = 0;
@@ -919,7 +942,7 @@ public static class BlastProteinExtension
                 {
                     cols++;
                     if (q[qi] == h.Subject[si]) ident++;
-                    if (Matrix[q[qi], h.Subject[si]] > 0) pos++;
+                    if (IsPositive(q[qi], h.Subject[si])) pos++;
                 }
             }
             else { cols += n; if (op == Del) si += n; else qi += n; }

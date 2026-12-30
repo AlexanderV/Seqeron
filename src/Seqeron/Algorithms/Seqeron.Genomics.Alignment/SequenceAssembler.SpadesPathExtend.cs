@@ -14,8 +14,9 @@ public sealed record SpadesPathExtendOptions
     public static SpadesPathExtendOptions ForMode(SpadesAssemblyMode mode)
         => mode switch
         {
+            SpadesAssemblyMode.Moleculo => SequenceAssembler.SpadesMoleculoPathExtendOptions(),
             SpadesAssemblyMode.SingleCell => new SpadesPathExtendOptions { SingleThreshold = 0.3, WeightThreshold = 0.6, OldScaffoldingMode = true, UnevenDepth = true },
-            SpadesAssemblyMode.Meta => SequenceAssembler.SpadesMetaPathExtendOptions(),
+            SpadesAssemblyMode.Meta or SpadesAssemblyMode.RnaViral or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral => SequenceAssembler.SpadesMetaPathExtendOptions(),
             SpadesAssemblyMode.Rna => SequenceAssembler.SpadesRnaPathExtendOptions(),
             _ => new SpadesPathExtendOptions(),
         };
@@ -48,6 +49,10 @@ public sealed record SpadesPathExtendOptions
     /// instead of the <c>GlobalCoverageAwareIdealInfoProvider</c> (library coverage), and the <c>LongReadsUniqueEdgeAnalyzer</c> of the trusted-contig chooser skips <c>FindAllUniqueCoverageEdges</c>.
     /// </summary>
     public bool UnevenDepth { get; init; }
+
+    /// <summary><c>mode moleculo</c>: the paired-end extender of a library is <c>MakeLongEdgePEExtender</c> (<c>LongEdgeExtensionChooser</c>: path edges shorter than 200 are not counted; ideal pair info without coverage
+    /// scaling) and the short-loop extender uses the <c>CoverageAwareIdealInfoProvider</c>.</summary>
+    public bool LongEdgeExtension { get; init; }
 
     /// <summary><c>multi_path_extend</c> (<c>rna_mode.info</c>): the paired libraries also get the coverage extender and the <c>RNAExtensionChooser</c> <c>MultiExtender</c>, the unpaired and contig libraries the
     /// <c>LongReadsRNAExtensionChooser</c>, and the scaffolder is the <c>RNAScaffoldingPathExtender</c> over the unclustered paired index.</summary>
@@ -225,6 +230,9 @@ public sealed record SpadesPathExtendPath(IReadOnlyList<int> Edges, IReadOnlyLis
 {
     /// <summary><c>--plasmid</c>: the connected component of the graph that holds the first edge of the path (<c>_component_N</c> of the contig name; 0 = the largest); null in the other modes.</summary>
     public int? ComponentId { get; init; }
+
+    /// <summary><c>--metaplasmid</c> / <c>--metaviral</c>: the header of the <c>contigs.fasta</c> record (<c>…_cutoff_X_type_T</c>); null in the other modes (the path then has no <see cref="Edges"/> of one graph).</summary>
+    public string? Name { get; init; }
 }
 
 /// <summary>Result of <see cref="SequenceAssembler.ExtendSpadesPaths"/>.</summary>
@@ -234,6 +242,9 @@ public sealed record SpadesPathExtendPath(IReadOnlyList<int> Edges, IReadOnlyLis
 public sealed record SpadesPathExtendResult(
     SpadesDistanceEstimationResult Distances, IReadOnlyList<SpadesPathExtendPath> Scaffolds, IReadOnlyList<SpadesPathExtendPath> Contigs)
 {
+    /// <summary>The broken scaffolds (<c>contig_paths</c> of <c>ContigOutput</c>) in container order, for the metaplasmid contig output.</summary>
+    internal IReadOnlyList<SpadesPathExtendPath> BrokenPaths { get; init; } = Array.Empty<SpadesPathExtendPath>();
+
     /// <summary>The scaffold graph of <see cref="SpadesPathExtendOptions.ScaffoldGraph"/>; <c>null</c> without that option or when the stage did not run.</summary>
     public SpadesScaffoldGraph? ScaffoldGraph { get; init; }
 
@@ -285,8 +296,9 @@ public static partial class SequenceAssembler
 
         // --plasmid (PathExtendLauncher, IsPlasmidPipeline / cfg.pd): no single-read, contig or long-read extenders, no main unique-edge storage, full unrolling of short loops
         bool plasmid = pairInfo.ChromosomeRemoval != null;
+        bool componentNames = plasmid && pairInfo.Mode == SpadesAssemblyMode.Plasmid;        // MakeContigNameGenerator: _component_N for `mode plasmid` only
         var g = new PeGraph(new SpadesDeGraph(pairInfo.Edges), pairInfo.VertexPositions) { PlasmidFullLoops = plasmid };
-        var components = plasmid ? SpadesConnectedComponents(pairInfo.Edges, pairInfo.VertexPositions) : null;
+        var components = componentNames ? SpadesConnectedComponents(pairInfo.Edges, pairInfo.VertexPositions) : null;
         double covSum = 0.0, lenSum = 0.0;
         foreach (int e in g.Edges) { covSum += g.Coverage(e) * g.Length(e); lenSum += g.Length(e); }
         double avgCoverage = covSum / lenSum;
@@ -333,7 +345,10 @@ public static partial class SequenceAssembler
         {
             double libCov = (double)clus.TotalNucleotides / (double)totalNucl * avgCoverage;
             var wc = new PathCoverWeightCounter(clus, new GlobalIdealProvider(clus, libCov, options.UnevenDepth ? g : null), options.NormalizeWeight, options.SingleThreshold);
-            basic.Add(new SimpleExtender(g, map, new SimpleChooser(g, wc, options.WeightThreshold, options.PriorityCoefficient), false, clus.IsMax, options.WeightThreshold));
+            var chooser = options.LongEdgeExtension
+                ? new LongEdgeChooser(g, new PathCoverWeightCounter(clus, new GlobalIdealProvider(clus), options.NormalizeWeight, options.SingleThreshold), options.WeightThreshold, options.PriorityCoefficient)
+                : new SimpleChooser(g, wc, options.WeightThreshold, options.PriorityCoefficient);
+            basic.Add(new SimpleExtender(g, map, chooser, false, clus.IsMax, options.WeightThreshold));
             if (options.MultiPathExtend)
             {
                 // simple_coverage_resolver, then the RNA MultiExtender (both after the paired-end extender of the library)
@@ -369,7 +384,7 @@ public static partial class SequenceAssembler
                 });
             }
 
-            var wc2 = new PathCoverWeightCounter(clus, new GlobalIdealProvider(clus, libCov, options.UnevenDepth ? g : null), options.NormalizeWeight, options.SingleThreshold);
+            var wc2 = new PathCoverWeightCounter(clus, new GlobalIdealProvider(clus, libCov, options.UnevenDepth || options.LongEdgeExtension ? g : null), options.NormalizeWeight, options.SingleThreshold);
             loops.Add(new SimpleExtender(g, map, new SimpleChooser(g, wc2, options.WeightThreshold, options.PriorityCoefficient), true, clus.IsMax, options.WeightThreshold));
         }
 
@@ -623,7 +638,8 @@ public static partial class SequenceAssembler
         broken.FilterEmpty();
         broken.SortByLength();
         var contigs = SortOutput(g, broken, Describe);
-        return new SpadesPathExtendResult(distances, scaffolds, contigs) { UniqueEdgeStorages = storages, FilteredPaths = filtered, ScaffoldGraph = scaffoldGraph };
+        var brokenPaths = broken.Data.Select(x => x.Item1).Where(p => p.Length > 0).Select(Describe).Where(d => d.Sequence.Length >= g.K).ToList();
+        return new SpadesPathExtendResult(distances, scaffolds, contigs) { UniqueEdgeStorages = storages, FilteredPaths = filtered, ScaffoldGraph = scaffoldGraph, BrokenPaths = brokenPaths };
     }
 
     /// <summary><c>before_rr.fasta</c>: one single-edge path per canonical edge.</summary>
@@ -674,6 +690,17 @@ public static partial class SequenceAssembler
         bool disableRepeatResolution = false, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null)
     {
         ArgumentNullException.ThrowIfNull(libraries);
+        if (IsSpadesMetaPlasmid(mode))        // the records of contigs.fasta = scaffolds.fasta; with --disable-rr the reference writes neither (no repeat resolution in any round)
+        {
+            var metaPlasmid = disableRepeatResolution
+                ? (Assembly: new SpadesExtrachromosomalAssembly(Array.Empty<SpadesExtrachromosomalContig>(), Array.Empty<string>(), kSizes ?? Array.Empty<int>()),
+                   PairInfo: SpadesPairInfoStage(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions ?? SpadesPairInfoOptions.ForMode(mode), mode, coverageCutoff, contigLibraries, repeatResolution: false))
+                : SpadesMetaPlasmid(reads ?? Array.Empty<string>(), kSizes, libraries, options, contigLibraries, mode, careful, coverageCutoff);
+            var records = metaPlasmid.Assembly.Contigs.Select(c => new SpadesPathExtendPath(Array.Empty<int>(), Array.Empty<int>(), c.Sequence, c.Coverage) { Name = c.Name }).ToList();
+            var pairInfo = metaPlasmid.PairInfo ?? new SpadesPairInfoResult(new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0), Array.Empty<SpadesGraphEdge>(), 0, Array.Empty<SpadesLibraryPairInfo>()) { Mode = mode };
+            return new SpadesPathExtendResult(new SpadesDistanceEstimationResult(pairInfo, Array.Empty<SpadesLibraryDistances>()), records, records);
+        }
+
         if (disableRepeatResolution)
         {
             var info = SpadesPairInfoStage(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions ?? SpadesPairInfoOptions.ForMode(mode), mode, coverageCutoff, contigLibraries, repeatResolution: false);

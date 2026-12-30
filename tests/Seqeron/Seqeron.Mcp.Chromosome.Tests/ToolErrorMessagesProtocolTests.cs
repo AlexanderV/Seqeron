@@ -51,4 +51,22 @@ public class ToolErrorMessagesProtocolTests
         // filter the text after the prefix is missing altogether.
         Assert.That(text, Does.Contain("Sequence cannot be null or empty"), text);
     }
+
+    [Test]
+    public async Task DocumentedRefusal_ReachesTheClientWithItsMessage()
+    {
+        // windowmasker_counts with 1 MB for the hash table of 16-mers: the toolkit's abort (InvalidOperationException).
+        CallToolResult result = await _client.CallToolAsync("windowmasker_counts",
+            new Dictionary<string, object?>
+            {
+                ["sequences"] = new[] { new { id = "s", sequence = string.Concat(Enumerable.Repeat("ACGGTCATTGCAGGATCCAT", 20)) } },
+                ["unitSize"] = 16,
+                ["format"] = "obinary",
+                ["smemMb"] = 1,
+            });
+
+        string text = result.Content.OfType<TextContentBlock>().First().Text;
+        Assert.That(result.IsError, Is.True, text);
+        Assert.That(text, Does.Contain("Can not find parameters to satisfy memory requirements."), text);
+    }
 }

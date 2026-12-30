@@ -596,3 +596,31 @@ With J and U among the random query letters (seed 1) 57 / 600 runs differ, all o
 reads J, U and O as X (documented alphabet limit of `BlastProteinSearch`, also at word size 3), BLAST+ scores J with its own
 row and U as C. Not changed here. The current rules could not be run against a binary (no BLAST+ 2.16 or later is
 installed); they rest on the sources above and on the B17 AMRFinderPlus fixtures recorded with BLAST+ 2.17.0, which pass.
+
+## Special residues of the protein searches (F4300-F4303; closes F4103)
+
+Sources read as text: `blast_stat.c` (`BlastScoreBlkProteinMatrixLoad`: toolkit matrix over NCBIstdaa, U takes C's row,
+O takes X's), `blast_setup.c` (only X is ambiguous for the protein query composition), `/usr/share/ncbi/data/BLOSUM62`.
+Reporting rules observed with apt `blastp` / `tblastn` 2.12.0 (one varied column for every letter pair): query O is replaced
+by X with a warning; U-C is positive but not identical; no non-identical pair with J is counted as positive (the eight with
+a positive score I-J, L-J, M-J, V-J and reverse); identical columns (X-X, O-O) are positives. Printed `Lambda K H` of a
+100-residue query + 40 copies of a letter (the same for blastp and tblastn): none 0.319 0.131 0.447; J 0.334 0.144 0.457;
+B 0.330 0.139 0.453; Z 0.308 0.124 0.365; U 0.336 0.142 0.658; `*` 0.448 0.200 1.26; O and X as none.
+
+- F4300 (defect): the seeded searches coded J, U, O as X (24-letter table with patched ambiguity cells). Now one NCBIstdaa
+  table, shared with the Smith-Waterman redo (its private copy removed).
+- F4301 (defect): `BlastTranslatedSearch` and the marker search counted only the 20 standard residues in the query
+  composition (B, Z, `*` too were dropped).
+- F4302 (defect): "positives" counted J pairs and missed identical X-X / O-O columns. The exhaustive marker engine now
+  aligns with the same table (`BlastProteinExtension.LocalAlign`).
+
+| Oracle (apt BLAST+ 2.12.0) | result after |
+|---|---|
+| `blast_special_residues_oracle.py`, seed 1, 600 cases (J, U, O, B, Z, X, `*`; word 3 / 5 / 6 / 7; comp_based_stats 0-3; SEG) | 1199 / 1200 runs, 3123 HSPs (blastp 600 / 600) |
+| `tblastn_marker_words_oracle.py`, seed 11, 120 cases, `juo` | 540 / 540 runs |
+| the same, seed 7, 200 cases (regression) | 918 / 918 |
+| `blast_long_words_oracle.py`, seed 1, 300 cases (regression) | 600 / 600 |
+
+F4303 (open, not caused by the letters; the code before this change gives the same): in the one differing `tblastn` run a
+weak HSP (raw 34, E 101) has two end points of equal score; `tblastn` reports the longer extent (query 178-216), the port
+the shorter prefix (178-193). It depends on the whole 246-residue query (a 76-residue tail of it agrees). Cause not yet traced.

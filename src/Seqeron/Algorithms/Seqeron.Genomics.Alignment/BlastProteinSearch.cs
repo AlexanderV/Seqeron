@@ -12,8 +12,8 @@ namespace Seqeron.Genomics.Alignment;
 /// </summary>
 /// <remarks>
 /// The defaults are those of the <c>blastp</c> command line: <c>-evalue 10 -threshold 11 -window_size 40 -comp_based_stats 2
-/// -seg no -max_target_seqs 500</c>. Residues outside the BLOSUM62 alphabet of <see cref="ProteinAligner"/> (J, O, U and other
-/// symbols) are read as X; queries longer than 10002 residues are not split into overlapping chunks as <c>blastp</c> does.
+/// -seg no -max_target_seqs 500</c>. All 26 letters and '*' are read as <c>blastp</c> reads them (J has its own BLOSUM62 row,
+/// selenocysteine U scores as C, pyrrolysine O as X; identities compare the letters; other symbols are read as X); queries longer than 10002 residues are not split into overlapping chunks as <c>blastp</c> does.
 /// </remarks>
 public static class BlastProteinSearch
 {
@@ -81,7 +81,7 @@ public static class BlastProteinSearch
     /// <param name="SubjectStart">First aligned subject residue.</param>
     /// <param name="SubjectEnd">Last aligned subject residue.</param>
     /// <param name="Identities">Columns with identical residues (of the unfiltered query).</param>
-    /// <param name="Positives">Columns with a positive BLOSUM62 score.</param>
+    /// <param name="Positives">Columns BLAST+ counts as positives: identical letters, or a positive BLOSUM62 score in a column without J.</param>
     /// <param name="Gaps">Gap columns.</param>
     /// <param name="Columns">Alignment length.</param>
     public sealed record Hit(int SubjectIndex, int Score, double BitScore, double EValue, int QueryStart, int QueryEnd,
@@ -172,7 +172,7 @@ public static class BlastProteinSearch
             // BlastHitSavingParametersUpdate: comp_based_stats 2/3 stretch the preliminary E-value by 5
             double stretch = mode is BlastCompositionAdjustment.Mode.Conditional or BlastCompositionAdjustment.Mode.Unconditional ? 5.0 : 1.0;
             var parameters = BlastProteinExtension.ComputeParametersForSubjectLength(query.Length, BlastProteinExtension.BlastSeqSrcMinLength,
-                databaseLength, options.MaxEValue, sumStatistics: false, BlastUngappedKarlin.Compute(masked, onlyStandardResidues: false), stretch);
+                databaseLength, options.MaxEValue, sumStatistics: false, BlastUngappedKarlin.Compute(masked), stretch);
             var index = wordLength == BlastProteinExtension.WordSize ? BuildLookup(masked, excluded, options.NeighborhoodThreshold) : null;
             var longWords = index is null ? BlastCompressedWords.For(wordLength, options.WordRules) : null;
             var compressed = longWords?.BuildLookup(masked, excluded, options.CompressedThreshold);
@@ -261,7 +261,7 @@ public static class BlastProteinSearch
                     BlastProteinExtension.Tally(h, queryCodes);
                     var (alignedQuery, alignedSubject) = AlignedRows(query, subject, h);
                     hits.Add(new Hit(s, rawScore, BlastStatistics.BitScore(rawScore, gapped), eValue,
-                        h.QStart, h.QEnd - 1, h.SStart, h.SEnd - 1, CountIdentities(alignedQuery, alignedSubject), h.Positives,
+                        h.QStart, h.QEnd - 1, h.SStart, h.SEnd - 1, h.Identities, h.Positives,
                         h.Script!.Where(o => o.Op != BlastProteinExtension.OpSub).Sum(o => o.Count), h.Columns)
                     {
                         AlignedQuery = alignedQuery,
@@ -279,20 +279,6 @@ public static class BlastProteinSearch
                 return c != 0 ? c : y.Index.CompareTo(x.Index); // s_EvalueCompareHSPLists: larger oid first
             });
             return [.. subjects.Take(options.MaxTargetSequences).SelectMany(s => s.Hits)];
-        }
-
-        // blastp compares the letters (U-U and X-X are identical, J against O is not). Tally counts on the scoring
-        // codes, where J, O, U and X are one symbol.
-        private static int CountIdentities(string alignedQuery, string alignedSubject)
-        {
-            int identities = 0;
-            for (int i = 0; i < alignedQuery.Length; i++)
-            {
-                if (alignedQuery[i] == alignedSubject[i])
-                    identities++;
-            }
-
-            return identities;
         }
 
         private static List<(byte Op, int Count)> RunLengths(List<byte> operations)
@@ -332,7 +318,7 @@ public static class BlastProteinSearch
         // indexed (BLAST_ComplementMaskLocations).
         internal static List<int>?[] BuildLookup(string query, bool[] excluded, int threshold)
         {
-            int letters = ProteinAligner.Labels.Length;
+            int letters = BlastCompositionAdjustment.AlphabetSize;
             var index = new List<int>?[letters * letters * letters];
             byte[] q = BlastProteinExtension.Codes(query);
             var matrix = new int[letters, letters];
@@ -383,7 +369,7 @@ public static class BlastProteinSearch
         private static IEnumerable<(int S, int Q)> WordHits(string subject, List<int>?[] index)
         {
             const int WordLength = BlastProteinExtension.WordSize;
-            int letters = ProteinAligner.Labels.Length;
+            int letters = BlastCompositionAdjustment.AlphabetSize;
             byte[] s = BlastProteinExtension.Codes(subject);
             for (int j = 0; j + WordLength <= s.Length; j++)
             {
