@@ -28,6 +28,8 @@
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\mc2_synth_oracle.tsv" Link="TestData\Disorder\mc2_synth_oracle.tsv" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\metapredict_synth_*" LinkBase="TestData\Disorder" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\isunstruct_oracle.tsv" Link="TestData\Disorder\isunstruct_oracle.tsv" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\dynamine_oracle.tsv" Link="TestData\Disorder\dynamine_oracle.tsv" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\ronn_oracle.tsv" Link="TestData\Disorder\ronn_oracle.tsv" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\foldindex_sherlocc_oracle.tsv" Link="TestData\Disorder\foldindex_sherlocc_oracle.tsv" />
     <!-- synthetic ESpritz ensemble (random-weight BRNN 3.01 networks) and the library driver's scores -->
     <None Include="..\Seqeron.Genomics.Tests\TestData\Disorder\espritz\synA.model" Link="TestData\Disorder\espritz\synA.model" CopyToOutputDirectory="PreserveNewest" />

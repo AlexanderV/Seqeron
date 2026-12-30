@@ -1,0 +1,133 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_ronn",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictRonn",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.Ronn.cs#L119",
+  "description": "RONN (Yang, Thomson, McNeil & Esnouf 2005): probability that each residue is natively disordered, from ten bio-basis-function networks that compare every 19-residue window with ~330 prototype fragments (BLOSUM62-like similarity) and convert the network output to a posterior with the disorder prior. Numerics and the ten prototype databases are those of BioJava JRONN (single precision). A residue is disordered when its score rounded to two decimals is above 0.5; regions are maximal runs of such residues.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Protein sequence of at least 20 residues (whitespace skipped, upper-cased; letters A-Y; B, J, O, U and X read as alanine as in the reference; Z and other characters are rejected)."
+      },
+      "disorderPrior": {
+        "type": "number",
+        "description": "Prior probability of disorder, strictly between 0 and 1 (default 0.53 as JRONN).",
+        "default": 0.53
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scores": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "disordered": {
+        "type": "array",
+        "items": {
+          "type": "boolean"
+        }
+      },
+      "regions": {
+        "type": "array",
+        "items": {
+          "type": "object"
+        }
+      }
+    },
+    "required": [
+      "scores",
+      "disordered",
+      "regions"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "RONN needs at least 20 residues"
+    },
+    {
+      "code": 1001,
+      "message": "RONN cannot read the character"
+    },
+    {
+      "code": 1001,
+      "message": "The prior of disorder must lie strictly between 0 and 1"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Twenty residues",
+      "input": {
+        "sequence": "MKTAYIAKQRQISFVKSHFS"
+      },
+      "output": {
+        "scores": [
+          0.5630661249160767,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.5097843408584595,
+          0.4565025866031647
+        ],
+        "disordered": [
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false
+        ],
+        "regions": [
+          {
+            "start": 0,
+            "end": 19
+          }
+        ]
+      }
+    }
+  ]
+}

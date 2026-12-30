@@ -484,6 +484,8 @@
 | percent_disorder | Analysis | DisorderPredictor.PercentDisorder | Analysis/DisorderPredictor.Metapredict.Batch.cs#L97 | 0/0 | – | – | Build-Ready |
 | predict_disorder_metapredict_fasta | Analysis | DisorderPredictor.PredictMetapredictFasta | Analysis/DisorderPredictor.Metapredict.Batch.cs#L185 | 0/0 | – | – | Build-Ready |
 | predict_plddt_fasta | Analysis | DisorderPredictor.PredictPlddtFasta | Analysis/DisorderPredictor.Metapredict.Batch.cs#L198 | 0/0 | – | – | Build-Ready |
+| predict_dynamine | Analysis | DisorderPredictor.PredictDynaMine | Analysis/DisorderPredictor.DynaMine.cs#L108 | 0/0 | – | – | Build-Ready |
+| predict_ronn | Analysis | DisorderPredictor.PredictRonn | Analysis/DisorderPredictor.Ronn.cs#L119 | 0/0 | – | – | Build-Ready |
 | predict_globplot | Analysis | DisorderPredictor.PredictGlobPlot | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L154 | 0/0 | – | – | Build-Ready |
 | predict_iupred1 | Analysis | DisorderPredictor.PredictIupred1 | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L315 | 0/0 | – | – | Build-Ready |
 | predict_disembl | Analysis | DisorderPredictor.PredictDisEmbl | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L470 | 0/0 | – | – | Build-Ready |
