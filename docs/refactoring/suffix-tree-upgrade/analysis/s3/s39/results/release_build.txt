@@ -1,0 +1,13 @@
+# S3.9 row R15: dotnet build -c Release --no-incremental, head 022c98a23, 2026-12-30T16:02:58Z
+## src/SuffixTree/Algorithms/SuffixTree.Esa/SuffixTree.Esa.csproj
+    0 Error(s)
+    0 Warning(s)
+Time Elapsed 00:00:26.60
+## tests/SuffixTree/SuffixTree.Esa.Tests/SuffixTree.Esa.Tests.csproj
+    0 Error(s)
+    0 Warning(s)
+Time Elapsed 00:01:52.01
+## apps/SuffixTree.Esa.Bench/SuffixTree.Esa.Bench.csproj
+    0 Error(s)
+    0 Warning(s)
+Time Elapsed 00:00:33.12
