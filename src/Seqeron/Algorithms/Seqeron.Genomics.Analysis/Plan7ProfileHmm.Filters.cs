@@ -58,7 +58,7 @@ public sealed partial class Plan7ProfileHmm
         var cur = NewRow(m);
         for (int i = 1; i <= n; i++)
         {
-            int x = ResidueOf(sequence[i - 1]);
+            int x = _abc.ResidueOf(sequence[i - 1]);
             double xE = double.NegativeInfinity;
             cur[0] = double.NegativeInfinity;
             for (int k = 1; k <= m; k++)
@@ -97,7 +97,7 @@ public sealed partial class Plan7ProfileHmm
         int Unbiased(float sc) { int c = RoundCost(scale * sc); return c > 255 ? 255 : c; }
 
         float maxScore = 0f;
-        for (int x = 0; x < 20; x++)
+        for (int x = 0; x < _abc.K; x++)
         {
             var r = profile.MatchScores(x);
             for (int k = 1; k <= m; k++) if (r[k] > maxScore) maxScore = r[k];
@@ -283,7 +283,7 @@ public sealed partial class Plan7ProfileHmm
         double[] cM = NewRow(m), cI = NewRow(m), cD = NewRow(m);
         for (int i = 1; i <= n; i++)
         {
-            int x = ResidueOf(sequence[i - 1]);
+            int x = _abc.ResidueOf(sequence[i - 1]);
             cM[0] = cI[0] = cD[0] = double.NegativeInfinity;
             double xE = double.NegativeInfinity;
             for (int k = 1; k <= m; k++)
@@ -331,7 +331,7 @@ public sealed partial class Plan7ProfileHmm
         float d0 = 0f, d1 = 0f;
         for (int i = 1; i <= n; i++)
         {
-            float odds = BiasFilterOdds(_compoProb, ResidueOf(sequence[i - 1])); // state 0: 1
+            float odds = BiasFilterOdds(_compoProb, _abc.ResidueOf(sequence[i - 1])); // state 0: 1
             float n0 = i == 1 ? (float)(1.0 - FilterPi1) : d0 * t00 + d1 * t10;
             float n1 = odds * (i == 1 ? (float)FilterPi1 : d0 * t01 + d1 * t11);
             float max = Math.Max(n0, n1);
@@ -403,15 +403,15 @@ public sealed partial class Plan7ProfileHmm
     // Emission odds of the biased-composition state of the filter HMM relative to the null state (esl_hmm.c esl_hmm_Configure with fq = bg->f): compo[x] / bg[x]
     // for a residue; for a degenerate code Σ_{y in degen(x)} compo[y] / Σ_{y in degen(x)} bg[y] (X = 1 over the 20 residues' sums, B = D|N, J = I|L, Z = Q|E);
     // the nonresidue and unknown letters score 1 (the null state's odds are 1 for every code).
-    private static float BiasFilterOdds(float[] compo, int code)
+    private float BiasFilterOdds(float[] compo, int code)
     {
         if (code < 0) return 1f;
-        if (code < DegenerateFirst) return compo[code] / (float)HmmerAminoBackground[code];
+        if (code < _abc.K) return compo[code] / (float)_abc.Background[code];
         float num = 0f, den = 0f;
-        foreach (int y in DegenMembers[code - DegenerateFirst])
+        foreach (int y in _abc.DegenMembers[code - _abc.K])
         {
             num += compo[y];
-            den += (float)HmmerAminoBackground[y];
+            den += (float)_abc.Background[y];
         }
 
         return num / den;
