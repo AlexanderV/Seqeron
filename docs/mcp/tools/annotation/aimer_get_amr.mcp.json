@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.ScoreAimerRegions",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L374",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L380",
   "description": "AIMER get_amr: logistic probability that an extended region is an imprinting-like AMR from its diff score, length, largest CpG count and minor fraction, with optional gene (TSS +/- tssWindow), known imprinted DMR and tissue-specific gene annotation, and removal of regions annotated to excludedTissue. The five logistic coefficients are not published (Luo et al. 2024 names the four predictors only) and must be supplied; results are ordered by decreasing probability.",
   "inputSchema": {
     "type": "object",

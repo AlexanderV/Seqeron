@@ -18,7 +18,14 @@ public static partial class EpigeneticsAnalyzer
     public readonly record struct ChromHmmChromosomeLength(string Chromosome, int Length);
 
     /// <summary>A named text file (the in-memory counterpart of a ChromHMM output file).</summary>
-    public readonly record struct ChromHmmTextFile(string Name, string Text);
+    public readonly record struct ChromHmmTextFile(string Name, string Text)
+    {
+        /// <summary>The name of the file written with the jar's <c>-gzip</c>: <c>.gz</c> appended.</summary>
+        public string GzipName => Name + ".gz";
+
+        /// <summary>The bytes of the file: UTF-8 text, or (<paramref name="gzip"/>) its gzip stream as <c>-gzip</c> writes it (named <see cref="GzipName"/>).</summary>
+        public byte[] ToBytes(bool gzip = false) => ChromHmmGzip.Encode(Text, gzip);
+    }
 
     /// <summary>Input read format of <see cref="BinarizeReads"/>.</summary>
     public enum ChromHmmReadFormat
@@ -178,7 +185,8 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="options">Options (defaults = ChromHMM's).</param>
     /// <returns>One entry per cell type (ordinal order) and chromosome (table order) with reads.</returns>
     /// <remarks>
-    /// <c>-gzip</c> (compression of the output files) is left to the caller; row splitting (<c>-splitrows -j</c>) is
+    /// <c>-gzip</c> (compression of the output files) is <c>ChromHmmTextFile.ToBytes(gzip: true)</c> /
+    /// <see cref="WriteChromHmmFiles"/> (<c>gzip: true</c>); row splitting (<c>-splitrows -j</c>) is
     /// <see cref="ChromHmmBinarizedChromosome.ToBinaryFiles"/>. ChromHMM keeps the "control present" flag of a chromosome
     /// across cell types; here it is per cell type (identical unless a later cell has reads but no control reads on a
     /// chromosome an earlier cell had control reads on).
@@ -258,7 +266,7 @@ public static partial class EpigeneticsAnalyzer
         ArgumentOutOfRangeException.ThrowIfLessThan(o.ControlFlankWidth, 0);
         if (!(o.PoissonThreshold > 0 && o.PoissonThreshold < 1))
             throw new ArgumentOutOfRangeException(nameof(o), o.PoissonThreshold, "The Poisson tail probability must lie in (0, 1).");
-        if (!(o.FoldThreshold >= 0) || !(o.SignalThreshold >= 0))
+        if (!(o.FoldThreshold >= 0 && double.IsFinite(o.FoldThreshold)) || !(o.SignalThreshold >= 0 && double.IsFinite(o.SignalThreshold)))
             throw new ArgumentOutOfRangeException(nameof(o), "Fold and signal thresholds must be non-negative.");
         if (format == ChromHmmReadFormat.Sam && o.ColumnFields != null)
             throw new ArgumentException("ColumnFields (-colfields) applies to BED input only.", nameof(o));

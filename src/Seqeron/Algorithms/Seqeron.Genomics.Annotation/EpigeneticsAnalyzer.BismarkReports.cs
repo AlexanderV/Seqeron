@@ -510,6 +510,27 @@ public static partial class EpigeneticsAnalyzer
 
         /// <summary>The <c>--zero_based</c> coverage file (<c>*.bismark.zero.cov</c>): the start is the 0-based, half-open coordinate.</summary>
         public string FormatZeroBasedCoverage() => FormatCoverageLines(Coverage, zeroBased: true);
+
+        /// <summary>
+        /// The files <c>bismark2bedGraph -o &lt;outputName&gt;</c> writes, with the script's names: the bedGraph and the coverage are always gzip compressed (<c>.gz</c> is appended to <c>-o</c> when missing;
+        /// the coverage is <c>bedGraph.gz</c> → <c>bismark.cov.gz</c>, else <c>.bismark.cov.gz</c> appended); with <paramref name="zeroBased"/> the plain-text zero-based coverage is named after the
+        /// bedGraph name <em>with</em> its <c>.gz</c> (the script appends <c>.gz</c> before it looks for a <c>bedGraph</c> suffix), i.e. <c>&lt;o&gt;.bedGraph.gz.bismark.zero.cov</c>.
+        /// </summary>
+        /// <param name="outputName">The <c>-o</c> name, without a path.</param>
+        /// <param name="zeroBased"><c>--zero_based</c>: also the zero-based, half-open coverage file.</param>
+        /// <exception cref="ArgumentException">An empty name or one with path information (the script stops).</exception>
+        public IReadOnlyList<CytosineReportFile> ToFiles(string outputName = "x.bedGraph", bool zeroBased = false)
+        {
+            ArgumentException.ThrowIfNullOrEmpty(outputName);
+            if (outputName.Contains('/'))
+                throw new ArgumentException("Specify a file name without any path information.", nameof(outputName));
+            string bedGraph = outputName.EndsWith(".gz", StringComparison.Ordinal) ? outputName : outputName + ".gz";
+            string coverage = bedGraph.EndsWith("bedGraph.gz", StringComparison.Ordinal) ? bedGraph[..^"bedGraph.gz".Length] + "bismark.cov.gz" : bedGraph + ".bismark.cov.gz";
+            var files = new List<CytosineReportFile> { new(bedGraph, FormatBedGraph()), new(coverage, FormatCoverage()) };
+            if (zeroBased)
+                files.Add(new CytosineReportFile(bedGraph + ".bismark.zero.cov", FormatZeroBasedCoverage()));
+            return files;
+        }
     }
 
     private static string FormatCoverageLines(IEnumerable<BismarkCoverageRecord> records, bool zeroBased)

@@ -136,6 +136,6 @@ public class AssemblySpadesDriverModesFuzzTests
         Assert.DoesNotThrow(() => SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, new[] { 21 }, new[] { new SpadesPairedLibrary(200, 10), mp }, mode: SpadesAssemblyMode.SingleCell));
         Assert.Throws<ArgumentException>(() => SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { 21 }, null, null, true, 0, null, null, null, SpadesAssemblyMode.Isolate));
         Assert.Throws<ArgumentException>(() => SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, new[] { 21 }, new[] { new SpadesPairedLibrary(200, 10) }, careful: true, mode: SpadesAssemblyMode.Isolate));
-        Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { 21 }, null, null, false, 0, null, null, null, (SpadesAssemblyMode)7));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.AssembleDeBruijnSpades(reads, new[] { 21 }, null, null, false, 0, null, null, null, (SpadesAssemblyMode)99));
     }
 }

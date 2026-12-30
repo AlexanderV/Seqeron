@@ -28,7 +28,7 @@ rule 2). Single source of truth: [`docs/Validation/LIMITATIONS.md`](../../../../
 
 | Unit | Tools affected | Guard / limit |
 |---|---|---|
-| **DISORDER-REGION-001** | `predict_disorder` (uncalibrated confidence). MinimumMode **Permissive** → throws in Strict & Moderate on the uncalibrated-confidence branch. | Use the validated-boundary path for reportable region calls; report the disorder *propensity* only when the region-confidence branch is blocked. |
+| ~~DISORDER-REGION-001~~ | `predict_disorder` is **no longer guarded**: the uncalibrated-confidence branch was deleted (F85/F108); the catalog entry remains without a call site. | Report the sourced region fields (`scoreMargin`, `flavor`, boundaries). |
 | **MIRNA-TARGET-001** | `find_mirna_target_sites`, `analyze_target_context` (partial "context++" context). MinimumMode **Permissive**. | Seed/duplex results are fine; the full context-score branch is best-effort — say so, don't imply a validated context++ score. |
 | **RNA-STRUCT-001** | `predict_rna_structure`, `minimum_free_energy` and the Turner-2004 energy terms — **documented-only** (no runtime guard). | The greedy predictor is not a full partition-function MFE; state the method and its scope, cross-check against `find_stem_loops` / dot-bracket validation. |
 
@@ -119,7 +119,7 @@ See the family tables in [`tool-map.md`](tool-map.md). Typical chains:
   `align_mirna_to_target` — mind MIRNA-TARGET-001.
 - **RNA structure (⚠):** `predict_rna_structure` / `minimum_free_energy`; validate with
   `validate_dot_bracket`; mind RNA-STRUCT-001 (greedy, not full-MFE).
-- **Protein (⚠ disorder):** `predict_disorder` (see DISORDER-REGION-001), `predict_signal_peptide`,
+- **Protein:** `predict_disorder` (unguarded; regions carry `scoreMargin` + `flavor`), `predict_signal_peptide`,
   `predict_transmembrane_helices`, `find_protein_domains`.
 - **Comparative:** `calculate_ani` / `find_orthologs` / `find_reciprocal_best_hits` /
   `find_syntenic_blocks` / `generate_dot_plot`.
@@ -133,6 +133,6 @@ Provenance
 ...
 Coordinates: 0-based reference (or CDS) positions. Units: <GC% / bp / kcal·mol⁻¹ / Ti:Tv / TPM / ANI%>.
 Cross-check: <second independent tool or invariant> → <agreement>.
-Envelope: <none guarded | DISORDER-REGION-001 | MIRNA-TARGET-001 | RNA-STRUCT-001>.
+Envelope: <none guarded | MIRNA-TARGET-001 | RNA-STRUCT-001>.
 Caveat (if decision-relevant, esp. predict_pathogenicity): alpha software; not for clinical use — validate independently.
 ```

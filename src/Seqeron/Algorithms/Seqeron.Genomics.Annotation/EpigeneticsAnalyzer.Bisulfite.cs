@@ -115,7 +115,7 @@ public static partial class EpigeneticsAnalyzer
     /// from the levels (<see cref="SubtractNonConversionRate"/>). Methylated reads of a site = round(level · coverage).
     /// </remarks>
     /// <exception cref="ArgumentNullException"><paramref name="controlSites"/> is null.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">A site is invalid (see <see cref="GenerateMethylationProfile(IEnumerable{MethylationSite})"/>).</exception>
+    /// <exception cref="ArgumentOutOfRangeException">A site is invalid (see <see cref="GenerateMethylationProfileByLevel(IEnumerable{MethylationSite},double)"/>).</exception>
     /// <exception cref="ArgumentException">The control has no coverage (the rate is undefined).</exception>
     public static double EstimateNonConversionRate(IEnumerable<MethylationSite> controlSites)
     {

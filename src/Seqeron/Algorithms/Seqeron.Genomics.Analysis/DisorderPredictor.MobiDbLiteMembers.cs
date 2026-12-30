@@ -50,13 +50,13 @@ public static partial class DisorderPredictor
         return filtered.Select(PrintfExp6).ToArray();
     }
 
-    /// <summary>Value after C <c>printf("%e")</c> and reading back (7 significant digits).</summary>
+    /// <summary>Value after C <c>printf("%e")</c> (6 digits, 7 significant) and reading back; the exact-value, ties-to-even formatter is <see cref="PerlNumberFormat.Exp"/>.</summary>
     private static double PrintfExp6(double value) =>
-        double.Parse(value.ToString("E6", CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        !double.IsFinite(value) ? value : double.Parse(PerlNumberFormat.Exp(value, 6), CultureInfo.InvariantCulture);
 
-    /// <summary>Value after C <c>printf("%.<paramref name="decimals"/>f")</c> and reading back.</summary>
+    /// <summary>Value after C <c>printf("%.<paramref name="decimals"/>f")</c> and reading back (<see cref="PerlNumberFormat.FixedSigned"/>).</summary>
     private static double PrintfFixed(double value, int decimals) =>
-        double.Parse(value.ToString("F" + decimals.ToString(CultureInfo.InvariantCulture), CultureInfo.InvariantCulture), CultureInfo.InvariantCulture);
+        !double.IsFinite(value) ? value : double.Parse(PerlNumberFormat.FixedSigned(value, decimals), CultureInfo.InvariantCulture);
 
     #endregion
 

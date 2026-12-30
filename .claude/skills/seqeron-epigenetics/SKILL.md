@@ -68,6 +68,7 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Imprinting-like allele-specific methylated regions from bisulfite reads (AIMER: per-bin EM, bin extension, scoring) | `aimer_get_bin`, `aimer_bin_extension`, `aimer_get_amr` / `EpigeneticsAnalyzer.CallAimerBin`, `EpigeneticsAnalyzer.ExtendAimerBins`, `EpigeneticsAnalyzer.ScoreAimerRegions` |
 | Aggregate sites → weighted global/CpG/CHG/CHH profile | `methylation_profile` / `EpigeneticsAnalyzer.GenerateMethylationProfile` |
 | DMRs between two samples (hyper/hypomethylated) | `find_dmrs` / `EpigeneticsAnalyzer.FindDMRs` |
+| Coverage filter / between-sample coverage normalisation before DMR calling (methylKit) | `filter_methylation_by_coverage`, `normalize_methylation_coverage` / `EpigeneticsAnalyzer.FilterByCoverage` · `.NormalizeCoverage` |
 | Epigenetic (DNAm) age from clock CpGs | `epigenetic_age` / `EpigeneticsAnalyzer.CalculateEpigeneticAge` |
 | Clinical Phenotypic Age, clock imputation, BMIQ | `phenotypic_age`, `hybrid_impute_clock_matrix`, `bmiq_calibrate`, `impute_knn`, `epigenetic_age_cohort`, `horvath_anti_transform` / `EpigeneticsAnalyzer` |
 | ChromHMM binarization, segmentation, single-locus state | `binarize_read_counts`, `segment_chromatin_states`, `predict_roadmap_chromatin_state` / `EpigeneticsAnalyzer` |
@@ -94,7 +95,7 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | MD:Z tags of SAM records from the reference (samtools calmd) | `add_md_tags` / `EpigeneticsAnalyzer.AddMdTags` |
 | Call SNVs / indels inside peaks from SAM alignments (MACS3 callvar, --fermi auto|on|off) | `call_variants_in_peaks` / `EpigeneticsAnalyzer.CallVariantsInPeaks` |
 | ATAC-seq accessible regions from paired-end fragments (MACS3 hmmratac, HMMRATAC) | `call_hmmratac` / `EpigeneticsAnalyzer.CallHmmRatac` |
-| Binarize aligned reads (BED / SAM) for ChromHMM; merge binarized marks; gene table to TSS/TES/exon annotations | `binarize_chromatin_reads` / `merge_chromatin_binary` / `convert_gene_table` |
+| Binarize aligned reads (BED / SAM) for ChromHMM; merge binarized marks; gene table to TSS/TES/exon annotations | `binarize_chromatin_reads` / `merge_chromatin_binary` / `convert_gene_table` (gzip files: base64 + `gzip`); load a LearnModel input directory: `load_chromatin_binary_files` |
 | Prune chromatin states of the largest model; evaluate a mark subset against the full model | `prune_chromatin_states` / `eval_chromatin_subset` |
 | Imprinted genes from allele-specific methylation | `predict_imprinted_genes` / `EpigeneticsAnalyzer.PredictImprintedGenes` |
 

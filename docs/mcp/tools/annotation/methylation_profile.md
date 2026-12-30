@@ -17,7 +17,7 @@ Aggregate methylation sites into a global / CpG / CHG / CHH profile.
 Summarises a set of measured methylation sites into per-context **weighted methylation levels**
 (Schultz et al. 2012): for each context the level is `Σ(level·coverage) / Σ(coverage)`, i.e. the fraction
 of methylated reads over total reads (falling back to an unweighted mean when total coverage is zero).
-It also reports the total number of CpG sites, a descriptive count of CpG sites with level ≥ 0.5, and a
+It also reports the total number of CpG sites, a descriptive count of CpG sites with level ≥ `levelCutoff` (required without a rate; no built-in default since F175), and a
 per-position methylation list sorted by position. Levels must lie in [0, 1] and coverage must be non-negative.
 
 With `nonConversionRate` the profile follows Schultz et al. 2012 (Figure 1, Box 1) and Lister et al. 2009: each site with at
@@ -39,20 +39,21 @@ estimates the rate from reads instead (`EpigeneticsAnalyzer.EstimateNonConversio
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L804](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L804)
+- Source: [EpigeneticsAnalyzer.cs#L814](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L814)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `sites` | array | Yes | Methylation sites (`position`, `type`, `context`, `methylationLevel`, `coverage`) |
-| `nonConversionRate` | number | No | Background rate in [0, 1]; enables the binomial gate (omit for the ungated profile) |
+| `nonConversionRate` | number | No | Background rate in [0, 1]; enables the binomial gate (omit for the ungated profile, which then needs `levelCutoff`) |
 | `fdr` | number | No (default 0.01) | Benjamini–Hochberg cutoff in (0, 1]; used only with a non-conversion rate |
 | `controlSites` | array | No | Unmethylated-control sites; the non-conversion rate is estimated from them (not together with `nonConversionRate`) |
 | `subtractNonConversionRate` | boolean | No | Subtract the non-conversion rate from every level of the profile (clamped at 0); needs nonConversionRate, controlSites or controlReads; default false |
 | `controlReference` | string or null | No | Reference sequence of an unmethylated control (e.g. lambda); with controlReads, instead of nonConversionRate / controlSites |
 | `controlReads` | array or null | No | Bisulfite reads aligned to controlReference; the rate is Σ methylated / Σ informative calls over both strands |
 | `controlContexts` | array or null | No | Contexts counted in the control reads: any of CpG, CHG, CHH; default all three |
+| `levelCutoff` | number | Required without a rate | Descriptive cut-off in [0, 1] of the CpG count of the ungated profile (`methylatedCpGSites` = CpG sites with level ≥ `levelCutoff`); ignored with a rate / control |
 
 ## Output Schema
 
@@ -63,7 +64,7 @@ estimates the rate from reads instead (`EpigeneticsAnalyzer.EstimateNonConversio
 | `chgMethylation` | number | Weighted mean over CHG sites |
 | `chhMethylation` | number | Weighted mean over CHH sites |
 | `totalCpGSites` | integer | Number of CpG sites |
-| `methylatedCpGSites` | integer | CpG sites with level ≥ 0.5 (descriptive); with `nonConversionRate`: CpG sites that passed the binomial test |
+| `methylatedCpGSites` | integer | CpG sites with level ≥ `levelCutoff` (descriptive); with `nonConversionRate`: CpG sites that passed the binomial test |
 | `methylationByPosition` | array | Per-position `{ position, level }`, sorted by position |
 
 ## Errors
@@ -72,13 +73,13 @@ estimates the rate from reads instead (`EpigeneticsAnalyzer.EstimateNonConversio
 |------|---------|
 | 1001 | sites cannot be null |
 | 1002 | Unknown methylation type '&lt;value&gt;'. |
-| 1003 | Methylation level outside [0, 1], negative coverage, `nonConversionRate` outside [0, 1], `fdr` outside (0, 1], control without coverage, both `nonConversionRate` and `controlSites`, or `subtractNonConversionRate` without a rate |
+| 1003 | Methylation level outside [0, 1], negative coverage, no `levelCutoff` for the ungated profile, `levelCutoff` outside [0, 1], `nonConversionRate` outside [0, 1], `fdr` outside (0, 1], control without coverage, both `nonConversionRate` and `controlSites`, or `subtractNonConversionRate` without a rate |
 
 ## Examples
 
 ### Example 1: Mixed CpG/CHG profile
 
-Two CpG sites (levels 1.0 and 0.0, coverage 10 each) and one CHG site (level 0.5, coverage 4):
+Two CpG sites (levels 1.0 and 0.0, coverage 10 each) and one CHG site (level 0.5, coverage 4), `levelCutoff` 0.5:
 
 **Response:**
 ```json
@@ -111,7 +112,7 @@ Sites with 1/100 and 50/100 methylated reads, `nonConversionRate` 0.01: P(X ≥ 
 ### Example 3: Empty input
 
 ```json
-{ "tool": "methylation_profile", "arguments": { "sites": [] } }
+{ "tool": "methylation_profile", "arguments": { "sites": [], "levelCutoff": 0.5 } }
 ```
 
 **Response:**

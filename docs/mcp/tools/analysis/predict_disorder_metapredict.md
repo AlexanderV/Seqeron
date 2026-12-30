@@ -20,7 +20,7 @@ The network file (V1 `meta_predict_disorder_100e_v1.pt`, V2 `metameta_2_7_22_nl2
 
 ## Core Documentation Reference
 
-- Source: [DisorderPredictor.Metapredict.cs#L233](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.Metapredict.cs#L233)
+- Source: [DisorderPredictor.Metapredict.cs#L285](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.Metapredict.cs#L233)
 - Algorithm: [Disorder_Prediction.md](../../../algorithms/ProteinPred/Disorder_Prediction.md)
 
 ## Input Schema
@@ -69,5 +69,7 @@ The network file (V1 `meta_predict_disorder_100e_v1.pt`, V2 `metameta_2_7_22_nl2
 
 ## See Also
 
+- [predict_disorder_domains](predict_disorder_domains.md)
+- [predict_plddt](predict_plddt.md)
 - [predict_morfchibi](predict_morfchibi.md)
 - [predict_disorder](predict_disorder.md)

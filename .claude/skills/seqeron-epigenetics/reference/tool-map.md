@@ -23,13 +23,15 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | `find_methylation_sites` | `EpigeneticsAnalyzer.FindMethylationSites` | Classify each C into CpG / CHG / CHH (H=A/C/T) with up-to-3-base context. Sequence-only → `methylationLevel`/`coverage` = 0. | `find_methylation_sites.md` |
 | `simulate_bisulfite_conversion` | `EpigeneticsAnalyzer.SimulateBisulfiteConversion` | Frommer 1992: unprotected C→T (case preserved); cytosines in `methylatedPositions` (0-based) survive; other bases unchanged; strand-specific; same length out. Optional `reverseStrand` (bottom strand, forward G→A) and seeded incomplete conversion (`nonConversionRate`, `seed`: one `Random(seed)` draw per unprotected cytosine) and over-conversion of 5mC (`methylatedConversionRate`). | `simulate_bisulfite_conversion.md` |
 | `methylation_from_bisulfite` | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfite` | Bismark (Krueger & Andrews 2011): at each reference CpG, read `C`=methylated, `T`=unmethylated, else ignored; `level`=meC/(meC+unmeC), `coverage`=valid C/T calls; zero-coverage CpGs omitted. Optional `reverseStrand` reads (G=meth, A=unmeth), `contexts` (CpG/CHG/CHH), `mergeStrands` (Bismark `--merge_CpG`); `readPairs` (overlap counted once), `ignore*` end trimming, `minBaseQuality`. | `methylation_from_bisulfite.md` |
-| `methylation_profile` | `EpigeneticsAnalyzer.GenerateMethylationProfile` | Schultz 2012 weighted level `Σ(level·cov)/Σcov` per context (global/CpG/CHG/CHH); `totalCpGSites`, `methylatedCpGSites` (level≥0.5), `methylationByPosition` sorted. Optional `nonConversionRate`/`controlSites` (Schultz Box 1 binomial gate; rate = Σmeth/Σcov of an unmethylated control, methylpy). | `methylation_profile.md` |
+| `methylation_profile` | `EpigeneticsAnalyzer.GenerateMethylationProfile` | Schultz 2012 weighted level `Σ(level·cov)/Σcov` per context (global/CpG/CHG/CHH); `totalCpGSites`, `methylatedCpGSites` (level ≥ required `levelCutoff` when no rate is given), `methylationByPosition` sorted. Optional `nonConversionRate`/`controlSites` (Schultz Box 1 binomial gate; rate = Σmeth/Σcov of an unmethylated control, methylpy). | `methylation_profile.md` |
 
 ## Differential / comparative methylation
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `find_dmrs` | `EpigeneticsAnalyzer.FindDMRs` | methylKit tiling (Akalin 2012): fixed `windowSize` windows with ≥ `minCpGCount` CpGs and `|mean(s2−s1)| > minDifference` (strict); two-sided Fisher p on pooled counts; `Hypermethylated` (s2>s1) / `Hypomethylated`. Defaults 1000 / 0.25 / 3. **`sample1`=control, `sample2`=treatment.** | `find_dmrs.md` |
+| `filter_methylation_by_coverage` | `EpigeneticsAnalyzer.FilterByCoverage` | methylKit filterByCoverage for one sample: keep sites with coverage >= `loCount` and < `hiCount`; `loPerc` / `hiPerc` (R quantile type 7) override the counts. | `filter_methylation_by_coverage.md` |
+| `normalize_methylation_coverage` | `EpigeneticsAnalyzer.NormalizeCoverage` | methylKit normalizeCoverage: scale each sample's coverage by max(median or mean)/own (R round-half-to-even on methylated and unmethylated counts separately). | `normalize_methylation_coverage.md` |
 | `predict_imprinted_genes` | `EpigeneticsAnalyzer.PredictImprintedGenes` | Report a gene when `|maternal−paternal| ≥ minDifference` (default 0.4); `parentalOrigin` Maternal/Paternal, `imprintingScore` = `|diff|/(mat+pat+0.01)` capped 1, `hasDMR` when `|diff|>0.5`. | `predict_imprinted_genes.md` |
 
 ## Epigenetic age
@@ -91,6 +93,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 |---|---|---|---|
 | `predict_chromatin_state` | `EpigeneticsAnalyzer.PredictChromatinState` | ChromHMM-style (Ernst & Kellis 2012) over six marks binarised at 0.5, priority: BivalentPromoter → BivalentEnhancer → ActivePromoter → Active/WeakEnhancer → Transcribed → Repressed → Heterochromatin → LowSignal. Signals **0..1** or throws. | `predict_chromatin_state.md` |
 | `learn_chromatin_model` | `EpigeneticsAnalyzer.LearnChromHmmModel` | ChromHMM LearnModel (Baum-Welch) on binarized mark matrices; jar defaults. | `learn_chromatin_model.md` |
+| `load_chromatin_binary_files` | `EpigeneticsAnalyzer.LoadChromHmmBinaryData` | Directory-walk of ChromHMM LearnModel input (`_binary` files, hidden skipped, `.gz` aware); gives the sequences for `learn_chromatin_model`. | `load_chromatin_binary_files.md` |
 | `reorder_chromatin_model` | `EpigeneticsAnalyzer.ChromHmmModel.ReorderStates` | ChromHMM Reorder. | `reorder_chromatin_model.md` |
 | `compare_chromatin_models` | `EpigeneticsAnalyzer.CompareModels` | ChromHMM CompareModels (best emission correlation per state). | `compare_chromatin_models.md` |
 | `chromatin_overlap_enrichment` | `EpigeneticsAnalyzer.OverlapEnrichment` | ChromHMM OverlapEnrichment of a segmentation for annotations. | `chromatin_overlap_enrichment.md` |

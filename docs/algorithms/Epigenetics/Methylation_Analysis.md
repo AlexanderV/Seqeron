@@ -100,7 +100,7 @@ Null/empty sequence → empty enumeration (sites) or null (context). Index < 0 o
 
 ### 4.2 Decision Rules, Scoring, Reference Tables, or Data Structures
 
-IUPAC ambiguity code **H = A, C, or T** (Cornish-Bowden 1985) [1]; the classifier rejects G in any H position. The ungated "methylated CpG" count uses a descriptive fractional cutoff of 0.5 (assumption; does not affect continuous levels); the binomial-gated overload replaces it by the number of CpG sites that pass the test. When total coverage of a context is 0 (sequence-only sites), the profile falls back to the unweighted mean of per-site levels so the sites are not dropped.
+IUPAC ambiguity code **H = A, C, or T** (Cornish-Bowden 1985) [1]; the classifier rejects G in any H position. `GenerateMethylationProfileByLevel(sites, levelCutoff)` (the ungated profile) counts CpG sites with level ≥ the caller's `levelCutoff` (required, no default: no source defines a fractional cut-off; does not affect continuous levels); the binomial-gated overload replaces it by the number of CpG sites that pass the test. When total coverage of a context is 0 (sequence-only sites), the profile falls back to the unweighted mean of per-site levels so the sites are not dropped.
 
 ### 4.3 Complexity
 
@@ -135,20 +135,22 @@ IUPAC ambiguity code **H = A, C, or T** (Cornish-Bowden 1985) [1]; the classifie
 
 **Intentionally simplified (default overload only; the exact method is the binomial overload):**
 
-- MethylatedCpGSites count of the single-argument `GenerateMethylationProfile`: a 0.5 fractional cutoff, because no background rate is available without the caller; **consequence:** descriptive count, not a tested call. Pass `nonConversionRate` for the binomial test of Schultz 2012 Box 1.
+(Kept with proof, review B15 R2-A16 / R3-B4: a bare site list carries no background non-conversion rate, so the Schultz 2012 binomial gate cannot be applied without the caller; the exact method is the `nonConversionRate` overload.)
+
+- MethylatedCpGSites count of the ungated `GenerateMethylationProfileByLevel(sites, levelCutoff)`: the cut-off is the caller's required parameter (the former built-in 0.5 was unsourced and was removed, audit R5-A4 / F175); **consequence:** descriptive count, not a tested call. Use `GenerateMethylationProfile(sites, nonConversionRate)` for the binomial test of Schultz 2012 Box 1.
 - The default weighted level counts every read of every site as methylated evidence in proportion to its level (all indicators M = 1); it is Schultz's formula without the gate.
 - Sequence-only sites: methylation level/coverage default to 0; **consequence:** profiles built solely from `FindMethylationSites` (no reads) report level 0 until bisulfite data is supplied.
 
 **Not implemented:**
 
-- (none) Read alignment is not part of this unit (`FindMethylationSites` works on a reference sequence); it is provided by EPIGEN-BISULF-001 (`AlignBisulfiteReads` / `AlignBisulfiteReadPairs`, Bismark v0.24.2 with Bowtie 2, followed by `CalculateMethylationFromBisulfite` for read-derived levels, and the Bismark post-alignment stages `DeduplicateBismark`, `FilterNonConversion`, `ConvertBismarkToBedGraph`, `GenerateCytosineReport`; see [Bisulfite_Sequencing_Analysis](Bisulfite_Sequencing_Analysis.md)). `FindMethylationSites` itself reports each strand's cytosine separately; pairing the two strands of a symmetric CpG (and optionally CAG/CTG) into one unit and estimating the non-conversion rate from an unmethylated control are implemented in EPIGEN-BISULF-001 (`EpigeneticsAnalyzer.MergeStrands`, `EpigeneticsAnalyzer.EstimateNonConversionRate`; Bismark `coverage2cytosine --merge_CpG` and methylpy oracles, see [Bisulfite_Sequencing_Analysis](Bisulfite_Sequencing_Analysis.md)).
+- Nothing of this unit is missing. Read alignment is outside its scope (it is not a gap of the unit): it is not part of this unit (`FindMethylationSites` works on a reference sequence); it is provided by EPIGEN-BISULF-001 (`AlignBisulfiteReads` / `AlignBisulfiteReadPairs`, Bismark v0.24.2 with Bowtie 2, followed by `CalculateMethylationFromBisulfite` for read-derived levels, and the Bismark post-alignment stages `DeduplicateBismark`, `FilterNonConversion`, `ConvertBismarkToBedGraph`, `GenerateCytosineReport`; see [Bisulfite_Sequencing_Analysis](Bisulfite_Sequencing_Analysis.md)). `FindMethylationSites` itself reports each strand's cytosine separately; pairing the two strands of a symmetric CpG (and optionally CAG/CTG) into one unit and estimating the non-conversion rate from an unmethylated control are implemented in EPIGEN-BISULF-001 (`EpigeneticsAnalyzer.MergeStrands`, `EpigeneticsAnalyzer.EstimateNonConversionRate`; Bismark `coverage2cytosine --merge_CpG` and methylpy oracles, see [Bisulfite_Sequencing_Analysis](Bisulfite_Sequencing_Analysis.md)).
 
 ### 5.4 Deviations and Assumptions
 
 | # | Item | Type | Impact | Status | Notes |
 |---|------|------|--------|--------|-------|
 | 1 | Profile method named `GenerateMethylationProfile` (Registry: `CalculateMethylationProfile`) | Deviation | naming only; same behavior | accepted | kept for API stability (used by MCP tools/prior tests) |
-| 2 | 0.5 cutoff for MethylatedCpGSites count (single-argument overload) | Assumption | count field only | accepted | the binomial overload implements Schultz (2012) Box 1 / Lister (2009) |
+| 2 | Cut-off of the MethylatedCpGSites count (`GenerateMethylationProfileByLevel`) is a required caller parameter, no built-in default (F175) | Resolved | count field only | removed the unsourced 0.5 | the binomial overload implements Schultz (2012) Box 1 / Lister (2009) |
 | 3 | methylpy 1.4.7 `benjamini_hochberg_correction_call_methylated_sites` divides by rank+1 (first test gets denominator 2; N=1, p=0.012 → "FDR 0.006") | External-tool defect | not reproduced | rejected | the implementation follows Benjamini & Hochberg (1995) / `scipy.stats.false_discovery_control` |
 | 4 | Exact-boundary decisions q = FDR use 1e-12 relative slack | Numerical | none beyond ulp | accepted | scipy returns exactly 0.05 for P(X ≥ 1 \| n=1, p=0.05) where the saddle-point sum is a few ulp above |
 

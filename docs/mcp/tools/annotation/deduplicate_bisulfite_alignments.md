@@ -20,7 +20,7 @@ See also: [align_bisulfite_reads](align_bisulfite_reads.md) (the alignments to d
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L170](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L170)
+- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L82](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L82)
 
 ## Input Schema
 

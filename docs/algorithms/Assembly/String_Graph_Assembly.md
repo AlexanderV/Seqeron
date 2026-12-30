@@ -106,7 +106,7 @@ All are ports of SGA 0.10.15 (sources read as text; tag v0.10.15 equals master f
 | Method | Program | Notes |
 |--------|---------|-------|
 | `SgaCorrect` | `sga correct -a kmer\|hybrid\|overlap` | k-mer corrector (`ErrorCorrectProcess::kmerCorrection`); overlap corrector: reads sharing a k-mer (`KmerOverlaps::retrieveMatches`, iteration order of `std::unordered_map`), banded / full overlap alignment (`Thirdparty/overlapper.cpp`; `default_params` = match 2, gap -6, mismatch -3), multiple alignment, `filterByCount`, consensus. `--discard`, `--metrics`, `--learn` (the program seeds `rand()` with the time; `LearnSeed` fixes it). |
-| `SgaRmdup` | `sga rmdup [-e]` | full-length alignment on the FM-index; of identical reads the one whose decimal index sorts first **as a string** is kept. |
+| `SgaRmdup` | `sga rmdup [-e]` | full-length alignment on the FM-index; of identical reads the one whose decimal index sorts first **as a string** is kept. With `-e`, the inexact search (also `sga overlap -e`) de-duplicates its seeds with libstdc++ `std::sort` + `std::unique` on the BWT range, as the program does; in short tandem repeats this order changes `NumDuplicates` and edges (F4370). |
 | `SgaFmMerge` | `sga fm-merge -m` | irreducible FM-index overlaps, small string graph, `simplify`. |
 | `SgaScaffold` | `sga scaffold` (`--pe`, `--mate-pair`, `-a`, `-m`, `-u`, `-c`, `-s`, `--remove-conflicting`, `--strict`) | `-c` defaults to 0.3 (code; the help text says 0.5). Vertex order of the program's sparse hash map. |
 | `SgaScaffoldToFasta` | `sga scaffold2fasta` (`-f`/`-a`, `-g`, `-d`, `--use-overlap`, `--min-gap-length`, `--no-singleton`, `--write-unplaced`, `--write-names`, `-m`) | graph walks, bounded overlap DP, 80-column FASTA. |

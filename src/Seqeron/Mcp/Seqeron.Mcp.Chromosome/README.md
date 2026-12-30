@@ -106,3 +106,9 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `find_collinear_blocks_within_genome` | MCScanX collinear blocks within one genome (duplicated segments). |
 | `align_collinear_blocks` | Multiple alignment of collinear blocks against every chromosome. |
 | `find_tandem_pairs` | Homologous gene pairs that are direct neighbours on a chromosome. |
+
+## Errors and logging
+
+Input errors and documented refusals (the reference program's abort, an unsupported option combination, an invalid data file,
+a limitation-policy stop) reach the client with their message; an unexpected internal error is reported only as
+`An error occurred invoking '<tool>'`. stdout carries only JSON-RPC messages; all log lines go to stderr.

@@ -1,0 +1,132 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_foldindex",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictFoldIndex",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.FoldIndex.cs#L42",
+  "description": "FoldIndex (Uversky, Gillespie & Fink 2000; Prilusky et al. 2005) per-residue charge-hydropathy score of the window centred on each residue: 2.785 x <H> - |<R>| - 1.151 with <H> the mean Kyte-Doolittle hydropathy rescaled to 0-1 and <R> the mean net charge at pH 7 (K, R +1; D, E -1); negative = natively unfolded. Default window 51 as the server and Sherlocc; null where the window does not fit. sherloccRounding reproduces sherlocc.pl exactly (three-decimal tables and means).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Protein sequence of the 20 standard amino acids (case-insensitive)."
+      },
+      "window": {
+        "type": "integer",
+        "description": "Window size (default 51); an even window has one more residue on the left of the centre, as Sherlocc.",
+        "default": 51
+      },
+      "sherloccRounding": {
+        "type": "boolean",
+        "description": "Reproduce sherlocc.pl: hydropathy table, window means and value rounded to three decimals (default false: unrounded formula).",
+        "default": false
+      },
+      "minimumUnfoldedLength": {
+        "type": "integer",
+        "description": "Shortest reported unfolded region in residues (default 1; Sherlocc's conservative intervals are longer than 25, i.e. 26).",
+        "default": 1
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "window": {
+        "type": "integer"
+      },
+      "scores": {
+        "type": "array",
+        "items": {
+          "type": [
+            "number",
+            "null"
+          ]
+        }
+      },
+      "unfolded": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "start",
+            "end"
+          ]
+        }
+      }
+    },
+    "required": [
+      "window",
+      "scores",
+      "unfolded"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Invalid amino acid detected"
+    },
+    {
+      "code": 1001,
+      "message": "window / minimumUnfoldedLength must be at least 1"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Window 5, rounded as sherlocc.pl",
+      "input": {
+        "sequence": "MKVLDEKRAAGGPSWQ",
+        "window": 5,
+        "sherloccRounding": true
+      },
+      "output": {
+        "window": 5,
+        "scores": [
+          null,
+          null,
+          0.397,
+          -0.137,
+          -0.137,
+          -0.477,
+          -0.6,
+          -0.471,
+          -0.479,
+          -0.064,
+          0.317,
+          0.155,
+          -0.012,
+          -0.204,
+          null,
+          null
+        ],
+        "unfolded": [
+          {
+            "start": 3,
+            "end": 10
+          },
+          {
+            "start": 12,
+            "end": 14
+          }
+        ]
+      }
+    }
+  ]
+}

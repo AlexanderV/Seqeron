@@ -129,9 +129,9 @@ public static partial class GenomeAssemblyAnalyzer
     /// Finds the local protein alignments of one marker to the six-frame translation of the assembly (tblastn).
     /// </summary>
     /// <remarks>
-    /// <para><b>Seeding</b> (BLAST+ tblastn): every marker 3-mer's neighbourhood (all words over the 24 letters
-    /// <c>ARNDCQEGHILKMFPSTWYVBZX*</c> scoring ≥ <paramref name="neighborhoodThreshold"/> with the BLAST+ toolkit BLOSUM62, in which
-    /// X scores −1; marker words containing B, Z or X are seeded too) is looked up in each translated frame; a pair of non-overlapping
+    /// <para><b>Seeding</b> (BLAST+ tblastn): every marker 3-mer's neighbourhood (all words over the 28 NCBIstdaa letters, J, U, O, B, Z, X and '*' included,
+    /// scoring ≥ <paramref name="neighborhoodThreshold"/> with the BLAST+ toolkit BLOSUM62, in which
+    /// J has its own row, U scores as C, O as X and X scores −1) is looked up in each translated frame; a pair of non-overlapping
     /// word hits on one diagonal within <paramref name="twoHitWindow"/> residues triggers the diagonal (two-hit method; 0 = one-hit).
     /// The word finder and the preliminary extension of the X-drop pipeline read the translation of the 2-bit packed contig (every
     /// ambiguity code replaced by the pseudo-random base that <c>makeblastdb</c> stores); the traceback and composition-based
@@ -139,7 +139,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// With the default <see cref="ProteinExtension.BlastXDrop"/> every trigger is extended by the BLAST+ ungapped and gapped X-drop
     /// engine (<see cref="BlastProteinExtension"/>; BLOSUM62, gap 11 + k·1), which yields any number of HSPs per diagonal. With
     /// <see cref="ProteinExtension.Exhaustive"/> the triggered diagonals are clustered (split where they differ by more than half the
-    /// marker length) and each cluster is aligned once with <see cref="ProteinAligner.LocalAlignAffine"/> against its frame window.</para>
+    /// marker length) and each cluster is aligned once by Smith-Waterman-Gotoh under the same matrix (<see cref="BlastProteinExtension.LocalAlign"/>) against its frame window.</para>
     /// <para><b>Statistics</b>: bit score from BLOSUM62 11/1 (λ 0.267, K 0.041); E-value by Spouge's finite-size correction
     /// as BLAST+ 2.x reports gapped protein hits (<see cref="BlastStatistics.SpougeEValue"/>): m = marker length, n = length of
     /// the translated frame, scaled to the database by (total assembly length / 3) / n (BLAST <c>BLAST_SpougeStoE</c>,
@@ -314,7 +314,7 @@ public static partial class GenomeAssemblyAnalyzer
                 int to = Math.Min(protein.Length, dMax + m + pad);
                 if (to - from < 1)
                     continue;
-                var aln = ProteinAligner.LocalAlignAffine(marker, protein.Substring(from, to - from));
+                var aln = BlastProteinExtension.LocalAlign(marker, protein.Substring(from, to - from));
                 if (aln.Score <= 0 || aln.QueryStart < 0)
                     continue;
                 candidates.Add(new BlastProteinExtension.Hsp

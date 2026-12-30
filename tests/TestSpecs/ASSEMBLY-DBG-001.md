@@ -1109,3 +1109,15 @@ Tests (`Unit/Alignment/SequenceAssembler_SpadesCoverageAbort_F3900_Tests`; MCP `
 | ABT-04 | `ExplicitK_NotSmallerThanTheReadLength_IsDroppedByTheDriver` | `generateK`; `DriverIterationSettings` false keeps the list |
 | ABT-05 | `TwoStepStages_DefaultToTheModeOfThePairInfo` (default, meta, rna, sc) | no-options stages equal the mode presets |
 | ABT-06 | `EverySpadesTool_ReportsTheAbort` | MCP tools fail with the SPAdes message |
+
+## B10 p11: spades.py --rnaviral, --truseq, --metaplasmid, --metaviral (F4400-F4459)
+
+Test class `SequenceAssembler_SpadesViralModes_F4400_Tests`; oracle apt `spades` 3.15.5 `-t 1`.
+
+| ID | Test | Check |
+|----|------|-------|
+| F44-01 | `KListAndStageOutputs_EqualRealRnaViralSpades` | k list, before_rr, contigs, scaffolds of every frozen `--rnaviral` run |
+| F44-02 | `RnaViralAutoKSizes_PrependsTheSmallKs`, `RnaViral_RefusesCarefulAndCoverageCutoff` | `generateK_for_rnaviral`; `spades.py` refusals |
+| F44-03 | `KListAndStageOutputs_EqualRealTruseqSpades`, `TruseqAutoKSizes_AreTheListsOfTruseqMode` | assembly stages of `--truseq` (incl. `--careful`, `--disable-rr`, single-end) |
+| F44-04 | `TruseqCorpus_SeparatesTheModeFromTheDefaultPipeline` | the corpus is not reproduced by the default pipeline |
+| F44-05 | `ContigRecords_EqualRealMetaPlasmidAndMetaViralSpades` | before_rr and every contigs.fasta record (name, sequence) |

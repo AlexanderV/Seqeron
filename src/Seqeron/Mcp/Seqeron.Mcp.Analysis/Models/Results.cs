@@ -1185,8 +1185,8 @@ public record PredictDisorderResult(
     double OverallDisorderContent,
     double MeanDisorderScore);
 
-/// <summary>SEG low-complexity region item.</summary>
-public record SegRegionItem(int Start, int End, string Type);
+/// <summary>SEG low-complexity region item; <c>Complexity</c> = Shannon entropy (bits/residue) of the whole segment (the <c>complexity=</c> value of the seg header).</summary>
+public record SegRegionItem(int Start, int End, double Complexity);
 
 /// <summary>Result of <c>predict_low_complexity_seg</c>.</summary>
 public record PredictLowComplexitySegResult(SegRegionItem[] Items);
@@ -1214,6 +1214,30 @@ public record ResidueScoresResult(double[] Scores);
 
 /// <summary>Per-residue metapredict scores and the published default disorder threshold of the network generation.</summary>
 public record MetapredictResult(double[] Scores, double DefaultThreshold);
+
+/// <summary>Result of <c>predict_disorder_domains</c>: the decomposed scores, the smoothed score behind the boundaries, the disordered regions and folded domains (0-based, half-open) and the threshold used.</summary>
+public record DisorderDomainsToolResult(double[] Scores, double[] SmoothedScores, DisorderSpanItem[] Disordered, DisorderSpanItem[] Folded, double Threshold);
+
+/// <summary>Result of <c>predict_plddt</c>: per-residue values and the scale they are on ("pLDDT 0-100", "pLDDT fraction 0-1" or "disorder score 0-1").</summary>
+public record PlddtResult(double[] Scores, string Scale);
+
+/// <summary>Result of <c>predict_foldindex</c>: the window, the FoldIndex of the window centred on each residue (null where the window does not fit) and the unfolded regions (runs of negative values; 0-based, half-open).</summary>
+public record FoldIndexToolResult(int Window, double?[] Scores, DisorderSpanItem[] Unfolded);
+
+/// <summary>Result of <c>predict_isunstruct</c>: per-residue probability of being unstructured, the 'P' (tag pattern) flags and the program's state call (probability above 0.5).</summary>
+public record IsUnstructToolResult(double[] Probabilities, bool[] InPattern, bool[] Unstructured);
+
+/// <summary>Result of <c>predict_metapredict_all</c>: the five outputs of metapredict <c>predict_all</c> (pLDDT as 0-1 fractions).</summary>
+public record MetapredictAllToolResult(double[] PlddtV1, double[] PlddtV2, double[] DisorderV1, double[] DisorderV2, double[] DisorderV3);
+
+/// <summary>Result of <c>percent_disorder</c>: the percentage (0-100, 3 decimals), the threshold used and the mode.</summary>
+public record PercentDisorderToolResult(double Percent, double Threshold, string Mode);
+
+/// <summary>One record of a metapredict FASTA batch: the header, the converted sequence and the per-residue values.</summary>
+public record MetapredictFastaItem(string Header, string Sequence, double[] Scores);
+
+/// <summary>Result of <c>predict_disorder_metapredict_fasta</c> / <c>predict_plddt_fasta</c>: the records in file order and the scale of the values.</summary>
+public record MetapredictFastaResult(MetapredictFastaItem[] Records, string Scale);
 
 /// <summary>Result of <c>predict_espritz</c>: per-residue ESpritz scores, the MobiDB-lite threshold of the flavour and the states (score above the threshold).</summary>
 public record EspritzResult(string Flavor, double[] Scores, double Threshold, bool[] States);

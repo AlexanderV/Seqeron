@@ -182,8 +182,8 @@ public static partial class SequenceAssembler
         SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null, bool disableRepeatResolution = false)
     {
         // --isolate implies --only-assembler (options_parser: the error correction stage is not run)
-        var assemblyReads = mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna ? reads : CorrectReadsBayesHammer(reads, qualities, SpadesHammerOptionsFor(mode, hammerOptions)).GetAllPaddedReads();
-        var raw = mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna ? null : new SpadesCorrectorDataset(reads, Array.Empty<SpadesPairedLibrary>());
+        var assemblyReads = mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral ? reads : CorrectReadsBayesHammer(reads, qualities, SpadesHammerOptionsFor(mode, hammerOptions)).GetAllPaddedReads();
+        var raw = mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral ? null : new SpadesCorrectorDataset(reads, Array.Empty<SpadesPairedLibrary>());
         return AssembleSpadesPipeline(assemblyReads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, null, null, mode, coverageCutoff, disableRepeatResolution, null, raw);
     }
 
@@ -206,7 +206,7 @@ public static partial class SequenceAssembler
     /// <param name="careful">See <see cref="AssembleDeBruijnSpades"/>.</param>
     /// <param name="minContigLength">See <see cref="AssembleDeBruijnSpades"/>.</param>
     /// <param name="options">See <see cref="AssembleDeBruijnSpades"/>.</param>
-    /// <param name="mode">See <see cref="AssembleDeBruijnSpades"/>; <see cref="SpadesAssemblyMode.Isolate"/> and <see cref="SpadesAssemblyMode.Rna"/> skip BayesHammer (<c>--isolate</c> and <c>--rna</c> imply <c>--only-assembler</c>).</param>
+    /// <param name="mode">See <see cref="AssembleDeBruijnSpades"/>; <see cref="SpadesAssemblyMode.Isolate"/>, <see cref="SpadesAssemblyMode.Rna"/> and <see cref="SpadesAssemblyMode.RnaViral"/> skip BayesHammer (<c>--isolate</c>, <c>--rna</c> and <c>--rnaviral</c> imply <c>--only-assembler</c>).</param>
     /// <param name="coverageCutoff">See <see cref="AssembleDeBruijnSpades"/>.</param>
     /// <exception cref="ArgumentNullException">A mandatory argument is null.</exception>
     /// <exception cref="ArgumentException"><paramref name="library"/> carries explicit pairs, or the mate counts differ.</exception>
@@ -231,7 +231,7 @@ public static partial class SequenceAssembler
             Pairs = Enumerable.Range(0, leftReads.Count).Select(i => (i, leftReads.Count + i)).ToList(),
             SingleReadIndices = Enumerable.Range(2 * leftReads.Count, input.Count - 2 * leftReads.Count).ToList(),
         };
-        if (mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna)
+        if (mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral)
             return AssembleDeBruijnSpades(input, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, inputLibrary, null, mode, coverageCutoff, disableRepeatResolution);
 
         var corrected = CorrectReadsBayesHammer(leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities, SpadesHammerOptionsFor(mode, hammerOptions));
@@ -283,7 +283,7 @@ public static partial class SequenceAssembler
                 inputLibraries.Add(l.Library with { Pairs = Enumerable.Range(0, n).Select(j => (start + j, start + n + j)).ToList(), SingleReadIndices = Enumerable.Range(start + 2 * n, input.Count - start - 2 * n).ToList() });
         }
 
-        if (mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna)
+        if (mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral)
             return AssembleDeBruijnSpades(input, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
                 inputLibraries.Count > 0 ? inputLibraries[0] : null, inputLibraries.Count > 1 ? inputLibraries.Skip(1).ToList() : null, mode, coverageCutoff, disableRepeatResolution);
 

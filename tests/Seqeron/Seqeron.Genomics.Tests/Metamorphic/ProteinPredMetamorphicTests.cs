@@ -335,8 +335,8 @@ public class ProteinPredMetamorphicTests
                     because: $"prepending {offset} diverse residues shifts the segment start by {offset}");
                 shifted[i].End.Should().Be(baseline[i].End + offset,
                     because: $"prepending {offset} diverse residues shifts the segment end by {offset}");
-                shifted[i].Type.Should().Be(baseline[i].Type,
-                    because: "the segment's composition (and thus its low-complexity type) is unchanged by translation");
+                shifted[i].Complexity.Should().Be(baseline[i].Complexity,
+                    because: "the segment's composition (and thus its entropy) is unchanged by translation");
             }
         }
     }

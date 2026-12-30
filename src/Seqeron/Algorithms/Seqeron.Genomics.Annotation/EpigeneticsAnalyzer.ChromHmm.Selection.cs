@@ -47,7 +47,7 @@ public static partial class EpigeneticsAnalyzer
             throw new ArgumentException("No model file with the prefix 'model_' was given.", nameof(models));
 
         var markId = new Dictionary<string, int>(StringComparer.Ordinal);
-        foreach (string line in ReadAllLines(used[0].Text))
+        foreach (string line in ReadLines(used[0].Text))
         {
             if (!line.StartsWith("emission", StringComparison.Ordinal)) continue;
             string[] t = line.Split('\t', StringSplitOptions.RemoveEmptyEntries);
@@ -62,7 +62,7 @@ public static partial class EpigeneticsAnalyzer
         char bestOrder = '0';
         for (int f = 0; f < used.Length; f++)
         {
-            string[] lines = ReadAllLines(used[f].Text).ToArray();
+            string[] lines = ReadLines(used[f].Text).ToArray();
             if (lines.Length == 0) throw new FormatException($"{used[f].Name} is empty.");
             string[] head = lines[0].Split(['\t', ' '], StringSplitOptions.RemoveEmptyEntries);
             if (head.Length < 4) throw new FormatException($"{used[f].Name} has no 'states marks order likelihood' header.");
@@ -102,7 +102,7 @@ public static partial class EpigeneticsAnalyzer
     private static IReadOnlyList<ChromHmmPruningStep> PruneStates(
         ChromHmmModelFile main, double[][][] emissions, int bestModel, char order, int numMarks, bool euclidean)
     {
-        string[] lines = ReadAllLines(main.Text).ToArray();
+        string[] lines = ReadLines(main.Text).ToArray();
         int n = emissions[bestModel].Length;
         var initial = new double[n];
         var transition = new double[n, n];
@@ -212,14 +212,6 @@ public static partial class EpigeneticsAnalyzer
         string[] t = lines[index].Split('\t', StringSplitOptions.RemoveEmptyEntries);
         if (t.Length <= field) throw new FormatException($"Malformed line '{lines[index]}' in {file}.");
         return t[field].Trim();
-    }
-
-    private static List<string> ReadAllLines(string text)
-    {
-        using var reader = new StringReader(text);
-        var lines = new List<string>();
-        while (reader.ReadLine() is { } line) lines.Add(line);
-        return lines;
     }
 
     private static double ChromHmmEuclid(double[] x, double[] y)

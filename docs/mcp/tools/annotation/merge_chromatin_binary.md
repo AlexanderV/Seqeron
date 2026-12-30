@@ -18,22 +18,23 @@ ChromHMM MergeBinary (v1.28): column-wise merge of binarized (or signal) files o
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L779](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L779)
+- Source: [EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L786](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L786)
 - Algorithm: [Chromatin_State_Prediction.md](../../../algorithms/Epigenetics/Chromatin_State_Prediction.md) (section 5.3)
 
 ## Input Schema
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `sets` | array | Yes | Sub-directories: {name, files:[{name,text}]} |
+| `sets` | array | Yes | Sub-directories: {name, files:[{name,text} or {name,base64} for .gz names]} |
 | `fileType` | string | No | binary (default) or signal |
 | `rowsPerFile` | integer | No | -splitrows -j; 0 = one file per cell and chromosome |
+| `gzip` | boolean | No | -gzip: the merged files are named .gz and carry the gzip bytes as base64 |
 
 ## Output Schema
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `files` | array | Merged files {name, text} |
+| `files` | array | Merged files {name, text, base64 (gzip bytes, with gzip)} |
 
 ## Errors
 

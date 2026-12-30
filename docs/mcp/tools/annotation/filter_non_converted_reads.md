@@ -20,7 +20,7 @@ See also: [deduplicate_bisulfite_alignments](deduplicate_bisulfite_alignments.md
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L477](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L477)
+- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L389](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L389)
 
 ## Input Schema
 

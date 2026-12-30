@@ -23,14 +23,14 @@ public class PredictLowComplexitySegTests
     [Test]
     public void PredictLowComplexitySeg_Binding_InvokesSuccessfully()
     {
-        // 26xQ -> one Q-rich low-complexity region spanning [0,25].
+        // 26xQ -> one low-complexity region (entropy 0) spanning [0,25].
         var polyQ = AnalysisTools.PredictLowComplexitySeg(new string('Q', 26)).Items;
         Assert.Multiple(() =>
         {
             Assert.That(polyQ, Has.Length.EqualTo(1));
             Assert.That(polyQ[0].Start, Is.EqualTo(0));
             Assert.That(polyQ[0].End, Is.EqualTo(25));
-            Assert.That(polyQ[0].Type, Is.EqualTo("Q-rich"));
+            Assert.That(polyQ[0].Complexity, Is.EqualTo(0.0).Within(1e-12));
         });
 
         // All 20 amino acids twice -> maximal complexity -> no region.
@@ -69,5 +69,15 @@ public class PredictLowComplexitySegTests
             Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.PredictLowComplexitySeg("QQQQ", maxTrim: -1));
             Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.PredictLowComplexitySeg("QQQQ", minHighComplexityLength: -1));
         });
+    }
+
+    // Audit R4-A4.3: a NaN / infinite K1 or K2 is an error (SegOptions K1/K2 must be finite numbers).
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity)]
+    public void PredictLowComplexitySeg_NonFiniteThreshold_Throws(double value)
+    {
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.PredictLowComplexitySeg(new string('Q', 26), triggerThreshold: value));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnalysisTools.PredictLowComplexitySeg(new string('Q', 26), extensionThreshold: value));
     }
 }

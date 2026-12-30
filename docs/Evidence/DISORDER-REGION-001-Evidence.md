@@ -205,6 +205,8 @@ All values computed directly from `get_disorder_class` / `is_enriched` (no imple
 
 ## Recommendations for Test Coverage
 
+> Items 8-14 below are the historical (2026-06) recommendations for the composition labels (0.25 cut-off) and the rescaled-margin `Confidence`; both were deleted in R3-A8.2 (F108) and replaced by the sourced MobiDB-lite `Flavor` (tests in the flavor section). Kept for the audit trail only; current contract: TestSpec DISORDER-REGION-001.
+
 1. **MUST Test:** Empty predictions list produces no regions — trivially correct
 2. **MUST Test:** All-ordered predictions produce no regions — trivially correct
 3. **MUST Test:** Contiguous disordered predictions produce exactly one region — Algorithm definition
@@ -263,7 +265,7 @@ All values computed directly from `get_disorder_class` / `is_enriched` (no imple
 **End to end on real data** (real `mobidb_lite` run, scores of all eight predictors fed to `PredictMobiDbLiteConsensus`): α-synuclein regions {100–140}, sub-region 112–140 Negative Polyelectrolyte; p53 {47–95, 282–325, 351–393}, sub-regions Proline-rich 69–90, Polyampholyte 282–299, Positive Polyelectrolyte 365–384 — identical to the program's output (1-based) when the three ESpritz tracks are the recorded program scores. With the tracks computed by `PredictEspritz` from the real model files: alpha-synuclein identical; p53 sub-regions and the regions 282–325, 351–393 identical, the first region is 33–97 (program: 47–95), see F118.
 
 **Licence handling:** IUPred 1.0 files (ELTE academic licence) and DisEMBL headers (GPL) are not bundled; tests use synthetic files written by formula (documented in `DisorderPredictor_MobiDbLite_Tests`).
-- **2026-12-23** (review campaign B15, A22): MobiDB-lite release option (v3 / 4.0), the 8-predictor consensus with GlobPlot, DisEMBL and IUPred 1.0 members (ESpritz BLOCKED), real-data cross-checks.
+- **2026-12-23** (review campaign B15, A22): MobiDB-lite release option (v3 / 4.0), the 8-predictor consensus with GlobPlot, DisEMBL and IUPred 1.0 members (ESpritz then BLOCKED, implemented later as `PredictEspritz`, F118), real-data cross-checks.
 
 - **2026-12-23** (review campaign B15, R2-A7.1): the legacy 0.25-cut-off `RegionType` labels and the rescaled-margin `Confidence` (no published source) were retired from the default result: `RegionType` is now the MobiDB-lite flavor name, `Confidence` is NaN; the old values were kept only in the obsolete `PredictDisorderLegacyHeuristics`, which R3-A8.2 deleted together with `DisorderedRegion.Confidence`, `CalculateConfidence` and the 0.25 labeller. Oracle for the new default: independent Python re-implementation of the MobiDB-lite `states.py`/`consensus.py` flavor rule on the alpha-synuclein TOP-IDP regions (WeaklyCharged, WeaklyCharged, Polyampholyte). The "Expected classification" rows above (Proline-rich, Acidic, Basic, Ser/Thr-rich, Long IDR, Standard IDR) are historical (the legacy overload and its tests were deleted in R3-A8.2; the MobiDB-lite flavor names are the locked labels).
 
@@ -272,3 +274,7 @@ All values computed directly from `get_disorder_class` / `is_enriched` (no imple
 ### Audit R4-A3 (B15) — ESpritz over MCP
 
 No new source. `PredictEspritz` had no MCP tool although every other model predictor has one; `predict_espritz` (flavour D/N/X, `espritzDirectory` / `SEQERON_ESPRITZ_DATA`) returns the scores, the MobiDB-lite threshold of the flavour and the states, and its tests (`DisorderEspritzToolTests`) lock it to the BRNN 3.01 driver oracle (`espritz_driver_oracle.tsv`, 1e-9). The residue-convention residual (H1) is unchanged.
+
+## Audit R4-A4 (B15): non-finite thresholds
+
+No external numeric source applies: the sourced cut-offs are finite (TOP-IDP 0.542, MobiDB-lite 0.625, SEG 2.2 / 2.5 bits). The guard is an API contract (a NaN / infinite cut-off cannot be compared meaningfully; before it NaN silently produced empty output). Oracle = the exception contract, asserted per parameter; reference implementations were not consulted because none defines behaviour for a NaN threshold.

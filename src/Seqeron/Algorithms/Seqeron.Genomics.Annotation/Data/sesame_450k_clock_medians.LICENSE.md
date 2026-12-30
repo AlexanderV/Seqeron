@@ -29,7 +29,7 @@ reference values used to impute clock CpGs that were not measured.
   tool-default reference vector (peripheral-blood medians, 450K), not values published in the clock papers.
 - **450K vs EPIC:** the sibling `EPIC.imputationDefault` (v1.17.1, 866,553 probes, `cnt` 2000/1999) holds 1,100 of
   the 1,119 clock CpGs; its blood medians differ from the 450K ones by 0.020 on average (max 0.357; 714 CpGs by
-  more than 0.01, 74 by more than 0.05). biolearn uses the 450K vector for every clock; the same choice is made here.
+  more than 0.01, 74 by more than 0.05). biolearn uses the 450K vector for every clock; the same choice is the default here; the EPIC table is embedded too (`sesame_epic_clock_medians.csv`, R4-A8).
 
 ## Licence
 

@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.EvalSubset",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L367",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L359",
   "description": "ChromHMM EvalSubset (v1.28): applies the model with the excluded marks treated as missing and cross-tabulates each bin's state against its all-marks state (hard: states or segments; soft: posterior). Returns the confusion counts, the row-normalized matrix and ChromHMM's confusion file text. many, scaleBeta, lowMemory are the jar's -many, -scalebeta, -lowmem switches.",
   "inputSchema": {
     "type": "object",

@@ -16,7 +16,7 @@ SEG), `ProteinMotifFinder.*` (signal peptide / TM / coiled-coil / domains / moti
 
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
-| `predict_disorder` ⚠ | `DisorderPredictor.PredictDisorder` | TOP-IDP per-residue disorder + IDRs (`start,end,meanScore,confidence,regionType`) + `overallDisorderContent`. **Confidence guarded (DISORDER-REGION-001).** | `predict_disorder.md` |
+| `predict_disorder` | `DisorderPredictor.PredictDisorder` | TOP-IDP per-residue disorder + IDRs (`start,end,meanScore,regionType,scoreMargin,flavor`) + `overallDisorderContent`. Not guarded (confidence removed, F85/F108). | `predict_disorder.md` |
 | `predict_morfs` | `DisorderPredictor.PredictMoRFs` | Molecular-recognition features within disordered context (`minLength`/`maxLength`). | `predict_morfs.md` |
 | `classify_disorder_flavor` | `DisorderPredictor.ClassifyRegionFlavorMobiDbLite` | MobiDB-lite 3.0 disorder flavor of a whole region's sequence (Necci 2020; Das & Pappu 2013 charge classes): Polyampholyte, PositivePolyelectrolyte, NegativePolyelectrolyte, CysteineRich, ProlineRich, GlycineRich, Polar or WeaklyCharged. | `classify_disorder_flavor.md` |
 | `disorder_flavor_subregions` | `DisorderPredictor.PredictFlavorSubregionsMobiDbLite` | MobiDB-lite disorder-flavor sub-regions (7-residue window, morphology, runs >= 10; release V3 or V4) inside disordered regions. | `disorder_flavor_subregions.md` |
@@ -33,7 +33,16 @@ SEG), `ProteinMotifFinder.*` (signal peptide / TM / coiled-coil / domains / moti
 | `predict_iupred1` | `DisorderPredictor.PredictIupred1` | IUPred 1.0 long or short as run by MobiDB-lite (iupred_string), 4-decimal scores | `predict_iupred1.md` |
 | `predict_disembl` | `DisorderPredictor.PredictDisEmbl` | DisEMBL 1.4 hot loops and REM465 scores as run by MobiDB-lite (neural networks + Savitzky-Golay 8, clipped at 0) | `predict_disembl.md` |
 | `predict_mobidb_lite_consensus` | `DisorderPredictor.PredictMobiDbLiteConsensus` | MobiDB-lite long-disorder consensus: >= 5 of 8 predictors (DisEMBL hot loops and REM465, ESpritz-D/-N/-X, GlobPlot, IUPred long/short) agree, morpholo | `predict_mobidb_lite_consensus.md` |
+| `predict_disorder_metapredict` | `DisorderPredictor.PredictMetapredict` | metapredict V1 / V2 / V3 per-residue consensus-disorder score (bidirectional LSTM, caller's network file from the metapredict package), clipped to [0,1] | `predict_disorder_metapredict.md` |
 | `predict_espritz` | `DisorderPredictor.PredictEspritz` | ESpritz-D / -N / -X (BRNN 3.01 ensemble, caller's ESpritz files): per-residue score, MobiDB-lite threshold and states | `predict_espritz.md` |
+| `predict_disorder_domains` | `DisorderPredictor.PredictDisorderDomains` | metapredict domain decomposition of a per-residue score (or of the metapredict network score of a sequence) into IDRs and folded domains: Savitzky-Golay smoothing, threshold, gap closure, minimum IDR size, relaxed folded-gap re-evaluation | `predict_disorder_domains.md` |
+| `predict_plddt` | `DisorderPredictor.PredictPlddt` | metapredict predicted AlphaFold2 pLDDT (V1 / V2 network, caller's files): 0-100, 0-1 fraction or rescaled disorder score | `predict_plddt.md` |
+| `predict_foldindex` | `DisorderPredictor.PredictFoldIndex` | FoldIndex (Uversky charge-hydropathy) per-residue unfolded-region score, window 51; reproduces sherlocc.pl with sherloccRounding. | `predict_foldindex.md` |
+| `predict_isunstruct` | `DisorderPredictor.PredictIsUnstruct` | IsUnstruct 2.02 Ising-model probability that each residue is unstructured (pattern option all / hisTagOnly / none). | `predict_isunstruct.md` |
+| `predict_metapredict_all` | `DisorderPredictor.PredictMetapredictAll` | metapredict predict_all: disorder V1-V3 and pLDDT V1-V2 of one sequence from the caller's metapredict install (SEQERON_METAPREDICT_DATA). | `predict_metapredict_all.md` |
+| `percent_disorder` | `DisorderPredictor.PercentDisorder` | metapredict percent_disorder: percentage of disordered residues by threshold or by the IDRs of the domain decomposition. | `percent_disorder.md` |
+| `predict_disorder_metapredict_fasta` | `DisorderPredictor.PredictMetapredictFasta` | metapredict predict_disorder_fasta: per-residue disorder of every FASTA record (protfasta invalid-sequence handling). | `predict_disorder_metapredict_fasta.md` |
+| `predict_plddt_fasta` | `DisorderPredictor.PredictPlddtFasta` | metapredict predict_pLDDT_fasta: per-residue predicted pLDDT of every FASTA record (protfasta invalid-sequence handling). | `predict_plddt_fasta.md` |
 | `disorder_propensity` | `DisorderPredictor.GetDisorderPropensity` | TOP-IDP normalized propensity of a single amino-acid letter. | `disorder_propensity.md` |
 | `is_disorder_promoting` | `DisorderPredictor.IsDisorderPromoting` | Whether a single amino-acid letter is disorder-promoting. | `is_disorder_promoting.md` |
 | `predict_low_complexity_seg` | `DisorderPredictor.PredictLowComplexityRegions` | Protein SEG low-complexity (trigger/extension entropy thresholds) — from the disorder engine. | `predict_low_complexity_seg.md` |

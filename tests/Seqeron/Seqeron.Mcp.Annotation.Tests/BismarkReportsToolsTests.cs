@@ -123,6 +123,37 @@ public class BismarkReportsToolsTests
     }
 
     [Test]
+    public void CytosineReport_SplitByChromosome_AndGzip_ListTheScriptsFiles()
+    {
+        // two covered chromosomes, one without coverage; the script (Bismark v0.24.2) names x.chr<name>.CpG_report.txt[.gz], the whole-genome summary goes to the last file opened
+        BisulfiteChromosomeDto[] genome = [new("a", "aacgtcgcgaaa"), new("b", "ttcgaatt"), new("u", "gcgcgc")];
+        string[] coverage = ["a\t3\t3\t100.000000\t2\t0", "b\t3\t3\t0.000000\t0\t1"];
+        var plain = AnnotationTools.BismarkCytosineReport(genome, coverage);
+        Assert.That(plain.Files, Is.Null, "no layout option: only the text members");
+
+        var split = AnnotationTools.BismarkCytosineReport(genome, coverage, splitByChromosome: true, gzip: true);
+        Assert.Multiple(() =>
+        {
+            Assert.That(split.Files!.Select(f => f.Name), Is.EqualTo(new[]
+            {
+                "x.chra.cytosine_context_summary.txt", "x.chra.CpG_report.txt.gz", "x.chrb.cytosine_context_summary.txt", "x.chrb.CpG_report.txt.gz",
+                "x.chru.cytosine_context_summary.txt", "x.chru.CpG_report.txt.gz"
+            }));
+            Assert.That(split.Files!.Single(f => f.Name == "x.chra.CpG_report.txt.gz").Text, Does.StartWith("a\t3\t+\t2\t0\tCG\tCGT\n"));
+            Assert.That(split.Files!.Single(f => f.Name == "x.chra.cytosine_context_summary.txt").Text, Is.Empty, "all but the last summary file are empty");
+            Assert.That(split.Files!.Single(f => f.Name == "x.chru.cytosine_context_summary.txt").Text, Does.StartWith("upstream\t"));
+            var zipped = split.Files!.Single(f => f.Name == "x.chrb.CpG_report.txt.gz");
+            using var reader = new StreamReader(new System.IO.Compression.GZipStream(new MemoryStream(Convert.FromBase64String(zipped.GzipBase64!)), System.IO.Compression.CompressionMode.Decompress));
+            Assert.That(reader.ReadToEnd(), Is.EqualTo(zipped.Text));
+            Assert.That(split.Files!.Single(f => f.Name == "x.chra.cytosine_context_summary.txt").GzipBase64, Is.Null);
+        });
+        Assert.Throws<ArgumentException>(() => AnnotationTools.BismarkCytosineReport(genome, coverage, mergeCpG: true, splitByChromosome: true));
+
+        var drach = AnnotationTools.BismarkCytosineReport([new("c", "gcAACagcAACa")], ["c\t5\t5\t100.000000\t1\t0"], drach: true, splitByChromosome: true, outputName: "m");
+        Assert.That(drach.Files!.Select(f => f.Name), Is.EqualTo(new[] { "m.chrc_DRACH_report.txt", "m.chrc_DRACH.cov" }));
+    }
+
+    [Test]
     public void CytosineReport_NomeSeq_AndOptionErrors()
     {
         var chromosomes = new[] { new BisulfiteChromosomeDto("c", "ATCGGCATCGAGCAACGT") };

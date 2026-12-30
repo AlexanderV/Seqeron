@@ -12,7 +12,7 @@ public enum BlastLongWordRules
     Current,
 
     /// <summary>BLAST+ 2.12.0: only word sizes above 5 are compressed, so word size 5 indexes the ordinary BLOSUM62
-    /// neighbourhood words of 24 letters (B, Z, X and * included) scoring at least the threshold truncated to an integer;
+    /// neighbourhood words of all 28 NCBIstdaa letters (J, U, O, B, Z, X and * included) scoring at least the threshold truncated to an integer;
     /// without <c>-threshold</c> the program default holds (blastp 11, tblastn 13).</summary>
     BlastPlus212,
 }
@@ -22,7 +22,7 @@ public enum BlastLongWordRules
 /// least T against a query word (<c>s_CompressedAddWordHits</c> / <c>s_AddWordHits</c>, the same recursion) over either a
 /// compressed subject alphabet (<c>s_alphabet15</c>, <c>s_alphabet10</c> and the score matrix
 /// <c>s_BuildCompressedScoreMatrix</c>, <c>blast_stat.c</c>, scale 100 / 0.3176) or, for word size 5 of BLAST+ 2.12.0, the
-/// ordinary BLOSUM62 alphabet.
+/// ordinary NCBIstdaa alphabet.
 /// </summary>
 internal sealed class BlastCompressedWords
 {
@@ -94,7 +94,7 @@ internal sealed class BlastCompressedWords
 
     private static BlastCompressedWords Ordinary(int wordSize)
     {
-        int letters = ProteinAligner.Labels.Length;
+        int letters = BlastCompositionAdjustment.AlphabetSize;
         return new BlastCompressedWords(wordSize, letters, 1, BlastProteinExtension.Matrix,
             c => BlastProteinExtension.Codes(c), BlastProteinExtension.Codes);
     }

@@ -376,7 +376,8 @@ public class EpigeneticsAnalyzer_BisulfiteAlignmentOptions_Tests
     public void Phred64_QualityBelowTheOffset_Throws()
     {
         var read = new BisulfiteReadInput("r", "ACGTACGTACGTACGTACGTACGTACGT", new string('5', 28));
-        Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.AlignBisulfiteReads(Genome(), [read],
+        // R5-A9.2: the conversion is QualityScoreAnalyzer.ConvertEncoding, whose ArgumentOutOfRangeException (an ArgumentException) is what surfaces.
+        Assert.Throws<ArgumentOutOfRangeException>(() => EpigeneticsAnalyzer.AlignBisulfiteReads(Genome(), [read],
             new BisulfiteAlignmentOptions { QualityEncoding = EpigeneticsAnalyzer.BisulfiteQualityEncoding.Phred64 }));
     }
 

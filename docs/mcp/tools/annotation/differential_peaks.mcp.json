@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CallDifferentialPeaks",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L626",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L627",
   "description": "macs3 bdgdiff: differential regions between two conditions from the treatment pileup and control lambda bedGraphs of callpeak -B (not --SPMR). Per segment three log10 likelihood ratios on (value + 0.01) * depth factor (float32; the larger library is scaled down): treatment1 vs control1, treatment2 vs control2, treatment1 vs treatment2; condition-1 / condition-2 / common regions at cutoff, merged at maxGap and kept at minLength. MACS3 pairs each flagged row with the interval of the preceding segment (also in MACS2); that behaviour is reproduced. Verified against macs3 3.1.0 on 12 runs (regions and scores to the printed %.6g).",
   "inputSchema": {
     "type": "object",

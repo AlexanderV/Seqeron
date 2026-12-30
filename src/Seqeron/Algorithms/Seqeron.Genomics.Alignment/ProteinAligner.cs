@@ -92,6 +92,28 @@ public static class ProteinAligner
     {
         ArgumentNullException.ThrowIfNull(query);
         ArgumentNullException.ThrowIfNull(subject);
+        var q = new byte[query.Length];
+        var s = new byte[subject.Length];
+        for (int i = 0; i < q.Length; i++) q[i] = (byte)Code(query[i]);
+        for (int j = 0; j < s.Length; j++) s[j] = (byte)Code(subject[j]);
+        return LocalAlignAffine(query, subject, q, s, Matrix, gapOpen, gapExtend);
+    }
+
+    private static readonly int[,] Matrix = Widen(Blosum62);
+
+    private static int[,] Widen(sbyte[,] table)
+    {
+        var r = new int[table.GetLength(0), table.GetLength(1)];
+        for (int i = 0; i < r.GetLength(0); i++)
+            for (int j = 0; j < r.GetLength(1); j++)
+                r[i, j] = table[i, j];
+        return r;
+    }
+
+    // The aligner over residue codes q / s of the given substitution matrix (also used with the BLAST+ table).
+    internal static ProteinAlignment LocalAlignAffine(string query, string subject, byte[] q, byte[] s, int[,] matrix,
+        int gapOpen = DefaultGapOpen, int gapExtend = DefaultGapExtend, Func<byte, byte, bool>? isPositive = null)
+    {
         if (gapOpen < 0) throw new ArgumentOutOfRangeException(nameof(gapOpen), gapOpen, "Gap costs are non-negative.");
         if (gapExtend < 0) throw new ArgumentOutOfRangeException(nameof(gapExtend), gapExtend, "Gap costs are non-negative.");
 
@@ -106,11 +128,6 @@ public static class ProteinAligner
         var f = new int[(m + 1) * w]; // gap in the subject (consumes query)
         Array.Fill(e, NegInf);
         Array.Fill(f, NegInf);
-        var q = new int[m];
-        var s = new int[n];
-        for (int i = 0; i < m; i++) q[i] = Code(query[i]);
-        for (int j = 0; j < n; j++) s[j] = Code(subject[j]);
-
         int best = 0, bi = -1, bj = -1;
         for (int i = 1; i <= m; i++)
         {
@@ -119,7 +136,7 @@ public static class ProteinAligner
                 int ij = i * w + j;
                 e[ij] = Math.Max(h[ij - 1] - gapOpen - gapExtend, e[ij - 1] - gapExtend);
                 f[ij] = Math.Max(h[ij - w] - gapOpen - gapExtend, f[ij - w] - gapExtend);
-                int v = Math.Max(0, h[ij - w - 1] + Blosum62[q[i - 1], s[j - 1]]);
+                int v = Math.Max(0, h[ij - w - 1] + matrix[q[i - 1], s[j - 1]]);
                 v = Math.Max(v, Math.Max(e[ij], f[ij]));
                 h[ij] = v;
                 if (v > best) { best = v; bi = i; bj = j; }
@@ -139,12 +156,12 @@ public static class ProteinAligner
             {
                 int v = h[ij];
                 if (v == 0) break;
-                int diag = h[ij - w - 1] + Blosum62[q[ci - 1], s[cj - 1]];
+                int diag = h[ij - w - 1] + matrix[q[ci - 1], s[cj - 1]];
                 if (v == diag)
                 {
                     columns++;
                     if (SequenceCase.ToUpperAscii(query[ci - 1]) == SequenceCase.ToUpperAscii(subject[cj - 1])) identities++;
-                    if (Blosum62[q[ci - 1], s[cj - 1]] > 0) positives++;
+                    if (isPositive?.Invoke(q[ci - 1], s[cj - 1]) ?? matrix[q[ci - 1], s[cj - 1]] > 0) positives++;
                     qStart = ci - 1; sStart = cj - 1;
                     ci--; cj--;
                 }

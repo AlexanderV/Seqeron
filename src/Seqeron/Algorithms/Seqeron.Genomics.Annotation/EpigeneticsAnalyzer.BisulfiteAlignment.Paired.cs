@@ -259,15 +259,8 @@ public static partial class EpigeneticsAnalyzer
         if (qualities is null || encoding == BisulfiteQualityEncoding.Phred33)
             return qualities;
         // --phred64-quals: Bowtie 2 converts the qualities to Phred+33 when it parses the read, so the converted string is what seeds its random stream and what Bismark writes.
-        var chars = new char[qualities.Length];
-        for (int i = 0; i < chars.Length; i++)
-        {
-            int phred = qualities[i] - 64;
-            if (phred < 0)
-                throw new ArgumentException($"Quality character '{qualities[i]}' is below '@': not a Phred+64 quality.", nameof(qualities));
-            chars[i] = (char)(phred + 33);
-        }
-        return new string(chars);
+        // Canonical re-offset (Phred score invariant); a character outside Phred+64 (below '@') throws ArgumentOutOfRangeException.
+        return Seqeron.Genomics.IO.QualityScoreAnalyzer.ConvertEncoding(qualities, Seqeron.Genomics.IO.QualityEncoding.Phred64, Seqeron.Genomics.IO.QualityEncoding.Phred33);
     }
 
     // check_results_paired_end (v0.24.2): the instances arrive in the script's visiting order 0, 3, 1, 2; "alignments" is keyed by chromosome and mate positions.

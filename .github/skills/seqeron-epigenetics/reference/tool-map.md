@@ -30,6 +30,8 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 | Tool | Method ID | Purpose | Doc |
 |---|---|---|---|
 | `find_dmrs` | `EpigeneticsAnalyzer.FindDMRs` | methylKit tiling (Akalin 2012): fixed `windowSize` windows with ≥ `minCpGCount` CpGs and `|mean(s2−s1)| > minDifference` (strict); two-sided Fisher p on pooled counts; `Hypermethylated` (s2>s1) / `Hypomethylated`. Defaults 1000 / 0.25 / 3. **`sample1`=control, `sample2`=treatment.** | `find_dmrs.md` |
+| `filter_methylation_by_coverage` | `EpigeneticsAnalyzer.FilterByCoverage` | methylKit filterByCoverage for one sample: keep sites with coverage >= `loCount` and < `hiCount`; `loPerc` / `hiPerc` (R quantile type 7) override the counts. | `filter_methylation_by_coverage.md` |
+| `normalize_methylation_coverage` | `EpigeneticsAnalyzer.NormalizeCoverage` | methylKit normalizeCoverage: scale each sample's coverage by max(median or mean)/own (R round-half-to-even on methylated and unmethylated counts separately). | `normalize_methylation_coverage.md` |
 | `predict_imprinted_genes` | `EpigeneticsAnalyzer.PredictImprintedGenes` | Report a gene when `|maternal−paternal| ≥ minDifference` (default 0.4); `parentalOrigin` Maternal/Paternal, `imprintingScore` = `|diff|/(mat+pat+0.01)` capped 1, `hasDMR` when `|diff|>0.5`. | `predict_imprinted_genes.md` |
 
 ## Epigenetic age
@@ -91,6 +93,7 @@ This skill is **not** in `domain-map.json`, so it has **no** generated `_generat
 |---|---|---|---|
 | `predict_chromatin_state` | `EpigeneticsAnalyzer.PredictChromatinState` | ChromHMM-style (Ernst & Kellis 2012) over six marks binarised at 0.5, priority: BivalentPromoter → BivalentEnhancer → ActivePromoter → Active/WeakEnhancer → Transcribed → Repressed → Heterochromatin → LowSignal. Signals **0..1** or throws. | `predict_chromatin_state.md` |
 | `learn_chromatin_model` | `EpigeneticsAnalyzer.LearnChromHmmModel` | ChromHMM LearnModel (Baum-Welch) on binarized mark matrices; jar defaults. | `learn_chromatin_model.md` |
+| `load_chromatin_binary_files` | `EpigeneticsAnalyzer.LoadChromHmmBinaryData` | Directory-walk of ChromHMM LearnModel input (`_binary` files, hidden skipped, `.gz` aware); gives the sequences for `learn_chromatin_model`. | `load_chromatin_binary_files.md` |
 | `reorder_chromatin_model` | `EpigeneticsAnalyzer.ChromHmmModel.ReorderStates` | ChromHMM Reorder. | `reorder_chromatin_model.md` |
 | `compare_chromatin_models` | `EpigeneticsAnalyzer.CompareModels` | ChromHMM CompareModels (best emission correlation per state). | `compare_chromatin_models.md` |
 | `chromatin_overlap_enrichment` | `EpigeneticsAnalyzer.OverlapEnrichment` | ChromHMM OverlapEnrichment of a segmentation for annotations. | `chromatin_overlap_enrichment.md` |

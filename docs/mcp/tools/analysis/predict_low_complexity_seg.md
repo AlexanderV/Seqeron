@@ -19,13 +19,14 @@ Finds **low-complexity protein regions** with the SEG algorithm (Wootton & Feder
 Shannon entropy <= K1 trigger, the raw segment extends over windows with entropy <= K2, is
 trimmed to the sub-segment of minimal compositional probability P0 (at most 100 residues),
 the left remainder is searched again and overlapping segments are merged (adjacent ones stay
-separate). Each segment is labelled by its dominant residue(s) (e.g. `Q-rich`; a repository
-extension). Coordinates are 0-based inclusive; residues other than the 20 amino acids keep
+separate). Each segment carries its `complexity`: the Shannon entropy (bits/residue) of the whole segment, the
+`complexity=` value of the `seg -l` header (the earlier unsourced "X-rich" dominant-residue label was removed, audit R5-A3;
+checked against the compiled `seg` on 12 sequences / 30 segments). Coordinates are 0-based inclusive; residues other than the 20 amino acids keep
 their position and do not enter the composition. The tool calls the `SegOptions` overload
 `DisorderPredictor.PredictLowComplexityRegions(sequence, options, minLength)` with `SegOptions.NcbiSeg` (maxTrim 100, no limit on
 non-standard residues) plus the parameters above. `find_protein_low_complexity_regions` runs the same SEG algorithm
 (`BlastSeg.FindSegments`) with the BLAST+ `segmasker` defaults (maxTrim 50, at most 2 non-standard residues) and a
-`compatibility` switch, and reports each region's entropy instead of a residue label: one algorithm, two entry points.
+`compatibility` switch, and reports the same per-region entropy: one algorithm, two entry points.
 
 ## Core Documentation Reference
 
@@ -48,14 +49,14 @@ non-standard residues) plus the parameters above. `find_protein_low_complexity_r
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `items` | array | `{ start, end, type }` |
+| `items` | array | `{ start, end, complexity }`: 0-based inclusive span and Shannon entropy (bits/residue) of the segment |
 
 ## Errors
 
 | Code | Message |
 |------|---------|
 | 1001 | Sequence cannot be null or empty |
-| — | `triggerWindow` below 1, `maxTrim` or `minHighComplexityLength` below 0 are rejected (out of range) |
+| — | `triggerWindow` below 1, `maxTrim` or `minHighComplexityLength` below 0 are rejected (out of range); `triggerThreshold` / `extensionThreshold` NaN or infinite are rejected (`ArgumentOutOfRangeException`) |
 
 ## Examples
 
@@ -74,7 +75,7 @@ non-standard residues) plus the parameters above. `find_protein_low_complexity_r
 
 **Response:**
 ```json
-{ "items": [ { "start": 0, "end": 25, "type": "Q-rich" } ] }
+{ "items": [ { "start": 0, "end": 25, "complexity": 0 } ] }
 ```
 
 ### Example 2: High complexity
@@ -109,7 +110,7 @@ Two homopolymer runs around a 60-residue diverse spacer:
 
 **Response:**
 ```json
-{ "items": [ { "start": 0, "end": 19, "type": "Q-rich" }, { "start": 80, "end": 99, "type": "A-rich" } ] }
+{ "items": [ { "start": 0, "end": 19, "complexity": 0 }, { "start": 80, "end": 99, "complexity": 0 } ] }
 ```
 
 ### Example 4: `seg -m` (merge short high-complexity segments)
@@ -126,7 +127,7 @@ The construct of Example 3 with `minHighComplexityLength` 61 (the 60-residue spa
 
 **Response:**
 ```json
-{ "items": [ { "start": 0, "end": 99, "type": "Q-rich" } ] }
+{ "items": [ { "start": 0, "end": 99, "complexity": 3.7071379395990744 } ] }
 ```
 
 ## Performance

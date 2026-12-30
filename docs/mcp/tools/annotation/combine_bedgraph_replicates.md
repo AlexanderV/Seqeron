@@ -18,7 +18,7 @@ Ports `macs3 cmbreps` (`cmbreps_cmd.py`, `bedGraphTrackI.overlie`): the replicat
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.MacsCommands.cs#L507](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L507)
+- Source: [EpigeneticsAnalyzer.MacsCommands.cs#L508](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MacsCommands.cs#L508)
 
 ## Input Schema
 

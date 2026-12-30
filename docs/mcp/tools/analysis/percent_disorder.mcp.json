@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "percent_disorder",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PercentDisorder",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.Metapredict.Batch.cs#L97",
+  "description": "metapredict percent_disorder: the percentage of residues that are disordered (0-100, rounded to 3 decimals), either the fraction with a (4-decimal rounded) score at or above the threshold (mode 'threshold', default) or the fraction inside the IDRs of the domain decomposition (mode 'disorder_domains'). Default threshold: the network's own (V1 0.42, V2/V3 0.5). Needs the caller's network file (the weights are not bundled).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Protein sequence of the 20 standard amino acids (case-insensitive)."
+      },
+      "version": {
+        "type": "string",
+        "description": "Network generation: V1, V2 or V3 (default).",
+        "default": "V3"
+      },
+      "networkPath": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Server-side path to the network file or directory; default: environment variable SEQERON_METAPREDICT_DATA."
+      },
+      "disorderThreshold": {
+        "type": [
+          "number",
+          "null"
+        ],
+        "description": "Disorder threshold in [0,1]; default: the network's own."
+      },
+      "mode": {
+        "type": "string",
+        "description": "'threshold' (default) or 'disorder_domains'.",
+        "default": "threshold"
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "percent": {
+        "type": "number"
+      },
+      "threshold": {
+        "type": "number"
+      },
+      "mode": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "percent",
+      "threshold",
+      "mode"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Unknown metapredict version: use V1, V2 or V3"
+    },
+    {
+      "code": 1001,
+      "message": "Unknown mode: use 'threshold' or 'disorder_domains'"
+    },
+    {
+      "code": 1001,
+      "message": "The disorder threshold must lie in [0, 1]"
+    },
+    {
+      "code": 1001,
+      "message": "metapredict network is third-party licensed and not bundled: give networkPath or set SEQERON_METAPREDICT_DATA"
+    },
+    {
+      "code": 1001,
+      "message": "Invalid amino acid detected"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Four residues (synthetic V1 network), threshold 0.3",
+      "input": {
+        "sequence": "GSAK",
+        "version": "V1",
+        "networkPath": "/opt/metapredict/networks",
+        "disorderThreshold": 0.3
+      },
+      "output": {
+        "percent": 25,
+        "threshold": 0.3,
+        "mode": "threshold"
+      }
+    }
+  ]
+}

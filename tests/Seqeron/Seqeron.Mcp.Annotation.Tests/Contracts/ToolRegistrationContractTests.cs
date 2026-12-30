@@ -157,6 +157,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "prune_chromatin_states",
         "eval_chromatin_subset",
         "learn_chromatin_model",
+        "load_chromatin_binary_files",
         "reorder_chromatin_model",
         "compare_chromatin_models",
         "chromatin_overlap_enrichment",

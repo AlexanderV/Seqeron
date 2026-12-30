@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.DeduplicateBismark",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L170",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L82",
   "description": "Bismark deduplicate_bismark -s/-p: remove duplicate bisulfite alignments, keeping the first of every group. Single-end key = Bismark strand + chromosome + start (OT, CTOB) or end (CTOT, OB; start-1 plus the M, D and N lengths of the CIGAR); paired-end key = strand + chromosome + start of mate 1 / end of mate 2 (OT, CTOB) or end of mate 1 / start of mate 2 (CTOT, OB). barcode = true appends the :BARCODE at the end of the read name (--barcode). Give either reads (single-end) or pairs (paired-end), in SAM-file order, with 1-based SAM POS. Returns the kept flag per alignment, the counts and the script's report text.",
   "inputSchema": {
     "type": "object",
