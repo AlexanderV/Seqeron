@@ -186,4 +186,4 @@ Oracle: installed `/usr/bin/windowmasker` (BLAST+ 2.12.0); source read as text: 
 - 31 bits with 2 collision bits (`-smem 8200`, `k=31 roff=0 bc=2 M=2`, 9126805704 bytes): the tool writes the file and `-ustat` fails with "shift must be in [1, 32 - hash_key_size]"; the library reader rejects it under the same rule.
 - Not run: converting a 31-bit input back to a 31-bit optimised file, which holds two 8 GiB tables (16 GiB) in one process.
 - Memory: the writer now shrinks the first table when the key length drops, instead of allocating a second one (8 + 4 GiB).
-- Tests: `OffsetPlusKeyOf32Bits_SmallSmem_MatchesWindowMasker` (real-tool SHA-256, 589 units written / 588 read back) and `[Explicit] OffsetPlusKeyOf32Bits_DefaultSmem_MatchesWindowMasker`.
+- Tests: `OffsetPlusKeyOf32Bits_SmallSmem_MatchesWindowMasker` (real-tool SHA-256, 89 units written, 88 read back) and `[Explicit] OffsetPlusKeyOf32Bits_DefaultSmem_MatchesWindowMasker`.

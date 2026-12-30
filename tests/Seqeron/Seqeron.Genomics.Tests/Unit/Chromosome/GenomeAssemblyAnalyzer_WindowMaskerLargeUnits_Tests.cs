@@ -129,9 +129,9 @@ public class GenomeAssemblyAnalyzer_WindowMaskerLargeUnits_Tests
         var read = ReadWindowMaskerCounts(file);
         Assert.Multiple(() =>
         {
-            Assert.That(counts.UnitCount, Is.EqualTo(589));
-            // The values table keeps 7 bits of the secondary key: -convert of the real tool writes 588 units.
-            Assert.That(read.UnitCount, Is.EqualTo(588));
+            Assert.That(counts.UnitCount, Is.EqualTo(89));
+            // The values table keeps 7 bits of the secondary key: -convert of the real tool writes 88 of the 89 units.
+            Assert.That(read.UnitCount, Is.EqualTo(88));
             Assert.That(read.Entries(), Is.SubsetOf(counts.Entries()));
             Assert.That(FindRepetitiveRegions(corpus, counts: read).Select(h => $"{h.SequenceId}:{h.Start}-{h.End}"),
                 Is.EqualTo(new[] { "s0:600-899" }), "-ustat");
@@ -147,7 +147,7 @@ public class GenomeAssemblyAnalyzer_WindowMaskerLargeUnits_Tests
         Assert.Multiple(() =>
         {
             Assert.That(ShaOfFile(counts, OAscii, 512), Is.EqualTo("366340f51ee3c84ed088007707b264cbd9970822e4f35cc5792248c771788437"));
-            Assert.That(ShaOfFile(counts, OBinary, 512), Is.Not.Empty);
+            Assert.That(ShaOfFile(counts, OBinary, 512), Is.EqualTo("a2143acb32558646d378fee268e24bc87774b8029d047e8fbad87b1111763caf"));
         });
     }
 
