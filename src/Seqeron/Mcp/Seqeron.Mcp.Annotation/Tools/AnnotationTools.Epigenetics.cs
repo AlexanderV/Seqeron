@@ -115,13 +115,14 @@ public partial class AnnotationTools
 
     /// <summary>biolearn hybrid_impute for a sample matrix.</summary>
     [McpServerTool(Name = "hybrid_impute_clock_matrix", Title = "Epigenetics — Hybrid Impute Clock Matrix", ReadOnly = true)]
-    [Description("Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (present, not NaN) in at least threshold of the samples takes the cohort mean where missing; every other clock CpG takes the reference mean in all samples (default: Sesame 450K medians). Returns one complete map per sample over the clock's CpGs; feed it to epigenetic_age.")]
+    [Description("Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (present, not NaN) in at least threshold of the samples takes the cohort mean where missing; every other clock CpG takes the reference mean in all samples (default: Sesame 450K medians; referenceSet 'sesame_epic' = Sesame EPIC medians). Returns one complete map per sample over the clock's CpGs; feed it to epigenetic_age.")]
     public static HybridImputeClockMatrixResult HybridImputeClockMatrix(
         [Description("One CpG ID → β map per sample")] IReadOnlyList<Dictionary<string, double>> samples,
         [Description("Clock whose CpGs are completed: 'horvath2013', 'skin_blood', 'phenoage' or 'custom' (requiredCpGs)")] string model = "horvath2013",
         [Description("CpG IDs to complete (model 'custom' only)")] string[]? requiredCpGs = null,
-        [Description("Reference mean β per CpG; default: Sesame 450K medians of the embedded clocks")] Dictionary<string, double>? referenceMeans = null,
-        [Description("Minimum observed fraction (0, 1] to use the cohort mean (biolearn default 0.8)")] double threshold = 0.8)
+        [Description("Reference mean β per CpG (overrides referenceSet)")] Dictionary<string, double>? referenceMeans = null,
+        [Description("Minimum observed fraction (0, 1] to use the cohort mean (biolearn default 0.8)")] double threshold = 0.8,
+        [Description("Built-in reference when referenceMeans is absent: 'sesame450k' (default, as biolearn) or 'sesame_epic' (Sesame EPIC blood medians)")] string referenceSet = "sesame450k")
     {
         ArgumentNullException.ThrowIfNull(samples);
         if (samples.Any(s => s is null))
@@ -139,7 +140,11 @@ public partial class AnnotationTools
             _ => requiredCpGs!
         };
         return new HybridImputeClockMatrixResult(EpigeneticsAnalyzer.HybridImputeClockMatrix(
-            samples, referenceMeans ?? EpigeneticsAnalyzer.Sesame450kClockMedians, required, threshold));
+            samples,
+            referenceMeans ?? ParseDmrChoice(referenceSet, nameof(referenceSet),
+                ("sesame450k", EpigeneticsAnalyzer.GetClockReferenceMedians(EpigeneticsAnalyzer.ClockReferencePlatform.Hm450)),
+                ("sesame_epic", EpigeneticsAnalyzer.GetClockReferenceMedians(EpigeneticsAnalyzer.ClockReferencePlatform.Epic))),
+            required, threshold));
     }
 
     /// <summary>Horvath BMIQcalibration against a caller gold standard.</summary>

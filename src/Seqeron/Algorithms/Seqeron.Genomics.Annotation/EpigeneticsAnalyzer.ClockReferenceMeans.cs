@@ -3,7 +3,8 @@
 //   HM450.imputationDefault (ExperimentHub EH8067, Zhou Lab; 2,000 blood samples per probe) — the default imputation reference of every biolearn
 //   clock without an explicit override (model_gallery.py: global_default = "sesame_450k", hybrid_impute,
 //   threshold 0.8). Only the 1,119 CpGs of the three embedded clocks are bundled; provenance, sha256 and licence in
-//   Data/sesame_450k_clock_medians.LICENSE.md. Upstream pipeline: SeSAMe, Zhou W et al. (2018) NAR 46(20):e123.
+//   Data/sesame_450k_clock_medians.LICENSE.md. The EPIC sibling (EPIC.imputationDefault, same sesameData v1.17.1, 1,100 of the
+//   1,119 CpGs) is Data/sesame_epic_clock_medians.csv (Data/sesame_epic_clock_medians.LICENSE.md). Upstream pipeline: SeSAMe, Zhou W et al. (2018) NAR 46(20):e123.
 
 using System.Globalization;
 
@@ -14,8 +15,47 @@ public static partial class EpigeneticsAnalyzer
     private const string Sesame450kClockMediansResourceName =
         "Seqeron.Genomics.Annotation.Data.sesame_450k_clock_medians.csv";
 
+    private const string SesameEpicClockMediansResourceName =
+        "Seqeron.Genomics.Annotation.Data.sesame_epic_clock_medians.csv";
+
     private static readonly Lazy<IReadOnlyDictionary<string, double>> Sesame450kClockMediansTable =
-        new(LoadSesame450kClockMedians);
+        new(() => LoadClockMedians(Sesame450kClockMediansResourceName));
+
+    private static readonly Lazy<IReadOnlyDictionary<string, double>> SesameEpicClockMediansTable =
+        new(() => LoadClockMedians(SesameEpicClockMediansResourceName));
+
+    private static readonly Lazy<IReadOnlyDictionary<string, double>> SesameEpicCompletedClockMediansTable =
+        new(() =>
+        {
+            var table = new Dictionary<string, double>(Sesame450kClockMediansTable.Value, StringComparer.Ordinal);
+            foreach (var (cpg, median) in SesameEpicClockMediansTable.Value)
+                table[cpg] = median;
+            return table;
+        });
+
+    /// <summary>Array platform of the sample whose missing clock CpGs are imputed with a Sesame reference vector.</summary>
+    public enum ClockReferencePlatform
+    {
+        /// <summary>Illumina HumanMethylation450 — <see cref="Sesame450kClockMedians"/> (biolearn's default).</summary>
+        Hm450 = 0,
+
+        /// <summary>Illumina MethylationEPIC — <see cref="SesameEpicClockMedians"/> (EPIC.imputationDefault).</summary>
+        Epic = 1,
+    }
+
+    /// <summary>
+    /// The clock imputation reference vector for an array platform: <see cref="Sesame450kClockMedians"/> for
+    /// <see cref="ClockReferencePlatform.Hm450"/>; for <see cref="ClockReferencePlatform.Epic"/> the
+    /// <see cref="SesameEpicClockMedians"/> (1,100 CpGs) completed with the 450K median for the 19 clock CpGs that
+    /// are only on the 450K array (so all 1,119 clock CpGs are covered; an EPIC sample cannot measure those 19 anyway).
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="platform"/> is not a defined value.</exception>
+    public static IReadOnlyDictionary<string, double> GetClockReferenceMedians(ClockReferencePlatform platform) => platform switch
+    {
+        ClockReferencePlatform.Hm450 => Sesame450kClockMediansTable.Value,
+        ClockReferencePlatform.Epic => SesameEpicCompletedClockMediansTable.Value,
+        _ => throw new ArgumentOutOfRangeException(nameof(platform), platform, "Unknown reference platform.")
+    };
 
     /// <summary>
     /// Sesame 450K per-probe β medians for the CpGs of the three embedded clocks (Horvath 2013 multi-tissue,
@@ -36,16 +76,28 @@ public static partial class EpigeneticsAnalyzer
     /// sd</c> over cnt = 2000 blood arrays, Artistic-2.0) rounded to 3 decimals: 486,425 of 486,425 non-NaN rows
     /// equal (the two <c>ctl_*</c> rows are NaN in both). They are therefore peripheral-blood medians on the 450K
     /// platform; the sibling EPIC table (same sampling, 866,553 probes) differs on the clock CpGs by 0.020 on
-    /// average (max 0.357), so pass it as <c>referenceMeans</c> for EPIC data if that matters.
+    /// average (max 0.357), so for EPIC data use <see cref="SesameEpicClockMedians"/> /
+    /// <see cref="GetClockReferenceMedians"/> (<see cref="ClockReferencePlatform.Epic"/>).
     /// </remarks>
     public static IReadOnlyDictionary<string, double> Sesame450kClockMedians => Sesame450kClockMediansTable.Value;
 
-    private static IReadOnlyDictionary<string, double> LoadSesame450kClockMedians()
+    /// <summary>
+    /// Sesame EPIC per-probe peripheral-blood β medians (<c>Blood$median</c> of sesameData v1.17.1
+    /// <c>EPIC.imputationDefault</c>, rounded to 3 decimals as the 450K file) for the 1,100 CpGs of the three embedded
+    /// clocks that are on the EPIC array (19 of the 1,119 are 450K-only and absent here; see
+    /// <see cref="GetClockReferenceMedians"/> for the completed vector). Provenance, sha256 and licence in
+    /// <c>Data/sesame_epic_clock_medians.LICENSE.md</c>. Use it as <c>referenceMeans</c> (or via the
+    /// <see cref="ClockReferencePlatform.Epic"/> option) for EPIC-array samples; it differs from
+    /// <see cref="Sesame450kClockMedians"/> by 0.020 on average (max 0.357) over the shared CpGs.
+    /// </summary>
+    public static IReadOnlyDictionary<string, double> SesameEpicClockMedians => SesameEpicClockMediansTable.Value;
+
+    private static IReadOnlyDictionary<string, double> LoadClockMedians(string resourceName)
     {
         using Stream stream = typeof(EpigeneticsAnalyzer).Assembly
-            .GetManifestResourceStream(Sesame450kClockMediansResourceName)
+            .GetManifestResourceStream(resourceName)
             ?? throw new InvalidOperationException(
-                $"Embedded resource '{Sesame450kClockMediansResourceName}' was not found.");
+                $"Embedded resource '{resourceName}' was not found.");
 
         var table = new Dictionary<string, double>(1200, StringComparer.Ordinal);
         using var reader = new StreamReader(stream);

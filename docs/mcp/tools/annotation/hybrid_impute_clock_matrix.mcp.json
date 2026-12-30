@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.HybridImputeClockMatrix",
   "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ClockReferenceMeans.cs#L84",
-  "description": "Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (present, not NaN) in at least threshold of the samples takes the cohort mean where missing; every other clock CpG takes the reference mean in all samples (default: Sesame 450K medians). Returns one complete map per sample over the clock's CpGs; feed it to epigenetic_age.",
+  "description": "Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (present, not NaN) in at least threshold of the samples takes the cohort mean where missing; every other clock CpG takes the reference mean in all samples (default: Sesame 450K medians; referenceSet 'sesame_epic' = Sesame EPIC medians). Returns one complete map per sample over the clock's CpGs; feed it to epigenetic_age.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -40,7 +40,7 @@
         "default": null
       },
       "referenceMeans": {
-        "description": "Reference mean β per CpG; default: Sesame 450K medians of the embedded clocks",
+        "description": "Reference mean β per CpG (overrides referenceSet)",
         "type": [
           "object",
           "null"
@@ -54,6 +54,11 @@
         "description": "Minimum observed fraction (0, 1] to use the cohort mean (biolearn default 0.8)",
         "type": "number",
         "default": 0.8
+      },
+      "referenceSet": {
+        "description": "Built-in reference when referenceMeans is absent: 'sesame450k' (default, as biolearn) or 'sesame_epic' (Sesame EPIC blood medians)",
+        "type": "string",
+        "default": "sesame450k"
       }
     },
     "required": [

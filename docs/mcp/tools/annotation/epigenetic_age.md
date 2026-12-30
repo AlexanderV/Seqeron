@@ -14,7 +14,7 @@ Estimate epigenetic age (Horvath-clock-style) from methylation at clock CpGs.
 
 ## Description
 
-Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the other two: Sesame 450K medians as in biolearn).
+Estimate DNA-methylation age from β-values at clock CpGs. model 'custom' (default): caller table, anti.trafo(intercept + Σ coef·β) (Horvath inverse calibration), missing CpGs skipped; 'custom_linear': the same without the transform (PhenoAge style). Embedded published clocks: 'horvath2013' (353 CpG multi-tissue), 'skin_blood' (Horvath 2018, 391 CpG), 'phenoage' (Levine 2018 DNAm PhenoAge, 513 CpG); for them missing (absent or NaN) CpGs are imputed by default (Horvath 2013: its gold standard; the other two: Sesame 450K medians as in biolearn; referenceSet 'sesame_epic' selects the Sesame EPIC medians for EPIC-array data).
 
 The Horvath inverse calibration (`adult.age = 20`) is
 
@@ -47,7 +47,7 @@ an error; other probes are ignored) and each sample is beta-mixture quantile cal
 | `model` | string | No | 'custom' (default), 'custom_linear', 'horvath2013', 'skin_blood' or 'phenoage' |
 | `missingCpGHandling` | string or null | No | Missing clock CpGs: 'ImputeReferenceMeans', 'Throw' or 'Skip' (= β 0, not a published procedure); default 'Skip' for custom models, 'ImputeReferenceMeans' for embedded clocks |
 | `referenceMeans` | object or null | No | Reference mean β per CpG for imputation (overrides referenceSet) |
-| `referenceSet` | string | No | Built-in imputation reference: 'clock' (default: the clock's own default) or 'sesame450k' (Sesame 450K medians, as biolearn) |
+| `referenceSet` | string | No | Built-in imputation reference: 'clock' (default: the clock's own default), 'sesame450k' (Sesame 450K medians, as biolearn) or 'sesame_epic' (Sesame EPIC blood medians, for EPIC-array data) |
 
 ## Output Schema
 

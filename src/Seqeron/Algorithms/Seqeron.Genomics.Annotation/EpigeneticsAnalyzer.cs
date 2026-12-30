@@ -1742,20 +1742,22 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
     /// <param name="missingHandling">Treatment of missing clock CpGs (default: impute reference means).</param>
     /// <param name="referenceMeans">Reference mean β per CpG for imputation; default (null) = <see cref="Sesame450kClockMedians"/>.</param>
+    /// <param name="referencePlatform">Array platform selecting the default reference when <paramref name="referenceMeans"/> is null: 450K (default, as biolearn) or EPIC (<see cref="GetClockReferenceMedians"/>).</param>
     /// <returns>Estimated DNAm age in years from the built-in Horvath skin &amp; blood clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
     /// <exception cref="ArgumentException">A clock CpG is missing and cannot be imputed.</exception>
     public static double CalculateSkinBloodAge(
         IReadOnlyDictionary<string, double> methylationAtClockCpGs,
         ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.ImputeReferenceMeans,
-        IReadOnlyDictionary<string, double>? referenceMeans = null)
+        IReadOnlyDictionary<string, double>? referenceMeans = null,
+        ClockReferencePlatform referencePlatform = ClockReferencePlatform.Hm450)
     {
         return CalculateEpigeneticAge(
             methylationAtClockCpGs,
             HorvathSkinBloodCoefficientsTable,
             HorvathSkinBloodIntercept,
             missingHandling,
-            referenceMeans ?? Sesame450kClockMediansTable.Value);
+            referenceMeans ?? GetClockReferenceMedians(referencePlatform));
     }
 
     /// <summary>
@@ -1779,20 +1781,22 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="methylationAtClockCpGs">Methylation β-values keyed by CpG identifier (0..1).</param>
     /// <param name="missingHandling">Treatment of missing clock CpGs (default: impute reference means).</param>
     /// <param name="referenceMeans">Reference mean β per CpG for imputation; default (null) = <see cref="Sesame450kClockMedians"/>.</param>
+    /// <param name="referencePlatform">Array platform selecting the default reference when <paramref name="referenceMeans"/> is null: 450K (default, as biolearn) or EPIC (<see cref="GetClockReferenceMedians"/>).</param>
     /// <returns>Estimated DNAm PhenoAge in years from the built-in Levine PhenoAge clock.</returns>
     /// <exception cref="ArgumentNullException"><paramref name="methylationAtClockCpGs"/> is null.</exception>
     /// <exception cref="ArgumentException">A clock CpG is missing and cannot be imputed.</exception>
     public static double CalculatePhenoAge(
         IReadOnlyDictionary<string, double> methylationAtClockCpGs,
         ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.ImputeReferenceMeans,
-        IReadOnlyDictionary<string, double>? referenceMeans = null)
+        IReadOnlyDictionary<string, double>? referenceMeans = null,
+        ClockReferencePlatform referencePlatform = ClockReferencePlatform.Hm450)
     {
         return CalculatePhenoAge(
             methylationAtClockCpGs,
             PhenoAgeCoefficientsTable,
             PhenoAgeIntercept,
             missingHandling,
-            referenceMeans ?? Sesame450kClockMediansTable.Value);
+            referenceMeans ?? GetClockReferenceMedians(referencePlatform));
     }
 
     /// <summary>
