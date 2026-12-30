@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.GenerateCytosineReport",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L172",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L174",
   "description": "Bismark coverage2cytosine: from a Bismark coverage file (chromosome, start, end, percent, methylated, unmethylated; 1-based) and the reference genome write the genome-wide cytosine report (chromosome, position, strand, methylated, unmethylated, C-context CG/CHG/CHH, trinucleotide; both strands, covered or not) and the context summary. Options as the script: cxContext (--CX), zeroBased, coverageThreshold, tetraContext (--ff), nomeSeq (--nome-seq: GpC report, NOMe CpG report with upstream A/T only, coverage threshold >= 1), gcContext (--gc), mergeCpG (--merge_CpG) with discordance 1..100 (--discordance), drach (--drach: m6A DRACH motifs, covered chromosomes). Genome sequence is case-insensitive. Combinations the script rejects raise an error. The script's --split_by_chromosome and --gzip only change the file layout and are not provided.",
   "inputSchema": {
     "type": "object",

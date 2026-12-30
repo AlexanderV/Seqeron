@@ -14,7 +14,7 @@ public sealed record SpadesDistanceEstimationOptions
         {
             ScaffoldingIndex = mode != SpadesAssemblyMode.Rna,        // rna_mode.info scaffolder.cluster_info false
             // distance_estimation.cpp: the PairInfoImprover of a metagenomic pipeline gets max size_t instead of config.max_repeat_length, so nothing is removed as contradictional
-            MaxRepeatLength = mode == SpadesAssemblyMode.Meta ? int.MaxValue : 8000,
+            MaxRepeatLength = mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.RnaViral or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral ? int.MaxValue : 8000,
         };
 
     /// <summary><c>de.clustered_filter_threshold</c> (2.0): clustered points of a lighter weight are removed (<c>PairInfoWeightChecker</c>).</summary>

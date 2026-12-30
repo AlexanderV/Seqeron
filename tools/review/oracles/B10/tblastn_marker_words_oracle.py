@@ -6,7 +6,8 @@ diverged segments of the marker: HSPs that pass only when linked), 'plain', and 
 Every case is run with -evalue {1e-3, 1, 10} (one per case, by seed), -comp_based_stats 0 and 2, -sum_stats true (and false for
 every 4th case), -seg no.  Every case is also run through BlastTranslatedSearch against `tblastn -subject -dbsize 1000000` with
 word size 3 (kind '/s3') and `-task tblastn-fast -word_size 5 -threshold 19.3` (kind '/s5': the ordinary BLOSUM62 words in 2.12.0, run with BlastLongWordRules.BlastPlus212).  Compared per HSP: contig, strand, nucleotide range, query range, bit score, E-value, identity.
-Usage: tblastn_marker_words_oracle.py DRIVER.dll SEED N [dump.jsonl]   (needs blast+ and Biopython; DRIVER = tblastn_marker_driver.cs)."""
+A fifth argument 'juo' makes every case a 'juo' one (marker with J, U, O, B and Z).
+Usage: tblastn_marker_words_oracle.py DRIVER.dll SEED N [dump.jsonl [juo]]   (needs blast+ and Biopython; DRIVER = tblastn_marker_driver.cs)."""
 import json, random, subprocess, sys, tempfile, os
 from Bio.Data import CodonTable
 
@@ -21,8 +22,8 @@ def rnd(rng, n): return "".join(rng.choice("ACGT") for _ in range(n))
 def back(rng, p): return "".join(rng.choice(CODON[a]) if a in CODON else "NNN" for a in p)
 def mutate(rng, seg, sub): return "".join(rng.choice(AA) if rng.random() < sub else a for a in seg)
 
-def make_case(rng):
-    kind = rng.choice(["xbz", "xbz", "ambig", "ambig", "weak", "weak", "weak", "plain"])
+def make_case(rng, kinds=("xbz", "xbz", "ambig", "ambig", "weak", "weak", "weak", "plain")):
+    kind = rng.choice(kinds)
     m = rng.randint(30, 80) if kind == "xbz" else rng.randint(80, 200)
     marker = "".join(rng.choice(AA) for _ in range(m))
     if kind == "weak":
@@ -40,6 +41,10 @@ def make_case(rng):
         gene = back(rng, mutate(rng, marker, rng.choice([0.2, 0.35, 0.5])))
     if kind == "xbz":
         marker = "".join(rng.choice("XXXBZ") if rng.random() < rng.choice([0.1, 0.25]) else a for a in marker)
+    if kind == "juo":  # J scores with its own row, U as C, O as X; contigs keep the unambiguous residues
+        rate = rng.choice([0.03, 0.1, 0.25])
+        marker = "".join(("J" if a in "IL" else "U" if a == "C" else rng.choice("JUOBZ")) if rng.random() < rate else a
+                         for a in marker)
     if kind == "ambig":
         g = list(gene)
         for i in range(0, len(g) - 2, 3):
@@ -97,9 +102,10 @@ def same(a, b):  # a = port hit, b = BLAST+ hit
 def main():
     driver, seed, n = sys.argv[1], int(sys.argv[2]), int(sys.argv[3])
     rng = random.Random(seed)
-    cases = fixed_cases()
+    special = len(sys.argv) > 5 and sys.argv[5] == "juo"
+    cases = [] if special else fixed_cases()
     for i in range(n):
-        c = make_case(rng)
+        c = make_case(rng, ("juo",)) if special else make_case(rng)
         c["evalue"] = rng.choice([1e-3, 1.0, 10.0])
         cases.append(c)
     runs = []

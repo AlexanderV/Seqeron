@@ -125,7 +125,7 @@ public static partial class BlastTranslatedSearch
 
         private static IEnumerable<(int S, int Word)> NeighbourhoodSubjectWords(string protein)
         {
-            int letters = ProteinAligner.Labels.Length;
+            int letters = BlastCompositionAdjustment.AlphabetSize;
             byte[] s = BlastProteinExtension.Codes(protein);
             for (int j = 0; j + BlastProteinExtension.WordSize <= s.Length; j++)
                 yield return (j, (s[j] * letters + s[j + 1]) * letters + s[j + 2]);

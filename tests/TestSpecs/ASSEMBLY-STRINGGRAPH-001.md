@@ -164,3 +164,7 @@ Real-binary evidence outside the stored corpora (not re-runnable offline): 520 g
 ## R35b: the other SGA programs
 
 `SequenceAssembler_SgaTools_R35b_Tests` (Genomics): frozen real-program rows `sga_r35b_tools_real_oracle.jsonl.gz` (rmdup, fm-merge, correct with all three algorithms, byte equal) and `sga_r35b_scaffold_real_oracle.jsonl.gz` (scaffold then scaffold2fasta, byte equal); `sga preqc` JSON rows `sga_r35b_preqc_real_oracle.jsonl.gz` (full, `--simple`, `--diploid-reference-mode`); the string order of `rmdup` duplicate indices; argument and malformed-input errors; the `std::unordered_map` order model. `SequenceAssembler_VelvetFiles_R15b_Tests.Cleanup_DropsOnlyTheFilesVelvetgRemoves`. `SgaToolsR35bTests` (MCP): the five tools.
+
+## B10 p12: repeat-rich reads with `-e` (F4370)
+
+`SequenceAssembler_SgaRepeatSeeds_Tests`: the five-read reproducer (values of real `sga rmdup -e 0.1`), 12 `rmdup -e` sets and 12 `overlap -m -e` sets (`sga_repeat_seeds_real_oracle.jsonl.gz`, real sga 0.10.15; every row differed before the fix). Invariant: output equals the program byte for byte (VT and ED records for the ASQG).

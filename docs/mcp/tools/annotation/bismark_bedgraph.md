@@ -20,7 +20,7 @@ See also: [bismark_cytosine_report](bismark_cytosine_report.md) (consumes the co
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L627](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L627)
+- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L539](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L539)
 
 ## Input Schema
 

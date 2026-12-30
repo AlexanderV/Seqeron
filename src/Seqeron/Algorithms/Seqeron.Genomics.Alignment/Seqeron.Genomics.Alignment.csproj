@@ -17,6 +17,8 @@
   <ItemGroup>
     <!-- EMBOSS 6.6.0 EBLOSUM* / EPAM* data files (comments removed), see EmbossSubstitutionMatrices. -->
     <EmbeddedResource Include="Data\emboss_protein_matrices.txt.gz" LogicalName="Seqeron.Genomics.Alignment.Data.emboss_protein_matrices.txt.gz" />
+    <!-- Unicode 15.0.0 character names (Unicode licence, notice in the file), see PythonUnicodeNames. -->
+    <EmbeddedResource Include="Data\unicode15_names.txt.gz" LogicalName="Seqeron.Genomics.Alignment.Data.unicode15_names.txt.gz" />
   </ItemGroup>
 
   <ItemGroup>

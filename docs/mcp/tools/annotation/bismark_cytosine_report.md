@@ -20,7 +20,7 @@ See also: [bismark_bedgraph](bismark_bedgraph.md) (produces the coverage), [merg
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BismarkCytosineReport.cs#L172](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L172)
+- Source: [EpigeneticsAnalyzer.BismarkCytosineReport.cs#L174](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L174)
 
 ## Input Schema
 

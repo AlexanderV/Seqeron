@@ -165,7 +165,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
     "docPath": "docs/mcp/tools/alignment/assemble_de_bruijn_spades.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L275"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L277"
   },
   {
     "tool": "assemble_idba_ud",
@@ -1796,7 +1796,7 @@
     "server": "Analysis",
     "methodId": "RnaSecondaryStructure.CalculatePartitionFunction",
     "docPath": "docs/mcp/tools/analysis/rna_partition_function.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L161"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L163"
   },
   {
     "tool": "rna_pseudoknot_structure",
@@ -1810,7 +1810,7 @@
     "server": "Analysis",
     "methodId": "RnaSecondaryStructure.CalculateRegionUnpairedProbability",
     "docPath": "docs/mcp/tools/analysis/rna_region_accessibility.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L367"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/RnaSecondaryStructure.PartitionFunction.cs#L408"
   },
   {
     "tool": "rna_structure_energy",
@@ -3574,7 +3574,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.ConvertWindowMaskerCounts",
     "docPath": "docs/mcp/tools/chromosome/convert_windowmasker_counts.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L904"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L929"
   },
   {
     "tool": "decompose_alpha_satellite",
@@ -4015,7 +4015,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts",
     "docPath": "docs/mcp/tools/chromosome/windowmasker_counts.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L505"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L530"
   },
   {
     "tool": "calculate_similarity",

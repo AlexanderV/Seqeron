@@ -76,3 +76,22 @@ use the 15-letter compressed alphabet, 7 the 10-letter one, default `-threshold`
 size 5 indexes the ordinary BLOSUM62 words, and an unset threshold is the program default (blastp 11, tblastn 13). The
 `tblastn-fast` / `blastp-fast` tasks are word size 6, T = 21 in 2.12.0 and word size 5, T = 20 in 2.16.0: set `WordSize`
 and the threshold to get either. Oracle `tools/review/oracles/B10/blast_long_words_oracle.py`.
+
+## Residue alphabet of the BLAST+ searches (F4300-F4302)
+
+`BlastProteinSearch`, `BlastTranslatedSearch`, `BlastProteinExtension`, the composition redo and the protein marker search
+share one code and score table: the 28 NCBIstdaa letters of `BlastProteinExtension.Codes` and the toolkit BLOSUM62
+(`sm_blosum62`, `BlastScoreBlkProteinMatrixLoad`). `ProteinAligner` (the public BLOSUM62 aligner over the 24 labels, J / U /
+O read as X) is not a BLAST+ search and is unchanged.
+
+| Letter | Score | Query composition (ungapped Karlin block) | "Positives" |
+|---|---|---|---|
+| J | own row (J-I, J-L 3; J-M 2; J-V 2) | counted | only when identical |
+| U | as C | counted (C row) | as C (U-C positive, not identical) |
+| O | as X (-1); BLAST+ replaces a query O by X and warns | not counted | only when identical |
+| B, Z, `*` | own rows | counted | score > 0 or identical |
+| X | -1 | not counted | only when identical |
+| other symbols | read as X | not counted | as X |
+
+Identities compare the letters. Composition-based statistics count U as C and skip J and O
+(`Blast_ReadAaComposition`). Oracle `tools/review/oracles/B10/blast_special_residues_oracle.py` (BLAST+ 2.12.0).

@@ -49,7 +49,7 @@ public class SequenceAssembler_NonAsciiFold_R4WP3_Tests
         Assert.That(r.Sequence, Is.EqualTo("ACGTGattcc"));
     }
 
-    // BlastProteinExtension.Codes:144 -- 'ſ' is not S (code of S), it is the unknown residue X (22).
+    // BlastProteinExtension.Codes:144 -- 'ſ' is not S (code of S), it is the unknown residue X (NCBIstdaa 21).
     [Test]
     public void BlastProteinExtension_Codes_LongS_IsUnknown()
     {
@@ -57,8 +57,8 @@ public class SequenceAssembler_NonAsciiFold_R4WP3_Tests
         var ls = BlastProteinExtension.Codes(LongS.ToString());
         Assert.Multiple(() =>
         {
-            Assert.That(s[0], Is.Not.EqualTo(22));
-            Assert.That(ls[0], Is.EqualTo(22), "old fold: 'ſ' -> 'S'");
+            Assert.That(s[0], Is.Not.EqualTo(21));
+            Assert.That(ls[0], Is.EqualTo(21), "old fold: 'ſ' -> 'S'");
         });
     }
 

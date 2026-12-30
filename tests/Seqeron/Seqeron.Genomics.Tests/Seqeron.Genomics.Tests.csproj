@@ -181,6 +181,9 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r36_meta_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r36_incoming_order_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r34c_rna_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_f4400_rnaviral_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_f4420_moleculo_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_f4440_metaplasmid_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_coverage_abort_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r35a_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r32a_*.jsonl.gz" />
@@ -499,6 +502,8 @@
     <EmbeddedResource Include="TestData\Assembly\sga_preprocess_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\sga_preprocess_options_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\sga_r35b_*.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\sga_repeat_seeds_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\python_unicode_names_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bowtie2_scoremin_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\emboss_merger_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\cutadapt_length_tag_real_oracle.jsonl.gz" />
@@ -508,6 +513,7 @@
     <EmbeddedResource Include="TestData\Assembly\tblastn_seg_marker_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_marker_words_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\blast_long_words_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\blast_special_residues_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_tr_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_genome_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_cleanup_oracle.jsonl.gz" />
