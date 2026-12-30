@@ -1,4 +1,6 @@
+using System.Buffers.Binary;
 using System.Numerics;
+using System.Runtime.CompilerServices;
 
 namespace Seqeron.Genomics.Alignment;
 
@@ -17,6 +19,9 @@ public static partial class SequenceAssembler
             public readonly List<int> Rc = new();
             private readonly List<bool> _canonical = new();
             private int[]? _ordinal;
+            private readonly int _width;
+            private ulong[] _packed;
+            private int[] _table;
             /// <summary>Prefix and suffix node of every (k+1)-mer.</summary>
             public readonly int[] Prefix, Suffix;
             public readonly string[] Words;
@@ -26,46 +31,123 @@ public static partial class SequenceAssembler
                 Words = words;
                 Prefix = new int[words.Length];
                 Suffix = new int[words.Length];
-                var ids = new Dictionary<string, int>(words.Length * 2, StringComparer.Ordinal);
-                var lookup = ids.GetAlternateLookup<ReadOnlySpan<char>>();
-                int Intern(ReadOnlySpan<char> kmer)
+                _width = (k + 31) / 32;
+                _packed = new ulong[Math.Max(16, 2 * words.Length) * _width];
+                _table = new int[(int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(16, 4 * words.Length))];
+                Span<ulong> prefix = stackalloc ulong[_width], suffix = stackalloc ulong[_width];
+                int tail = 62 - 2 * ((k - 1) & 31);        // the bit position of the k-th nucleotide in the last word
+                for (int i = 0; i < words.Length; i++)
                 {
-                    if (lookup.TryGetValue(kmer, out int id)) return id;
-                    string v = new(kmer);
-                    string r = string.Create(v.Length, v, static (span, source) =>
-                    {
-                        for (int i = 0; i < span.Length; i++) span[i] = Complement(source[source.Length - 1 - i]);
-                    });
-                    id = Name.Count;
-                    Name.Add(v);
-                    ids[v] = id;
-                    if (string.Equals(v, r, StringComparison.Ordinal))
-                    {
-                        Rc.Add(id);
-                        _canonical.Add(true);
-                        return id;
-                    }
+                    string w = words[i];
+                    prefix.Clear();
+                    for (int j = 0; j < k; j++)
+                        prefix[j >> 5] |= (ulong)Base(w[j]) << (62 - 2 * (j & 31));
+                    Prefix[i] = Intern(prefix, w, 0, k);
+                    // the suffix: the prefix shifted by one nucleotide, the last one of the (k+1)-mer appended
+                    for (int x = 0; x < _width; x++)
+                        suffix[x] = (prefix[x] << 2) | (x + 1 < _width ? prefix[x + 1] >> 62 : 0);
+                    suffix[_width - 1] |= (ulong)Base(w[k]) << tail;
+                    Suffix[i] = Intern(suffix, w, 1, k);
+                }
+            }
 
-                    bool smaller = string.CompareOrdinal(v, r) < 0;
-                    _canonical.Add(smaller);
-                    _canonical.Add(!smaller);
+            /// <summary>Id of the packed k-mer in the open-addressing table (0 = free slot, else id + 1).</summary>
+            private int Find(ReadOnlySpan<ulong> key)
+            {
+                int mask = _table.Length - 1;
+                int slot = (int)Hash(key) & mask;
+                while (true)
+                {
+                    int id = _table[slot] - 1;
+                    if (id < 0 || Packed(id).SequenceEqual(key)) return id;
+                    slot = (slot + 1) & mask;
+                }
+            }
 
-                    Name.Add(r);
-                    ids[r] = id + 1;
-                    Rc.Add(id + 1);
+            private static ulong Hash(ReadOnlySpan<ulong> key)
+            {
+                ulong h = 0;
+                foreach (ulong x in key)
+                {
+                    h = (h ^ x) * 0x9E3779B97F4A7C15UL;
+                    h ^= h >> 32;
+                }
+
+                return h;
+            }
+
+            private void Place(int id)
+            {
+                int mask = _table.Length - 1, slot = (int)Hash(Packed(id)) & mask;
+                while (_table[slot] != 0) slot = (slot + 1) & mask;
+                _table[slot] = id + 1;
+            }
+
+            private void AddNode(ReadOnlySpan<ulong> key, string name, bool canonical)
+            {
+                int id = Name.Count;
+                if ((id + 1) * _width > _packed.Length) Array.Resize(ref _packed, checked(2 * _packed.Length));
+                key.CopyTo(_packed.AsSpan(id * _width, _width));
+                Name.Add(name);
+                _canonical.Add(canonical);
+                if (2 * Name.Count > _table.Length)
+                {
+                    _table = new int[checked(2 * _table.Length)];
+                    for (int x = 0; x < Name.Count; x++) Place(x);
+                }
+                else
+                {
+                    Place(id);
+                }
+            }
+
+            private int Intern(ReadOnlySpan<ulong> key, string word, int start, int k)
+            {
+                int found = Find(key);
+                if (found >= 0) return found;
+                string v = word.Substring(start, k);
+                string r = string.Create(k, v, static (span, source) =>
+                {
+                    for (int i = 0; i < span.Length; i++) span[i] = Complement(source[source.Length - 1 - i]);
+                });
+                int id = Name.Count, sign = string.CompareOrdinal(v, r);
+                AddNode(key, v, sign <= 0);
+                if (sign == 0)
+                {
                     Rc.Add(id);
                     return id;
                 }
 
-                for (int i = 0; i < words.Length; i++)
-                {
-                    Prefix[i] = Intern(words[i].AsSpan(0, k));
-                    Suffix[i] = Intern(words[i].AsSpan(1, k));
-                }
+                Span<ulong> reverse = stackalloc ulong[_width];
+                reverse.Clear();
+                for (int j = 0; j < k; j++)
+                    reverse[j >> 5] |= (ulong)Base(r[j]) << (62 - 2 * (j & 31));
+                AddNode(reverse, r, sign > 0);
+                Rc.Add(id + 1);
+                Rc.Add(id);
+                return id;
             }
 
             public int Count => Name.Count;
 
+            /// <summary>The nucleotides of node <paramref name="v"/> as big-endian 2-bit words (first nucleotide in the top bits), unused bits zero.</summary>
+            public ReadOnlySpan<ulong> Packed(int v) => _packed.AsSpan(v * _width, _width);
+
+            /// <summary>The key of <c>SpadesKmerIndexOrder.Words</c> (first nucleotide in the low bits) of node <paramref name="v"/>.</summary>
+            public ulong[] IndexWords(int v)
+            {
+                var words = new ulong[_width];
+                for (int i = 0; i < _width; i++)
+                {
+                    ulong x = BinaryPrimitives.ReverseEndianness(_packed[v * _width + i]);
+                    x = ((x & 0x0F0F0F0F0F0F0F0FUL) << 4) | ((x >> 4) & 0x0F0F0F0F0F0F0F0FUL);
+                    words[i] = ((x & 0x3333333333333333UL) << 2) | ((x >> 2) & 0x3333333333333333UL);
+                }
+
+                return words;
+            }
+
+            [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static int Base(char c)
             {
                 if (c is not ('A' or 'C' or 'G' or 'T')) throw new InvalidOperationException("SPAdes graph: only A, C, G, T are allowed.");
@@ -76,20 +158,17 @@ public static partial class SequenceAssembler
 
             public bool IsCanonical(int v) => _canonical[v];
 
-            /// <summary>All nodes in ordinal order of their k-mers: the k-mers are sorted as big-endian 2-bit words (first nucleotide in the top bits), whose numeric order is the ordinal order.</summary>
+            /// <summary>All nodes in ordinal order of their k-mers: the numeric order of the packed big-endian words is the ordinal order.</summary>
             public int[] Ordinal() => _ordinal ??= SortOrdinal();
 
             private int[] SortOrdinal()
             {
-                int n = Count, k = n == 0 ? 0 : Name[0].Length, width = (k + 31) / 32;
-                var words = new ulong[n * width];
+                int n = Count, width = _width;
+                var words = _packed;
                 var first = new ulong[n];
                 var order = new int[n];
                 for (int v = 0; v < n; v++)
                 {
-                    string name = Name[v];
-                    for (int i = 0; i < k; i++)
-                        words[v * width + (i >> 5)] |= (ulong)Base(name[i]) << (62 - 2 * (i & 31));
                     first[v] = words[v * width];
                     order[v] = v;
                 }
