@@ -358,7 +358,7 @@ Source: ChromHMM v1.28 (`Preprocessing.java`, `ConvertGeneTable.java`, `StateAna
 | CP9 | invalid input (strand, missing file, option combinations, mask, models) | exceptions | construction |
 | CP10 | MCP `binarize_chromatin_reads`, `merge_chromatin_binary`, `convert_gene_table`, `prune_chromatin_states`, `eval_chromatin_subset` | delegation, 1-based state numbers, errors | library |
 
-Not provided: gzip and directory handling (caller), binary BAM (IO-BAM). (`EvalSubset -many/-scalebeta/-lowmem` and `MakeSegmentation -many/-scalebeta` are provided since R3-A4.)
+Not provided: binary BAM (IO-BAM). File layer (R4-A9): `EpigeneticsAnalyzer_ChromHmmFiles_Tests` (8 tests) against `ChromHmmPrep/jar_layout_oracle.txt` (ChromHMM v1.28 compiled from the public Java source, `tools/review/oracles/B15/chromhmm_layout_oracle.py`): `BinarizeBed` from `.gz` reads with `-gzip` output (binary / `-t` / `-o`, also `-splitrows -j 7`), `MergeBinary -gzip` over a directory of `.gz` files with decoys (also `-splitrows -j 9`), `LearnModel` over a directory of `.gz` files with decoys (model equal to the jar's), the `.gz`-by-name rule, the loader's checks, missing / empty directories; MCP `binarize_chromatin_reads` / `merge_chromatin_binary` `gzip` and `.gz` base64 inputs, `load_chromatin_binary_files`. (`EvalSubset -many/-scalebeta/-lowmem` and `MakeSegmentation -many/-scalebeta` are provided since R3-A4.)
 
 ## Audit R3-A7 (B15): unsourced defaults
 

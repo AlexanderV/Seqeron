@@ -18,7 +18,7 @@ ChromHMM BinarizeBed / BinarizeBam (v1.28): bins aligned reads (BED, or SAM text
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L186](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L186)
+- Source: [EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L193](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L193)
 - Algorithm: [Chromatin_State_Prediction.md](../../../algorithms/Epigenetics/Chromatin_State_Prediction.md) (section 5.3)
 
 ## Input Schema
@@ -27,7 +27,7 @@ ChromHMM BinarizeBed / BinarizeBam (v1.28): bins aligned reads (BED, or SAM text
 |-----------|------|----------|-------------|
 | `chromosomeLengths` | array | Yes | Chromosome-length table: {chromosome, length} |
 | `cellMarkTable` | string | Yes | Cell-mark-file table text: cell, mark, read file, optional control file (tab separated) |
-| `files` | array | Yes | Named text files: {name, text} |
+| `files` | array | Yes | Named files: {name, text} or, for a name ending in .gz, {name, base64} with the gzip bytes (read as the jar reads a .gz file) |
 | `format` | string | No | bed (default) or sam |
 | `binSize` | integer | No | -b, default 200 |
 | `shift` | integer | No | -n, default 100 |
@@ -50,6 +50,7 @@ ChromHMM BinarizeBed / BinarizeBam (v1.28): bins aligned reads (BED, or SAM text
 | `splitColumnsSize` | integer | No | -m, default 10 |
 | `peaksRowSplitIndex` | integer | No | -peaks -i |
 | `splitRowsBins` | integer | No | -j; 0 = one file per chromosome |
+| `gzip` | boolean | No | -gzip: the returned binary files are named .gz and carry the gzip bytes as base64 |
 
 ## Output Schema
 

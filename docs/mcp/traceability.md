@@ -98,6 +98,7 @@
 | predict_chromatin_state | Annotation | EpigeneticsAnalyzer.PredictChromatinState | Annotation/EpigeneticsAnalyzer.cs#L1021 | 0/0 | – | – | Build-Ready |
 | annotate_histone_modifications | Annotation | EpigeneticsAnalyzer.AnnotateHistoneModifications | Annotation/EpigeneticsAnalyzer.cs#L1054 | 0/0 | – | – | Build-Ready |
 | learn_chromatin_model | Annotation | EpigeneticsAnalyzer.LearnChromHmmModel | Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L128 | 0/0 | – | – | Build-Ready |
+| load_chromatin_binary_files | Annotation | EpigeneticsAnalyzer.LoadChromHmmBinaryData | Annotation/EpigeneticsAnalyzer.ChromHmm.Files.cs#L168 | 0/0 | – | – | Build-Ready |
 | reorder_chromatin_model | Annotation | EpigeneticsAnalyzer.ChromHmmModel.ReorderStates | Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L957 | 0/0 | – | – | Build-Ready |
 | compare_chromatin_models | Annotation | EpigeneticsAnalyzer.CompareModels | Annotation/EpigeneticsAnalyzer.ChromHmm.Analysis.cs#L341 | 0/0 | – | – | Build-Ready |
 | chromatin_overlap_enrichment | Annotation | EpigeneticsAnalyzer.OverlapEnrichment | Annotation/EpigeneticsAnalyzer.ChromHmm.Analysis.cs#L137 | 0/0 | – | – | Build-Ready |
@@ -218,13 +219,13 @@
 | deduplicate_bisulfite_alignments | Annotation | EpigeneticsAnalyzer.DeduplicateBismark | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L170 | 0/0 | – | – | Build-Ready |
 | filter_non_converted_reads | Annotation | EpigeneticsAnalyzer.FilterNonConversion | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L477 | 0/0 | – | – | Build-Ready |
 | bismark_bedgraph | Annotation | EpigeneticsAnalyzer.ConvertBismarkToBedGraph | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L627 | 0/0 | – | – | Build-Ready |
-| bismark_cytosine_report | Annotation | EpigeneticsAnalyzer.GenerateCytosineReport | Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L172 | 0/0 | – | – | Build-Ready |
+| bismark_cytosine_report | Annotation | EpigeneticsAnalyzer.GenerateCytosineReport | Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L192 | 0/0 | – | – | Build-Ready |
 | bismark_methylation_calls | Annotation | EpigeneticsAnalyzer.BismarkMethylationCalls | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L223 | 0/0 | – | – | Build-Ready |
 | bismark_methylation_extractor_files | Annotation | EpigeneticsAnalyzer.ToBismarkCallFiles | Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L595 | 0/0 | – | – | Build-Ready |
 | add_md_tags | Annotation | EpigeneticsAnalyzer.AddMdTags | Annotation/EpigeneticsAnalyzer.CallVariants.cs#L432 | 0/0 | – | – | Build-Ready |
 | call_hmmratac | Annotation | EpigeneticsAnalyzer.CallHmmRatac | Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L315 | 0/0 | – | – | Build-Ready |
-| binarize_chromatin_reads | Annotation | EpigeneticsAnalyzer.BinarizeReads | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L186 | 0/0 | – | – | Build-Ready |
-| merge_chromatin_binary | Annotation | EpigeneticsAnalyzer.MergeBinary | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L779 | 0/0 | – | – | Build-Ready |
+| binarize_chromatin_reads | Annotation | EpigeneticsAnalyzer.BinarizeReads | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L193 | 0/0 | – | – | Build-Ready |
+| merge_chromatin_binary | Annotation | EpigeneticsAnalyzer.MergeBinary | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L786 | 0/0 | – | – | Build-Ready |
 | convert_gene_table | Annotation | EpigeneticsAnalyzer.ConvertGeneTable | Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L928 | 0/0 | – | – | Build-Ready |
 | prune_chromatin_states | Annotation | EpigeneticsAnalyzer.StatePruning | Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L42 | 0/0 | – | – | Build-Ready |
 | eval_chromatin_subset | Annotation | EpigeneticsAnalyzer.EvalSubset | Annotation/EpigeneticsAnalyzer.ChromHmm.Selection.cs#L367 | 0/0 | – | – | Build-Ready |

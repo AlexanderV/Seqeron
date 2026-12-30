@@ -2125,7 +2125,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.BinarizeReads",
     "docPath": "docs/mcp/tools/annotation/binarize_chromatin_reads.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L186"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L193"
   },
   {
     "tool": "binarize_read_counts",
@@ -2146,7 +2146,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.GenerateCytosineReport",
     "docPath": "docs/mcp/tools/annotation/bismark_cytosine_report.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L172"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L192"
   },
   {
     "tool": "bismark_methylation_calls",
@@ -2996,6 +2996,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Learn.cs#L128"
   },
   {
+    "tool": "load_chromatin_binary_files",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.LoadChromHmmBinaryData",
+    "docPath": "docs/mcp/tools/annotation/load_chromatin_binary_files.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Files.cs#L168"
+  },
+  {
     "tool": "log2_transform",
     "server": "Annotation",
     "methodId": "TranscriptomeAnalyzer.Log2Transform",
@@ -3021,7 +3028,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.MergeBinary",
     "docPath": "docs/mcp/tools/annotation/merge_chromatin_binary.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L779"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L786"
   },
   {
     "tool": "merge_methylation_strands",

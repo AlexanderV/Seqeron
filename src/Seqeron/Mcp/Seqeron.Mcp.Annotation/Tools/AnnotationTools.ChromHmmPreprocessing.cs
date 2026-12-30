@@ -8,7 +8,7 @@ namespace Seqeron.Mcp.Annotation.Tools;
 public record ChromatinChromosomeLengthDto(string Chromosome, int Length);
 
 /// <summary>A named text file (read file, control file, model file or ChromHMM output file).</summary>
-public record ChromatinTextFileDto(string Name, string Text);
+public record ChromatinTextFileDto(string Name, string Text, string? Base64 = null);
 
 /// <summary>A sub-directory of the MergeBinary input.</summary>
 public record ChromatinFileSetDto(string Name, IReadOnlyList<ChromatinTextFileDto> Files);
@@ -73,7 +73,8 @@ public partial class AnnotationTools
         [Description("Rows [k*size,(k+1)*size) of the table only (-splitcols -k)")] int? splitColumnsIndex = null,
         [Description("Table rows per column split (-m)")] int splitColumnsSize = 10,
         [Description("Peaks only: produce only this row split (-peaks -i)")] int? peaksRowSplitIndex = null,
-        [Description("Bins per row split (-j) of the peak split and of the returned binary files; 0 = one file per chromosome")] int splitRowsBins = 0)
+        [Description("Bins per row split (-j) of the peak split and of the returned binary files; 0 = one file per chromosome")] int splitRowsBins = 0,
+        [Description("gzip the returned binary files (-gzip): names end in .gz and carry the gzip bytes as base64")] bool gzip = false)
     {
         ArgumentNullException.ThrowIfNull(chromosomeLengths);
         ArgumentNullException.ThrowIfNull(files);
@@ -93,7 +94,7 @@ public partial class AnnotationTools
             cellMarkTable, ToFileMap(files, nameof(files)), options);
         return new BinarizeChromatinReadsResult(result.Select(r => new ChromatinBinarizedChromosomeDto(
             r.Cell, r.Chromosome, r.Marks, r.Binary, r.Signal, r.ControlSignal,
-            ToFileDtos(r.ToBinaryFiles(splitRowsBins)))).ToList());
+            ToFileDtos(r.ToBinaryFiles(splitRowsBins), gzip))).ToList());
     }
 
     /// <summary>ChromHMM MergeBinary.</summary>
@@ -102,13 +103,14 @@ public partial class AnnotationTools
     public static ChromatinFilesResult MergeChromatinBinary(
         [Description("Sub-directories (name, files)")] IReadOnlyList<ChromatinFileSetDto> sets,
         [Description("File type: only files whose name contains _type are used (-t)")] string fileType = "binary",
-        [Description("Rows per output file (-splitrows -j); 0 = one file per cell and chromosome")] int rowsPerFile = 0)
+        [Description("Rows per output file (-splitrows -j); 0 = one file per cell and chromosome")] int rowsPerFile = 0,
+        [Description("gzip the returned files (-gzip): names end in .gz and carry the gzip bytes as base64")] bool gzip = false)
     {
         ArgumentNullException.ThrowIfNull(sets);
         var merged = EpigeneticsAnalyzer.MergeBinary(
             sets.Select(s => new EpigeneticsAnalyzer.ChromHmmFileSet(s.Name, ToFileMap(s.Files, nameof(sets)))).ToList(),
             fileType, rowsPerFile);
-        return new ChromatinFilesResult(ToFileDtos(merged));
+        return new ChromatinFilesResult(ToFileDtos(merged, gzip));
     }
 
     /// <summary>ChromHMM ConvertGeneTable.</summary>
@@ -190,13 +192,15 @@ public partial class AnnotationTools
         var map = new Dictionary<string, string>(StringComparer.Ordinal);
         foreach (var f in files)
         {
-            if (!map.TryAdd(f.Name, f.Text))
+            // a gzip file (name ending in .gz) arrives as base64 bytes and is decompressed as the jar reads it; without Base64 the text is taken as it is
+            string text = f.Base64 is null ? f.Text : EpigeneticsAnalyzer.ReadChromHmmText(f.Name, Convert.FromBase64String(f.Base64));
+            if (!map.TryAdd(f.Name, text))
                 throw new ArgumentException($"The file name '{f.Name}' occurs twice.", parameter);
         }
 
         return map;
     }
 
-    private static List<ChromatinTextFileDto> ToFileDtos(IEnumerable<EpigeneticsAnalyzer.ChromHmmTextFile> files)
-        => files.Select(f => new ChromatinTextFileDto(f.Name, f.Text)).ToList();
+    private static List<ChromatinTextFileDto> ToFileDtos(IEnumerable<EpigeneticsAnalyzer.ChromHmmTextFile> files, bool gzip = false)
+        => files.Select(f => gzip ? new ChromatinTextFileDto(f.GzipName, f.Text, Convert.ToBase64String(f.ToBytes(true))) : new ChromatinTextFileDto(f.Name, f.Text)).ToList();
 }

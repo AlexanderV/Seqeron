@@ -299,13 +299,13 @@ read counts (`BinarizeReadCounts`: present iff count ≥ max{t : P(X ≥ t) ≥ 
   are `MakeSegmentation -many` / `-scalebeta` (MCP `segment_chromatin_states` `many`, `scaleBeta`; `eval_chromatin_subset` `many`, `scaleBeta`, `lowMemory`).
 - MCP: `binarize_chromatin_reads`, `merge_chromatin_binary`, `convert_gene_table`, `prune_chromatin_states`, `eval_chromatin_subset`.
 
-**Declared differences from the jar (none changes a result):** gzip input/output and directory walking stay with the caller (files are passed as
-named text; model files for `StatePruning` in list order, which is the jar's directory-listing order); the jar's plain-text `MergeBinary -splitrows` writes only the first row of every split (data loss, verified) while its `-gzip` branch writes all rows,
+**Declared differences from the jar (none changes a result):** model files for `StatePruning` are passed in list order, which is the jar's directory-listing order; the jar's plain-text `MergeBinary -splitrows` writes only the first row of every split (data loss, verified) while its `-gzip` branch writes all rows,
 and the library writes all rows; the jar keeps `bpresentcontrol` from the previous cell when a cell has no control row, the library resets it per cell;
 with `-splitcols` and `-t` the jar writes the signal files to the wrong directory; its tokenizer misreads empty gene-table fields, which are rejected here.
 
-**Outside this API:** ChromHMM's file-system layer (directory/gzip input, image and web-page output); callers pass the
-matrices and intervals. Binary files must be passed in ordinal file-name order to reproduce the jar's visiting order.
+**File layer (R4-A9, equal to the jar).** `ReadChromHmmText` / `ReadChromHmmFile` / `ReadChromHmmDirectory` read inputs as `Util.getBufferedReader` does (a name ending in `.gz` is gzip, anything else plain text; a `.gz` name that is not gzip is an `InvalidDataException`); `WriteChromHmmFiles(files, directory, gzip)` and `ChromHmmTextFile.GzipName/ToBytes(gzip)` write the `-gzip` outputs (`<name>.gz`, also the `-t` signal, `-o` control and `-splitrows` files); `ReadChromHmmFileSets(directory, type)` walks a `MergeBinary` input directory (non-hidden sub-directories sorted by name; in each the non-hidden files whose name contains `_<type>`), and `LoadChromHmmBinaryData` / `LoadChromHmmBinaryDirectory` load the `LearnModel` input directory (`loadDataFileStubs`: files containing `_binary`, not starting with a dot, sorted by name; first line `cell TAB chromosome`, the mark header, 0/1/2 per mark separated by tab or space, the jar's checks and its header-mismatch warning) into the `sequences` / `markNames` that `LearnChromHmmModel` takes. Compared with the jar on gzip inputs with decoys (hidden file and directory, unrelated files, a file beside the sub-directories): `BinarizeBed -gzip` (binary, signal, control, `-splitrows -j 7`), `MergeBinary -gzip` (also `-splitrows -j 9`) and `LearnModel` on a directory of `.gz` files give the jar's file names, the same decompressed text and the same model (`jar_layout_oracle.txt`, built from the public Java source). MCP: `binarize_chromatin_reads` and `merge_chromatin_binary` (`gzip`, `.gz` inputs as `base64`), `load_chromatin_binary_files`.
+
+**Outside this API:** ChromHMM's image and web-page output and the BAM binary container (the table and options of every command are parameters, the files are named text or bytes).
 
 ### 5.4 Deviations and Assumptions (Optional)
 

@@ -322,6 +322,7 @@
 | `is_within_coding_region` | Annotation | `SpliceSitePredictor.IsWithinCodingRegion` | [doc](../../../../docs/mcp/tools/annotation/is_within_coding_region.md) |
 | `is_wobble_pair` | Annotation | `MiRnaAnalyzer.IsWobblePair` | [doc](../../../../docs/mcp/tools/annotation/is_wobble_pair.md) |
 | `learn_chromatin_model` | Annotation | `EpigeneticsAnalyzer.LearnChromHmmModel` | [doc](../../../../docs/mcp/tools/annotation/learn_chromatin_model.md) |
+| `load_chromatin_binary_files` | Annotation | `EpigeneticsAnalyzer.LoadChromHmmBinaryData` | [doc](../../../../docs/mcp/tools/annotation/load_chromatin_binary_files.md) |
 | `log2_transform` | Annotation | `TranscriptomeAnalyzer.Log2Transform` | [doc](../../../../docs/mcp/tools/annotation/log2_transform.md) |
 | `longest_orfs_per_frame` | Annotation | `GenomeAnnotator.FindLongestOrfsPerFrame` | [doc](../../../../docs/mcp/tools/annotation/longest_orfs_per_frame.md) |
 | `maxent_score` | Annotation | `SpliceSitePredictor.CalculateMaxEntScore` | [doc](../../../../docs/mcp/tools/annotation/maxent_score.md) |
