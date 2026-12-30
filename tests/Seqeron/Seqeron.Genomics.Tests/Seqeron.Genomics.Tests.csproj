@@ -50,6 +50,8 @@
     <EmbeddedResource Include="TestData\Disorder\mc2_synth_oracle.tsv" />
     <EmbeddedResource Include="TestData\Disorder\metapredict_synth_*" />
     <EmbeddedResource Include="TestData\Disorder\foldindex_sherlocc_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\flps_oracle.txt.gz" />
+    <EmbeddedResource Include="TestData\Disorder\flps_oracle_input.fasta" />
     <EmbeddedResource Include="TestData\Disorder\isunstruct_oracle.tsv" />
     <EmbeddedResource Include="TestData\Disorder\dynamine_oracle.tsv" />
     <EmbeddedResource Include="TestData\Disorder\ronn_oracle.tsv" />

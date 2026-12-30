@@ -54,4 +54,10 @@
     <None Include="Resources\Ronn\NOTICE.md" Pack="true" PackagePath="third-party\Ronn\" />
   </ItemGroup>
 
+  <!-- fLPS tables (tables.h of the fLPS package, BSD-3-clause, Harrison 2017): DISORDER-LC-001. See Resources/Flps/NOTICE.md. -->
+  <ItemGroup>
+    <EmbeddedResource Include="Resources\Flps\tables.h" />
+    <None Include="Resources\Flps\NOTICE.md;Resources\Flps\LICENSE.txt" Pack="true" PackagePath="third-party\Flps\" />
+  </ItemGroup>
+
 </Project>

@@ -1,0 +1,298 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_compositional_bias_flps",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.DetectCompositionalBiasFasta",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.Fps.cs#L1",
+  "description": "fLPS (Harrison 2017, BMC Bioinformatics 18:476; port of fLPS.c, BSD-3): low-probability subsequences of single-residue (SINGLE), multiple-residue (MULTIPLE, merged) and whole-sequence (WHOLE) compositional bias with binomial P-values against a background composition (SCOP domains, equal 0.05 or a user composition), windows 15-500 by default (-m, -M), P-value threshold 1e-3 (-t). Accepts one sequence or FASTA text (several records); only the letters ACDEFGHIKLMNPQRSTVWXY count, other characters are dropped as in fLPS; input is curtailed to 20,000 characters. output: short (default), long or masked reproduces the program's text. Out-of-range windows / thresholds are replaced by the defaults as fLPS does.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Protein sequence or FASTA text (several records allowed)."
+      },
+      "outputFormat": {
+        "type": "string",
+        "description": "Output format of 'output': short (default), long or masked.",
+        "default": "short"
+      },
+      "minWindow": {
+        "type": "integer",
+        "description": "Minimum window (fLPS -m, 5-1000, default 15).",
+        "default": 15
+      },
+      "maxWindow": {
+        "type": "integer",
+        "description": "Maximum window (fLPS -M, 5-1000, default 500).",
+        "default": 500
+      },
+      "pValueThreshold": {
+        "type": "number",
+        "description": "Binomial P-value threshold (fLPS -t, > 0, at most 0.001; default 0.001).",
+        "default": 0.001
+      },
+      "background": {
+        "type": "string",
+        "description": "Background composition: domains (default), equal, or user (then userComposition is required).",
+        "default": "domains"
+      },
+      "userComposition": {
+        "type": "string",
+        "description": "For background=user: composition file text, one 'residue frequency' per line (as the COMPOSITION.awk output); residues not listed keep the domain frequency."
+      },
+      "singleResidueOnly": {
+        "type": "boolean",
+        "description": "Only SINGLE biases (fLPS -s): no merging, no WHOLE (default false).",
+        "default": false
+      },
+      "headerFooter": {
+        "type": "boolean",
+        "description": "Header and footer lines in 'output' (fLPS -d, default false).",
+        "default": false
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sequences": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "length": {
+              "type": "integer"
+            },
+            "single": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "start": {
+                    "type": "integer"
+                  },
+                  "end": {
+                    "type": "integer"
+                  },
+                  "residueCount": {
+                    "type": "integer"
+                  },
+                  "log10PValue": {
+                    "type": "number"
+                  },
+                  "pValue": {
+                    "type": "number"
+                  },
+                  "signature": {
+                    "type": "string"
+                  },
+                  "sumLog10PValue": {
+                    "type": "number"
+                  },
+                  "coreStart": {
+                    "type": "integer"
+                  },
+                  "coreEnd": {
+                    "type": "integer"
+                  },
+                  "core": {
+                    "type": "string"
+                  },
+                  "nTermContext": {
+                    "type": "string"
+                  },
+                  "sequence": {
+                    "type": "string"
+                  },
+                  "cTermContext": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "multiple": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "start": {
+                    "type": "integer"
+                  },
+                  "end": {
+                    "type": "integer"
+                  },
+                  "residueCount": {
+                    "type": "integer"
+                  },
+                  "log10PValue": {
+                    "type": "number"
+                  },
+                  "pValue": {
+                    "type": "number"
+                  },
+                  "signature": {
+                    "type": "string"
+                  },
+                  "sumLog10PValue": {
+                    "type": "number"
+                  },
+                  "coreStart": {
+                    "type": "integer"
+                  },
+                  "coreEnd": {
+                    "type": "integer"
+                  },
+                  "core": {
+                    "type": "string"
+                  },
+                  "nTermContext": {
+                    "type": "string"
+                  },
+                  "sequence": {
+                    "type": "string"
+                  },
+                  "cTermContext": {
+                    "type": "string"
+                  }
+                }
+              }
+            },
+            "whole": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "start": {
+                    "type": "integer"
+                  },
+                  "end": {
+                    "type": "integer"
+                  },
+                  "residueCount": {
+                    "type": "integer"
+                  },
+                  "log10PValue": {
+                    "type": "number"
+                  },
+                  "pValue": {
+                    "type": "number"
+                  },
+                  "signature": {
+                    "type": "string"
+                  },
+                  "sumLog10PValue": {
+                    "type": "number"
+                  },
+                  "coreStart": {
+                    "type": "integer"
+                  },
+                  "coreEnd": {
+                    "type": "integer"
+                  },
+                  "core": {
+                    "type": "string"
+                  },
+                  "nTermContext": {
+                    "type": "string"
+                  },
+                  "sequence": {
+                    "type": "string"
+                  },
+                  "cTermContext": {
+                    "type": "string"
+                  }
+                }
+              }
+            }
+          }
+        }
+      },
+      "output": {
+        "type": "string"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "Unknown output format 'x': use short, long or masked."
+    },
+    {
+      "code": 1001,
+      "message": "Unknown background 'x': use domains, equal or user."
+    },
+    {
+      "code": 1001,
+      "message": "background=user requires userComposition."
+    },
+    {
+      "code": 1001,
+      "message": "The P-value threshold must be above 0."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Fifty serines (fLPS short format)",
+      "input": {
+        "sequence": ">polyS\nSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS"
+      },
+      "output": {
+        "sequences": [
+          {
+            "name": "polyS",
+            "length": 50,
+            "single": [
+              {
+                "start": 1,
+                "end": 50,
+                "residueCount": 50,
+                "log10PValue": -57.10323676402855,
+                "pValue": 7.884301724896235e-58,
+                "signature": "S",
+                "sumLog10PValue": -57.10323676402855,
+                "coreStart": 1,
+                "coreEnd": 15,
+                "core": "SSSSSSSSSSSSSSS",
+                "nTermContext": "",
+                "sequence": "SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS",
+                "cTermContext": ""
+              }
+            ],
+            "multiple": [],
+            "whole": [
+              {
+                "start": 1,
+                "end": 50,
+                "residueCount": 50,
+                "log10PValue": -57.10323676402855,
+                "pValue": 7.884301724896235e-58,
+                "signature": "S",
+                "sumLog10PValue": 0.0,
+                "coreStart": 0,
+                "coreEnd": 0,
+                "core": "",
+                "nTermContext": "",
+                "sequence": "",
+                "cTermContext": ""
+              }
+            ]
+          }
+        ],
+        "output": "polyS\tSINGLE\t1\t1\t50\t50\t7.884e-58\t{S}\npolyS\tWHOLE\t1\t1\t50\t50\t7.884e-58\t{S}\n"
+      }
+    }
+  ]
+}

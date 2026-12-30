@@ -479,6 +479,7 @@
 | predict_espritz | Analysis | DisorderPredictor.PredictEspritz | Analysis/DisorderPredictor.Espritz.cs#L125 | 0/0 | – | – | Build-Ready |
 | predict_plddt | Analysis | DisorderPredictor.PredictPlddt | Analysis/DisorderPredictor.Metapredict.cs#L311 | 0/0 | – | – | Build-Ready |
 | predict_foldindex | Analysis | DisorderPredictor.PredictFoldIndex | Analysis/DisorderPredictor.FoldIndex.cs#L42 | 0/0 | – | – | Build-Ready |
+| predict_compositional_bias_flps | Analysis | DisorderPredictor.DetectCompositionalBiasFasta | Analysis/DisorderPredictor.Fps.cs#L1 | 0/0 | – | – | Build-Ready |
 | predict_isunstruct | Analysis | DisorderPredictor.PredictIsUnstruct | Analysis/DisorderPredictor.IsUnstruct.cs#L91 | 0/0 | – | – | Build-Ready |
 | predict_metapredict_all | Analysis | DisorderPredictor.PredictMetapredictAll | Analysis/DisorderPredictor.Metapredict.Batch.cs#L67 | 0/0 | – | – | Build-Ready |
 | percent_disorder | Analysis | DisorderPredictor.PercentDisorder | Analysis/DisorderPredictor.Metapredict.Batch.cs#L97 | 0/0 | – | – | Build-Ready |
