@@ -1215,6 +1215,9 @@ public record ResidueScoresResult(double[] Scores);
 /// <summary>Per-residue metapredict scores and the published default disorder threshold of the network generation.</summary>
 public record MetapredictResult(double[] Scores, double DefaultThreshold);
 
+/// <summary>Result of <c>predict_espritz</c>: per-residue ESpritz scores, the MobiDB-lite threshold of the flavour and the states (score above the threshold).</summary>
+public record EspritzResult(string Flavor, double[] Scores, double Threshold, bool[] States);
+
 /// <summary>Result of <c>predict_iupred2_glob</c> / <c>predict_iupred3_glob</c>: scores and globular domains (0-based inclusive).</summary>
 public record IupredGlobToolResult(double[] Scores, DisorderSpanItem[] Domains);
 

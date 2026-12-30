@@ -1,5 +1,7 @@
 using System.Globalization;
 using System.Text;
+using Seqeron.Genomics.Core;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Annotation;
 
@@ -59,7 +61,7 @@ public static partial class EpigeneticsAnalyzer
     public readonly record struct CytosineContextSummaryRow(string UpstreamBase, string Context, long Methylated, long Unmethylated)
     {
         /// <summary>Percent methylation with two decimals, or <c>N/A</c> without calls.</summary>
-        public string PercentMethylation => Methylated + Unmethylated > 0 ? PerlFixed((double)Methylated / (Methylated + Unmethylated) * 100, 2) : "N/A";
+        public string PercentMethylation => Methylated + Unmethylated > 0 ? PerlNumberFormat.Fixed((double)Methylated / (Methylated + Unmethylated) * 100, 2) : "N/A";
     }
 
     /// <summary>The outputs of <c>coverage2cytosine</c>.</summary>
@@ -129,7 +131,7 @@ public static partial class EpigeneticsAnalyzer
         var sb = new StringBuilder();
         foreach (var r in records)
             sb.Append(r.Chromosome).Append('\t').Append(r.Start.ToString(CultureInfo.InvariantCulture)).Append('\t').Append(r.End.ToString(CultureInfo.InvariantCulture)).Append('\t')
-              .Append(PerlFixed(r.Percentage, 6)).Append('\t').Append(r.Methylated.ToString(CultureInfo.InvariantCulture)).Append('\t').Append(r.Unmethylated.ToString(CultureInfo.InvariantCulture)).Append('\n');
+              .Append(PerlNumberFormat.Fixed(r.Percentage, 6)).Append('\t').Append(r.Methylated.ToString(CultureInfo.InvariantCulture)).Append('\t').Append(r.Unmethylated.ToString(CultureInfo.InvariantCulture)).Append('\n');
         return sb.ToString();
     }
 
@@ -294,13 +296,13 @@ public static partial class EpigeneticsAnalyzer
             else
             {
                 tri = pos - 3 < 0 ? PerlSubstr(sequence, 0, pos) : PerlSubstr(sequence, pos - 3, 3);
-                tri = PerlReverseComplement(tri);
-                upstream = PerlReverseComplement(PerlSubstr(sequence, pos - 2, 3));
+                tri = SequenceExtensions.ReverseComplementAcgt(tri);
+                upstream = SequenceExtensions.ReverseComplementAcgt(PerlSubstr(sequence, pos - 2, 3));
                 strand = '-';
                 if (options.TetraContext)
                 {
-                    tetra = pos - 4 >= 0 ? PerlReverseComplement(PerlSubstr(sequence, pos - 4, 4)) : string.Empty;
-                    penta = pos - 5 >= 0 ? PerlReverseComplement(PerlSubstr(sequence, pos - 5, 5)) : string.Empty;
+                    tetra = pos - 4 >= 0 ? SequenceExtensions.ReverseComplementAcgt(PerlSubstr(sequence, pos - 4, 4)) : string.Empty;
+                    penta = pos - 5 >= 0 ? SequenceExtensions.ReverseComplementAcgt(PerlSubstr(sequence, pos - 5, 5)) : string.Empty;
                 }
             }
 
@@ -331,7 +333,7 @@ public static partial class EpigeneticsAnalyzer
             if (options.NomeSeq && !options.CxContext)
             {
                 double percent = (double)counts.Methylated / (counts.Methylated + counts.Unmethylated) * 100;
-                nomeCoverage.Add(new BismarkCoverageRecord(chromosome, printed, printed, double.Parse(PerlFixed(percent, 6), CultureInfo.InvariantCulture), counts.Methylated, counts.Unmethylated));
+                nomeCoverage.Add(new BismarkCoverageRecord(chromosome, printed, printed, double.Parse(PerlNumberFormat.Fixed(percent, 6), CultureInfo.InvariantCulture), counts.Methylated, counts.Unmethylated));
             }
         }
     }
@@ -394,7 +396,7 @@ public static partial class EpigeneticsAnalyzer
             int pos = at + 2; // pos of the regex match end: the 1-based position of the C
             at += 2;
             string topTri = PerlSubstr(sequence, pos - 1, 3);
-            string bottomTri = PerlReverseComplement(PerlSubstr(sequence, pos - 4, 3));
+            string bottomTri = SequenceExtensions.ReverseComplementAcgt(PerlSubstr(sequence, pos - 4, 3));
             if (topTri.Length < 3 || bottomTri.Length < 3)
                 continue;
 
@@ -419,7 +421,7 @@ public static partial class EpigeneticsAnalyzer
         List<CytosineReportRow> rows, List<BismarkCoverageRecord> coverageRows)
     {
         double percent = (double)counts.Methylated / (counts.Methylated + counts.Unmethylated) * 100;
-        coverageRows.Add(new BismarkCoverageRecord(chromosome, position, position, double.Parse(PerlFixed(percent, 6), CultureInfo.InvariantCulture), counts.Methylated, counts.Unmethylated));
+        coverageRows.Add(new BismarkCoverageRecord(chromosome, position, position, double.Parse(PerlNumberFormat.Fixed(percent, 6), CultureInfo.InvariantCulture), counts.Methylated, counts.Unmethylated));
         rows.Add(new CytosineReportRow(chromosome, position, strand, counts.Methylated, counts.Unmethylated, context, trinucleotide));
     }
 
@@ -505,7 +507,7 @@ public static partial class EpigeneticsAnalyzer
     }
 
     // sprintf("%.6f", x) read back as a number.
-    private static double RoundedSixDecimals(double percent) => double.Parse(PerlFixed(percent, 6), CultureInfo.InvariantCulture);
+    private static double RoundedSixDecimals(double percent) => double.Parse(PerlNumberFormat.Fixed(percent, 6), CultureInfo.InvariantCulture);
 
     #endregion
 
@@ -557,8 +559,8 @@ public static partial class EpigeneticsAnalyzer
             for (int at = 0; (at = sequence.IndexOf("GT", at, StringComparison.Ordinal)) >= 0; at += 2)
             {
                 int pos = at + 2;
-                string tri = PerlReverseComplement(PerlSubstr(sequence, pos - 4, 3));
-                string motif = PerlReverseComplement(PerlSubstr(sequence, pos - 3, 5));
+                string tri = SequenceExtensions.ReverseComplementAcgt(PerlSubstr(sequence, pos - 4, 3));
+                string motif = SequenceExtensions.ReverseComplementAcgt(PerlSubstr(sequence, pos - 3, 5));
                 if (!IsDrachMotif(motif) || tri.Length < 3)
                     continue;
                 positions.TryGetValue(pos - 1, out var counts);
@@ -585,7 +587,7 @@ public static partial class EpigeneticsAnalyzer
         if (counts.Methylated + counts.Unmethylated < threshold)
             return;
         double percent = (double)counts.Methylated / (counts.Methylated + counts.Unmethylated) * 100;
-        coverageRows.Add(new BismarkCoverageRecord(chromosome, position, position, double.Parse(PerlFixed(percent, 6), CultureInfo.InvariantCulture), counts.Methylated, counts.Unmethylated));
+        coverageRows.Add(new BismarkCoverageRecord(chromosome, position, position, double.Parse(PerlNumberFormat.Fixed(percent, 6), CultureInfo.InvariantCulture), counts.Methylated, counts.Unmethylated));
         rows.Add(new CytosineReportRow(chromosome, position, strand, counts.Methylated, counts.Unmethylated, motif, trinucleotide));
     }
 

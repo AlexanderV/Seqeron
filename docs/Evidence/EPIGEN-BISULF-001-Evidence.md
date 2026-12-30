@@ -182,6 +182,10 @@ All four are the Perl scripts of Bismark v0.24.2 (raw.githubusercontent.com/Feli
 4. **`coverage2cytosine`**: report, `--CX`, `--zero_based`, `--ff`, `--coverage_threshold`, `--nome-seq`, `--gc`, `--merge_CpG`, `--discordance`, `--drach`, context summary; Perl `substr` negative offsets and `sprintf("%.6f")` ties verified on the installed perl 5.38. Oracle `bismark_postalign_cytosine_oracle.tsv.gz` (14 pipeline + 15 edge settings; edge corpus `bismark_postalign_edge_genome.fa`, `bismark_postalign_edge.cov`, `bismark_postalign_edge_clean.cov` with chromosome starts and ends, N, lower case, uncovered / unknown chromosomes, a chromosome in two coverage blocks, a 1/511 tie).
 5. Not opened / not ported: `--split_by_chromosome` and `--gzip` of `coverage2cytosine` change only the file layout; `--counts` of `bismark2bedGraph` is a no-op. No compiled binary was inspected.
 
+### Audit R4-A3 (B15) — MCP reachability of the public methods
+
+No new algorithm and no new source: the Bismark scripts of v0.24.2 and `samtools calmd` (htslib `bam_fillmd1_core`) are those of R3-A5 / R3-A3. The XM:Z strings (`BismarkMethylationCalls`), the extractor context files (`ToBismarkCallFiles`) and the MD tags (`AddMdTags`) had no MCP tool; `bismark_methylation_calls`, `bismark_methylation_extractor_files` and `add_md_tags` expose them, and the MCP tests lock them to the existing oracles (`bismark_postalign_xm_oracle.tsv`, `bismark_postalign_bedgraph_oracle.tsv.gz`, the `md` cases of `macs3_callvar_oracle.jsonl.gz`).
+
 ---
 
 ## Change History
@@ -191,3 +195,4 @@ All four are the Perl scripts of Bismark v0.24.2 (raw.githubusercontent.com/Feli
 - **2026-12-23**: Audit A17 (B15) — Bismark read alignment (single-end), gapped-read calling, MCP `align_bisulfite_reads` / `methylation_from_bisulfite_reads`.
 - **2026-12-23**: Audit R2-A5 (B15) — paired-end Bismark alignment, local mode and further Bismark options (oracle data `bismark_pairs_*`, `bismark_local_*`, `bismark_options_oracle.tsv`).
 - **2026-12-26**: Audit R3-A5 (B15) — Bismark `deduplicate_bismark`, `filter_non_conversion`, `bismark2bedGraph`, `coverage2cytosine` (incl. `--nome-seq`, `--gc`, `--merge_CpG`, `--drach`) and four MCP tools (oracle data `bismark_postalign_*`).
+- **2026-12-30**: Audit R4-A12 (B15) — the Perl number formatter is one shared `PerlNumberFormat`; experiment over 100,038 doubles (exact ties included) against CPython `'%.Nf' % x` / `'%.15g' % x` (C-library printf): helper 0 differences, .NET 10 `ToString("F<N>")` 0 differences, so "ties to even" holds for .NET too and the earlier comment "breaks ties away from zero" was wrong. Reverse complement and logistic helpers deduplicated (no behaviour change).

@@ -1,5 +1,6 @@
 using System.Globalization;
 using System.Text.RegularExpressions;
+using Seqeron.Genomics.Infrastructure;
 
 namespace Seqeron.Genomics.Analysis;
 
@@ -385,7 +386,7 @@ public static partial class DisorderPredictor
 
     // disembl.c sigmoid[256]: the logistic function 1/(1+e^(−(k−128)/8)) sampled at 256 points, rounded to six decimals.
     private static readonly float[] DisEmblSigmoid =
-        Enumerable.Range(0, 256).Select(k => (float)Math.Round(1.0 / (1.0 + Math.Exp(-(k - 128) / 8.0)), 6)).ToArray();
+        Enumerable.Range(0, 256).Select(k => (float)Math.Round(StatisticsHelper.Sigmoid((k - 128) / 8.0), 6)).ToArray();
 
     /// <summary>
     /// DisEMBL 1.4 scores as used by MobiDB-lite (<c>disembl.py:run</c>): the "hot loops" (<c>sr·sb</c>, column 2 of the program) and

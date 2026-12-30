@@ -25,6 +25,7 @@ internal sealed class SyntheticDisorderTables : IDisposable
         WriteMetapredict();
         WriteIupred1();
         WriteDisEmbl();
+        WriteEspritz();
     }
 
     public string Iupred2a => Path.Combine(_root, "iupred2a");
@@ -36,6 +37,9 @@ internal sealed class SyntheticDisorderTables : IDisposable
 
     public string Iupred1 => Path.Combine(_root, "iupred1");
 
+    /// <summary>ESpritz directory layout (model_definition/ensembleD|N|X, models, atchley) built from the synthetic BRNN 3.01 networks of the test data.</summary>
+    public string Espritz => Path.Combine(_root, "espritz");
+
     public string DisEmbl => Path.Combine(_root, "disembl");
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
@@ -46,6 +50,17 @@ internal sealed class SyntheticDisorderTables : IDisposable
         File.WriteAllBytes(Path.Combine(Metapredict, "meta_predict_disorder_100e_v1.pt"), Mc2SyntheticFiles.ResourceBytes("metapredict_synth_v1.pt"));
         File.WriteAllBytes(Path.Combine(Metapredict, "metameta_2_7_22_nl2_hs20_b32_V3.pt"), Mc2SyntheticFiles.ResourceBytes("metapredict_synth_v2.pt"));
         File.WriteAllBytes(Path.Combine(Metapredict, "epoch099_val_loss1107.08.ckpt"), Mc2SyntheticFiles.ResourceBytes("metapredict_synth_v3.ckpt"));
+    }
+
+    private void WriteEspritz()
+    {
+        string src = Path.Combine(AppContext.BaseDirectory, "TestData", "Disorder", "espritz");
+        Directory.CreateDirectory(Path.Combine(Espritz, "model_definition"));
+        File.Copy(Path.Combine(src, "synA.model"), Path.Combine(Espritz, "a.model"));
+        File.Copy(Path.Combine(src, "synB.model"), Path.Combine(Espritz, "b.model"));
+        File.Copy(Path.Combine(src, "atchley.txt"), Path.Combine(Espritz, "atchley"));
+        foreach (var f in new[] { "D", "N", "X" })
+            File.WriteAllText(Path.Combine(Espritz, "model_definition", "ensemble" + f), "2\n./a.model\n./b.model\n");
     }
 
     private static string R(double v) => v.ToString("R", CultureInfo.InvariantCulture);

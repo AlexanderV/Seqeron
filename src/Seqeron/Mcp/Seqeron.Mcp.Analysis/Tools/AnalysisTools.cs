@@ -3920,6 +3920,24 @@ public class AnalysisTools
         return new MetapredictResult(DisorderPredictor.PredictMetapredict(sequence, network, normalized), network.DefaultThreshold);
     }
 
+    [McpServerTool(Name = "predict_espritz", Title = "Disorder — ESpritz (D / N / X)", ReadOnly = true)]
+    [Description("ESpritz (Walsh 2012) per-residue disorder score: mean over the flavour's ensemble of the BRNN 3.01 second-stage disorder probability (D = DisProt, N = NMR, X = X-ray), with the MobiDB-lite threshold of the flavour (D 0.5072, N 0.3089, X 0.1434) and the per-residue state (score > threshold). Needs the caller's copy of the ESpritz files (MobiDB-lite bin/ESpritz: model_definition/ensembleD|N|X, models, atchley; third-party, not bundled).")]
+    public static EspritzResult PredictEspritz(
+        [Description("Protein sequence (case-insensitive); letters other than the 20 amino acids are encoded as zero vectors.")] string sequence,
+        [Description("Flavour: D (default), N or X.")] string flavor = "D",
+        [Description("Server-side ESpritz directory; default: environment variable " + EspritzDataVariable + ".")] string? espritzDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        if (!Enum.TryParse<DisorderPredictor.EspritzFlavor>(flavor?.Trim(), ignoreCase: true, out var f) || !Enum.IsDefined(f) || int.TryParse(flavor, out _))
+            throw new ArgumentException($"Unknown ESpritz flavor '{flavor}': use D, N or X.", nameof(flavor));
+
+        var ensemble = LoadWithDirectory(espritzDirectory, EspritzDataVariable, "ESpritz files", nameof(espritzDirectory),
+            d => DisorderPredictor.EspritzEnsemble.LoadFromDirectory(d, f));
+        return new EspritzResult(f.ToString(), DisorderPredictor.PredictEspritz(sequence, ensemble),
+            DisorderPredictor.EspritzThreshold(f), DisorderPredictor.PredictEspritzStates(sequence, f, ensemble));
+    }
+
     [McpServerTool(Name = "predict_globplot", Title = "Disorder — GlobPlot", ReadOnly = true)]
     [Description("GlobPlot (Linding 2003) disorder score as run by MobiDB-lite: Russell/Linding propensity running sum differentiated by a TISEAN Savitzky-Golay filter (+-10); positive = disorder. Empty scores for a 1-residue sequence.")]
     public static ResidueScoresResult PredictGlobPlot(

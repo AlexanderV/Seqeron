@@ -250,7 +250,7 @@ public static class BlastProteinSearch
                     BlastProteinExtension.Tally(h, queryCodes);
                     var (alignedQuery, alignedSubject) = AlignedRows(query, subject, h);
                     hits.Add(new Hit(s, rawScore, BlastStatistics.BitScore(rawScore, gapped), eValue,
-                        h.QStart, h.QEnd - 1, h.SStart, h.SEnd - 1, h.Identities, h.Positives,
+                        h.QStart, h.QEnd - 1, h.SStart, h.SEnd - 1, CountIdentities(alignedQuery, alignedSubject), h.Positives,
                         h.Script!.Where(o => o.Op != BlastProteinExtension.OpSub).Sum(o => o.Count), h.Columns)
                     {
                         AlignedQuery = alignedQuery,
@@ -268,6 +268,20 @@ public static class BlastProteinSearch
                 return c != 0 ? c : y.Index.CompareTo(x.Index); // s_EvalueCompareHSPLists: larger oid first
             });
             return [.. subjects.Take(options.MaxTargetSequences).SelectMany(s => s.Hits)];
+        }
+
+        // blastp compares the letters (U-U and X-X are identical, J against O is not). Tally counts on the scoring
+        // codes, where J, O, U and X are one symbol.
+        private static int CountIdentities(string alignedQuery, string alignedSubject)
+        {
+            int identities = 0;
+            for (int i = 0; i < alignedQuery.Length; i++)
+            {
+                if (alignedQuery[i] == alignedSubject[i])
+                    identities++;
+            }
+
+            return identities;
         }
 
         private static List<(byte Op, int Count)> RunLengths(List<byte> operations)
