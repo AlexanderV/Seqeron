@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bismark_summary_report",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.FormatBismarkSummaryReport",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkSummary.cs#L26",
+  "description": "The tab-delimited summary table (bismark_summary_report.txt) of bismark2summary (v0.24.2): one row per sample with the read counts (total, aligned, unaligned, ambiguous, no genomic sequence, duplicates removed, unique remaining) and cytosine counts (total, methylated / unmethylated CpG, CHG, CHH) read from the texts of its alignment report, deduplication report and splitting report (the last matching line of a report wins; the deduplication report replaces the aligned count, the splitting report the methylation counts; values absent from every report stay empty). The HTML page of the script is a presentation of this table and is not produced. A BAM file name ending in _pe.bam selects the paired-end report wording.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "samples": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "bamFile": {
+              "type": "string"
+            },
+            "alignmentReport": {
+              "type": "string"
+            },
+            "deduplicationReport": {
+              "type": "string"
+            },
+            "splittingReport": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "bamFile",
+            "alignmentReport"
+          ]
+        },
+        "description": "Samples: BAM file name as given to bismark2summary, text of the alignment report, optional text of the deduplication report and of the splitting report"
+      }
+    },
+    "required": [
+      "samples"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "text": {
+        "type": "string"
+      }
+    }
+  },
+  "errors": [
+    {
+      "code": 1003,
+      "message": "A BAM file name does not end in .bam"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One single-end sample from its alignment report",
+      "input": {
+        "samples": [
+          {
+            "bamFile": "reads_bismark_bt2.bam",
+            "alignmentReport": "Bismark report for: reads.fq (version: v0.24.2)\nFinal Alignment report\n======================\nSequences analysed in total:\t100\nNumber of alignments with a unique best hit from the different alignments:\t60\nMapping efficiency:\t60.0%\nSequences with no alignments under any condition:\t30\nSequences did not map uniquely:\t8\nSequences which were discarded because genomic sequence could not be extracted:\t2\n\nFinal Cytosine Methylation Report\n=================================\nTotal number of C's analysed:\t300\n\nTotal methylated C's in CpG context:\t40\nTotal methylated C's in CHG context:\t5\nTotal methylated C's in CHH context:\t10\nTotal unmethylated C's in CpG context:\t20\nTotal unmethylated C's in CHG context:\t75\nTotal unmethylated C's in CHH context:\t150\n"
+          }
+        ]
+      },
+      "output": {
+        "text": "File\tTotal Reads\tAligned Reads\tUnaligned Reads\tAmbiguously Aligned Reads\tNo Genomic Sequence\tDuplicate Reads (removed)\tUnique Reads (remaining)\tTotal Cs\tMethylated CpGs\tUnmethylated CpGs\tMethylated chgs\tUnmethylated chgs\tMethylated CHHs\tUnmethylated CHHs\nreads_bismark_bt2.bam\t100\t60\t30\t8\t2\t\t\t300\t40\t20\t5\t75\t10\t150\n"
+      }
+    }
+  ]
+}

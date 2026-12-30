@@ -87,6 +87,11 @@
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_bedgraph_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_cytosine_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_c2c_layout_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_main_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_summary_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_genome_conversion_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_bam2nuc_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_extractor_files_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge_genome.fa" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge.cov" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge_clean.cov" />

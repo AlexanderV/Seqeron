@@ -2174,7 +2174,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.BinarizeReads",
     "docPath": "docs/mcp/tools/annotation/binarize_chromatin_reads.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L193"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L194"
   },
   {
     "tool": "binarize_read_counts",
@@ -2182,6 +2182,13 @@
     "methodId": "EpigeneticsAnalyzer.BinarizeReadCounts",
     "docPath": "docs/mcp/tools/annotation/binarize_read_counts.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.cs#L650"
+  },
+  {
+    "tool": "bismark_alignment_report",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.FormatBismarkAlignmentReport",
+    "docPath": "docs/mcp/tools/annotation/bismark_alignment_report.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkAlignmentReport.cs#L72"
   },
   {
     "tool": "bismark_bedgraph",
@@ -2207,9 +2214,23 @@
   {
     "tool": "bismark_methylation_extractor_files",
     "server": "Annotation",
-    "methodId": "EpigeneticsAnalyzer.ToBismarkCallFiles",
+    "methodId": "EpigeneticsAnalyzer.ToBismarkCallFiles, `EpigeneticsAnalyzer.GenerateExtractorFiles`",
     "docPath": "docs/mcp/tools/annotation/bismark_methylation_extractor_files.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L616"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L595"
+  },
+  {
+    "tool": "bismark_nucleotide_coverage",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.NucleotideCoverage",
+    "docPath": "docs/mcp/tools/annotation/bismark_nucleotide_coverage.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkNucleotideCoverage.cs#L43"
+  },
+  {
+    "tool": "bismark_summary_report",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.FormatBismarkSummaryReport",
+    "docPath": "docs/mcp/tools/annotation/bismark_summary_report.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkSummary.cs#L26"
   },
   {
     "tool": "bisulfite_mbias",
@@ -2293,7 +2314,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CallPeaks",
     "docPath": "docs/mcp/tools/annotation/call_peaks.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L250"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PeakCalling.cs#L304"
   },
   {
     "tool": "call_structural_variants",
@@ -2492,11 +2513,18 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.TripletSvm.cs#L107"
   },
   {
+    "tool": "convert_bismark_genome",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.ConvertGenomeFiles",
+    "docPath": "docs/mcp/tools/annotation/convert_bismark_genome.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkGenomePreparation.cs#L31"
+  },
+  {
     "tool": "convert_gene_table",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.ConvertGeneTable",
     "docPath": "docs/mcp/tools/annotation/convert_gene_table.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L935"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L936"
   },
   {
     "tool": "count_model_likelihood_ratio_test",
@@ -2947,6 +2975,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/MiRnaAnalyzer.cs#L673"
   },
   {
+    "tool": "format_bismark_sam",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.FormatBismarkSam",
+    "docPath": "docs/mcp/tools/annotation/format_bismark_sam.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkSam.cs#L102"
+  },
+  {
     "tool": "format_vcf_info",
     "server": "Annotation",
     "methodId": "VariantAnnotator.FormatAsVcfInfo",
@@ -3105,7 +3140,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.MergeBinary",
     "docPath": "docs/mcp/tools/annotation/merge_chromatin_binary.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L786"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L787"
   },
   {
     "tool": "merge_methylation_strands",
@@ -3133,7 +3168,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReadPairs",
     "docPath": "docs/mcp/tools/annotation/methylation_from_bisulfite_read_pairs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs#L427"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs#L420"
   },
   {
     "tool": "methylation_from_bisulfite_reads",
@@ -3147,7 +3182,7 @@
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.GenerateMethylationProfile",
     "docPath": "docs/mcp/tools/annotation/methylation_profile.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L814"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L820"
   },
   {
     "tool": "mirna_seed_sequence",
