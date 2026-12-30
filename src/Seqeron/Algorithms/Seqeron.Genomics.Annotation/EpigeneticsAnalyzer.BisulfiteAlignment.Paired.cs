@@ -80,7 +80,7 @@ public static partial class EpigeneticsAnalyzer
     /// <returns>One entry per pair, in input order.</returns>
     /// <remarks>
     /// <para>
-    /// <b>Engine.</b> <see cref="SequenceAssembler.AlignReadPair"/> (the Bowtie 2 pair mode of the library: mate rescue, concordant selection, pair MAPQ), with the Bismark flags
+    /// <b>Engine.</b> <see cref="SequenceAssembler.Bowtie2ReferenceIndex.AlignReadPair"/> (the Bowtie 2 pair mode of the library: mate rescue, concordant selection, pair MAPQ), with the Bismark flags
     /// <c>--no-mixed --no-discordant</c>, so a pair is either aligned concordantly or not at all. Mate 1 and mate 2 of a pair are on the same chromosome and within the fragment limits.
     /// </para>
     /// <para>
@@ -92,7 +92,7 @@ public static partial class EpigeneticsAnalyzer
     /// <c>pos-2 &gt; 0</c> for mate 1 of a bottom-strand fragment) is discarded (<see cref="BisulfiteAlignmentStatus.ContextUnavailable"/>).
     /// </para>
     /// <para>
-    /// <b>Scope.</b> The Bowtie 2 port builds its index per call, so the cost is proportional to the genome length per pair and instance (see <see cref="AlignBisulfiteReads"/>).
+    /// <b>Scope.</b> The converted genomes are indexed once per <see cref="BisulfiteGenome"/> (see <see cref="AlignBisulfiteReads"/>).
     /// Local alignment (<see cref="BisulfiteAlignmentOptions.Local"/>) runs the library's pair mode with local scoring (equal to <c>bismark --local -1 -2</c>). Pairs are aligned in parallel; the result does not depend on the schedule.
     /// </para>
     /// </remarks>
@@ -228,8 +228,8 @@ public static partial class EpigeneticsAnalyzer
             string mate2 = ctRead1 ? read2.Replace('G', 'A') : read2.Replace('C', 'T');
             // --norc for CT/GA vs CT genome and GA/CT vs GA genome (indices 0, 1); --nofw for the others.
             var instanceOptions = placement with { Heuristic = baseSearch with { NoForward = index >= 2, NoReverse = index < 2 } };
-            var hit = SequenceAssembler.AlignReadPair(
-                ctGenome ? genome.CtConverted : genome.GaConverted, mate1, mate2, instanceOptions, policy,
+            var hit = genome.Index(ctGenome).AlignReadPair(
+                mate1, mate2, instanceOptions, policy,
                 name1: name, name2: name, quality1: q1, quality2: q2);
             if (hit is not { Kind: SequenceAssembler.PairAlignmentKind.Concordant, Mate1: { } m1, Mate2: { } m2 })
                 continue;
