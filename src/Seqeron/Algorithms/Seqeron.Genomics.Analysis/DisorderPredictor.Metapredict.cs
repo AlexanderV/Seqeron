@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Analysis;
 
 // metapredict (Emenecker, Griffith & Holehouse 2021 Biophys J 120:4312-4319, doi:10.1016/j.bpj.2021.08.039; V2 bioRxiv
@@ -208,7 +210,7 @@ public static partial class DisorderPredictor
                 int offset = reverse ? h : 0;
                 for (int j = 0; j < h; j++)
                 {
-                    double i = Sigmoid(gates[j]), f = Sigmoid(gates[h + j]), gg = Math.Tanh(gates[2 * h + j]), o = Sigmoid(gates[3 * h + j]);
+                    double i = StatisticsHelper.Sigmoid(gates[j]), f = StatisticsHelper.Sigmoid(gates[h + j]), gg = Math.Tanh(gates[2 * h + j]), o = StatisticsHelper.Sigmoid(gates[3 * h + j]);
                     double c = f * cPrev[j] + i * gg;
                     cPrev[j] = c;
                     hPrev[j] = o * Math.Tanh(c);
@@ -217,7 +219,6 @@ public static partial class DisorderPredictor
             }
         }
 
-        private static double Sigmoid(double x) => 1.0 / (1.0 + Math.Exp(-x));
     }
 
     /// <summary>

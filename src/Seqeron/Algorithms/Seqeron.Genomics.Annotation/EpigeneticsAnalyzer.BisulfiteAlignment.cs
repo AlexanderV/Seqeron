@@ -7,7 +7,7 @@ namespace Seqeron.Genomics.Annotation;
 
 // EPIGEN-BISULF-001 — the Bismark aligner stage in front of the methylation caller: in-silico C->T / G->A converted reference, the four
 // read/genome conversion combinations (OT, OB, CTOT, CTOB), Bowtie 2 as the engine (the library's own Bowtie 2 port,
-// SequenceAssembler.AlignRead) and Bismark's unique-best-hit rule (check_results_single_end), handing over to
+// SequenceAssembler.Bowtie2ReferenceIndex) and Bismark's unique-best-hit rule (check_results_single_end), handing over to
 // CalculateMethylationFromBisulfite.
 public static partial class EpigeneticsAnalyzer
 {
@@ -87,6 +87,8 @@ public static partial class EpigeneticsAnalyzer
         private readonly string[] _names;
         private readonly string[] _sequences;
         private readonly int[] _offsets;
+        private readonly Lazy<SequenceAssembler.Bowtie2ReferenceIndex> _ctIndex;
+        private readonly Lazy<SequenceAssembler.Bowtie2ReferenceIndex> _gaIndex;
 
         /// <summary>Builds the converted references.</summary>
         /// <param name="chromosomes">Named chromosomes (names must be unique; empty sequences are skipped, as Bismark does). Case-insensitive; any character other than A, C, G, T acts as N.</param>
@@ -135,6 +137,9 @@ public static partial class EpigeneticsAnalyzer
 
             CtConverted = ct.ToString();
             GaConverted = ga.ToString();
+            // bismark_genome_preparation runs bowtie2-build once per converted genome; the index is built on first use and shared by every read, pair and call.
+            _ctIndex = new Lazy<SequenceAssembler.Bowtie2ReferenceIndex>(() => new SequenceAssembler.Bowtie2ReferenceIndex(CtConverted), LazyThreadSafetyMode.ExecutionAndPublication);
+            _gaIndex = new Lazy<SequenceAssembler.Bowtie2ReferenceIndex>(() => new SequenceAssembler.Bowtie2ReferenceIndex(GaConverted), LazyThreadSafetyMode.ExecutionAndPublication);
         }
 
         /// <summary>A single-chromosome genome.</summary>
@@ -159,6 +164,9 @@ public static partial class EpigeneticsAnalyzer
         internal string CtConverted { get; }
 
         internal string GaConverted { get; }
+
+        // The Bowtie 2 index of the C->T (Bismark's CT_conversion) or G->A (GA_conversion) genome, built once.
+        internal SequenceAssembler.Bowtie2ReferenceIndex Index(bool ctGenome) => (ctGenome ? _ctIndex : _gaIndex).Value;
 
         // Chromosome that owns joined coordinate p; a start inside a spacer (an alignment hanging off the left end of the next chromosome) belongs to the next chromosome (negative local position).
         internal (int Chromosome, int Local) Locate(int joined)
@@ -317,7 +325,7 @@ public static partial class EpigeneticsAnalyzer
     /// <returns>One entry per read, in input order.</returns>
     /// <remarks>
     /// <para>
-    /// <b>Engine.</b> The aligner is the library's Bowtie 2 port (<see cref="SequenceAssembler.AlignRead"/>: exact and 1-mismatch end-to-end search, multiseed extension, the
+    /// <b>Engine.</b> The aligner is the library's Bowtie 2 port (<see cref="SequenceAssembler.Bowtie2ReferenceIndex.AlignRead"/>: exact and 1-mismatch end-to-end search, multiseed extension, the
     /// <c>-D</c>/<c>-R</c> limits, affine gaps <c>--rdg 5,3 --rfg 5,3</c>, <c>--np 1</c>, <c>--n-ceil L,0,0.15</c>, <c>XS:i</c>), compared with <c>bowtie2</c> 2.5.2 in
     /// <see cref="SequenceAssembler"/>'s own validation; Bismark's flags <c>--score-min L,0,-0.2</c> and <c>--ignore-quals</c> are set here.
     /// </para>
@@ -329,8 +337,8 @@ public static partial class EpigeneticsAnalyzer
     /// of a chromosome end is discarded (<see cref="BisulfiteAlignmentStatus.ContextUnavailable"/>). MAPQ is Bismark's own <c>calc_mapq</c>.
     /// </para>
     /// <para>
-    /// <b>Scope.</b> Single-end reads; paired-end reads (Bowtie 2 pair mode, <c>-I/-X</c>) are aligned by <see cref="AlignBisulfiteReadPairs"/>. The Bowtie 2 port builds its index per call, so the cost is proportional to the genome length per read and
-    /// instance; the engine is meant for genomes up to a few hundred kilobases (a spike-in control, a locus, a bacterial plasmid), not for a vertebrate genome. Reads are aligned in
+    /// <b>Scope.</b> Single-end reads; paired-end reads (Bowtie 2 pair mode, <c>-I/-X</c>) are aligned by <see cref="AlignBisulfiteReadPairs"/>. The two converted genomes are indexed once per <see cref="BisulfiteGenome"/> (<see cref="SequenceAssembler.Bowtie2ReferenceIndex"/>, the role of
+    /// <c>bismark_genome_preparation</c>'s <c>bowtie2-build</c>) on first use and shared by every read and call, so the cost per read does not depend on the genome length beyond the Bowtie 2 search itself. Reads are aligned in
     /// parallel; the result does not depend on the schedule.
     /// </para>
     /// </remarks>
@@ -469,8 +477,7 @@ public static partial class EpigeneticsAnalyzer
 
             bool forwardOnly = index is 0 or 3;
             var instanceOptions = placement with { Heuristic = baseSearch with { NoForward = !forwardOnly, NoReverse = false } };
-            var hit = SequenceAssembler.AlignRead(
-                ctGenome ? genome.CtConverted : genome.GaConverted,
+            var hit = genome.Index(ctGenome).AlignRead(
                 ctRd ? ctRead : gaRead,
                 instanceOptions,
                 includeReverseComplement: !forwardOnly,

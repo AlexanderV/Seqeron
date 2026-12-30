@@ -1596,6 +1596,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.Metapredict.cs#L233"
   },
   {
+    "tool": "predict_espritz",
+    "server": "Analysis",
+    "methodId": "DisorderPredictor.PredictEspritz",
+    "docPath": "docs/mcp/tools/analysis/predict_espritz.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.Espritz.cs#L125"
+  },
+  {
     "tool": "predict_globplot",
     "server": "Analysis",
     "methodId": "DisorderPredictor.PredictGlobPlot",
@@ -1960,6 +1967,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/GcSkewCalculator.cs#L147"
   },
   {
+    "tool": "add_md_tags",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.AddMdTags",
+    "docPath": "docs/mcp/tools/annotation/add_md_tags.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.CallVariants.cs#L432"
+  },
+  {
     "tool": "aimer_bin_extension",
     "server": "Annotation",
     "methodId": "EpigeneticsAnalyzer.ExtendAimerBins",
@@ -2119,6 +2133,20 @@
     "methodId": "EpigeneticsAnalyzer.GenerateCytosineReport",
     "docPath": "docs/mcp/tools/annotation/bismark_cytosine_report.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkCytosineReport.cs#L172"
+  },
+  {
+    "tool": "bismark_methylation_calls",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.BismarkMethylationCalls",
+    "docPath": "docs/mcp/tools/annotation/bismark_methylation_calls.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L223"
+  },
+  {
+    "tool": "bismark_methylation_extractor_files",
+    "server": "Annotation",
+    "methodId": "EpigeneticsAnalyzer.ToBismarkCallFiles",
+    "docPath": "docs/mcp/tools/annotation/bismark_methylation_extractor_files.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L595"
   },
   {
     "tool": "bisulfite_mbias",

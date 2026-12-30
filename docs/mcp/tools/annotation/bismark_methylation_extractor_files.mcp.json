@@ -1,0 +1,208 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "bismark_methylation_extractor_files",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.ToBismarkCallFiles",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L595",
+  "description": "Builds the context files of bismark_methylation_extractor (CpG_context_<sample>.txt, CHG_context_<sample>.txt, CHH_context_<sample>.txt, in the order the extractor hands them to bismark2bedGraph) from per-chromosome methylation sites such as the output of methylation_from_bisulfite_reads: every site gives one aggregated call row (chromosome, 1-based position = 0-based site position + 1, methylated = round(level x coverage), unmethylated = coverage - methylated). Contexts without sites are omitted; other site types are ignored. Pass the files as callFiles to bismark_bedgraph.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "chromosomes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "sites": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "position": {
+                    "type": "integer"
+                  },
+                  "type": {
+                    "type": "string"
+                  },
+                  "context": {
+                    "type": "string"
+                  },
+                  "methylationLevel": {
+                    "type": "number"
+                  },
+                  "coverage": {
+                    "type": "integer"
+                  },
+                  "reverseStrand": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "position",
+                  "type",
+                  "context",
+                  "methylationLevel",
+                  "coverage"
+                ]
+              }
+            }
+          },
+          "required": [
+            "chromosome",
+            "sites"
+          ]
+        },
+        "description": "Methylation sites per chromosome (0-based positions)"
+      },
+      "sample": {
+        "type": "string",
+        "description": "Sample part of the file names",
+        "default": "sample"
+      }
+    },
+    "required": [
+      "chromosomes"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "files": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "calls": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "chromosome": {
+                    "type": "string"
+                  },
+                  "position": {
+                    "type": "integer"
+                  },
+                  "methylated": {
+                    "type": "integer"
+                  },
+                  "unmethylated": {
+                    "type": "integer"
+                  }
+                },
+                "required": [
+                  "chromosome",
+                  "position",
+                  "methylated",
+                  "unmethylated"
+                ]
+              }
+            }
+          },
+          "required": [
+            "name",
+            "calls"
+          ]
+        }
+      }
+    },
+    "required": [
+      "files"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1003,
+      "message": "A chromosome needs a name and its sites"
+    },
+    {
+      "code": 1003,
+      "message": "Duplicate chromosome"
+    },
+    {
+      "code": 1003,
+      "message": "Unknown methylation type"
+    }
+  ],
+  "examples": [
+    {
+      "name": "CpG and CHH sites of two chromosomes",
+      "input": {
+        "chromosomes": [
+          {
+            "chromosome": "chr1",
+            "sites": [
+              {
+                "position": 9,
+                "type": "CpG",
+                "context": "CG",
+                "methylationLevel": 0.5,
+                "coverage": 4
+              },
+              {
+                "position": 12,
+                "type": "CHH",
+                "context": "CAT",
+                "methylationLevel": 0.25,
+                "coverage": 4
+              }
+            ]
+          },
+          {
+            "chromosome": "chr2",
+            "sites": [
+              {
+                "position": 0,
+                "type": "CpG",
+                "context": "CG",
+                "methylationLevel": 1.0,
+                "coverage": 2
+              }
+            ]
+          }
+        ],
+        "sample": "s1"
+      },
+      "output": {
+        "files": [
+          {
+            "name": "CpG_context_s1.txt",
+            "calls": [
+              {
+                "chromosome": "chr1",
+                "position": 10,
+                "methylated": 2,
+                "unmethylated": 2
+              },
+              {
+                "chromosome": "chr2",
+                "position": 1,
+                "methylated": 2,
+                "unmethylated": 0
+              }
+            ]
+          },
+          {
+            "name": "CHH_context_s1.txt",
+            "calls": [
+              {
+                "chromosome": "chr1",
+                "position": 13,
+                "methylated": 1,
+                "unmethylated": 3
+              }
+            ]
+          }
+        ]
+      }
+    }
+  ]
+}

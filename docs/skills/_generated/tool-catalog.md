@@ -121,7 +121,7 @@
 | `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 | `velveth_no_hash` | `VelvetReadFiles.Read` | [doc](../../mcp/tools/alignment/velveth_no_hash.md) |
 
-## Analysis (168 tools)
+## Analysis (169 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -241,6 +241,7 @@
 | `predict_disembl` | `DisorderPredictor.PredictDisEmbl` | [doc](../../mcp/tools/analysis/predict_disembl.md) |
 | `predict_disorder` | `DisorderPredictor.PredictDisorder` | [doc](../../mcp/tools/analysis/predict_disorder.md) |
 | `predict_disorder_metapredict` | `DisorderPredictor.PredictMetapredict` | [doc](../../mcp/tools/analysis/predict_disorder_metapredict.md) |
+| `predict_espritz` | `DisorderPredictor.PredictEspritz` | [doc](../../mcp/tools/analysis/predict_espritz.md) |
 | `predict_globplot` | `DisorderPredictor.PredictGlobPlot` | [doc](../../mcp/tools/analysis/predict_globplot.md) |
 | `predict_iupred1` | `DisorderPredictor.PredictIupred1` | [doc](../../mcp/tools/analysis/predict_iupred1.md) |
 | `predict_iupred2_glob` | `DisorderPredictor.PredictIupred2Glob` | [doc](../../mcp/tools/analysis/predict_iupred2_glob.md) |
@@ -294,10 +295,11 @@
 | `windowed_complexity` | `SequenceComplexity.CalculateWindowedComplexity` | [doc](../../mcp/tools/analysis/windowed_complexity.md) |
 | `windowed_gc_skew` | `GcSkewCalculator.CalculateWindowedGcSkew` | [doc](../../mcp/tools/analysis/windowed_gc_skew.md) |
 
-## Annotation (202 tools)
+## Annotation (205 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
+| `add_md_tags` | `EpigeneticsAnalyzer.AddMdTags` | [doc](../../mcp/tools/annotation/add_md_tags.md) |
 | `aimer_bin_extension` | `EpigeneticsAnalyzer.ExtendAimerBins` | [doc](../../mcp/tools/annotation/aimer_bin_extension.md) |
 | `aimer_get_amr` | `EpigeneticsAnalyzer.ScoreAimerRegions` | [doc](../../mcp/tools/annotation/aimer_get_amr.md) |
 | `aimer_get_bin` | `EpigeneticsAnalyzer.CallAimerBin` | [doc](../../mcp/tools/annotation/aimer_get_bin.md) |
@@ -321,6 +323,8 @@
 | `binarize_read_counts` | `EpigeneticsAnalyzer.BinarizeReadCounts` | [doc](../../mcp/tools/annotation/binarize_read_counts.md) |
 | `bismark_bedgraph` | `EpigeneticsAnalyzer.ConvertBismarkToBedGraph` | [doc](../../mcp/tools/annotation/bismark_bedgraph.md) |
 | `bismark_cytosine_report` | `EpigeneticsAnalyzer.GenerateCytosineReport` | [doc](../../mcp/tools/annotation/bismark_cytosine_report.md) |
+| `bismark_methylation_calls` | `EpigeneticsAnalyzer.BismarkMethylationCalls` | [doc](../../mcp/tools/annotation/bismark_methylation_calls.md) |
+| `bismark_methylation_extractor_files` | `EpigeneticsAnalyzer.ToBismarkCallFiles` | [doc](../../mcp/tools/annotation/bismark_methylation_extractor_files.md) |
 | `bisulfite_mbias` | `EpigeneticsAnalyzer.ComputeMBias` | [doc](../../mcp/tools/annotation/bisulfite_mbias.md) |
 | `bmiq_calibrate` | `EpigeneticsAnalyzer.BmiqCalibrate` | [doc](../../mcp/tools/annotation/bmiq_calibrate.md) |
 | `build_coexpression_network` | `TranscriptomeAnalyzer.BuildCoExpressionNetwork` | [doc](../../mcp/tools/annotation/build_coexpression_network.md) |

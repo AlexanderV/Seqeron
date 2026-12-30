@@ -470,4 +470,31 @@ public class EpigeneticsAnalyzer_BisulfiteAlignment_Tests
         var bad = new EpigeneticsAnalyzer.BisulfiteReadPair(new BisulfiteRead("ATCACTTT", 0) { Cigar = "3M1D4M" }, new BisulfiteRead("ATCACTTT", 0, ReverseStrand: false));
         Assert.Throws<ArgumentException>(() => EpigeneticsAnalyzer.CalculateMethylationFromBisulfitePairs("ATCGACTTTGG", [bad]).ToList());
     }
+    // R4-A2 (F152): the converted genomes are indexed once (Bowtie2ReferenceIndex), not per read. A 5 Mb genome with 2,000 reads used to rebuild a 5 Mb index per read and
+    // instance (hours); with the shared index it completes in seconds. Reads are exact 50-mers of the top strand, so each must map uniquely to its origin.
+    [Test, CancelAfter(300000)]
+    public void LargeGenome_ManyReads_IndexBuiltOnce_ReadsMapToTheirOrigin()
+    {
+        var rng = new Random(20261229);
+        var chars = new char[5_000_000];
+        for (int i = 0; i < chars.Length; i++) chars[i] = "ACGT"[rng.Next(4)];
+        string chromosome = new(chars);
+        var genome = new BisulfiteGenome("chrBig", chromosome);
+        var starts = Enumerable.Range(0, 2000).Select(_ => rng.Next(100, chars.Length - 200)).ToArray();
+        var reads = starts.Select((p, i) => new BisulfiteReadInput($"r{i}", chromosome.Substring(p, 50).Replace('C', 'T'))).ToList();
+
+        var sw = System.Diagnostics.Stopwatch.StartNew();
+        var result = EpigeneticsAnalyzer.AlignBisulfiteReads(genome, reads);
+        sw.Stop();
+
+        Assert.That(sw.Elapsed.TotalSeconds, Is.LessThan(240));
+        int unique = 0;
+        for (int i = 0; i < result.Count; i++)
+        {
+            if (result[i].Status != BisulfiteAlignmentStatus.Unique) continue;
+            unique++;
+            Assert.That(result[i].Position, Is.EqualTo(starts[i]), $"read {i}");
+        }
+        Assert.That(unique, Is.GreaterThan(1900));
+    }
 }
