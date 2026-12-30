@@ -28,6 +28,7 @@ public static partial class FermiLiteAssembler
         public ulong[] K = new ulong[2];
         public List<Ku128>[] Nei = [[], []];
         public byte[] Seq = [], Cov = [];
+        public object? Ptr; // magv_t.ptr: scratch pointer of the bubble search
     }
 
     private sealed class Mag
@@ -558,8 +559,9 @@ public static partial class FermiLiteAssembler
 
     #region mag_g_clean and fml_assemble
 
-    private static void GClean(Mag g, int minElen, int minEnsr, int minInsr, double minDratio1, float maxBcov, float maxBfrac, int maxBdiff, int minMergeLen)
+    private static void GClean(Mag g, int minElen, int minEnsr, int minInsr, double minDratio1, float maxBcov, float maxBfrac, int maxBdiff, int minMergeLen, FermiLiteOptions opt)
     {
+        bool popOpen = opt.AggressiveTipTrimming || opt.OpenBubblePopping;
         for (int j = 2; j <= minEnsr; ++j)
             RmVext(g, minElen, j);
         GMerge(g, false, minMergeLen);
@@ -568,14 +570,21 @@ public static partial class FermiLiteAssembler
         for (int j = 2; j <= minEnsr; ++j)
             RmVext(g, minElen, j);
         GMerge(g, false, minMergeLen);
-        GPopSimple(g, maxBcov, maxBfrac, minMergeLen, maxBdiff, false);
+        if (popOpen)
+            GPopOpen(g, minElen);
+        if (opt.SimplifyBubbles)
+            GSimplifyBubble(g, opt.MaxBubbleVertices, opt.MaxBubbleDistance);
+        GPopSimple(g, maxBcov, maxBfrac, minMergeLen, maxBdiff, opt.AggressiveTipTrimming);
         RmVint(g, minElen, minInsr, MinGraphOverlap);
         RmEdge(g, MinGraphOverlap, minDratio1, minElen, minEnsr);
         GMerge(g, true, minMergeLen);
         RmVext(g, minElen, minEnsr);
         GMerge(g, false, minMergeLen);
+        if (popOpen)
+            GPopOpen(g, minElen);
         RmVext(g, minElen, minEnsr);
         GMerge(g, false, minMergeLen);
+        GTrimOpen(g, opt.TrimLength, opt.TrimDepth);
     }
 
     /// <summary>fml_assemble of fermi-lite r53 with the graph-cleaning flags MACS3 passes (<c>MAG_F_NO_SIMPL</c> only).</summary>
@@ -585,8 +594,9 @@ public static partial class FermiLiteAssembler
     /// <remarks>
     /// Single-threaded, exactly as MACS3 uses it (<c>n_threads = 1</c>): error correction (k-mer table, bounded best-first search), removal of reads whose longest
     /// stretch of k-mers shared with other reads covers at most 80 % of them, FMD-index of the reads and their reverse complements, unitig construction from the
-    /// overlaps, and the graph cleaning (tip removal, edge removal, merging, closed-bubble popping). The two aggressive passes that MACS3 switches off
-    /// (<c>MAG_F_AGGRESSIVE</c> / <c>MAG_F_POPOPEN</c> tip trimming with open-bubble popping and the bubble simplification) are not offered.
+    /// overlaps, and the graph cleaning (tip removal, edge removal, merging, closed-bubble popping). The passes that MACS3 switches off are optional:
+    /// <see cref="FermiLiteOptions.AggressiveTipTrimming"/> (<c>MAG_F_AGGRESSIVE</c>), <see cref="FermiLiteOptions.OpenBubblePopping"/> (<c>MAG_F_POPOPEN</c>),
+    /// <see cref="FermiLiteOptions.SimplifyBubbles"/> (no <c>MAG_F_NO_SIMPL</c>) and <see cref="FermiLiteOptions.TrimLength"/> (<c>mag_g_trim_open</c>); all are off by default.
     /// </remarks>
     public static IReadOnlyList<FermiLiteUnitig> Assemble(IReadOnlyList<(string Sequence, string? Quality)> reads, FermiLiteOptions? options = null)
     {
@@ -636,7 +646,7 @@ public static partial class FermiLiteAssembler
         minEnsr = minEnsr > opt.MinCount ? minEnsr : opt.MinCount;
         int minInsr = minEnsr - 1;
         GMerge(g, true, work.MinMergeLength);
-        GClean(g, minElen, minEnsr, minInsr, work.MinOverlapRatio, (float)work.MaxBubbleCoverage, (float)work.MaxBubbleFraction, work.MaxBubbleLengthDifference, work.MinMergeLength);
+        GClean(g, minElen, minEnsr, minInsr, work.MinOverlapRatio, (float)work.MaxBubbleCoverage, (float)work.MaxBubbleFraction, work.MaxBubbleLengthDifference, work.MinMergeLength, work);
         return ToUnitigs(g);
     }
 
@@ -716,6 +726,27 @@ public sealed record FermiLiteOptions
 
     /// <summary><c>mag_opt.max_bfrac</c> (single precision in C): and its share of the two sides' coverage is below this.</summary>
     public double MaxBubbleFraction { get; init; } = 0.15;
+
+    /// <summary><c>MAG_F_AGGRESSIVE</c> (0x20, fml-asm <c>-A</c>): "discard heterozygotes": open-bubble popping, and a closed bubble whose sides differ by fewer than 2 x 2.01 bases is popped regardless of coverage. Off by default (as in MACS3).</summary>
+    public bool AggressiveTipTrimming { get; init; }
+
+    /// <summary><c>MAG_F_POPOPEN</c> (0x40): pop open bubbles (a short unitig with one connection that aligns, with at most 2.01 differences or a difference rate below 0.1, onto the continuation of the vertex it hangs on). fermi-lite switches it on by default (<c>fml_opt_init</c>) and fml-asm <c>-O</c> clears it; MACS3 clears it, so it is off here.</summary>
+    public bool OpenBubblePopping { get; init; }
+
+    /// <summary>Not <c>MAG_F_NO_SIMPL</c> (0x80): run the bubble simplification (<c>mag_g_simplify_bubble</c>: keep the two best-supported paths of a bubble, remove the other vertices). fermi-lite and MACS3 skip it by default.</summary>
+    public bool SimplifyBubbles { get; init; }
+
+    /// <summary><c>mag_opt.max_bvtx</c>: the bubble simplification gives up on a bubble with more vertices than this.</summary>
+    public int MaxBubbleVertices { get; init; } = 64;
+
+    /// <summary><c>mag_opt.max_bdist</c>: the bubble simplification gives up on a bubble longer than this.</summary>
+    public int MaxBubbleDistance { get; init; } = 512;
+
+    /// <summary><c>mag_opt.trim_len</c>: trim at most this many low-coverage bases from open (unconnected) unitig ends; 0 (the default) disables the trimming (<c>mag_g_trim_open</c>).</summary>
+    public int TrimLength { get; init; }
+
+    /// <summary><c>mag_opt.trim_depth</c>: only bases whose coverage is below this are trimmed.</summary>
+    public int TrimDepth { get; init; } = 6;
 }
 
 /// <summary>A unitig of the assembly graph (<c>fml_utg_t</c>): sequence, per-base coverage (character - 33), supporting read count and overlaps.</summary>

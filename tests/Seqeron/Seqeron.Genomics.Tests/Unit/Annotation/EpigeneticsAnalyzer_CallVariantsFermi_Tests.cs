@@ -3,7 +3,9 @@
 //   TestData/Epigenetics/macs3_callvar_fermi_oracle.jsonl.gz (generator macs3_callvar_fermi_simulate.py): the VCF rows `macs3 callvar --fermi auto|on` 3.1.0 (PyPI) wrote
 //     for simulated treatment / control alignments (18 dataset profiles, option sweeps, reads that cannot be aligned to the peak reference);
 //   TestData/Epigenetics/fermi_lite_oracle.jsonl.gz (generator fermi_lite_simulate.py): the unitigs of the original fermi-lite C code (example.c built from the public source
-//     of the macs3 3.1.0 sdist, -O = MAG_F_NO_SIMPL) for simulated read sets.
+//     of the macs3 3.1.0 sdist, -O = MAG_F_NO_SIMPL) for simulated read sets;
+//   TestData/Epigenetics/fermi_lite_aggressive_oracle.jsonl.gz (generator fermi_lite_aggressive_simulate.py + fermi_lite_aggressive_driver.c): the same C code with the
+//     graph-cleaning flags MAG_F_AGGRESSIVE 0x20 / MAG_F_POPOPEN 0x40 / (no) MAG_F_NO_SIMPL 0x80, max_bvtx, max_bdist, max_bdiff, trim_len, trim_depth (R4-A10).
 // Sources: MACS3 3.1.0 Commands/callvar_cmd.py, Signal/{RACollection,UnitigRACollection}.py, Signal/swalign.c, fermi-lite (misc.c, bfc.c, htab.c, rld0.c, mrope.c, unitig.c, mag.c, bubble.c, ksw.c).
 
 using System.Globalization;
@@ -174,6 +176,60 @@ public class EpigeneticsAnalyzer_CallVariantsFermi_Tests
             var got = FermiLiteAssembler.Assemble(a.Reads, new FermiLiteOptions { ErrorCorrectionK = a.ErrorK, MinAssemblyOverlap = a.Overlap });
             Assert.That(got.Select(u => (u.Sequence, u.ReadCount, u.Coverage)), Is.EqualTo(a.Unitigs), a.Id);
         }
+    }
+
+    [Test]
+    public void FermiLite_AggressivePasses_MatchTheCLibrary()
+    {
+        // 40 read sets x 14 option combinations (flags 0x80 / 0xC0 / 0xA0 / 0xE0 / 0x00 / 0x40 / 0x20 / 0x60, bubble limits, mag_g_trim_open): 560 assemblies
+        using var reader = Open("fermi_lite_aggressive_oracle.jsonl.gz");
+        int sets = 0, runs = 0, differing = 0;
+        for (string? line = reader.ReadLine(); line != null; line = reader.ReadLine())
+        {
+            using var doc = JsonDocument.Parse(line);
+            var r = doc.RootElement;
+            string id = r.GetProperty("id").GetString()!;
+            var reads = r.GetProperty("reads").EnumerateArray().Select(x => (x[0].GetString()!, x[1].GetString())).ToList();
+            List<(string, int, string)>? baseline = null;
+            foreach (var run in r.GetProperty("runs").EnumerateArray())
+            {
+                int flag = run.GetProperty("flag").GetInt32();
+                var options = new FermiLiteOptions
+                {
+                    ErrorCorrectionK = r.GetProperty("e").GetInt32(),
+                    MinAssemblyOverlap = r.GetProperty("l").GetInt32(),
+                    AggressiveTipTrimming = (flag & 0x20) != 0,
+                    OpenBubblePopping = (flag & 0x40) != 0,
+                    SimplifyBubbles = (flag & 0x80) == 0,
+                    TrimLength = run.GetProperty("trim").GetInt32(),
+                    TrimDepth = run.GetProperty("depth").GetInt32(),
+                    MaxBubbleVertices = run.GetProperty("bvtx").GetInt32(),
+                    MaxBubbleDistance = run.GetProperty("bdist").GetInt32(),
+                    MaxBubbleLengthDifference = run.GetProperty("bdiff").GetInt32(),
+                };
+                var expected = run.GetProperty("unitigs").EnumerateArray().Select(x => (x[0].GetString()!, x[1].GetInt32(), x[2].GetString()!)).ToList();
+                var got = FermiLiteAssembler.Assemble(reads, options).Select(u => (u.Sequence, u.ReadCount, u.Coverage)).ToList();
+                Assert.That(got, Is.EqualTo(expected), $"{id} flag 0x{flag:x2} trim {options.TrimLength}/{options.TrimDepth} bubble {options.MaxBubbleVertices}/{options.MaxBubbleDistance}/{options.MaxBubbleLengthDifference}");
+                ++runs;
+                if (flag == 0x80 && options.TrimLength == 0 && options.MaxBubbleLengthDifference == 50)
+                    baseline = expected;
+                else if (baseline != null && !expected.SequenceEqual(baseline))
+                    ++differing;
+            }
+
+            ++sets;
+        }
+
+        Assert.That(sets, Is.EqualTo(40));
+        Assert.That(runs, Is.EqualTo(560));
+        Assert.That(differing, Is.GreaterThan(100), "the oracle must exercise the passes (the C library's output differs from the MACS3 flags in these runs)");
+    }
+
+    [Test]
+    public void FermiLite_AggressiveOptions_AreOffByDefault()
+    {
+        var o = new FermiLiteOptions();
+        Assert.That((o.AggressiveTipTrimming, o.OpenBubblePopping, o.SimplifyBubbles, o.TrimLength, o.TrimDepth, o.MaxBubbleVertices, o.MaxBubbleDistance), Is.EqualTo((false, false, false, 0, 6, 64, 512)));
     }
 
     [Test]
