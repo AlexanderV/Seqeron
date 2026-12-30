@@ -77,4 +77,12 @@ public class PredictDisorderTests
         Assert.That(AnalysisTools.PredictDisorder(seq, windowSize: 3, minRegionLength: 5).DisorderedRegions.Select(r => (r.Start, r.End)),
             Is.EqualTo(new[] { (14, 18) }));
     }
+
+    // Audit R4-A4.3: a NaN / infinite threshold is an error, not an empty / all-region result.
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity)]
+    public void PredictDisorder_NonFiniteThreshold_Throws(double threshold) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() =>
+            AnalysisTools.PredictDisorder(new string('P', 30), disorderThreshold: threshold));
 }

@@ -1,3 +1,5 @@
+using Seqeron.Genomics.Infrastructure;
+
 namespace Seqeron.Genomics.Annotation;
 
 // EPIGEN-CHROM-001 / AIMER — SNP-independent imprinting-like allele-specific methylated region (AMR) caller from aligned
@@ -110,7 +112,7 @@ public static partial class EpigeneticsAnalyzer
         {
             ArgumentNullException.ThrowIfNull(region);
             double z = Intercept + Score * region.Score + Length * region.Length + CpG * region.MaxCpG + Ratio * region.Ratio;
-            return 1.0 / (1.0 + Math.Exp(-z));
+            return StatisticsHelper.Sigmoid(z);
         }
     }
 
@@ -171,6 +173,7 @@ public static partial class EpigeneticsAnalyzer
         if (!(m1Init > 0 && m1Init < 1) || !(m2Init > 0 && m2Init < 1) || !(alpha1Init > 0 && alpha1Init < 1))
             throw new ArgumentException("Initial m1, m2 and alpha1 must lie in (0, 1).");
         ArgumentOutOfRangeException.ThrowIfLessThan(maxIterations, 1);
+        ArgumentGuard.ThrowIfNotFinite(tolerance);
 
         const double eps = 1e-9;
         static double Clamp(double v) => Math.Min(Math.Max(v, eps), 1 - eps);
@@ -193,9 +196,8 @@ public static partial class EpigeneticsAnalyzer
                 var r = reads[i];
                 double l1 = Math.Log(a1) + LogBernoulli(r.Methylated, r.Unmethylated, m1);
                 double l2 = Math.Log(1 - a1) + LogBernoulli(r.Methylated, r.Unmethylated, m2);
-                double mx = Math.Max(l1, l2);
-                logLik += mx + Math.Log(Math.Exp(l1 - mx) + Math.Exp(l2 - mx));
-                q[i] = 1.0 / (1.0 + Math.Exp(l2 - l1));
+                logLik += StatisticsHelper.LogAddExp(l1, l2);
+                q[i] = StatisticsHelper.Sigmoid(l1 - l2);
                 sumQ += q[i];
                 num1 += q[i] * r.Methylated;
                 den1 += q[i] * r.CpGs;
@@ -306,6 +308,10 @@ public static partial class EpigeneticsAnalyzer
     {
         ArgumentNullException.ThrowIfNull(bins);
         options ??= new AimerExtensionOptions();
+        ArgumentGuard.ThrowIfNotFinite(options.ValidDiffScore);
+        ArgumentGuard.ThrowIfNotFinite(options.ValidMinorFraction);
+        ArgumentGuard.ThrowIfNotFinite(options.MinMeanDiffScore);
+        ArgumentGuard.ThrowIfNotFinite(options.MinMeanMinorFraction);
         var result = new List<AimerRegion>();
 
         foreach (var chr in bins.GroupBy(b => b.Chromosome, StringComparer.Ordinal))

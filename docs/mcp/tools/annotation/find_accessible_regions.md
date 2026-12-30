@@ -59,7 +59,7 @@ Defaults: `threshold = 5`, `minWidth = 200`, `maxGap = 30`, `binWidth = 1` - the
 | Code | Message |
 |------|---------|
 | 1001 | accessibilitySignal cannot be null |
-| — | NaN signal or threshold, duplicate positions, negative `minWidth`/`maxGap`, `binWidth` < 1 (`ArgumentException`/`ArgumentOutOfRangeException`) |
+| — | NaN signal, NaN or infinite threshold, duplicate positions, negative `minWidth`/`maxGap`, `binWidth` < 1 (`ArgumentException`/`ArgumentOutOfRangeException`) |
 
 ## Examples
 

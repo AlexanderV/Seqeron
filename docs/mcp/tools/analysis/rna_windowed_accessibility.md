@@ -14,7 +14,7 @@ RNAplfold local partition function: window-averaged probability that a u-nucleot
 
 ## Description
 
-Implements the sliding-window ensemble of Bernhart, Hofacker and Stadler (2006) on the Turner 2004 model (the engine of
+Implements the sliding-window ensemble of Bernhart, Hofacker and Stadler (2006) (Turner 2004 by default, see `model`; the engine of
 `rna_partition_function`): for every window `[a, a+W-1]` the ensemble of pseudoknot-free structures whose pairs span at
 most `L` nucleotides is weighted with McCaskill's recursion, and the base-pair probabilities and the probabilities that a
 u-nucleotide region is unpaired are averaged over all windows that contain the pair / region (ViennaRNA 2.7.2
@@ -26,6 +26,8 @@ It is not the mean of independent window folds (the loops shared by neighbouring
 regions are averaged over different numbers of windows). `W` larger than the sequence is set to the sequence length and
 `L` larger than `W` to `W` (ViennaRNA `fold_compound.c`); `W = L = n` equals `rna_region_accessibility` and
 `rna_partition_function`. Entries with `u > y + 1` do not fit in the sequence and are `null`.
+
+With `model` = turner1999 the Boltzmann factors are those of ViennaRNA with that file and its default model (`pf_smooth = 1`: dangle and exterior / multibranch mismatch energies are smoothed, so a 0 term contributes -0.017 kcal/mol; `minimum_free_energy` and `rna_structure_energy` use the unsmoothed values).
 
 ## Core Documentation Reference
 
@@ -44,6 +46,7 @@ regions are averaged over different numbers of windows). `W` larger than the seq
 | `pairProbabilityCutoff` | number | No | Report window-averaged pairs with P >= cutoff (default 0.01, as RNAplfold `-c`) |
 | `minLoopSize` | integer | No | Minimum hairpin loop size (default 3; values < 3 clamped) |
 | `temperature` | number | No | Kelvin (default 310.15 = 37 °C); must be positive |
+| `model` | string | No | Nearest-neighbour parameter set: turner2004 (default) or turner1999 (Mathews et al. 1999 as in ViennaRNA's rna_turner1999.par, bundled under the ViennaRNA licence; ViennaRNA 2.x loop rules). |
 
 ## Output Schema
 
@@ -58,6 +61,7 @@ regions are averaged over different numbers of windows). `W` larger than the seq
 
 | Code | Message | When |
 |------|---------|------|
+| 1002 | Unknown energy model '{model}'; expected turner2004 or turner1999. | model is not turner2004 or turner1999 |
 | 1001 | The input is too long for this quadratic-memory computation: a {rows} × {width} table exceeds the largest array ({max} elements). | sequence length × maxUnpairedLength exceeds the largest array |
 | 1001 | Sequence cannot be null or empty | the sequence is null or empty |
 | 1002 | Window size must be at least 2. | windowSize < 2 |

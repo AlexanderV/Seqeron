@@ -2,7 +2,7 @@
 
 MCP server — **K-mer, motif, repeat, complexity, RNA-structure and comparative-genomics analysis.**
 
-Exposes **168 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **169 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/analysis/`](../../../../docs/mcp/tools/analysis). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Analysis
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Analysis"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (168)
+## Tools (169)
 
 | Tool | Description |
 |------|-------------|
@@ -122,7 +122,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `longdust_score` | Computes the **longdust** score of a whole sequence x (Li & Li 2025, arXiv:2509.07357; lh3/longdust): S_L(x) = Σ_t log c_x(t)! − f(ℓ(x)/4^k… |
 | `mask_approximate_tandem_repeats` | Returns TRF's masked sequence (trf ... -m; TRF README: "every location that occurred in a tandem repeat changed to the letter 'N'"): every… |
 | `mask_low_complexity` | Mask low-complexity windows (DUST-driven) of a DNA sequence with a chosen character. |
-| `minimum_free_energy` | Zuker-style minimum free energy with Turner 2004 parameters (O(n³)). |
+| `minimum_free_energy` | Zuker-style minimum free energy with Turner 2004 parameters by default (see `model`) (O(n³)). |
 | `mismatch_coaxial_stacking` | Mismatch-mediated coaxial stacking energy: terminal mismatch + base + WC/GU bonus. |
 | `most_frequent_kmers` | Returns all k-mers tied for the maximum occurrence count; optional `canonical` (jellyfish count -C) / `acgtOnly`. |
 | `multibranch_loop_energy` | Free energy of an RNA multibranch loop (Turner 2004 affine model: offset + asymmetry + helix term + stacking + strain). |
@@ -147,10 +147,10 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `rna_complement_base` | Returns the RNA complement of a single base (Biopython `complement_rna`): A↔U, G↔C, T→A, IUPAC ambiguity codes complemented. |
 | `rna_loop_energy` | Free energy of the single degree-2 loop closed by a base pair, by positions. |
 | `rna_mfe_structure` | Minimum-free-energy RNA secondary structure (RNAfold counterpart). |
-| `rna_partition_function` | McCaskill equilibrium partition function of an RNA on the Turner 2004 model (ViennaRNA `RNAfold -p` counterpart). |
+| `rna_partition_function` | McCaskill equilibrium partition function of an RNA (Turner 2004 by default; ViennaRNA `RNAfold -p` counterpart). |
 | `rna_pseudoknot_structure` | MFE RNA structure that may contain canonical H-type pseudoknots (pknotsRG class). |
 | `rna_region_accessibility` | Probability that a contiguous RNA region is entirely unpaired in the equilibrium ensemble (structural accessibility), with its opening energy. |
-| `rna_structure_energy` | Turner 2004 free energy of a given RNA secondary structure (RNAeval counterpart). |
+| `rna_structure_energy` | Nearest-neighbour free energy (Turner 2004 by default, see `model`) of a given RNA secondary structure (RNAeval counterpart). |
 | `rna_structure_probability` | Boltzmann probability of one RNA structure within its equilibrium ensemble. |
 | `rna_to_dot_bracket` | Render a base-pair set as dot-bracket(-letter) notation. |
 | `rna_window_mfe` | Minimum free energy of every window of an RNA sequence in one pass. |
@@ -183,6 +183,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `predict_iupred3_redox` | IUPred3 redox mode: the long-disorder profile with cysteines read as serine (reduced state) and the redox-sensitive regions where that profile exceeds the oxidised profile (0-based inclusive). Needs the caller's licensed tables. |
 | `predict_morfchibi` | MoRFchibi 2.0 (MC2, Malhis & Gsponer) per-residue MoRF propensity: ensemble of four convolutional networks with prior correction and 5-point smoothing, evaluated in single precision as the PyTorch reference. Needs the caller's clone of github.com/NawarMalhis/MC2 (Models/MM0-3.cnn, Stuff/P.tsv, LNPPI.tsv, priors.tsv; no licence, not bundled). |
 | `predict_disorder_metapredict` | metapredict (Emenecker 2021; V2 2022; V3 2024) per-residue consensus-disorder score: one-hot bidirectional LSTM (V1 5x1, V2 10x2, V3 52x2 + LayerNorm) with a linear read-out, clipped to [0,1]; default thresholds V1 0.42, V2/V3 0.5. Needs the caller's network file from the metapredict PyPI package (weights not bundled). |
+| `predict_espritz` | ESpritz (Walsh 2012) per-residue disorder score of flavour D / N / X (BRNN 3.01 ensemble) with the MobiDB-lite threshold and states; needs the caller's ESpritz files (espritzDirectory / SEQERON_ESPRITZ_DATA). |
 | `predict_globplot` | GlobPlot (Linding 2003) disorder score as run by MobiDB-lite: Russell/Linding propensity running sum differentiated by a TISEAN Savitzky-Golay filter (+-10); positive = disorder. Empty scores for a 1-residue sequence. |
 | `predict_iupred1` | IUPred 1.0 long or short as run by MobiDB-lite (iupred_string), 4-decimal scores. Needs the caller's IUPred 1.0 files ss, histo, ss_casp, histo_casp (e.g. MobiDB-lite bin/IUPred; academic licence, not bundled). |
 | `predict_disembl` | DisEMBL 1.4 hot loops and REM465 scores as run by MobiDB-lite (neural networks + Savitzky-Golay 8, clipped at 0). Needs the caller's DisEMBL source headers russel.h, bfactor.h, missing.h (GPL, not bundled). |

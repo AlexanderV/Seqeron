@@ -67,3 +67,12 @@ subjects differ and were dropped).
 
 Remaining gap: the individual-HSP Spouge E-values of single HSPs are checked against tblastn in `BlastStatistics_Tests`, not in the table above
 (linked sets only).
+
+## Word sizes 5 to 7 and BLAST+ releases
+
+`BlastTranslatedSearch.Options` and `BlastProteinSearch.Options` take `WordSize` 3, 5, 6 or 7 and `WordRules`
+(`BlastLongWordRules`, lookup in `BlastCompressedWords`). `Current` (default, BLAST+ 2.16.0 and later): word sizes 5 and 6
+use the 15-letter compressed alphabet, 7 the 10-letter one, default `-threshold` 19.3 / 21 / 20.25. `BlastPlus212`: word
+size 5 indexes the ordinary BLOSUM62 words, and an unset threshold is the program default (blastp 11, tblastn 13). The
+`tblastn-fast` / `blastp-fast` tasks are word size 6, T = 21 in 2.12.0 and word size 5, T = 20 in 2.16.0: set `WordSize`
+and the threshold to get either. Oracle `tools/review/oracles/B10/blast_long_words_oracle.py`.

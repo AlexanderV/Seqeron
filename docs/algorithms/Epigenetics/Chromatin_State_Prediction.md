@@ -376,3 +376,5 @@ MCP (peak calling): `find_accessible_regions`, `call_peaks`, `call_hmmratac`; si
 MCP (model layer and imprinting): `predict_roadmap_chromatin_state`, `segment_chromatin_states`, `binarize_read_counts`, `predict_imprinted_genes_from_allele_counts`.
 
 MCP (AIMER): `aimer_get_bin`, `aimer_bin_extension`, `aimer_get_amr`.
+
+**Non-finite thresholds (audit R4-A4).** `presenceThreshold` (`PredictChromatinState`, `PredictRoadmap*ChromatinState`, `AnnotateHistoneModifications`), the ChromHMM `BinarizeReadCounts` / `BinarizeReads` thresholds and the accessibility `threshold` of `FindAccessibleRegions` must be finite: NaN or infinity raises `ArgumentOutOfRangeException` at the call instead of silently calling every mark absent / every region empty.

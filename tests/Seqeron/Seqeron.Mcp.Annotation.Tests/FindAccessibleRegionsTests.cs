@@ -79,4 +79,11 @@ public class FindAccessibleRegionsTests
         // The same samples as 1-bp bins (gap 9 bp > maxGap 0) do not merge.
         Assert.That(AnnotationTools.FindAccessibleRegions(signal, 0.5, 1, 0).Regions, Has.Count.EqualTo(5));
     }
+
+    // Audit R4-A4.3: a NaN / infinite cutoff is an error, not an empty / all-region result.
+    [TestCase(double.NaN)]
+    [TestCase(double.PositiveInfinity)]
+    [TestCase(double.NegativeInfinity)]
+    public void FindAccessibleRegions_NonFiniteThreshold_Throws(double threshold) =>
+        Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.FindAccessibleRegions(HighSignal(), threshold));
 }

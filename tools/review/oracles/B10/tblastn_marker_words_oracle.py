@@ -5,7 +5,7 @@ Case kinds: 'xbz' (query with X/B/Z residues), 'ambig' (contigs with N / R / Y /
 diverged segments of the marker: HSPs that pass only when linked), 'plain', and four fixed cases ('fixed').
 Every case is run with -evalue {1e-3, 1, 10} (one per case, by seed), -comp_based_stats 0 and 2, -sum_stats true (and false for
 every 4th case), -seg no.  Every case is also run through BlastTranslatedSearch against `tblastn -subject -dbsize 1000000` with
-word size 3 (kind '/s3') and `-task tblastn-fast -word_size 5 -threshold 19.3` (kind '/s5'; the explicit values of BlastTranslatedSearch.Options).  Compared per HSP: contig, strand, nucleotide range, query range, bit score, E-value, identity.
+word size 3 (kind '/s3') and `-task tblastn-fast -word_size 5 -threshold 19.3` (kind '/s5': the ordinary BLOSUM62 words in 2.12.0, run with BlastLongWordRules.BlastPlus212).  Compared per HSP: contig, strand, nucleotide range, query range, bit score, E-value, identity.
 Usage: tblastn_marker_words_oracle.py DRIVER.dll SEED N [dump.jsonl]   (needs blast+ and Biopython; DRIVER = tblastn_marker_driver.cs)."""
 import json, random, subprocess, sys, tempfile, os
 from Bio.Data import CodonTable

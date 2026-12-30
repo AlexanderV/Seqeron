@@ -1,8 +1,8 @@
 namespace Seqeron.Genomics.Alignment;
 
 /// <summary>
-/// A BLAST+ <c>blastp</c> database search (BLOSUM62, gap existence 11, extension 1, word size 3, or word size 5 on the
-/// compressed alphabet as <c>blastp-fast</c>): neighbourhood-word lookup (<c>blast_aalookup.c</c>), two-hit ungapped and gapped X-drop extension (<see cref="BlastProteinExtension"/>), composition-based
+/// A BLAST+ <c>blastp</c> database search (BLOSUM62, gap existence 11, extension 1, word size 3, or word sizes 5 to 7 as
+/// <c>blastp-fast</c>): neighbourhood-word lookup (<c>blast_aalookup.c</c>), two-hit ungapped and gapped X-drop extension (<see cref="BlastProteinExtension"/>), composition-based
 /// statistics (<see cref="BlastCompositionRedo.RedoOneProteinMatch"/>), optional SEG filtering of the query
 /// (<see cref="BlastSeg"/>) and Spouge E-values over the whole database (<see cref="BlastStatistics.SpougeEValue"/>).
 /// All HSPs of every subject are returned.
@@ -50,12 +50,22 @@ public static class BlastProteinSearch
         /// <summary><c>-max_target_seqs</c>: largest number of subjects reported (default 500).</summary>
         public int MaxTargetSequences { get; init; } = 500;
 
-        /// <summary><c>-word_size</c>: 3 (default) or 5. Word size 5 uses the 15-letter compressed alphabet of
-        /// <c>blastp-fast</c> (whose <c>-threshold</c> default is 19.3: set <see cref="CompressedThreshold"/>).</summary>
+        /// <summary><c>-word_size</c>: 3 (default), 5, 6 or 7 (long words, see <see cref="WordRules"/>; their threshold is
+        /// <see cref="CompressedThreshold"/>).</summary>
         public int WordSize { get; init; } = BlastProteinExtension.WordSize;
 
-        /// <summary><c>-threshold</c> of word size 5 (compressed alphabet; default 19.3).</summary>
-        public double CompressedThreshold { get; init; } = BlastCompressedWords.DefaultThreshold;
+        private readonly double? _compressedThreshold;
+
+        /// <summary><c>-threshold</c> of word sizes 5 to 7. Unset, it is what BLAST+ takes under <see cref="WordRules"/>:
+        /// 19.3 / 21 / 20.25 (<see cref="BlastLongWordRules.Current"/>) or 11 (<see cref="BlastLongWordRules.BlastPlus212"/>).</summary>
+        public double CompressedThreshold
+        {
+            get => _compressedThreshold ?? BlastCompressedWords.DefaultThreshold(WordSize, WordRules, programDefault: 11);
+            init => _compressedThreshold = value;
+        }
+
+        /// <summary>The BLAST+ release whose word sizes 5 to 7 are followed (default: 2.16.0 and later).</summary>
+        public BlastLongWordRules WordRules { get; init; } = BlastLongWordRules.Current;
 
         /// <summary><c>-dbsize</c>: database length used by the cut-offs and E-values; null = the length of the database.</summary>
         public long? EffectiveDatabaseLength { get; init; }
@@ -164,7 +174,8 @@ public static class BlastProteinSearch
             var parameters = BlastProteinExtension.ComputeParametersForSubjectLength(query.Length, BlastProteinExtension.BlastSeqSrcMinLength,
                 databaseLength, options.MaxEValue, sumStatistics: false, BlastUngappedKarlin.Compute(masked, onlyStandardResidues: false), stretch);
             var index = wordLength == BlastProteinExtension.WordSize ? BuildLookup(masked, excluded, options.NeighborhoodThreshold) : null;
-            var compressed = index is null ? BlastCompressedWords.BuildLookup(masked, excluded, options.CompressedThreshold) : null;
+            var longWords = index is null ? BlastCompressedWords.For(wordLength, options.WordRules) : null;
+            var compressed = longWords?.BuildLookup(masked, excluded, options.CompressedThreshold);
             var gapped = BlastStatistics.GetBlosum62GappedParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
             var spouge = BlastStatistics.GetBlosum62SpougeParameters(ProteinAligner.DefaultGapOpen, ProteinAligner.DefaultGapExtend);
             byte[] queryCodes = BlastProteinExtension.Codes(query);
@@ -178,7 +189,7 @@ public static class BlastProteinSearch
                 if (subject.Length < wordLength)
                     continue;
 
-                var wordHits = index is null ? BlastCompressedWords.WordHits(subject, compressed!) : WordHits(subject, index);
+                var wordHits = longWords is not null ? longWords.WordHits(subject, compressed!) : WordHits(subject, index!);
                 var preliminary = BlastProteinExtension.PreliminaryFrame(masked, subject, 0, wordHits,
                     options.TwoHitWindow, parameters, wordLength,
                     restrictedAlignment: options.MaxEValue <= BlastProteinExtension.RestrictedAlignmentWorstEValue);
@@ -250,7 +261,7 @@ public static class BlastProteinSearch
                     BlastProteinExtension.Tally(h, queryCodes);
                     var (alignedQuery, alignedSubject) = AlignedRows(query, subject, h);
                     hits.Add(new Hit(s, rawScore, BlastStatistics.BitScore(rawScore, gapped), eValue,
-                        h.QStart, h.QEnd - 1, h.SStart, h.SEnd - 1, h.Identities, h.Positives,
+                        h.QStart, h.QEnd - 1, h.SStart, h.SEnd - 1, CountIdentities(alignedQuery, alignedSubject), h.Positives,
                         h.Script!.Where(o => o.Op != BlastProteinExtension.OpSub).Sum(o => o.Count), h.Columns)
                     {
                         AlignedQuery = alignedQuery,
@@ -268,6 +279,20 @@ public static class BlastProteinSearch
                 return c != 0 ? c : y.Index.CompareTo(x.Index); // s_EvalueCompareHSPLists: larger oid first
             });
             return [.. subjects.Take(options.MaxTargetSequences).SelectMany(s => s.Hits)];
+        }
+
+        // blastp compares the letters (U-U and X-X are identical, J against O is not). Tally counts on the scoring
+        // codes, where J, O, U and X are one symbol.
+        private static int CountIdentities(string alignedQuery, string alignedSubject)
+        {
+            int identities = 0;
+            for (int i = 0; i < alignedQuery.Length; i++)
+            {
+                if (alignedQuery[i] == alignedSubject[i])
+                    identities++;
+            }
+
+            return identities;
         }
 
         private static List<(byte Op, int Count)> RunLengths(List<byte> operations)
@@ -290,8 +315,8 @@ public static class BlastProteinSearch
                 throw new ArgumentOutOfRangeException(nameof(options), options.MaxEValue, "The E-value threshold must be positive.");
             if (options.NeighborhoodThreshold < 1)
                 throw new ArgumentOutOfRangeException(nameof(options), options.NeighborhoodThreshold, "The threshold must be positive.");
-            if (options.WordSize is not (BlastProteinExtension.WordSize or BlastCompressedWords.WordSize))
-                throw new ArgumentOutOfRangeException(nameof(options), options.WordSize, "The word size must be 3 or 5.");
+            if (options.WordSize != BlastProteinExtension.WordSize && !BlastCompressedWords.Supports(options.WordSize))
+                throw new ArgumentOutOfRangeException(nameof(options), options.WordSize, "The word size must be 3, 5, 6 or 7.");
             if (!(options.CompressedThreshold > 0))
                 throw new ArgumentOutOfRangeException(nameof(options), options.CompressedThreshold, "The threshold must be positive.");
             if (options.EffectiveDatabaseLength is <= 0)

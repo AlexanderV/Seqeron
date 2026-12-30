@@ -89,6 +89,7 @@ public static partial class DisorderPredictor
     /// <param name="release">MobiDB-lite release the flavor sub-regions follow (default 4.0).</param>
     /// <exception cref="ArgumentException"><paramref name="sequence"/> is null or empty, or the mask length differs.</exception>
     /// <exception cref="ArgumentNullException"><paramref name="scores"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="threshold"/> is NaN or infinite.</exception>
     /// <exception cref="InvalidOperationException">No predictor is usable, or some are missing and <paramref name="force"/> is false.</exception>
     public static MobiDbLiteConsensusResult PredictMobiDbLiteConsensus(
         string sequence,
@@ -102,6 +103,7 @@ public static partial class DisorderPredictor
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence must be non-empty.", nameof(sequence));
         ArgumentNullException.ThrowIfNull(scores);
+        ArgumentGuard.ThrowIfNotFinite(threshold);
 
         string seq = SequenceCase.ToUpperAscii(sequence);
         int length = seq.Length;

@@ -430,10 +430,12 @@ public static partial class EpigeneticsAnalyzer
 
     private static void ValidatePeakOptions(PeakCallingOptions o)
     {
-        if (!(o.EffectiveGenomeSize > 0))
-            throw new ArgumentOutOfRangeException(nameof(o), "EffectiveGenomeSize must be positive.");
-        if (!(o.QValueCutoff > 0) || o.PValueCutoff is { } p && !(p > 0))
-            throw new ArgumentOutOfRangeException(nameof(o), "The p/q-value cut-off must be positive.");
+        if (!(o.EffectiveGenomeSize > 0 && double.IsFinite(o.EffectiveGenomeSize)))
+            throw new ArgumentOutOfRangeException(nameof(o), "EffectiveGenomeSize must be positive and finite.");
+        if (!(o.QValueCutoff > 0 && double.IsFinite(o.QValueCutoff)) || o.PValueCutoff is { } p && !(p > 0 && double.IsFinite(p)))
+            throw new ArgumentOutOfRangeException(nameof(o), "The p/q-value cut-off must be positive and finite.");
+        if (!double.IsFinite(o.FoldEnrichmentCutoff))
+            throw new ArgumentOutOfRangeException(nameof(o), "FoldEnrichmentCutoff must be finite.");
         ArgumentOutOfRangeException.ThrowIfLessThan(o.ExtensionSize, 1);
         ArgumentOutOfRangeException.ThrowIfNegative(o.SmallLocal);
         ArgumentOutOfRangeException.ThrowIfNegative(o.LargeLocal);
@@ -447,8 +449,8 @@ public static partial class EpigeneticsAnalyzer
             throw new ArgumentException("A shift cannot be applied to paired-end fragments.", nameof(o));
         if (o.Broad && o.CallSummits)
             throw new ArgumentException("Broad cannot be combined with CallSummits (macs3: --broad can't be combined with --call-summits).", nameof(o));
-        if (!(o.BroadCutoff > 0))
-            throw new ArgumentOutOfRangeException(nameof(o), "BroadCutoff must be positive.");
+        if (!(o.BroadCutoff > 0 && double.IsFinite(o.BroadCutoff)))
+            throw new ArgumentOutOfRangeException(nameof(o), "BroadCutoff must be positive and finite.");
         if (o.Seed is < 0)
             throw new ArgumentOutOfRangeException(nameof(o), "Seed must be >= 0 (or null).");
         if (o.ScalingRatio is { } ratio && !(ratio > 0 && double.IsFinite(ratio)))

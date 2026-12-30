@@ -89,6 +89,9 @@ recipe (MCP tool name **and** the equivalent `Seqeron.Genomics` C# `Method ID`).
 | Flag incompletely converted reads from XM:Z strings (Bismark filter_non_conversion) | `filter_non_converted_reads` / `EpigeneticsAnalyzer.FilterNonConversion` |
 | Methylation-extractor output to bedGraph / coverage (Bismark bismark2bedGraph) | `bismark_bedgraph` / `EpigeneticsAnalyzer.ConvertBismarkToBedGraph` |
 | Genome-wide cytosine report, NOMe-seq, merged CpG, DRACH (Bismark coverage2cytosine) | `bismark_cytosine_report` / `EpigeneticsAnalyzer.GenerateCytosineReport` |
+| XM:Z methylation call strings of aligned bisulfite reads (Bismark methylation_call) | `bismark_methylation_calls` / `EpigeneticsAnalyzer.BismarkMethylationCalls` |
+| Methylation-extractor context files from methylation sites (feeds `bismark_bedgraph`) | `bismark_methylation_extractor_files` / `EpigeneticsAnalyzer.ToBismarkCallFiles` |
+| MD:Z tags of SAM records from the reference (samtools calmd) | `add_md_tags` / `EpigeneticsAnalyzer.AddMdTags` |
 | Call SNVs / indels inside peaks from SAM alignments (MACS3 callvar, --fermi auto|on|off) | `call_variants_in_peaks` / `EpigeneticsAnalyzer.CallVariantsInPeaks` |
 | ATAC-seq accessible regions from paired-end fragments (MACS3 hmmratac, HMMRATAC) | `call_hmmratac` / `EpigeneticsAnalyzer.CallHmmRatac` |
 | Binarize aligned reads (BED / SAM) for ChromHMM; merge binarized marks; gene table to TSS/TES/exon annotations | `binarize_chromatin_reads` / `merge_chromatin_binary` / `convert_gene_table` |
