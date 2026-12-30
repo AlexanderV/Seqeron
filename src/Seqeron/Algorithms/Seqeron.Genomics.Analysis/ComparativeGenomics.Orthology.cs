@@ -160,22 +160,8 @@ public static partial class ComparativeGenomics
                 .Select(h => Pair(
                     query, targets[h.SubjectIndex], h.BitScore, h.EValue,
                     h.QueryStart, h.QueryEnd, h.SubjectStart, h.SubjectEnd,
-                    CountIdentities(h.AlignedQuery, h.AlignedSubject), h.Columns)))
+                    h.Identities, h.Columns)))
             .ToList();
-    }
-
-    // BLAST compares the input letters (U-U and X-X are identities, J against O is not). Hit.Identities is counted on the
-    // scoring alphabet, where J, O, U and X are one symbol.
-    private static int CountIdentities(string alignedQuery, string alignedSubject)
-    {
-        int identities = 0;
-        for (int i = 0; i < alignedQuery.Length; i++)
-        {
-            if (alignedQuery[i] == alignedSubject[i])
-                identities++;
-        }
-
-        return identities;
     }
 
     // Every pair aligned as blastp -use_sw_tback aligns a subject whose seeding found several HSPs, without the seeding.

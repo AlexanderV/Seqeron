@@ -221,7 +221,6 @@ one fixed two-character pattern in one pass — O(n) scanning is already optimal
 
 - Bismark options that are not alignments of reads: `--bowtie1`, `--hisat2` and `--minimap2` (other aligners; BLOCKED with proof in review B15, R2-A5b), `--gzip`/`--multicore`/output-file formats.
 - `coverage2cytosine --split_by_chromosome` and `--gzip` (file layout only; the report text is returned whole and the caller splits or compresses it), `bismark2bedGraph --counts` (a no-op in the script).
-- The Bowtie 2 index is built per read (pair) and instance, so alignment is meant for references up to a few hundred kb (LIMITATIONS proposal in review B15).
 
 Implemented since (R3-A5, equal to the Bismark v0.24.2 Perl scripts as black boxes, bowtie2 2.5.2 for the alignments): the stages after the aligner. `DeduplicateBismark[Pairs]` / `DeduplicateBismarkAlignments` / `DeduplicateBismarkPairAlignments` (`deduplicate_bismark -s/-p [--barcode]`: strand + chromosome + start for OT/CTOB, end for CTOT/OB, mate 1 start + mate 2 end for pairs; the first alignment is kept; 105/41/19/64 and 236/93/43/143 analysed/removed/positions/leftover on the 256-read corpus), `BismarkMethylationCalls` (the `XM:Z` strings) with `FilterNonConversion[Pairs]` (`filter_non_conversion`: `--threshold`, `--consecutive`, `--percentage_cutoff` / `--minimum_count`; 11 option sets x 236 reads / 190 pairs), `ConvertBismarkToBedGraph` + `ParseMethylationExtractorOutput` (`bismark2bedGraph`: `--cutoff`, `--CX`, `--zero_based`, the script's chromosome order, `%.15g` percentages; 13 runs and 4 hand-written files) and `GenerateCytosineReport` / `GenerateDrachReport` (`coverage2cytosine`: the genome-wide report incl. zero coverage, `--CX`, `--zero_based`, `--ff`, `--coverage_threshold`, `--nome-seq`, `--gc`, `--merge_CpG` / `--discordance` on report lines, `--drach`, the context summary; 29 settings on two corpora). The Perl `sprintf` rounding (exact binary value, half to even) is reproduced; MCP `deduplicate_bisulfite_alignments`, `filter_non_converted_reads`, `bismark_bedgraph`, `bismark_cytosine_report`. Declared deviations: chromosome names that collide after the script's `|`/`/` replacement and barcode reads without `:word` are rejected where the script mixes or reuses a stale match.
 
@@ -252,7 +251,7 @@ Implemented since the first audit (R2-A5, equal to Bismark v0.24.2 / bowtie2 2.5
 
 ### 6.2 Limitations
 
-Read alignment is single-end and per-call indexed (references up to a few hundred kb); the default tuple overload calls CpG on the top strand only (the
+The Bowtie 2 indexes of the two converted genomes are built once per `BisulfiteGenome` (`SequenceAssembler.Bowtie2ReferenceIndex`; a 5 Mb genome with 2,000 reads aligns in seconds); the default tuple overload calls CpG on the top strand only (the
 `BisulfiteRead` overload calls every context on both strands). Significance testing is the binomial gate of
 `GenerateMethylationProfile(sites, rate, fdr)` (EPIGEN-METHYL-001). For full-genome BS-seq use a dedicated aligner/caller; this is a
 correctness-focused reference for the conversion, calling, control-rate and strand-merge formulas.
