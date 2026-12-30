@@ -175,3 +175,15 @@ Oracle: the installed `/usr/bin/windowmasker` (BLAST+ 2.12.0, apt `ncbi-blast+`)
 - `tools/review/oracles/B10/windowmasker_large_units.py` (+ `windowmasker_large_units_harness.cs.txt`): units 13-16 `-mk_counts` x 4 formats, `-convert` oascii/obinary x 4 formats, `-ustat` x 4 formats (6 intervals each), and `-smem` 2048/4096/66048 (files to 1.6 GB): byte / interval identical.
 - Default-tier lock hashes (units 13 smem 4, 14 smem 16) in `GenomeAssemblyAnalyzer_WindowMaskerLargeUnits_Tests`.
 - Not run: keys of 30-31 bits (unit 16, smem > 4096), which need an 8-16 GB table.
+
+## F4150 (2026-12-30): unit-16 keys of 30-31 bits run; offset + key = 32 bits
+
+Oracle: installed `/usr/bin/windowmasker` (BLAST+ 2.12.0); source read as text: `include/algo/winmask/seq_masker_util.hpp` (`hash_code`), `seq_masker_ostat_opt.cpp`, `seq_masker_uset_hash.cpp`. Machine: 15 GB RAM, shared with other jobs; one heavy process at a time.
+
+- Defect F4150: `hash_code` shifts a `Uint4` unit by `roff + k`; at 32 the x86 binary shifts by 0, the library (64-bit shift) used 0 as the high part. Found at `-unit 16 -smem 8192` (`k=31 roff=1`): 18017 differing bytes of 9126805700, all secondary keys. Also at the default `-smem 512` (`k=27 roff=5`, `M=0`) and `-smem 129` (`k=25 roff=7`, `M=2`) on corpora whose units differ only in the first or last base. Fixed; all byte-identical.
+- 30 bits (`-smem 4097`, `k=30 roff=1 bc=2 M=4`, obinary 4831838412 bytes): `-mk_counts` identical, `-ustat` identical (6 intervals). Real tool 40 s, 4.52 GiB peak; library 23 s, 4.05 GiB.
+- 31 bits, no colliding units (`-smem 8192`, `k=31 roff=1 bc=1 M=0`, obinary 9126805700 bytes): `-mk_counts` identical, `-ustat` identical (6 intervals), `-convert` to binary identical. Real tool 48 s, 8.52 GiB peak; library 34-41 s, 8.04 GiB.
+- 31 bits with 2 collision bits (`-smem 8200`, `k=31 roff=0 bc=2 M=2`, 9126805704 bytes): the tool writes the file and `-ustat` fails with "shift must be in [1, 32 - hash_key_size]"; the library reader rejects it under the same rule.
+- Not run: converting a 31-bit input back to a 31-bit optimised file, which holds two 8 GiB tables (16 GiB) in one process.
+- Memory: the writer now shrinks the first table when the key length drops, instead of allocating a second one (8 + 4 GiB).
+- Tests: `OffsetPlusKeyOf32Bits_SmallSmem_MatchesWindowMasker` (real-tool SHA-256, 589 units written / 588 read back) and `[Explicit] OffsetPlusKeyOf32Bits_DefaultSmem_MatchesWindowMasker`.
