@@ -242,6 +242,9 @@ public sealed record SpadesPathExtendPath(IReadOnlyList<int> Edges, IReadOnlyLis
 public sealed record SpadesPathExtendResult(
     SpadesDistanceEstimationResult Distances, IReadOnlyList<SpadesPathExtendPath> Scaffolds, IReadOnlyList<SpadesPathExtendPath> Contigs)
 {
+    /// <summary>The graph view and the final path pairs ("exSPAnder paths"), read by the HMM stage (<see cref="SequenceAssembler.AnalyzeSpadesDomains"/>).</summary>
+    internal (SequenceAssembler.PeCore.PeGraph Graph, SequenceAssembler.PeCore.PeContainer Paths)? DomainPaths { get; init; }
+
     /// <summary>The broken scaffolds (<c>contig_paths</c> of <c>ContigOutput</c>) in container order, for the metaplasmid contig output.</summary>
     internal IReadOnlyList<SpadesPathExtendPath> BrokenPaths { get; init; } = Array.Empty<SpadesPathExtendPath>();
 
@@ -628,7 +631,7 @@ public static partial class SequenceAssembler
         var scaffolds = SortOutput(g, contigPaths, Describe);
 
         if (options.MultiPathExtend)        // rna_mode.info contig_output: scaffolds_name transcripts, output_broken_scaffolds none
-            return new SpadesPathExtendResult(distances, scaffolds, scaffolds) { UniqueEdgeStorages = storages, FilteredPaths = filtered, ScaffoldGraph = scaffoldGraph };
+            return new SpadesPathExtendResult(distances, scaffolds, scaffolds) { UniqueEdgeStorages = storages, FilteredPaths = filtered, ScaffoldGraph = scaffoldGraph, DomainPaths = (g, contigPaths) };
 
         int minOverlap = options.BreakGapsOnly ? 0 : g.K;
         var broken = BreakScaffolds(g, contigPaths, minOverlap);
@@ -639,7 +642,7 @@ public static partial class SequenceAssembler
         broken.SortByLength();
         var contigs = SortOutput(g, broken, Describe);
         var brokenPaths = broken.Data.Select(x => x.Item1).Where(p => p.Length > 0).Select(Describe).Where(d => d.Sequence.Length >= g.K).ToList();
-        return new SpadesPathExtendResult(distances, scaffolds, contigs) { UniqueEdgeStorages = storages, FilteredPaths = filtered, ScaffoldGraph = scaffoldGraph, BrokenPaths = brokenPaths };
+        return new SpadesPathExtendResult(distances, scaffolds, contigs) { UniqueEdgeStorages = storages, FilteredPaths = filtered, ScaffoldGraph = scaffoldGraph, BrokenPaths = brokenPaths, DomainPaths = (g, contigPaths) };
     }
 
     /// <summary><c>before_rr.fasta</c>: one single-edge path per canonical edge.</summary>
