@@ -1,0 +1,1 @@
+{"id": "K04", "file": "Anchor.cs", "start": "2026-12-30T15:33:32Z", "build_s": 48.4, "test_s": 20.2, "status": "killed", "by": ["AnchorOf_ACollectionMatch_KeepsEveryField", "TheAnchorSink_EqualsAHandConversionOfTheWalk_On300Collections", "AnchorsOfTheCollectionWalk_ChainLikeFindSyntenicBlocks", "MgapsCorpus_200Of200_ClusterExtentsAndMatches_Equal"], "end": "2026-12-30T15:34:40Z"}

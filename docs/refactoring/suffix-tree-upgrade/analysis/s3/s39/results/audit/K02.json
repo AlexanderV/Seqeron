@@ -1,0 +1,1 @@
+{"id": "K02", "file": "Anchor.cs", "start": "2026-12-30T15:35:21Z", "build_s": 29.3, "test_s": 14.7, "status": "killed", "by": ["AnchorOf_AStrandMatch_KeepsEveryField", "MgapsCorpus_200Of200_ClusterExtentsAndMatches_Equal"], "end": "2026-12-30T15:36:05Z"}
