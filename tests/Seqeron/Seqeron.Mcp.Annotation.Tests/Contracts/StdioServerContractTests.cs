@@ -22,7 +22,7 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
         "compare_chromatin_models", "convert_gene_table", "cpg_observed_expected", "epigenetic_age",
         "epigenetic_age_cohort", "eval_chromatin_subset", "find_accessible_regions", "find_cpg_islands",
         "find_cpg_sites", "find_dmrs", "find_methylation_sites", "fisher_exact_test", "get_methylation_context",
-        "horvath_anti_transform", "hybrid_impute_clock_matrix", "impute_knn", "learn_chromatin_model",
+        "horvath_anti_transform", "hybrid_impute_clock_matrix", "impute_knn", "learn_chromatin_model", "load_chromatin_binary_files",
         "merge_chromatin_binary", "merge_methylation_strands", "filter_methylation_by_coverage", "normalize_methylation_coverage", "methylation_from_bisulfite",
         "methylation_from_bisulfite_read_pairs", "methylation_from_bisulfite_reads", "methylation_profile",
         "parse_alignment_reads", "phenotypic_age", "predict_chromatin_state", "predict_imprinted_genes",

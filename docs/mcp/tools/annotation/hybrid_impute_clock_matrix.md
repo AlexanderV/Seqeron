@@ -18,7 +18,7 @@ Cohort imputation of clock CpGs as biolearn's hybrid_impute: a CpG measured (pre
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.ClockReferenceMeans.cs#L84](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ClockReferenceMeans.cs#L84)
+- Source: [EpigeneticsAnalyzer.ClockReferenceMeans.cs#L136](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ClockReferenceMeans.cs#L136)
 - Algorithm: [Epigenetic_Age_Estimation.md](../../../algorithms/Epigenetics/Epigenetic_Age_Estimation.md)
 
 ## Input Schema

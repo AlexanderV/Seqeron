@@ -22,7 +22,7 @@ the caller. See the EPIGEN-CHROM-001 Evidence for the exact limits and the compa
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L306](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L306)
+- Source: [EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L307](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L307)
 - Algorithm: [Chromatin_State_Prediction.md](../../../algorithms/Epigenetics/Chromatin_State_Prediction.md)
 
 ## Input Schema

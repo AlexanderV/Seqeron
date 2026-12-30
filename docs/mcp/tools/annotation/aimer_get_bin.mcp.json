@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CallAimerBin",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L260",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L261",
   "description": "AIMER get_bin for one genomic bin (Luo et al. 2024): split the reads of the bin into a hyper- and a hypo-methylated group with the paper's EM on the per-read CpG methylation counts (E-step Q = a_j p(x|j)/p(x), M-step m_j = sum Q M / sum Q l, a1 = mean Q; at most 100 cycles). Returns m1, m2, group read counts, pooled level and a1 (null when the bin has <= coverageCutoff informative reads or fewer than minCpGCount CpGs). The sliding of the window and the assignment of reads to bins are done by the caller.",
   "inputSchema": {
     "type": "object",

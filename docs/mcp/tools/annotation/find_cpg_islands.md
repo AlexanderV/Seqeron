@@ -43,7 +43,7 @@ the original `cpg_lh` program built from the kent source (32 sequences, 29 islan
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.cs#L531](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L531)
+- Source: [EpigeneticsAnalyzer.cs#L532](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.cs#L532)
 
 ## Input Schema
 

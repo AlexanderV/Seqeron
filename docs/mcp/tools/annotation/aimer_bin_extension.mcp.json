@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.ExtendAimerBins",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L306",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AlleleSpecificMethylation.cs#L307",
   "description": "AIMER bin_extension (Luo et al. 2024, Methods 2.4): valid bins (|m1-m2| > validDiffScore, minor fraction > validMinorFraction) are chained while the distance to the previous valid bin is <= maxGap; bins in between belong to the region. A region is kept when its mean diff score > minMeanDiffScore, its largest CpG count > minMaxCpGCount and its mean minor fraction > minMeanMinorFraction; the longest region per chromosome is returned unless longestPerChromosome is false.",
   "inputSchema": {
     "type": "object",

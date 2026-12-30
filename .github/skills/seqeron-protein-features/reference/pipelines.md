@@ -10,16 +10,16 @@ Coordinates: **0-based residue indices**; regions `[start,end]` inclusive. Repor
 
 ## 1. Disorder + IDRs + MoRFs
 
-- `predict_disorder`(**sequence**, `windowSize`?=21, `disorderThreshold`?=0.542, `minRegionLength`?=5)
+- `predict_disorder`(**sequence**, `windowSize`?=21, `disorderThreshold`?=0.542, `minRegionLength`?=1)
   → `residuePredictions[{position,residue,disorderScore,isDisordered}]`,
-  `disorderedRegions[{start,end,meanScore,confidence,regionType}]`, `overallDisorderContent`, `meanDisorderScore`.
+  `disorderedRegions[{start,end,meanScore,regionType,scoreMargin,flavor}]`, `overallDisorderContent`, `meanDisorderScore`.
   A residue is disordered when its normalized TOP-IDP score exceeds `disorderThreshold`; a region needs
-  ≥ `minRegionLength` residues. `regionType` ∈ {Proline-rich, Acidic, Basic, Ser/Thr-rich, Long IDR, Standard IDR} (heuristic labels).
+  ≥ `minRegionLength` residues. `scoreMargin` = meanScore − 0.542 (Campen 2008 cut-off, no calibration); `flavor` = MobiDB-lite 3.0 / Das-Pappu class (Polyampholyte, PositivePolyelectrolyte, NegativePolyelectrolyte, CysteineRich, ProlineRich, GlycineRich, Polar, WeaklyCharged; `regionType` is its name). The former heuristic labels and `confidence` were deleted (F85/F108).
 - `predict_morfs`(**sequence**, `minLength`?=10, `maxLength`?=25) → MoRF intervals (short binding-prone segments inside disorder).
 - Single residue: `disorder_propensity`(**aminoAcid**) → normalized TOP-IDP propensity; `is_disorder_promoting`(**aminoAcid**) → bool.
 - **C#:** `DisorderPredictor.PredictDisorder` · `.PredictMoRFs` · `.GetDisorderPropensity` · `.IsDisorderPromoting`.
-- **Envelope (DISORDER-REGION-001):** the per-residue / per-region `confidence` is uncalibrated and guarded.
-  Report the **boundaries** + `overallDisorderContent` (both follow the validated TOP-IDP threshold). See §6.
+- **Envelope:** none guarded; no confidence value is produced. Report the **boundaries**, `scoreMargin`, `flavor` and
+  `overallDisorderContent`. See §6.
 - **Cross-check:** an IDR should overlap a hydrophobicity **trough** (§5) and usually a protein SEG region (§4).
 
 ## 2. Signal peptide + transmembrane topology
@@ -69,32 +69,27 @@ from the latter pass `maxTrim=100`, `maxNonStandardResidues=-1`, `compatibility=
 - Not a standalone call in most workflows; it is the **cross-check backbone**: peaks corroborate TM helices (§2),
   troughs corroborate IDRs (§1). Report which windows support which feature.
 
-## 6. Envelope — DISORDER-REGION-001 STOP rule
+## 6. Envelope — no guarded unit
 
-- **Unit:** DISORDER-REGION-001 — `predict_disorder` / `DisorderPredictor.PredictDisorder`, the per-residue /
-  per-region **confidence** output.
-- **MinimumMode:** **Permissive** (blocked in Strict & Moderate; library default is Moderate).
-- **Why:** no disorder predictor publishes a calibrated confidence standard. The region **boundaries** are
-  validated (TOP-IDP threshold), only the confidence value is non-ideal.
-- **STOP rule:** if a task needs a **validated per-region confidence** and the call would run below its
-  MinimumMode (throws `SeqeronLimitationException`), **STOP** and report the limitation — do **not** raise the
-  LimitationPolicy mode to force output (bio-rigor). **Named alternative:** report the validated boundaries +
-  `overallDisorderContent` via `DisorderPredictor.PredictDisorderRegions` and treat `confidence` as advisory
-  only. Setting the policy mode in code (Permissive bootstrap) is a `seqeron-dev` concern.
-- All other tools in this family (signal peptide, TM, coiled-coil, domains, motifs, SEG, hydrophobicity,
-  propensity) are **not** guarded.
+- **DISORDER-REGION-001** survives only as a historical `LimitationPolicy` catalog entry (open request R3-Q2): the
+  uncalibrated `confidence` branch it guarded was deleted (F85/F108). `predict_disorder` /
+  `DisorderPredictor.PredictDisorder` / `PredictDisorderRegions` run under every limitation mode and never throw
+  `SeqeronLimitationException`.
+- No STOP rule applies to this family (signal peptide, TM, coiled-coil, domains, motifs, SEG, hydrophobicity,
+  propensity, disorder). Report the sourced fields (`start,end,meanScore,scoreMargin,flavor`,
+  `overallDisorderContent`); no calibrated disorder confidence exists to report.
 
 ## Provenance template
 
 ```
 Provenance
-1) predict_disorder(sequence, minRegionLength=5) → disorderedRegions [0-based; boundaries validated, confidence advisory], overallDisorderContent
+1) predict_disorder(sequence) → disorderedRegions [0-based; start,end,meanScore,scoreMargin,flavor], overallDisorderContent
 2) predict_signal_peptide(proteinSequence, prokaryote=?, searchLength=40) → signal peptide + cleavage site
 3) predict_transmembrane_helices(proteinSequence, threshold=1.6) → TM segments (`method="toppred"` adds topology)
 4) predict_coiled_coils(proteinSequence); find_protein_domains_hmm(proteinSequence); find_protein_domains(proteinSequence); find_motif_by_prosite(...) → structure/motif calls
 5) find_protein_low_complexity_regions(proteinSequence) → SEG intervals (down-weight overlapping motif hits)
 6) hydrophobicity_profile(proteinSequence, windowSize=9) → peaks↔TM(2), troughs↔IDRs(1)
 Coordinates: 0-based residue indices; regions [start,end] inclusive.
-Envelope: DISORDER-REGION-001 — validated boundaries + overallDisorderContent only; STOP if a validated per-region confidence is required.
+Envelope: none guarded (the DISORDER-REGION-001 confidence branch was removed).
 Caveat: alpha software; not for clinical use — independently validate.
 ```

@@ -2,7 +2,7 @@
 
 MCP server — **Gene/ORF/promoter annotation, variant calling & effect, epigenetics, miRNA, splicing, SVs, transcriptomics.**
 
-Exposes **205 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **206 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/annotation/`](../../../../docs/mcp/tools/annotation). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Annotation
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Annotation"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (205)
+## Tools (206)
 
 | Tool | Description |
 |------|-------------|
@@ -128,6 +128,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `perform_pca` | Project samples onto the first two principal components computed from the most variable genes (approximate PCA). |
 | `pooled_rscu` | RSCU pooled over several in-frame coding sequences for an NCBI genetic code (CodonW `-totals`; stop codons excluded; unobserved family = 0). |
 | `learn_chromatin_model` | Learn a ChromHMM chromatin-state model from binarized marks (ChromHMM v1.28 `LearnModel`, Ernst & Kellis 2012). |
+| `load_chromatin_binary_files` | Load the binarized files of a ChromHMM LearnModel input directory (ChromHMM v1.28 file selection and checks, gzip aware); returns the sequences for `learn_chromatin_model`. |
 | `reorder_chromatin_model` | Reorder the states of a ChromHMM model (ChromHMM `Reorder`). |
 | `compare_chromatin_models` | Best emission correlation between the states of models (ChromHMM `CompareModels`). |
 | `chromatin_overlap_enrichment` | Fold enrichment of chromatin states for external annotations (ChromHMM `OverlapEnrichment`). |

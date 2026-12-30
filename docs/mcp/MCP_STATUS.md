@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 838 MCP tools across 11 servers. Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 896 MCP tools across 12 servers (recounted from the code and docs 2026-12-30). Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 838 | 838 |
-| Schema+Binding tests | 838 | 838 |
-| Docs (.md + .mcp.json) | 838 | 838 |
+| Gold-standard binding | 896 | 896 |
+| Schema+Binding tests | 896 | 896 |
+| Docs (.md + .mcp.json) | 896 | 896 |
 
 ## Per-server summary
 
@@ -19,15 +19,16 @@
 |---|---|---:|:--:|:--:|:--:|---|
 | Core | SuffixTree.Mcp.Core | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
-| Parsers | Seqeron.Mcp.Parsers | 60 | 60/60 | 60/60 | 60/60 | ✅ done |
-| Alignment | Seqeron.Mcp.Alignment | 89 | 89/89 | 89/89 | 89/89 | ✅ done |
+| Parsers | Seqeron.Mcp.Parsers | 62 | 62/62 | 62/62 | 62/62 | ✅ done |
+| Alignment | Seqeron.Mcp.Alignment | 112 | 112/112 | 112/112 | 112/112 | ✅ done |
 | Analysis | Seqeron.Mcp.Analysis | 171 | 171/171 | 171/171 | 171/171 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 205 | 205/205 | 205/205 | 205/205 | ✅ done |
-| Chromosome | Seqeron.Mcp.Chromosome | 87 | 87/87 | 87/87 | 87/87 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 206 | 206/206 | 206/206 | 206/206 | ✅ done |
+| Chromosome | Seqeron.Mcp.Chromosome | 88 | 88/88 | 88/88 | 88/88 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 45 | 45/45 | 45/45 | 45/45 | ✅ done |
-| MolTools | Seqeron.Mcp.MolTools | 67 | 67/67 | 67/67 | 67/67 | ✅ done |
+| MolTools | Seqeron.Mcp.MolTools | 94 | 94/94 | 94/94 | 94/94 | ✅ done |
 | Phylogenetics | Seqeron.Mcp.Phylogenetics | 18 | 18/18 | 18/18 | 18/18 | ✅ done |
 | Population | Seqeron.Mcp.Population | 37 | 37/37 | 37/37 | 37/37 | ✅ done |
+| Workspace | Seqeron.Mcp.Workspace | 10 | 10/10 | 10/10 | 10/10 | ✅ done |
 
 ## Per-tool ledger
 
@@ -419,7 +420,7 @@
 | 170 | `predict_disorder_domains` | ☑ | ☑ | ☑ |
 | 171 | `predict_plddt` | ☑ | ☑ | ☑ |
 
-### Annotation (Seqeron.Mcp.Annotation) — 205 tools
+### Annotation (Seqeron.Mcp.Annotation) — 206 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -628,6 +629,7 @@
 | 203 | `bismark_methylation_calls` | ☑ | ☑ | ☑ |
 | 204 | `bismark_methylation_extractor_files` | ☑ | ☑ | ☑ |
 | 205 | `add_md_tags` | ☑ | ☑ | ☑ |
+| 206 | `load_chromatin_binary_files` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 87 tools
 

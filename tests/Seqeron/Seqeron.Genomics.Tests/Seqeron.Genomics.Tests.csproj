@@ -83,6 +83,7 @@
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_extractor_cpg_head.txt" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_bedgraph_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_cytosine_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_c2c_layout_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge_genome.fa" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge.cov" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge_clean.cov" />
@@ -124,6 +125,7 @@
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callvar_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\macs3_callvar_fermi_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\fermi_lite_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\fermi_lite_aggressive_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_em_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\impute_knn_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\aimer_example_bin.bed" />

@@ -1,0 +1,122 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "load_chromatin_binary_files",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.LoadChromHmmBinaryData",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Files.cs#L168",
+  "description": "Load the binarized files of a ChromHMM LearnModel input directory (loadDataFileStubs of v1.28): of the given files only those whose name contains _binary and does not start with a dot are used, sorted by name; a name ending in .gz is gzip (send its bytes as base64 in the file's base64 member, or the decompressed text). Each file is 'cell TAB chromosome', the mark header and one 0/1/2 value per mark per line (tab or space separated). Returns the file order, cells, chromosomes, marks and the sequences (files x bins x marks) that learn_chromatin_model takes; header-name mismatches are returned as the jar's warnings. Equal to the model ChromHMM.jar learns from a directory of .gz files with hidden and unrelated files (jar_layout_oracle.txt).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "files": {
+        "type": "array",
+        "description": "Files {name, text} or, for a name ending in .gz, {name, base64} with the gzip bytes"
+      }
+    },
+    "required": [
+      "files"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "fileNames": {
+        "type": "array"
+      },
+      "cells": {
+        "type": "array"
+      },
+      "chromosomes": {
+        "type": "array"
+      },
+      "marks": {
+        "type": "array"
+      },
+      "sequences": {
+        "type": "array",
+        "description": "files x bins x marks (0/1/2): the sequences of learn_chromatin_model"
+      },
+      "warnings": {
+        "type": "array"
+      }
+    },
+    "required": [
+      "fileNames",
+      "cells",
+      "chromosomes",
+      "marks",
+      "sequences",
+      "warnings"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "No file whose name contains _binary and does not start with a dot (ArgumentException); empty file, first line without exactly two entries, missing header, fewer values than marks, a value other than 0/1/2, header sizes that differ (FormatException); a .gz name that is not gzip (InvalidDataException)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two binarized files, a hidden and an unrelated file",
+      "input": {
+        "files": [
+          {
+            "name": "b_binary.txt",
+            "text": "c\tchr2\nM1\tM2\n0\t1\n"
+          },
+          {
+            "name": "a_binary.txt",
+            "text": "c\tchr1\nM1\tM2\n1\t0\n1\t1\n"
+          },
+          {
+            "name": ".h_binary.txt",
+            "text": "junk"
+          },
+          {
+            "name": "notes.txt",
+            "text": "junk"
+          }
+        ]
+      },
+      "output": {
+        "fileNames": [
+          "a_binary.txt",
+          "b_binary.txt"
+        ],
+        "cells": [
+          "c",
+          "c"
+        ],
+        "chromosomes": [
+          "chr1",
+          "chr2"
+        ],
+        "marks": [
+          "M1",
+          "M2"
+        ],
+        "sequences": [
+          [
+            [
+              1,
+              0
+            ],
+            [
+              1,
+              1
+            ]
+          ],
+          [
+            [
+              0,
+              1
+            ]
+          ]
+        ],
+        "warnings": []
+      }
+    }
+  ]
+}

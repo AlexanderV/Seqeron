@@ -36,7 +36,7 @@ If the task hits a guarded branch below its MinimumMode:
 `LIMITATIONS.md` lists them against `LimitationCatalog`. As of last review they group as:
 
 - **MinimumMode `Permissive`** (non-ideal output, blocked in Strict & Moderate):
-  `PARSE-FASTQ-001`, `CHROM-CENT-001`, `DISORDER-REGION-001`, `MIRNA-TARGET-001`.
+  `PARSE-FASTQ-001`, `CHROM-CENT-001`, `DISORDER-REGION-001` (catalog entry only: its confidence branch was deleted in F85/F108, no call site checks it), `MIRNA-TARGET-001`.
 - **MinimumMode `Moderate`** (correct-but-incomplete, blocked only in Strict):
   `ONCO-MHC-001`, `ONCO-IMMUNE-001`, `META-BIN-001`, `PROBE-DESIGN-001`.
 

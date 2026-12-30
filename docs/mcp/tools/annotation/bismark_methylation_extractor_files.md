@@ -20,7 +20,7 @@ Chained into bismark_bedgraph (`callFiles`), the files of the 256-read non-direc
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L595](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L595)
+- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L616](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L616)
 - Algorithm: [Bisulfite_Sequencing_Analysis.md](../../../algorithms/Epigenetics/Bisulfite_Sequencing_Analysis.md)
 
 ## Input Schema

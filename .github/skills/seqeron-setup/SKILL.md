@@ -6,7 +6,7 @@ description: >-
   "install and configure", "set up Seqeron", "get me started", "onboard me",
   "prepare the repo", "why aren't the bio tools working", or asks how to make the
   Seqeron MCP tools / skills available. Verifies the .NET 10 SDK and Python are
-  present, builds all 11 MCP servers into the on-demand cache (so the first real
+  present, builds all 12 MCP servers into the on-demand cache (so the first real
   tool call is instant), and runs a live smoke test — without registering MCP
   anywhere (tool schemas stay out of the model's context; skills pull tools in on
   demand). Run this once per clone/machine; after it, just describe a biology task.
@@ -25,12 +25,12 @@ plain language and the matching domain skill (`bio-qc`, `bio-alignment`,
 - The **20 skills** live in [`.claude/skills/`](../) (Claude Code) and a mirror
   in `.github/skills/` (Copilot / VS Code). Claude Code **auto-discovers** them —
   no install step. They are a thin routing + rigor layer, not the algorithms.
-- The algorithms run in the **11 shipped MCP servers** (`Seqeron.Mcp.*` +
-  `SuffixTree.Mcp.Core`, 486 tools). Skills call them **on demand** — spawn the
+- The algorithms run in the **12 shipped MCP servers** (`Seqeron.Mcp.*` +
+  `SuffixTree.Mcp.Core`, 896 tools). Skills call them **on demand** — spawn the
   one server a task needs, call it, tear it down — via the stdlib client
   [`scripts/skills/seqeron_mcp_client.py`](../../../scripts/skills/seqeron_mcp_client.py).
 - **No MCP registration.** We deliberately do **not** write a `.mcp.json` or run
-  `claude mcp add`. Registering all 486 tools would load every schema into the
+  `claude mcp add`. Registering all 896 tools would load every schema into the
   model's context and drown it. On-demand keeps context lean and lets skills pull
   in only what the current task needs. The **only** thing that must happen up
   front is the **build**, so the first on-demand call is instant.
@@ -54,7 +54,7 @@ Run the idempotent orchestrator from the repo root:
 scripts/setup.sh
 ```
 
-It (1) checks the .NET 10 SDK and Python 3 are on PATH, (2) builds all 11 MCP
+It (1) checks the .NET 10 SDK and Python 3 are on PATH, (2) builds all 12 MCP
 servers into the same temp cache the on-demand client uses, and (3) runs a live
 `gc_content` smoke test end-to-end. Add `--full` to also start each server and
 list its tools (slower, but confirms every server actually launches):

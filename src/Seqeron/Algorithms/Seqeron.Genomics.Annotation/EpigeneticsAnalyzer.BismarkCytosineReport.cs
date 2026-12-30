@@ -12,7 +12,7 @@ public static partial class EpigeneticsAnalyzer
 {
     #region Types
 
-    /// <summary>The options of <c>coverage2cytosine</c> (the layout options <c>--split_by_chromosome</c> and <c>--gzip</c> only decide into which files the rows go and are left to the caller).</summary>
+    /// <summary>The options of <c>coverage2cytosine</c> (<see cref="SplitByChromosome"/> and <see cref="Gzip"/> decide into which files the rows go: they act in <see cref="GenerateCytosineReportFiles"/> and <see cref="GenerateDrachReportFiles"/>; the row API <see cref="GenerateCytosineReport"/> returns the same rows with or without them).</summary>
     public sealed record CytosineReportOptions
     {
         /// <summary><c>--CX</c>: report every cytosine of the genome (CHG and CHH too); default is CpG only.</summary>
@@ -38,6 +38,24 @@ public static partial class EpigeneticsAnalyzer
 
         /// <summary><c>--discordance</c> (1-100): with <see cref="MergeCpG"/>, CpGs whose strands differ by more than this many percentage points go to <c>discordant_CpG_evidence.cov</c> instead.</summary>
         public int? Discordance { get; init; }
+
+        /// <summary><c>--split_by_chromosome</c>: one report (and one NOMe coverage, GpC report and coverage) per coverage block of a chromosome, named <c>&lt;output&gt;.chr&lt;chromosome&gt;.…</c>; not combinable with <see cref="MergeCpG"/>.</summary>
+        public bool SplitByChromosome { get; init; }
+
+        /// <summary><c>--gzip</c>: the report, NOMe/GpC/merged/discordant coverage files are gzip compressed (<c>.gz</c> appended to their names; the context summary stays plain text, as in the script).</summary>
+        public bool Gzip { get; init; }
+    }
+
+    /// <summary>One output file of <c>coverage2cytosine</c>: its name as the script derives it and its text (a name ending in <c>.gz</c> is written gzip compressed by <see cref="ToBytes"/>).</summary>
+    /// <param name="Name">File name (without directory).</param>
+    /// <param name="Text">Uncompressed file text.</param>
+    public sealed record CytosineReportFile(string Name, string Text)
+    {
+        /// <summary>Whether the file is gzip compressed (<c>--gzip</c>).</summary>
+        public bool IsGzip => Name.EndsWith(".gz", StringComparison.Ordinal);
+
+        /// <summary>The bytes of the file: UTF-8 text, or its gzip stream (RFC 1952; no timestamp or name, so the bytes are reproducible) for a <c>.gz</c> file.</summary>
+        public byte[] ToBytes() => ChromHmmGzip.Encode(Text, IsGzip);
     }
 
     /// <summary>A line of the genome-wide cytosine report (also of the GpC and DRACH reports).</summary>
@@ -172,7 +190,22 @@ public static partial class EpigeneticsAnalyzer
     /// <returns>The report and the optional extra files.</returns>
     /// <exception cref="ArgumentException">The option combination is rejected by the script (CX with merge or nome-seq, merge with nome-seq or a threshold, discordance without merge or outside 1-100, a negative threshold) or the chromosome names are not unique.</exception>
     public static CytosineReport GenerateCytosineReport(
-        IEnumerable<KeyValuePair<string, string>> genome, IEnumerable<BismarkCoverageRecord> coverage, CytosineReportOptions? options = null)
+        IEnumerable<KeyValuePair<string, string>> genome, IEnumerable<BismarkCoverageRecord> coverage, CytosineReportOptions? options = null) =>
+        GenerateCytosineReportCore(genome, coverage, options, null);
+
+    // The rows per coverage block of one chromosome (the unit of --split_by_chromosome files).
+    private sealed class ReportSegment(string chromosome, bool covered)
+    {
+        public string Chromosome { get; } = chromosome;
+        public bool Covered { get; } = covered;
+        public int Rows { get; set; }
+        public int Nome { get; set; }
+        public int GpC { get; set; }
+        public int GpCCoverage { get; set; }
+    }
+
+    private static CytosineReport GenerateCytosineReportCore(
+        IEnumerable<KeyValuePair<string, string>> genome, IEnumerable<BismarkCoverageRecord> coverage, CytosineReportOptions? options, List<ReportSegment>? segments)
     {
         ArgumentNullException.ThrowIfNull(genome);
         ArgumentNullException.ThrowIfNull(coverage);
@@ -197,17 +230,26 @@ public static partial class EpigeneticsAnalyzer
 
         foreach (var (chromosome, positions) in blocks)
         {
+            var segment = new ReportSegment(chromosome, true);
+            segments?.Add(segment);
             if (!chromosomes.TryGetValue(chromosome, out var sequence))
                 continue;
             processed[chromosome] = true;
+            int rowsBefore = rows.Count, nomeBefore = nomeCoverage.Count;
             WriteChromosomeReport(chromosome, sequence, positions, options, threshold, rows, nomeCoverage, summary);
+            segment.Rows = rows.Count - rowsBefore;
+            segment.Nome = nomeCoverage.Count - nomeBefore;
         }
 
         // Chromosomes without any coverage: only reported without a coverage threshold (the script prints their zero-count rows).
         if (threshold == 0)
         {
             foreach (var chromosome in processed.Where(kv => !kv.Value).Select(kv => kv.Key).Order(StringComparer.Ordinal))
+            {
+                int rowsBefore = rows.Count;
                 WriteChromosomeReport(chromosome, chromosomes[chromosome], new Dictionary<int, (int, int)>(), options, threshold, rows, nomeCoverage, summary, countContexts: false);
+                segments?.Add(new ReportSegment(chromosome, false) { Rows = rows.Count - rowsBefore });
+            }
         }
 
         var gpcRows = new List<CytosineReportRow>();
@@ -215,10 +257,18 @@ public static partial class EpigeneticsAnalyzer
         if (gc)
         {
             int gcThreshold = Math.Max(threshold, 1);
-            foreach (var (chromosome, positions) in blocks)
+            for (int b = 0; b < blocks.Count; b++)
             {
-                if (chromosomes.TryGetValue(chromosome, out var sequence))
-                    WriteGpCReport(chromosome, sequence, positions, gcThreshold, options.NomeSeq, gpcRows, gpcCoverage);
+                var (chromosome, positions) = blocks[b];
+                if (!chromosomes.TryGetValue(chromosome, out var sequence))
+                    continue;
+                int gpcBefore = gpcRows.Count, covBefore = gpcCoverage.Count;
+                WriteGpCReport(chromosome, sequence, positions, gcThreshold, options.NomeSeq, gpcRows, gpcCoverage);
+                if (segments is not null)
+                {
+                    segments[b].GpC = gpcRows.Count - gpcBefore;
+                    segments[b].GpCCoverage = gpcCoverage.Count - covBefore;
+                }
             }
         }
 
@@ -228,6 +278,133 @@ public static partial class EpigeneticsAnalyzer
             MergeCpGReportRows(rows, options.ZeroBased, options.Discordance, merged, discordant);
 
         return new CytosineReport(rows, nomeCoverage, SummaryRows(summary), gpcRows, gpcCoverage, merged, discordant);
+    }
+
+    /// <summary>
+    /// <c>coverage2cytosine</c> with its file layout: the output files of the script, named and filled as the script writes them (<c>-o</c> = <paramref name="outputName"/>):
+    /// the report (<c>.CpG_report.txt</c>, <c>.CX_report.txt</c>, <c>.NOMe.CpG_report.txt</c>) with the NOMe coverage, the context summary, the GpC report and coverage, the merged and discordant coverage;
+    /// with <see cref="CytosineReportOptions.SplitByChromosome"/> one set per coverage block of a chromosome (<c>&lt;output&gt;.chr&lt;chromosome&gt;</c>, a chromosome that returns later in the coverage
+    /// overwrites its earlier file, a chromosome absent from the genome gives an empty file, the chromosomes without coverage follow in sorted order when the threshold is 0), and with
+    /// <see cref="CytosineReportOptions.Gzip"/> the <c>.gz</c> names (the context summary is never compressed). In split mode the script prints the whole-genome context summary into the file of
+    /// the last chromosome it opened and leaves the other summary files empty; this is kept.
+    /// </summary>
+    /// <param name="genome">Chromosome name and sequence.</param>
+    /// <param name="coverage">Coverage records as for <see cref="GenerateCytosineReport"/>; at least one is required (the script stops without a covered chromosome).</param>
+    /// <param name="options">The options; <c>null</c> = defaults.</param>
+    /// <param name="outputName">The <c>-o/--output</c> name (default <c>x</c>); a trailing <c>.CpG_report.txt</c> (<c>.CX_report.txt</c> with <c>--CX</c>) is dropped as the script does.</param>
+    /// <exception cref="ArgumentException">As <see cref="GenerateCytosineReport"/>, or no coverage record, or an empty output name.</exception>
+    public static IReadOnlyList<CytosineReportFile> GenerateCytosineReportFiles(
+        IEnumerable<KeyValuePair<string, string>> genome, IEnumerable<BismarkCoverageRecord> coverage, CytosineReportOptions? options = null, string outputName = "x")
+    {
+        ArgumentNullException.ThrowIfNull(genome);
+        ArgumentNullException.ThrowIfNull(coverage);
+        ArgumentException.ThrowIfNullOrEmpty(outputName);
+        options ??= new CytosineReportOptions();
+        var records = coverage as IReadOnlyList<BismarkCoverageRecord> ?? coverage.ToList();
+        if (records.Count == 0)
+            throw new ArgumentException("No coverage record: the script stops without a covered chromosome.", nameof(coverage));
+
+        var segments = new List<ReportSegment>();
+        var report = GenerateCytosineReportCore(genome, records, options, segments);
+        bool nome = options.NomeSeq;
+        string gz = options.Gzip ? ".gz" : string.Empty;
+        var files = new LayoutFiles();
+        string lastSummaryName = string.Empty;
+
+        // handle_filehandles: once for the genome, or for every coverage block / uncovered chromosome with --split_by_chromosome
+        string reportSuffix = CytosineReportSuffix(options) + gz;
+        if (options.SplitByChromosome)
+        {
+            int row = 0, nomeRow = 0;
+            foreach (var segment in segments)
+            {
+                string coverageName = $"{outputName}.chr{segment.Chromosome}";
+                string reportName = coverageName[..^StrippedSuffixLength(coverageName, options.CxContext)];
+                lastSummaryName = reportName + ".cytosine_context_summary.txt";
+                files.Set(lastSummaryName, string.Empty);
+                files.Set(reportName + reportSuffix, FormatCytosineRows(report.Rows.Skip(row).Take(segment.Rows)));
+                if (nome)
+                    files.Set(coverageName + ".NOMe.CpG.cov" + gz, FormatSixDecimalCoverage(report.NomeCoverage.Skip(nomeRow).Take(segment.Nome)));
+                row += segment.Rows;
+                nomeRow += segment.Nome;
+            }
+        }
+        else
+        {
+            string reportName = outputName[..^StrippedSuffixLength(outputName, options.CxContext)];
+            lastSummaryName = reportName + ".cytosine_context_summary.txt";
+            files.Set(reportName + reportSuffix, report.FormatReport());
+            if (nome)
+                files.Set(outputName + ".NOMe.CpG.cov" + gz, FormatSixDecimalCoverage(report.NomeCoverage));
+        }
+
+        files.Set(lastSummaryName, report.FormatContextSummary());
+
+        if (options.GcContext || nome)
+        {
+            // generate_GC_context_report: the file names derive from -o only (the CpG/CX suffix is not removed)
+            string tag = nome ? ".NOMe" : string.Empty;
+            if (options.SplitByChromosome)
+            {
+                int gpc = 0, gpcCov = 0;
+                foreach (var segment in segments.Where(s => s.Covered))
+                {
+                    string partial = $"{outputName}.chr{segment.Chromosome}{tag}";
+                    files.Set(partial + ".GpC_report.txt" + gz, FormatCytosineRows(report.GpCRows.Skip(gpc).Take(segment.GpC)));
+                    files.Set(partial + ".GpC.cov" + gz, FormatSixDecimalCoverage(report.GpCCoverage.Skip(gpcCov).Take(segment.GpCCoverage)));
+                    gpc += segment.GpC;
+                    gpcCov += segment.GpCCoverage;
+                }
+            }
+            else
+            {
+                files.Set(outputName + tag + ".GpC_report.txt" + gz, FormatCytosineRows(report.GpCRows));
+                files.Set(outputName + tag + ".GpC.cov" + gz, FormatSixDecimalCoverage(report.GpCCoverage));
+            }
+        }
+
+        if (options.MergeCpG)
+        {
+            // combine_CpGs_to_single_CG_entity: named after the report file, whose .gz and .txt are dropped
+            string reportFile = outputName[..^StrippedSuffixLength(outputName, options.CxContext)] + ".CpG_report.txt";
+            string baseName = reportFile[..^".txt".Length];
+            files.Set(baseName + ".merged_CpG_evidence.cov" + gz, FormatSixDecimalCoverage(report.MergedCpG));
+            if (options.Discordance is not null)
+                files.Set(baseName + ".discordant_CpG_evidence.cov" + gz, FormatSixDecimalCoverage(report.DiscordantCpG));
+        }
+
+        return files.ToList();
+    }
+
+    private static string CytosineReportSuffix(CytosineReportOptions options)
+    {
+        if (options.NomeSeq)
+            return ".NOMe.CpG_report.txt";
+        return options.CxContext ? ".CX_report.txt" : ".CpG_report.txt";
+    }
+
+    // $cytosine_report_file =~ s/\.CX_report.txt$// (--CX) or s/\.CpG_report.txt$// : the length of the removed suffix.
+    private static int StrippedSuffixLength(string name, bool cx)
+    {
+        string suffix = cx ? ".CX_report.txt" : ".CpG_report.txt";
+        return name.EndsWith(suffix, StringComparison.Ordinal) ? suffix.Length : 0;
+    }
+
+    // Output files in order of creation; opening an existing name again truncates it, as the script's '>' open does.
+    private sealed class LayoutFiles
+    {
+        private readonly List<string> _order = [];
+        private readonly Dictionary<string, string> _text = new(StringComparer.Ordinal);
+
+        public void Set(string name, string text)
+        {
+            if (_text.TryAdd(name, text))
+                _order.Add(name);
+            else
+                _text[name] = text;
+        }
+
+        public IReadOnlyList<CytosineReportFile> ToList() => _order.Select(n => new CytosineReportFile(n, _text[n])).ToList();
     }
 
     private static int ValidateCytosineReportOptions(CytosineReportOptions options)
@@ -246,6 +423,8 @@ public static partial class EpigeneticsAnalyzer
                 throw new ArgumentException("The discordance has to be a methylation percentage difference between 1 and 100.", nameof(options));
         }
 
+        if (options.SplitByChromosome && options.MergeCpG)
+            throw new ArgumentException("Merging individual CpG calls into a single CpG dinucleotide entity is only supported if a single CpG report is written out (not SplitByChromosome).", nameof(options));
         if (options.Threshold < 0)
             throw new ArgumentException("The coverage threshold must not be negative.", nameof(options));
         if (options.Threshold > 0 && options.MergeCpG)
@@ -522,7 +701,54 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="coverage">Coverage records as for <see cref="GenerateCytosineReport"/>.</param>
     /// <param name="threshold">Minimum calls; values below 1 are raised to 1 (the script does so).</param>
     public static DrachReport GenerateDrachReport(
-        IEnumerable<KeyValuePair<string, string>> genome, IEnumerable<BismarkCoverageRecord> coverage, int threshold = 1)
+        IEnumerable<KeyValuePair<string, string>> genome, IEnumerable<BismarkCoverageRecord> coverage, int threshold = 1) =>
+        GenerateDrachReportCore(genome, coverage, threshold, null);
+
+    /// <summary>
+    /// <c>coverage2cytosine --drach</c> with its file layout: <c>&lt;output&gt;_DRACH_report.txt</c> and <c>&lt;output&gt;_DRACH.cov</c>, with <paramref name="splitByChromosome"/> one pair per coverage block
+    /// (<c>&lt;output&gt;.chr&lt;chromosome&gt;_DRACH_report.txt</c>; a returning chromosome overwrites its earlier file, a chromosome absent from the genome gives empty files) and with
+    /// <paramref name="gzip"/> the <c>.gz</c> names.
+    /// </summary>
+    /// <param name="genome">Chromosome name and sequence.</param>
+    /// <param name="coverage">Coverage records (at least one, as the script stops otherwise).</param>
+    /// <param name="threshold">Minimum calls; values below 1 are raised to 1.</param>
+    /// <param name="splitByChromosome"><c>--split_by_chromosome</c>.</param>
+    /// <param name="gzip"><c>--gzip</c>.</param>
+    /// <param name="outputName">The <c>-o/--output</c> name (default <c>x</c>; unlike the cytosine report, no suffix is dropped).</param>
+    public static IReadOnlyList<CytosineReportFile> GenerateDrachReportFiles(
+        IEnumerable<KeyValuePair<string, string>> genome, IEnumerable<BismarkCoverageRecord> coverage, int threshold = 1, bool splitByChromosome = false, bool gzip = false, string outputName = "x")
+    {
+        ArgumentNullException.ThrowIfNull(genome);
+        ArgumentNullException.ThrowIfNull(coverage);
+        ArgumentException.ThrowIfNullOrEmpty(outputName);
+        var records = coverage as IReadOnlyList<BismarkCoverageRecord> ?? coverage.ToList();
+        if (records.Count == 0)
+            throw new ArgumentException("No coverage record: the script stops without a covered chromosome.", nameof(coverage));
+        var segments = new List<ReportSegment>();
+        var report = GenerateDrachReportCore(genome, records, threshold, segments);
+        string gz = gzip ? ".gz" : string.Empty;
+        var files = new LayoutFiles();
+        if (!splitByChromosome)
+        {
+            files.Set(outputName + "_DRACH_report.txt" + gz, report.FormatReport());
+            files.Set(outputName + "_DRACH.cov" + gz, report.FormatCoverage());
+            return files.ToList();
+        }
+
+        int at = 0;
+        foreach (var segment in segments)
+        {
+            string partial = $"{outputName}.chr{segment.Chromosome}";
+            files.Set(partial + "_DRACH_report.txt" + gz, FormatCytosineRows(report.Rows.Skip(at).Take(segment.Rows)));
+            files.Set(partial + "_DRACH.cov" + gz, FormatSixDecimalCoverage(report.Coverage.Skip(at).Take(segment.Rows)));
+            at += segment.Rows;
+        }
+
+        return files.ToList();
+    }
+
+    private static DrachReport GenerateDrachReportCore(
+        IEnumerable<KeyValuePair<string, string>> genome, IEnumerable<BismarkCoverageRecord> coverage, int threshold, List<ReportSegment>? segments)
     {
         ArgumentNullException.ThrowIfNull(genome);
         ArgumentNullException.ThrowIfNull(coverage);
@@ -542,8 +768,11 @@ public static partial class EpigeneticsAnalyzer
         var coverageRows = new List<BismarkCoverageRecord>();
         foreach (var (chromosome, positions) in blocks)
         {
+            var segment = new ReportSegment(chromosome, true);
+            segments?.Add(segment);
             if (!chromosomes.TryGetValue(chromosome, out var sequence))
                 continue;
+            int before = rows.Count;
 
             for (int at = 0; (at = sequence.IndexOf("AC", at, StringComparison.Ordinal)) >= 0; at += 2)
             {
@@ -566,6 +795,8 @@ public static partial class EpigeneticsAnalyzer
                 positions.TryGetValue(pos - 1, out var counts);
                 AddDrachRow(chromosome, pos - 1, '-', counts, motif, tri, threshold, rows, coverageRows);
             }
+
+            segment.Rows = rows.Count - before;
         }
 
         return new DrachReport(rows, coverageRows);
