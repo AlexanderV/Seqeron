@@ -1,0 +1,382 @@
+# the Large stage, one process per unit (unit, executed, passed, failed, rc)
+start Wed Dec 30 08:04:33 UTC 2026
+end Wed Dec 30 12:03:05 UTC 2026
+SuffixTree.Esa.Tests.Large.FullPassShellLargeTests.CountDistinctSubstringsByLength_OverAShell_IsTheHistogramOfTheShell	2	2	0	0
+SuffixTree.Esa.Tests.Large.FullPassShellLargeTests.CountDistinctSubstrings_OverAShellOf2To33_SaysTheCountDoesNotFit64Bits	1	1	0	0
+SuffixTree.Esa.Tests.Large.FullPassShellLargeTests.CountDistinctSubstrings_OverAShell_IsTheClosedFormOfTheShell_SummedIn128Bits	2	2	0	0
+SuffixTree.Esa.Tests.Large.FullPassShellLargeTests.TheHeaderStatistics_OfAShell_AreThoseOfThePowerOfA_AndTheLongestRepeatIsAddressedAt64Bits	2	2	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.ChildCells_Packed_ReadTheCellsOfTheClosedForm	9	9	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.Lcp_AValueAboveTheIntegers_IsNotNarrowedByTheIntegerIndexer	1	1	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.Lcp_TheOverflowList_OfPowerOfA_IsSearchedOverAHugeNumberOfPairs	6	6	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.Lcp_U32_OfTheTextOf2To31Plus10_EqualsTheClosedForm	2	2	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.Lcp_U64_AtTheEndsAtPowersOfTwoAndAtRandomRanks_EqualsTheClosedForm	9	9	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.SaView_AtTheEndsAtPowersOfTwoAndAtRandomRanks_EqualsTheClosedForm	9	9	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.SaView_CopiesBlocksAcross2To31And2To32_AndNeverNarrowsAPosition	9	9	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheChildTable_OfMoreThan2To31Cells_TheIntegerMembersAreTheBridge_OverFourAndFiveByteCells	2	2	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheDescent_OverTheGeneratedViews_FindsTheFactorsOfTheText	9	9	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.ThePyramid_HoldsAnLcpValueAboveInt32_InItsLongLevels_AtHugeSize	1	1	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.ThePyramid_OverAnLcpArrayOf2To31Plus10Entries_AnswersAtTheBoundary	1	1	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.ThePyramid_OverMoreThan2To31Entries_FindsThePreviousSmallerThroughABlockThatStartsAbove2To31	1	1	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheRuns_OfPowerOfA_HaveTheirBoundsInTheViews	24	24	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheSectionsLevel_OfTheLargestFourByteContainer_ReadsEveryByteOfThreeSectionsOf17Gb	1	1	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheSuffixArrayView_OfMoreThan2To31FourByteEntries_CopiesAtAStartAbove2To31_AndTheIntegerReadsAreTheBridge	1	1	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheText_AtN_IsReadAt64BitPositions	3	3	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheViewsOfAContainerOfIntMaxValueSymbols_AreTheWideForms_AndTheLongEngineServesThem	1	1	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheViewsOfAnOpenedContainerOf2To31Plus10Symbols_ReadTheEndsOfTheText	1	1	0	0
+SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheViewsOverAFiveByteShellOf2To32Plus10Symbols_ReadTheEndsOfTheText	2	2	0	0
+SuffixTree.Esa.Tests.Large.LargeCrcTests.PinnedZeroCrcs_AreWhatAPassOfTheProductGives	5	5	0	0
+SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheDescentOverTheContainerAnswersContains_AtTheEndsOfTheText	1	1	0	0
+SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheHeaderLevelOpens_InTimeAndMemory	1	1	0	0
+SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheIntSurfaceRefusesTheContainer_NamingTheLongApi	1	1	0	0
+SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheSectionsLevelOpens_AndReadsEveryByteOfTheSections	1	1	0	0
+SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheStatisticsOfTheHeaderAreNotNarrowedToInt	1	1	0	0
+SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheStructureLevelIsNotRefusedForTheLengthOfTheText_ItFindsTheDamageOfTheShell	1	1	0	0
+SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheViewsOfAnOpenedContainerExist_NoNullAtAnySize	1	1	0	0
+SuffixTree.Esa.Tests.Large.LargeRedTests.Width5_TheDescentOverTheContainerAnswersContains_AtTheEndsOfTheText	1	1	0	0
+SuffixTree.Esa.Tests.Large.LargeRedTests.Width5_TheHeaderLevelOpens_InUnderFiveSecondsAndUnder100MbOfAnonymousMemory	1	1	0	0
+SuffixTree.Esa.Tests.Large.LargeRedTests.Width5_TheIntSurfaceRefusesTheContainerAsTooLong_NotAsDamaged	1	1	0	0
+SuffixTree.Esa.Tests.Large.LargeRedTests.Width5_TheSectionsLevelOpens_AndTheChecksumPassOver78GbOfHolesIsFast	1	1	0	0
+SuffixTree.Esa.Tests.Large.LargeRedTests.Width5_TheStructureLevelFindsTheDamageOfTheShell_NotALimit	1	1	0	0
+SuffixTree.Esa.Tests.Large.LargeSparseContainerTests.AHoleOfEightGiB_HasTheCrcThatARealPassOverTheFileGives	1	1	0	0
+SuffixTree.Esa.Tests.Large.LargeSparseContainerTests.TheShellBelowTwoToThe31_OpensAtTheSectionsLevelOfTheS1Reader_ByARealPassOverTheHoles	3	3	0	0
+SuffixTree.Esa.Tests.Large.LargeSparseContainerTests.TheWriter_MakesAHeaderThatDescribesTheFile_AndTakesNoDisk	4	4	0	0
+SuffixTree.Esa.Tests.Large.NavigationGeneratedLargeTests.TheChildren_OfTheInternalNodeOfAFactor_PartitionItsIntervalInTheOrderOfTheKeys	6	6	0	0
+SuffixTree.Esa.Tests.Large.NavigationGeneratedLargeTests.TheLcpAndTheLca_OfRanksAcrossTheBoundaries_AreTheRangeMinimumAndTheNodeOfTheCommonPrefix	6	6	0	0
+SuffixTree.Esa.Tests.Large.NavigationGeneratedLargeTests.TheParent_OfTheInternalNodeOfAFactor_IsTheNodeOfThePrefixOfItsParentDepth	6	6	0	0
+SuffixTree.Esa.Tests.Large.NavigationGeneratedLargeTests.ThePowerOfA_HasTheChainOfLinksAndParents_AtEveryK	2	2	0	0
+SuffixTree.Esa.Tests.Large.NavigationGeneratedLargeTests.TheSuffixLink_OfTheInternalNodeOfAFactor_IsTheNodeOfTheFactorWithoutItsFirstSymbol	6	6	0	0
+SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheCapabilityMatrix_ChangesAtPackHeapLimit	4	4	0	0
+SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheChildren_OfTheNodeAk_AreTheLeafOfItsSuffixAndTheNextNode_AcrossTheBoundary	10	10	0	0
+SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheGenericAlgorithms_OverATextAbove2To31_AreRefusedByName	2	2	0	0
+SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheInverseSuffixArray_AboveThePackHeapLimit_IsUnsupportedByName_NotAnOutOfMemoryError	10	10	0	0
+SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheLcpAndTheLca_OfRanks_AcrossTheBoundary_AreTheMinimumOfTheTwo	10	10	0	0
+SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheParent_OfTheNodeAk_IsTheNodeAkMinus1_AcrossTheBoundary	10	10	0	0
+SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.ThePolicyOfThePack_AtThePackHeapLimit_WithAnInPlaceLimitAboveIt	6	6	0	0
+SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheSuffixLink_OfTheNodeAk_IsTheNodeAkMinus1_AcrossTheBoundary_WithNoHeap	10	10	0	0
+SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.AStringOfExactlyTheLongestLength_IsMade_AndOneMoreIsRefusedByName	1	1	0	0
+SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.FindAllOccurrences_AtTheBorderOfThe32BitPositions_AnswersTheLastOneThatFits_AndRefusesTheNextByName	3	3	0	0
+SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.OpenIndex_LocatePagesAcross2To31_AndTheSequenceIsLazy	20	20	0	0
+SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.OpenIndex_OpensTheContainer_AndTheLongMembersAnswerAtTheEndsOfTheText	20	20	0	0
+SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.R10_EveryContainerOfTheFiftySixAboveTheLimit_IsRefusedByTheFacadeEntries_ByNameAndNeverOutOfMemory	1	1	0	0
+SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.R10_TheContainerOfExactlyTheLimit_IsOpenedByTheFacadeEntries_AndAnswers	1	1	0	0
+SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.TheConstructorOfTheFacade_RefusesAContainerAboveTheLimit_AsTheEntryDoes	1	1	0	0
+SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.TheInt32Members_OfATreeAboveTheFacadeLimit_AnswerWhatFitsAndRefuseTheRestByName	9	9	0	0
+SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.TheOtherEntries_AreTheSameTreeAboveTheLimit_TheDefectOfR10WasTheOnlyDifference	1	1	0	0
+SuffixTree.Esa.Tests.Large.StructureShellLargeTests.AShell_IsFoundDamaged_AtEverySizeAroundTheBordersOfTheWidths	9	9	0	0
+SuffixTree.Esa.Tests.Large.WideEngineLargeTests.ARunLongerThanTheText_IsAbsent_AfterTheWholeChain_NearN	3	3	0	0
+SuffixTree.Esa.Tests.Large.WideEngineLargeTests.AnAbsentPattern_OfAPeriodicText_IsAbsent_AtEverySize	9	9	0	0
+SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheCountOfARun_ForK1To10000_IsTheClosedForm	8	8	0	0
+SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheCountOfARun_NearN_IsTheClosedForm_AfterAChainOfMoreThan2To31Steps	6	6	0	0
+SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheCountOfARun_OverTheGeneralGeneratedReaders_IsTheClosedForm	3	3	0	0
+SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheDescent_AtTheBoundariesOfTheStoredWidth_HasNoOffByOne	5	5	0	0
+SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheDistinctSubstringsByLength_OfPowerOfA_AreCounted_At2To31Plus10	1	1	0	0
+SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheDistinctSubstrings_OfPowerOfA_AreCounted_At2To32Plus10_WhereNTimesNPlus1WrapsIn64Bits	1	1	0	0
+SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheFactors_OfAPeriodicText_AroundTheBoundaries2To31And2To32_AreFound	9	9	0	0
+SuffixTree.Esa.Tests.Large.WideEngineLargeTests.ThePagesOfLocate_AroundTheBoundaries_ReadTheSuffixArrayAtRanksAbove2To31	8	8	0	0
+SuffixTree.Esa.Tests.Large.WideEngineLargeTests.ThePowerReaders_AreTheClosedFormOfPowerOfA	8	8	0	0
+SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheScanOfTheLcpArray_OfADeBruijnRepeat_GivesTheStatisticsOfTheHeader_At2To31	1	1	0	0
+SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.Locate_PagesAcrossTwoToThe31_AndReadsPositionsAbove2To31	4	4	0	0
+SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheContractIndex_ExtendsRightAndCounts_WithRanksAndCountsAbove2To31	10	10	0	0
+SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheContractIndex_ListsTheChildrenOfTheNodesAtTheStart_AsTheClosedFormSays	10	10	0	0
+SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheContractIndex_ReadsTheSuffixArrayAndTheLcpArray_AtTheEnds	10	10	0	0
+SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheIndexOverTheContainer_AtTheBoundary_RefusesTheInt32SurfaceByName_OrServesIt	4	4	0	0
+SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheIndexOverTheContainer_IsMade_AndAnswersContains_AtTheEndsOfTheText	10	10	0	0
+SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheLongestRepeat_IsReportedAt64Bits_AndTheStringOfAnOverlongRepeatRefusesByName	10	10	0	0
+SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheSearchSideOfTheIndex_CountsAndRanksAt64Bits_AndTheThirtyTwoBitShapesRefuseByName	10	10	0	0
+SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheStatisticsOfTheHeader_AreTheNumbersOfTheText_At64Bits	10	10	0	0
+SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheTraversalOfATextWhoseTableOfOccurrencesCannotExist_IsRefusedByName_BeforeTheFirstEvent	10	10	0	0
+SuffixTree.Esa.Tests.Large.Width5HeaderLargeTests.TheLcpCodec3_HoldsADepthUpToTwoToThe32Minus2_AndNoMore	3	3	0	0
+SuffixTree.Esa.Tests.Large.Width5HeaderLargeTests.TheLcpCodec4_IsTheCodecOfAnyDepth	3	3	0	0
+SuffixTree.Esa.Tests.S3.Ms.MsChainLargeTests.TheDeepStream_ChainOfA_At2e31Plus10	1	1	0	0
+SuffixTree.Esa.Tests.S3.Ms.MsChainLargeTests.TheFarStart_ChainOfA_QueryStartsAbove2e31	1	1	0	0
+SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.AboveTheStatedN_IsUnsupportedByName_OverASparseContainer	1	1	0	0
+SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.Locate_AtTheTopRanksAbove2e31_ReadsThePositionsOfTheClosedForm	1	1	0	0
+SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.TheDeepStream_APowKB	1	1	0	0
+SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.TheDeepStream_APowerN	1	1	0	0
+SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.TheDeepStream_PeriodicAbm	1	1	0	0
+SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.WidePack_Above2e31_EqualsTheClosedForm_APowKB	1	1	0	0
+SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.WidePack_Above2e31_EqualsTheClosedForm_APowerN	1	1	0	0
+SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.WidePack_Above2e31_EqualsTheClosedForm_PeriodicAbm	1	1	0	0
+SuffixTree.Esa.Tests.S3.Seeds.SeedLargeTests.AboveTheStatedN_TheSeedFinderRefusesByName_OverASparseContainer	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.Anchors_OneCallAndStream	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.LcsKind_Stream	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.Lcs_TwoPasses	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.Mem_OneCallOverAGeneratedQueryOfMoreThanTwoToThe31Symbols	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.Mem_Stream	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.MumBoth_OneCallOverAGeneratedQuery	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.MumBoth_Stream	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.MumReference_Stream	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideFarQueryLargeTests.AnchorsAndLcs	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideFarQueryLargeTests.Mem	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideFarQueryLargeTests.Mum	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideFarQueryLargeTests.Stream_EveryKind	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Anchors	2	2	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Lcs	2	2	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Mem	2	2	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Mum	3	3	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Anchors	2	2	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Lcs	2	2	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Mem	2	2	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Mum	3	3	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_PeriodicAbm_At2e31Plus10_And2e32Plus10_Anchors	2	2	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_PeriodicAbm_At2e31Plus10_And2e32Plus10_Lcs	2	2	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_PeriodicAbm_At2e31Plus10_And2e32Plus10_Mem	2	2	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_PeriodicAbm_At2e31Plus10_And2e32Plus10_Mum	3	3	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLongEdgeLargeTests.Anchors	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLongEdgeLargeTests.Lcs	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLongEdgeLargeTests.Mem	2	2	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLongEdgeLargeTests.Mem_AtTwoToThe32_TheOffsetInsideTheLongEdgeThatA32BitNarrowingTurnsIntoAnotherSymbol	1	1	0	0
+SuffixTree.Esa.Tests.S3.Wide.WideLongEdgeLargeTests.Mum	1	1	0	0
+# progress
+08:04:33 start SuffixTree.Esa.Tests.Large.FullPassShellLargeTests.CountDistinctSubstringsByLength_OverAShell_IsTheHistogramOfTheShell (r1)
+08:05:16 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.Large.FullPassShellLargeTests.CountDistinctSubstringsByLength_OverAShell_IsTheHistogramOfTheShell
+08:05:16 start SuffixTree.Esa.Tests.Large.FullPassShellLargeTests.CountDistinctSubstrings_OverAShellOf2To33_SaysTheCountDoesNotFit64Bits (r1)
+08:06:17 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.FullPassShellLargeTests.CountDistinctSubstrings_OverAShellOf2To33_SaysTheCountDoesNotFit64Bits
+08:06:17 start SuffixTree.Esa.Tests.Large.FullPassShellLargeTests.CountDistinctSubstrings_OverAShell_IsTheClosedFormOfTheShell_SummedIn128Bits (r1)
+08:07:00 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.Large.FullPassShellLargeTests.CountDistinctSubstrings_OverAShell_IsTheClosedFormOfTheShell_SummedIn128Bits
+08:07:00 start SuffixTree.Esa.Tests.Large.FullPassShellLargeTests.TheHeaderStatistics_OfAShell_AreThoseOfThePowerOfA_AndTheLongestRepeatIsAddressedAt64Bits (r1)
+08:07:03 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.Large.FullPassShellLargeTests.TheHeaderStatistics_OfAShell_AreThoseOfThePowerOfA_AndTheLongestRepeatIsAddressedAt64Bits
+08:07:03 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.ChildCells_Packed_ReadTheCellsOfTheClosedForm (r1)
+08:07:05 done rc=0 executed=9 passed=9 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.ChildCells_Packed_ReadTheCellsOfTheClosedForm
+08:07:05 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.Lcp_AValueAboveTheIntegers_IsNotNarrowedByTheIntegerIndexer (r1)
+08:07:08 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.Lcp_AValueAboveTheIntegers_IsNotNarrowedByTheIntegerIndexer
+08:07:08 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.Lcp_TheOverflowList_OfPowerOfA_IsSearchedOverAHugeNumberOfPairs (r1)
+08:07:10 done rc=0 executed=6 passed=6 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.Lcp_TheOverflowList_OfPowerOfA_IsSearchedOverAHugeNumberOfPairs
+08:07:10 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.Lcp_U32_OfTheTextOf2To31Plus10_EqualsTheClosedForm (r1)
+08:07:13 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.Lcp_U32_OfTheTextOf2To31Plus10_EqualsTheClosedForm
+08:07:13 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.Lcp_U64_AtTheEndsAtPowersOfTwoAndAtRandomRanks_EqualsTheClosedForm (r1)
+08:07:15 done rc=0 executed=9 passed=9 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.Lcp_U64_AtTheEndsAtPowersOfTwoAndAtRandomRanks_EqualsTheClosedForm
+08:07:15 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.SaView_AtTheEndsAtPowersOfTwoAndAtRandomRanks_EqualsTheClosedForm (r1)
+08:07:18 done rc=0 executed=9 passed=9 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.SaView_AtTheEndsAtPowersOfTwoAndAtRandomRanks_EqualsTheClosedForm
+08:07:18 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.SaView_CopiesBlocksAcross2To31And2To32_AndNeverNarrowsAPosition (r1)
+08:07:20 done rc=0 executed=9 passed=9 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.SaView_CopiesBlocksAcross2To31And2To32_AndNeverNarrowsAPosition
+08:07:20 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheChildTable_OfMoreThan2To31Cells_TheIntegerMembersAreTheBridge_OverFourAndFiveByteCells (r1)
+08:07:22 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheChildTable_OfMoreThan2To31Cells_TheIntegerMembersAreTheBridge_OverFourAndFiveByteCells
+08:07:22 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheDescent_OverTheGeneratedViews_FindsTheFactorsOfTheText (r1)
+08:07:25 done rc=0 executed=9 passed=9 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheDescent_OverTheGeneratedViews_FindsTheFactorsOfTheText
+08:07:25 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.ThePyramid_HoldsAnLcpValueAboveInt32_InItsLongLevels_AtHugeSize (r1)
+08:07:41 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.ThePyramid_HoldsAnLcpValueAboveInt32_InItsLongLevels_AtHugeSize
+08:07:41 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.ThePyramid_OverAnLcpArrayOf2To31Plus10Entries_AnswersAtTheBoundary (r1)
+08:07:59 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.ThePyramid_OverAnLcpArrayOf2To31Plus10Entries_AnswersAtTheBoundary
+08:07:59 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.ThePyramid_OverMoreThan2To31Entries_FindsThePreviousSmallerThroughABlockThatStartsAbove2To31 (r1)
+08:08:17 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.ThePyramid_OverMoreThan2To31Entries_FindsThePreviousSmallerThroughABlockThatStartsAbove2To31
+08:08:17 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheRuns_OfPowerOfA_HaveTheirBoundsInTheViews (r1)
+08:08:19 done rc=0 executed=24 passed=24 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheRuns_OfPowerOfA_HaveTheirBoundsInTheViews
+08:08:19 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheSectionsLevel_OfTheLargestFourByteContainer_ReadsEveryByteOfThreeSectionsOf17Gb (r1)
+08:08:40 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheSectionsLevel_OfTheLargestFourByteContainer_ReadsEveryByteOfThreeSectionsOf17Gb
+08:08:40 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheSuffixArrayView_OfMoreThan2To31FourByteEntries_CopiesAtAStartAbove2To31_AndTheIntegerReadsAreTheBridge (r1)
+08:08:42 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheSuffixArrayView_OfMoreThan2To31FourByteEntries_CopiesAtAStartAbove2To31_AndTheIntegerReadsAreTheBridge
+08:08:42 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheText_AtN_IsReadAt64BitPositions (r1)
+08:08:45 done rc=0 executed=3 passed=3 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheText_AtN_IsReadAt64BitPositions
+08:08:45 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheViewsOfAContainerOfIntMaxValueSymbols_AreTheWideForms_AndTheLongEngineServesThem (r1)
+08:08:47 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheViewsOfAContainerOfIntMaxValueSymbols_AreTheWideForms_AndTheLongEngineServesThem
+08:08:47 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheViewsOfAnOpenedContainerOf2To31Plus10Symbols_ReadTheEndsOfTheText (r1)
+08:08:50 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheViewsOfAnOpenedContainerOf2To31Plus10Symbols_ReadTheEndsOfTheText
+08:08:50 start SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheViewsOverAFiveByteShellOf2To32Plus10Symbols_ReadTheEndsOfTheText (r1)
+08:08:52 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.Large.GeneratedViewLargeTests.TheViewsOverAFiveByteShellOf2To32Plus10Symbols_ReadTheEndsOfTheText
+08:08:52 start SuffixTree.Esa.Tests.Large.LargeCrcTests.PinnedZeroCrcs_AreWhatAPassOfTheProductGives (r1)
+08:08:57 done rc=0 executed=5 passed=5 failed=0 SuffixTree.Esa.Tests.Large.LargeCrcTests.PinnedZeroCrcs_AreWhatAPassOfTheProductGives
+08:08:57 start SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheDescentOverTheContainerAnswersContains_AtTheEndsOfTheText (r1)
+08:08:59 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheDescentOverTheContainerAnswersContains_AtTheEndsOfTheText
+08:08:59 start SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheHeaderLevelOpens_InTimeAndMemory (r1)
+08:09:01 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheHeaderLevelOpens_InTimeAndMemory
+08:09:01 start SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheIntSurfaceRefusesTheContainer_NamingTheLongApi (r1)
+08:09:03 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheIntSurfaceRefusesTheContainer_NamingTheLongApi
+08:09:03 start SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheSectionsLevelOpens_AndReadsEveryByteOfTheSections (r1)
+08:09:15 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheSectionsLevelOpens_AndReadsEveryByteOfTheSections
+08:09:15 start SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheStatisticsOfTheHeaderAreNotNarrowedToInt (r1)
+08:09:18 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheStatisticsOfTheHeaderAreNotNarrowedToInt
+08:09:18 start SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheStructureLevelIsNotRefusedForTheLengthOfTheText_ItFindsTheDamageOfTheShell (r1)
+08:09:34 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheStructureLevelIsNotRefusedForTheLengthOfTheText_ItFindsTheDamageOfTheShell
+08:09:34 start SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheViewsOfAnOpenedContainerExist_NoNullAtAnySize (r1)
+08:09:36 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.LargeRedTests.Width4_TheViewsOfAnOpenedContainerExist_NoNullAtAnySize
+08:09:36 start SuffixTree.Esa.Tests.Large.LargeRedTests.Width5_TheDescentOverTheContainerAnswersContains_AtTheEndsOfTheText (r1)
+08:09:38 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.LargeRedTests.Width5_TheDescentOverTheContainerAnswersContains_AtTheEndsOfTheText
+08:09:38 start SuffixTree.Esa.Tests.Large.LargeRedTests.Width5_TheHeaderLevelOpens_InUnderFiveSecondsAndUnder100MbOfAnonymousMemory (r1)
+08:09:41 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.LargeRedTests.Width5_TheHeaderLevelOpens_InUnderFiveSecondsAndUnder100MbOfAnonymousMemory
+08:09:41 start SuffixTree.Esa.Tests.Large.LargeRedTests.Width5_TheIntSurfaceRefusesTheContainerAsTooLong_NotAsDamaged (r1)
+08:09:43 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.LargeRedTests.Width5_TheIntSurfaceRefusesTheContainerAsTooLong_NotAsDamaged
+08:09:43 start SuffixTree.Esa.Tests.Large.LargeRedTests.Width5_TheSectionsLevelOpens_AndTheChecksumPassOver78GbOfHolesIsFast (r1)
+08:10:14 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.LargeRedTests.Width5_TheSectionsLevelOpens_AndTheChecksumPassOver78GbOfHolesIsFast
+08:10:14 start SuffixTree.Esa.Tests.Large.LargeRedTests.Width5_TheStructureLevelFindsTheDamageOfTheShell_NotALimit (r1)
+08:10:54 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.LargeRedTests.Width5_TheStructureLevelFindsTheDamageOfTheShell_NotALimit
+08:10:54 start SuffixTree.Esa.Tests.Large.LargeSparseContainerTests.AHoleOfEightGiB_HasTheCrcThatARealPassOverTheFileGives (r1)
+08:11:00 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.LargeSparseContainerTests.AHoleOfEightGiB_HasTheCrcThatARealPassOverTheFileGives
+08:11:00 start SuffixTree.Esa.Tests.Large.LargeSparseContainerTests.TheShellBelowTwoToThe31_OpensAtTheSectionsLevelOfTheS1Reader_ByARealPassOverTheHoles (r1)
+08:11:14 done rc=0 executed=3 passed=3 failed=0 SuffixTree.Esa.Tests.Large.LargeSparseContainerTests.TheShellBelowTwoToThe31_OpensAtTheSectionsLevelOfTheS1Reader_ByARealPassOverTheHoles
+08:11:14 start SuffixTree.Esa.Tests.Large.LargeSparseContainerTests.TheWriter_MakesAHeaderThatDescribesTheFile_AndTakesNoDisk (r1)
+08:11:16 done rc=0 executed=4 passed=4 failed=0 SuffixTree.Esa.Tests.Large.LargeSparseContainerTests.TheWriter_MakesAHeaderThatDescribesTheFile_AndTakesNoDisk
+08:11:16 start SuffixTree.Esa.Tests.Large.NavigationGeneratedLargeTests.TheChildren_OfTheInternalNodeOfAFactor_PartitionItsIntervalInTheOrderOfTheKeys (r1)
+08:11:19 done rc=0 executed=6 passed=6 failed=0 SuffixTree.Esa.Tests.Large.NavigationGeneratedLargeTests.TheChildren_OfTheInternalNodeOfAFactor_PartitionItsIntervalInTheOrderOfTheKeys
+08:11:19 start SuffixTree.Esa.Tests.Large.NavigationGeneratedLargeTests.TheLcpAndTheLca_OfRanksAcrossTheBoundaries_AreTheRangeMinimumAndTheNodeOfTheCommonPrefix (r1)
+08:11:21 done rc=0 executed=6 passed=6 failed=0 SuffixTree.Esa.Tests.Large.NavigationGeneratedLargeTests.TheLcpAndTheLca_OfRanksAcrossTheBoundaries_AreTheRangeMinimumAndTheNodeOfTheCommonPrefix
+08:11:21 start SuffixTree.Esa.Tests.Large.NavigationGeneratedLargeTests.TheParent_OfTheInternalNodeOfAFactor_IsTheNodeOfThePrefixOfItsParentDepth (r1)
+08:11:23 done rc=0 executed=6 passed=6 failed=0 SuffixTree.Esa.Tests.Large.NavigationGeneratedLargeTests.TheParent_OfTheInternalNodeOfAFactor_IsTheNodeOfThePrefixOfItsParentDepth
+08:11:23 start SuffixTree.Esa.Tests.Large.NavigationGeneratedLargeTests.ThePowerOfA_HasTheChainOfLinksAndParents_AtEveryK (r1)
+08:11:26 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.Large.NavigationGeneratedLargeTests.ThePowerOfA_HasTheChainOfLinksAndParents_AtEveryK
+08:11:26 start SuffixTree.Esa.Tests.Large.NavigationGeneratedLargeTests.TheSuffixLink_OfTheInternalNodeOfAFactor_IsTheNodeOfTheFactorWithoutItsFirstSymbol (r1)
+08:11:28 done rc=0 executed=6 passed=6 failed=0 SuffixTree.Esa.Tests.Large.NavigationGeneratedLargeTests.TheSuffixLink_OfTheInternalNodeOfAFactor_IsTheNodeOfTheFactorWithoutItsFirstSymbol
+08:11:28 start SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheCapabilityMatrix_ChangesAtPackHeapLimit (r1)
+08:11:32 done rc=0 executed=4 passed=4 failed=0 SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheCapabilityMatrix_ChangesAtPackHeapLimit
+08:11:32 start SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheChildren_OfTheNodeAk_AreTheLeafOfItsSuffixAndTheNextNode_AcrossTheBoundary (r1)
+08:11:34 done rc=0 executed=10 passed=10 failed=0 SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheChildren_OfTheNodeAk_AreTheLeafOfItsSuffixAndTheNextNode_AcrossTheBoundary
+08:11:34 start SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheGenericAlgorithms_OverATextAbove2To31_AreRefusedByName (r1)
+08:11:36 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheGenericAlgorithms_OverATextAbove2To31_AreRefusedByName
+08:11:36 start SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheInverseSuffixArray_AboveThePackHeapLimit_IsUnsupportedByName_NotAnOutOfMemoryError (r1)
+08:11:39 done rc=0 executed=10 passed=10 failed=0 SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheInverseSuffixArray_AboveThePackHeapLimit_IsUnsupportedByName_NotAnOutOfMemoryError
+08:11:39 start SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheLcpAndTheLca_OfRanks_AcrossTheBoundary_AreTheMinimumOfTheTwo (r1)
+08:11:41 done rc=0 executed=10 passed=10 failed=0 SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheLcpAndTheLca_OfRanks_AcrossTheBoundary_AreTheMinimumOfTheTwo
+08:11:41 start SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheParent_OfTheNodeAk_IsTheNodeAkMinus1_AcrossTheBoundary (r1)
+08:11:44 done rc=0 executed=10 passed=10 failed=0 SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheParent_OfTheNodeAk_IsTheNodeAkMinus1_AcrossTheBoundary
+08:11:44 start SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.ThePolicyOfThePack_AtThePackHeapLimit_WithAnInPlaceLimitAboveIt (r1)
+08:11:47 done rc=0 executed=6 passed=6 failed=0 SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.ThePolicyOfThePack_AtThePackHeapLimit_WithAnInPlaceLimitAboveIt
+08:11:47 start SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheSuffixLink_OfTheNodeAk_IsTheNodeAkMinus1_AcrossTheBoundary_WithNoHeap (r1)
+08:11:49 done rc=0 executed=10 passed=10 failed=0 SuffixTree.Esa.Tests.Large.NavigationSparseLargeTests.TheSuffixLink_OfTheNodeAk_IsTheNodeAkMinus1_AcrossTheBoundary_WithNoHeap
+08:11:49 start SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.AStringOfExactlyTheLongestLength_IsMade_AndOneMoreIsRefusedByName (r1)
+08:11:55 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.AStringOfExactlyTheLongestLength_IsMade_AndOneMoreIsRefusedByName
+08:11:55 start SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.FindAllOccurrences_AtTheBorderOfThe32BitPositions_AnswersTheLastOneThatFits_AndRefusesTheNextByName (r1)
+08:11:58 done rc=0 executed=3 passed=3 failed=0 SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.FindAllOccurrences_AtTheBorderOfThe32BitPositions_AnswersTheLastOneThatFits_AndRefusesTheNextByName
+08:11:58 start SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.OpenIndex_LocatePagesAcross2To31_AndTheSequenceIsLazy (r1)
+08:12:00 done rc=0 executed=20 passed=20 failed=0 SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.OpenIndex_LocatePagesAcross2To31_AndTheSequenceIsLazy
+08:12:00 start SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.OpenIndex_OpensTheContainer_AndTheLongMembersAnswerAtTheEndsOfTheText (r1)
+08:12:03 done rc=0 executed=20 passed=20 failed=0 SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.OpenIndex_OpensTheContainer_AndTheLongMembersAnswerAtTheEndsOfTheText
+08:12:03 start SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.R10_EveryContainerOfTheFiftySixAboveTheLimit_IsRefusedByTheFacadeEntries_ByNameAndNeverOutOfMemory (r1)
+08:12:05 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.R10_EveryContainerOfTheFiftySixAboveTheLimit_IsRefusedByTheFacadeEntries_ByNameAndNeverOutOfMemory
+08:12:05 start SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.R10_TheContainerOfExactlyTheLimit_IsOpenedByTheFacadeEntries_AndAnswers (r1)
+08:12:07 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.R10_TheContainerOfExactlyTheLimit_IsOpenedByTheFacadeEntries_AndAnswers
+08:12:07 start SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.TheConstructorOfTheFacade_RefusesAContainerAboveTheLimit_AsTheEntryDoes (r1)
+08:12:10 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.TheConstructorOfTheFacade_RefusesAContainerAboveTheLimit_AsTheEntryDoes
+08:12:10 start SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.TheInt32Members_OfATreeAboveTheFacadeLimit_AnswerWhatFitsAndRefuseTheRestByName (r1)
+08:12:12 done rc=0 executed=9 passed=9 failed=0 SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.TheInt32Members_OfATreeAboveTheFacadeLimit_AnswerWhatFitsAndRefuseTheRestByName
+08:12:12 start SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.TheOtherEntries_AreTheSameTreeAboveTheLimit_TheDefectOfR10WasTheOnlyDifference (r1)
+08:12:17 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.OpenIndexLargeTests.TheOtherEntries_AreTheSameTreeAboveTheLimit_TheDefectOfR10WasTheOnlyDifference
+08:12:17 start SuffixTree.Esa.Tests.Large.StructureShellLargeTests.AShell_IsFoundDamaged_AtEverySizeAroundTheBordersOfTheWidths (r1)
+08:15:13 done rc=0 executed=9 passed=9 failed=0 SuffixTree.Esa.Tests.Large.StructureShellLargeTests.AShell_IsFoundDamaged_AtEverySizeAroundTheBordersOfTheWidths
+08:15:13 start SuffixTree.Esa.Tests.Large.WideEngineLargeTests.ARunLongerThanTheText_IsAbsent_AfterTheWholeChain_NearN (r1)
+08:16:53 done rc=0 executed=3 passed=3 failed=0 SuffixTree.Esa.Tests.Large.WideEngineLargeTests.ARunLongerThanTheText_IsAbsent_AfterTheWholeChain_NearN
+08:16:53 start SuffixTree.Esa.Tests.Large.WideEngineLargeTests.AnAbsentPattern_OfAPeriodicText_IsAbsent_AtEverySize (r1)
+08:16:55 done rc=0 executed=9 passed=9 failed=0 SuffixTree.Esa.Tests.Large.WideEngineLargeTests.AnAbsentPattern_OfAPeriodicText_IsAbsent_AtEverySize
+08:16:55 start SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheCountOfARun_ForK1To10000_IsTheClosedForm (r1)
+08:17:03 done rc=0 executed=8 passed=8 failed=0 SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheCountOfARun_ForK1To10000_IsTheClosedForm
+08:17:03 start SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheCountOfARun_NearN_IsTheClosedForm_AfterAChainOfMoreThan2To31Steps (r1)
+08:22:40 done rc=0 executed=6 passed=6 failed=0 SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheCountOfARun_NearN_IsTheClosedForm_AfterAChainOfMoreThan2To31Steps
+08:22:40 start SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheCountOfARun_OverTheGeneralGeneratedReaders_IsTheClosedForm (r1)
+08:22:42 done rc=0 executed=3 passed=3 failed=0 SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheCountOfARun_OverTheGeneralGeneratedReaders_IsTheClosedForm
+08:22:42 start SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheDescent_AtTheBoundariesOfTheStoredWidth_HasNoOffByOne (r1)
+08:22:45 done rc=0 executed=5 passed=5 failed=0 SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheDescent_AtTheBoundariesOfTheStoredWidth_HasNoOffByOne
+08:22:45 start SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheDistinctSubstringsByLength_OfPowerOfA_AreCounted_At2To31Plus10 (r1)
+08:22:59 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheDistinctSubstringsByLength_OfPowerOfA_AreCounted_At2To31Plus10
+08:22:59 start SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheDistinctSubstrings_OfPowerOfA_AreCounted_At2To32Plus10_WhereNTimesNPlus1WrapsIn64Bits (r1)
+08:23:32 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheDistinctSubstrings_OfPowerOfA_AreCounted_At2To32Plus10_WhereNTimesNPlus1WrapsIn64Bits
+08:23:32 start SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheFactors_OfAPeriodicText_AroundTheBoundaries2To31And2To32_AreFound (r1)
+08:23:34 done rc=0 executed=9 passed=9 failed=0 SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheFactors_OfAPeriodicText_AroundTheBoundaries2To31And2To32_AreFound
+08:23:34 start SuffixTree.Esa.Tests.Large.WideEngineLargeTests.ThePagesOfLocate_AroundTheBoundaries_ReadTheSuffixArrayAtRanksAbove2To31 (r1)
+08:23:37 done rc=0 executed=8 passed=8 failed=0 SuffixTree.Esa.Tests.Large.WideEngineLargeTests.ThePagesOfLocate_AroundTheBoundaries_ReadTheSuffixArrayAtRanksAbove2To31
+08:23:37 start SuffixTree.Esa.Tests.Large.WideEngineLargeTests.ThePowerReaders_AreTheClosedFormOfPowerOfA (r1)
+08:23:40 done rc=0 executed=8 passed=8 failed=0 SuffixTree.Esa.Tests.Large.WideEngineLargeTests.ThePowerReaders_AreTheClosedFormOfPowerOfA
+08:23:40 start SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheScanOfTheLcpArray_OfADeBruijnRepeat_GivesTheStatisticsOfTheHeader_At2To31 (r1)
+08:25:05 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.Large.WideEngineLargeTests.TheScanOfTheLcpArray_OfADeBruijnRepeat_GivesTheStatisticsOfTheHeader_At2To31
+08:25:05 start SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.Locate_PagesAcrossTwoToThe31_AndReadsPositionsAbove2To31 (r1)
+08:25:08 done rc=0 executed=4 passed=4 failed=0 SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.Locate_PagesAcrossTwoToThe31_AndReadsPositionsAbove2To31
+08:25:08 start SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheContractIndex_ExtendsRightAndCounts_WithRanksAndCountsAbove2To31 (r1)
+08:25:10 done rc=0 executed=10 passed=10 failed=0 SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheContractIndex_ExtendsRightAndCounts_WithRanksAndCountsAbove2To31
+08:25:10 start SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheContractIndex_ListsTheChildrenOfTheNodesAtTheStart_AsTheClosedFormSays (r1)
+08:25:13 done rc=0 executed=10 passed=10 failed=0 SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheContractIndex_ListsTheChildrenOfTheNodesAtTheStart_AsTheClosedFormSays
+08:25:13 start SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheContractIndex_ReadsTheSuffixArrayAndTheLcpArray_AtTheEnds (r1)
+08:25:15 done rc=0 executed=10 passed=10 failed=0 SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheContractIndex_ReadsTheSuffixArrayAndTheLcpArray_AtTheEnds
+08:25:15 start SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheIndexOverTheContainer_AtTheBoundary_RefusesTheInt32SurfaceByName_OrServesIt (r1)
+08:25:17 done rc=0 executed=4 passed=4 failed=0 SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheIndexOverTheContainer_AtTheBoundary_RefusesTheInt32SurfaceByName_OrServesIt
+08:25:17 start SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheIndexOverTheContainer_IsMade_AndAnswersContains_AtTheEndsOfTheText (r1)
+08:25:19 done rc=0 executed=10 passed=10 failed=0 SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheIndexOverTheContainer_IsMade_AndAnswersContains_AtTheEndsOfTheText
+08:25:19 start SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheLongestRepeat_IsReportedAt64Bits_AndTheStringOfAnOverlongRepeatRefusesByName (r1)
+08:25:22 done rc=0 executed=10 passed=10 failed=0 SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheLongestRepeat_IsReportedAt64Bits_AndTheStringOfAnOverlongRepeatRefusesByName
+08:25:22 start SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheSearchSideOfTheIndex_CountsAndRanksAt64Bits_AndTheThirtyTwoBitShapesRefuseByName (r1)
+08:25:24 done rc=0 executed=10 passed=10 failed=0 SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheSearchSideOfTheIndex_CountsAndRanksAt64Bits_AndTheThirtyTwoBitShapesRefuseByName
+08:25:24 start SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheStatisticsOfTheHeader_AreTheNumbersOfTheText_At64Bits (r1)
+08:25:27 done rc=0 executed=10 passed=10 failed=0 SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheStatisticsOfTheHeader_AreTheNumbersOfTheText_At64Bits
+08:25:27 start SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheTraversalOfATextWhoseTableOfOccurrencesCannotExist_IsRefusedByName_BeforeTheFirstEvent (r1)
+08:25:29 done rc=0 executed=10 passed=10 failed=0 SuffixTree.Esa.Tests.Large.WideEngineSparseLargeTests.TheTraversalOfATextWhoseTableOfOccurrencesCannotExist_IsRefusedByName_BeforeTheFirstEvent
+08:25:29 start SuffixTree.Esa.Tests.Large.Width5HeaderLargeTests.TheLcpCodec3_HoldsADepthUpToTwoToThe32Minus2_AndNoMore (r1)
+08:25:31 done rc=0 executed=3 passed=3 failed=0 SuffixTree.Esa.Tests.Large.Width5HeaderLargeTests.TheLcpCodec3_HoldsADepthUpToTwoToThe32Minus2_AndNoMore
+08:25:31 start SuffixTree.Esa.Tests.Large.Width5HeaderLargeTests.TheLcpCodec4_IsTheCodecOfAnyDepth (r1)
+08:25:34 done rc=0 executed=3 passed=3 failed=0 SuffixTree.Esa.Tests.Large.Width5HeaderLargeTests.TheLcpCodec4_IsTheCodecOfAnyDepth
+08:25:34 start SuffixTree.Esa.Tests.S3.Ms.MsChainLargeTests.TheDeepStream_ChainOfA_At2e31Plus10 (r1)
+08:25:39 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Ms.MsChainLargeTests.TheDeepStream_ChainOfA_At2e31Plus10
+08:25:39 start SuffixTree.Esa.Tests.S3.Ms.MsChainLargeTests.TheFarStart_ChainOfA_QueryStartsAbove2e31 (r1)
+08:25:45 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Ms.MsChainLargeTests.TheFarStart_ChainOfA_QueryStartsAbove2e31
+08:25:45 start SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.AboveTheStatedN_IsUnsupportedByName_OverASparseContainer (r1)
+08:25:47 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.AboveTheStatedN_IsUnsupportedByName_OverASparseContainer
+08:25:47 start SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.Locate_AtTheTopRanksAbove2e31_ReadsThePositionsOfTheClosedForm (r1)
+08:25:49 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.Locate_AtTheTopRanksAbove2e31_ReadsThePositionsOfTheClosedForm
+08:25:49 start SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.TheDeepStream_APowKB (r1)
+08:26:03 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.TheDeepStream_APowKB
+08:26:03 start SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.TheDeepStream_APowerN (r1)
+08:27:52 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.TheDeepStream_APowerN
+08:27:52 start SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.TheDeepStream_PeriodicAbm (r1)
+08:29:16 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.TheDeepStream_PeriodicAbm
+08:29:16 start SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.WidePack_Above2e31_EqualsTheClosedForm_APowKB (r1)
+08:29:18 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.WidePack_Above2e31_EqualsTheClosedForm_APowKB
+08:29:18 start SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.WidePack_Above2e31_EqualsTheClosedForm_APowerN (r1)
+08:29:21 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.WidePack_Above2e31_EqualsTheClosedForm_APowerN
+08:29:21 start SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.WidePack_Above2e31_EqualsTheClosedForm_PeriodicAbm (r1)
+08:29:23 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Ms.MsLargeTests.WidePack_Above2e31_EqualsTheClosedForm_PeriodicAbm
+08:29:23 start SuffixTree.Esa.Tests.S3.Seeds.SeedLargeTests.AboveTheStatedN_TheSeedFinderRefusesByName_OverASparseContainer (r1)
+08:29:25 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Seeds.SeedLargeTests.AboveTheStatedN_TheSeedFinderRefusesByName_OverASparseContainer
+08:29:25 start SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.Anchors_OneCallAndStream (r1)
+08:30:15 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.Anchors_OneCallAndStream
+08:30:15 start SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.LcsKind_Stream (r1)
+08:30:42 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.LcsKind_Stream
+08:30:42 start SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.Lcs_TwoPasses (r1)
+08:31:27 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.Lcs_TwoPasses
+08:31:27 start SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.Mem_OneCallOverAGeneratedQueryOfMoreThanTwoToThe31Symbols (r1)
+08:32:32 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.Mem_OneCallOverAGeneratedQueryOfMoreThanTwoToThe31Symbols
+08:32:32 start SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.Mem_Stream (r1)
+08:34:17 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.Mem_Stream
+08:34:17 start SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.MumBoth_OneCallOverAGeneratedQuery (r1)
+08:34:58 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.MumBoth_OneCallOverAGeneratedQuery
+08:34:58 start SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.MumBoth_Stream (r1)
+08:36:10 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.MumBoth_Stream
+08:36:10 start SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.MumReference_Stream (r1)
+08:37:23 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideChainLargeTests.MumReference_Stream
+08:37:23 start SuffixTree.Esa.Tests.S3.Wide.WideFarQueryLargeTests.AnchorsAndLcs (r1)
+08:39:04 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideFarQueryLargeTests.AnchorsAndLcs
+08:39:04 start SuffixTree.Esa.Tests.S3.Wide.WideFarQueryLargeTests.Mem (r1)
+08:40:21 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideFarQueryLargeTests.Mem
+08:40:21 start SuffixTree.Esa.Tests.S3.Wide.WideFarQueryLargeTests.Mum (r1)
+08:41:35 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideFarQueryLargeTests.Mum
+08:41:35 start SuffixTree.Esa.Tests.S3.Wide.WideFarQueryLargeTests.Stream_EveryKind (r1)
+08:44:22 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideFarQueryLargeTests.Stream_EveryKind
+08:44:22 start SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Anchors (r1)
+08:44:25 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Anchors
+08:44:25 start SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Lcs (r1)
+08:44:44 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Lcs
+08:44:44 start SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Mem (r1)
+08:45:07 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Mem
+08:45:07 start SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Mum (r1)
+09:37:08 done rc=0 executed=3 passed=3 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowKB_At2e31Plus10_And2e32Plus10_Mum
+09:37:08 start SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Anchors (r1)
+09:37:10 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Anchors
+09:37:10 start SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Lcs (r1)
+09:40:33 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Lcs
+09:40:33 start SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Mem (r1)
+09:54:04 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Mem
+09:54:04 start SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Mum (r1)
+10:26:05 done rc=0 executed=3 passed=3 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_APowerN_At2e31Plus10_And2e32Plus10_Mum
+10:26:05 start SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_PeriodicAbm_At2e31Plus10_And2e32Plus10_Anchors (r1)
+10:26:07 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_PeriodicAbm_At2e31Plus10_And2e32Plus10_Anchors
+10:26:07 start SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_PeriodicAbm_At2e31Plus10_And2e32Plus10_Lcs (r1)
+10:28:36 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_PeriodicAbm_At2e31Plus10_And2e32Plus10_Lcs
+10:28:36 start SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_PeriodicAbm_At2e31Plus10_And2e32Plus10_Mem (r1)
+10:39:31 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_PeriodicAbm_At2e31Plus10_And2e32Plus10_Mem
+10:39:31 start SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_PeriodicAbm_At2e31Plus10_And2e32Plus10_Mum (r1)
+11:36:51 done rc=0 executed=3 passed=3 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLargeTests.ClosedForm_PeriodicAbm_At2e31Plus10_And2e32Plus10_Mum
+11:36:51 start SuffixTree.Esa.Tests.S3.Wide.WideLongEdgeLargeTests.Anchors (r1)
+11:38:51 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLongEdgeLargeTests.Anchors
+11:38:51 start SuffixTree.Esa.Tests.S3.Wide.WideLongEdgeLargeTests.Lcs (r1)
+11:42:41 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLongEdgeLargeTests.Lcs
+11:42:41 start SuffixTree.Esa.Tests.S3.Wide.WideLongEdgeLargeTests.Mem (r1)
+11:54:44 done rc=0 executed=2 passed=2 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLongEdgeLargeTests.Mem
+11:54:44 start SuffixTree.Esa.Tests.S3.Wide.WideLongEdgeLargeTests.Mem_AtTwoToThe32_TheOffsetInsideTheLongEdgeThatA32BitNarrowingTurnsIntoAnotherSymbol (r1)
+11:58:34 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLongEdgeLargeTests.Mem_AtTwoToThe32_TheOffsetInsideTheLongEdgeThatA32BitNarrowingTurnsIntoAnotherSymbol
+11:58:34 start SuffixTree.Esa.Tests.S3.Wide.WideLongEdgeLargeTests.Mum (r1)
+12:03:05 done rc=0 executed=1 passed=1 failed=0 SuffixTree.Esa.Tests.S3.Wide.WideLongEdgeLargeTests.Mum

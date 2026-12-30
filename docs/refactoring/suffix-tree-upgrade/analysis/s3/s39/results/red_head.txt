@@ -1,0 +1,62 @@
+# S3.9 red suite (rule R1, step 2): the build of the test project against the head WITHOUT the product code of the package
+# head: e7a7ca15b (the pre-registered rows), the Genomics project reference and the new test files in the working tree
+# date: 2026-12-30T12:49:16Z
+# command: dotnet build tests/SuffixTree/SuffixTree.Esa.Tests -c Release --no-restore   (exit code 1)
+# the build fails with error CS0246 only (a type of the registered API does not exist yet); no other error code:
+#   49 error CS0246
+# the missing types:
+#   22 The type or namespace name 'Anchor'
+#   9 The type or namespace name 'ChainCluster'
+#   8 The type or namespace name 'ChainOptions'
+#   7 The type or namespace name 'ChainMatch'
+#   3 The type or namespace name 'IChainSink'
+# the distinct error lines:
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(129,123): error CS0246: The type or namespace name 'ChainOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(133,67): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(133,84): error CS0246: The type or namespace name 'ChainOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(151,108): error CS0246: The type or namespace name 'ChainOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(151,62): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(18,108): error CS0246: The type or namespace name 'IChainSink' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(18,77): error CS0246: The type or namespace name 'ChainMatch' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(20,66): error CS0246: The type or namespace name 'ChainMatch' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(204,26): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(221,51): error CS0246: The type or namespace name 'ChainCluster' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(24,32): error CS0246: The type or namespace name 'IChainSink' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(30,66): error CS0246: The type or namespace name 'ChainMatch' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(362,67): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(362,84): error CS0246: The type or namespace name 'ChainOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(374,27): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(39,77): error CS0246: The type or namespace name 'IChainSink' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(43,66): error CS0246: The type or namespace name 'ChainMatch' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(572,32): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(586,54): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(59,21): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(61,21): error CS0246: The type or namespace name 'ChainOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(64,33): error CS0246: The type or namespace name 'ChainCluster' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(68,48): error CS0246: The type or namespace name 'ChainCluster' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(71,54): error CS0246: The type or namespace name 'ChainCluster' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(74,85): error CS0246: The type or namespace name 'ChainMatch' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(94,100): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(94,117): error CS0246: The type or namespace name 'ChainOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/ChainingSupport.cs(94,57): error CS0246: The type or namespace name 'ChainMatch' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingAllocationTests.cs(16,20): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingAllocationTests.cs(29,35): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingAllocationTests.cs(29,53): error CS0246: The type or namespace name 'ChainOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingArgumentTests.cs(12,29): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingArgumentTests.cs(14,60): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingCostTests.cs(20,92): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingCostTests.cs(71,72): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingEdgeTests.cs(14,120): error CS0246: The type or namespace name 'ChainCluster' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingEdgeTests.cs(17,54): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingEdgeTests.cs(17,71): error CS0246: The type or namespace name 'ChainOptions' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingLimitsTests.cs(48,20): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingLongTests.cs(17,48): error CS0246: The type or namespace name 'ChainCluster' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingTests.cs(101,81): error CS0246: The type or namespace name 'ChainCluster' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingTests.cs(17,37): error CS0246: The type or namespace name 'ChainCluster' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingTests.cs(22,53): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingTests.cs(271,51): error CS0246: The type or namespace name 'ChainCluster' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingTests.cs(271,67): error CS0246: The type or namespace name 'ChainMatch' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingTests.cs(328,57): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingTests.cs(330,59): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingTests.cs(330,93): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
+tests/SuffixTree/SuffixTree.Esa.Tests/S3/Chaining/MatchChainingTests.cs(469,39): error CS0246: The type or namespace name 'Anchor' could not be found (are you missing a using directive or an assembly reference?)
