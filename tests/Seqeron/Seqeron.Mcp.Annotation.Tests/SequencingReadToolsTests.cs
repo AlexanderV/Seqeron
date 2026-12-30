@@ -88,6 +88,29 @@ public class SequencingReadToolsTests
         Assert.Throws<ArgumentException>(() => AnnotationTools.CallPeaks(reads, effectiveGenomeSize: 3000, noModel: true, noLambda: true, broad: true, callSummits: true));
     }
 
+    // R5-A5: outputFiles returns the macs3 file texts of EpigeneticsAnalyzer.PeakCallingResult.OutputFiles (byte-equality with macs3 3.1.0 is locked in
+    // EpigeneticsAnalyzer_PeakCallingFiles_Tests); the tool only chooses the name, the recorded command line / files and the kernel.
+    [Test]
+    public void CallPeaks_OutputFiles_DelegateToTheFormatters()
+    {
+        var reads = Enumerable.Range(0, 3).Select(_ => new ReadIntervalDto("chr1", 1000, 1036)).ToList();
+        var result = AnnotationTools.CallPeaks(reads, effectiveGenomeSize: 3000, noModel: true, extensionSize: 100, noLambda: true, keepAllDuplicates: true,
+            includeTrack: true, outputFiles: true, name: "run", commandLine: "callpeak -t a.bed -n run", treatmentFileNames: ["a.bed"]);
+
+        var library = EpigeneticsAnalyzer.CallPeaks(reads.Select(r => new EpigeneticsAnalyzer.ReadInterval(r.Chromosome, r.Start, r.End, r.ReverseStrand)), null,
+            new EpigeneticsAnalyzer.PeakCallingOptions { EffectiveGenomeSize = 3000, NoModel = true, ExtensionSize = 100, NoLambda = true, KeepDuplicates = null, IncludeTrack = true });
+        var expected = library.OutputFiles("run", new EpigeneticsAnalyzer.PeakCallingRunInfo("callpeak -t a.bed -n run", ["a.bed"])).ToDictionary(f => f.FileName, f => f.Text);
+
+        Assert.That(result.Files, Is.EqualTo(expected));
+        Assert.That(result.Files!.Keys, Is.EquivalentTo(new[] { "run_peaks.xls", "run_peaks.narrowPeak", "run_summits.bed", "run_treat_pileup.bdg", "run_control_lambda.bdg" }));
+        Assert.That(result.Files["run_peaks.narrowPeak"], Does.StartWith("chr1\t1000\t1100\trun_peak_1\t"));
+        Assert.That(result.Files["run_peaks.xls"], Does.Contain("# ChIP-seq file = ['a.bed']\n# control file = None\n"));
+        Assert.That(AnnotationTools.CallPeaks(reads, effectiveGenomeSize: 3000, noModel: true, extensionSize: 100, noLambda: true, keepAllDuplicates: true).Files, Is.Null);
+        Assert.That(AnnotationTools.CallPeaks(reads, effectiveGenomeSize: 3000, noModel: true, extensionSize: 100, noLambda: true, keepAllDuplicates: true,
+            outputFiles: true).Files!.Keys, Does.Contain("NA_peaks.xls"), "the macs3 default name is NA");
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CallPeaks(reads, noModel: true, modelDotKernel: "sse2"));
+    }
+
     // macs3 callpeak --ratio / --SPMR: 3 treatment reads vs 1 control read, so the treatment is scaled to the control (pile 3 x 1/ratio).
     [Test]
     public void CallPeaks_RatioAndSpmr_Delegate()

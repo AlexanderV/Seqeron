@@ -257,6 +257,22 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - Oracle: `macs3 callpeak -B` on 32 simulated sets (19 `--ratio`, 16 `--SPMR`) and `macs3 bdgcmp -m ppois -S depth` on the 12 SPMR sets with a control;
   generator `macs3_callpeak_scaling_simulate.py`, data `macs3_callpeak_scaling_oracle.tsv.gz` under `tests/Seqeron/Seqeron.Genomics.Tests/TestData/Epigenetics/`.
 
+## Audit R5-A5 (B15): the text files of `macs3 callpeak`
+
+- MACS3 3.1.0 (PyPI, plain-text `.py` sources; compiled objects were not inspected): `Commands/callpeak_cmd.py` (run: `tagsinfo`, shift / `d` / alternative-size / `--nolambda` header lines, the output order, `score_column`),
+  `Utilities/OptValidator.py` (`argtxt`, file names), `IO/PeakIO.py` (`write_to_xls`, `write_to_narrowPeak`, `write_to_summit_bed`, `BroadPeakIO.write_to_xls` / `write_to_broadPeak` / `write_to_gappedPeak`, `subpeak_letters`,
+  `"%.6g"` / `round(pileup, 2)`), `IO/OutputWriter.py` (`model2r_script`), `Signal/CallPeakUnit.py` (`__write_bedGraph_for_a_chromosome`, the track lines, the cutoff-analysis table), `Signal/PeakModel.py`
+  (`__paired_peak_model`, `smooth`). OpenBLAS 0.3.x `kernel/x86_64/ddot.c`, `ddot_microk_skylakex-2.c`, `ddot_microk_haswell-2.c` (raw.githubusercontent.com, plain C source) for the summation order of `numpy.correlate`.
+  NumPy 2.5.3 source behaviour of `mean` / `std` (pairwise summation) was checked by running NumPy and an emulation side by side.
+- Oracle: `macs3 callpeak -B` on the 80 simulated sets of the callpeak / modes / scaling oracles + 7 `--trackline` variants + 3 `OPENBLAS_CORETYPE=Haswell` model runs (generator `macs3_callpeak_files_simulate.py`, data
+  `macs3_callpeak_files_oracle.jsonl.gz`): all files stored as text (the two bedGraph tracks for 12 cases to keep the oracle at 0.95 MB).
+- Findings: (1) `_model.r` prints `ycorr` at full precision and its last digits depend on the BLAS kernel NumPy was built for: `OPENBLAS_CORETYPE=Haswell` changes 598 of the 1200 values of the same run, `Zen` equals Haswell,
+  `Nehalem` 807 and `Sandybridge` 634 differ again. The host that generated the oracle is AVX-512 (SkylakeX kernel); an emulation of that kernel (FMA accumulators 8 lanes x 4 for 32 elements, 4 lanes x 4 for 16, FMA tail) and of the
+  Haswell kernel (non-fused tail) reproduces the numbers to the last bit (0 / 1200 and 0 / 1200 differences). (2) The 11-point `smooth` (`np.convolve`) is a plain left-to-right sum without FMA (checked), `mean` / `std` of the
+  profiles are numpy's pairwise sums. (3) MACS3 writes the bytes object of the name into the bedGraph track line (`for 'b'x''`), reproduced. (4) `# Larger dataset will be randomly sampled ...` is written whenever `--down-sample`
+  is given, with or without a control; the `# alternative fragment length(s)` line exists only when a model was built.
+- Reference-implementation numbers: formatting `%.6g` / `repr` / `%.Ng` by CPython 3.13 over 5 617 doubles equals `PerlNumberFormat.General` and `PythonNumberFormat.Repr`; .NET `G6` differs on exact ties (1234.125 -> "1234.13").
+
 ## Audit R2-A3.6 (B15): `macs3 hmmratac`
 
 - MACS3 3.1.0 (PyPI, plain-text `.py` sources of the Cython modules; compiled objects were not inspected): `Commands/hmmratac_cmd.py`, `Signal/HMMR_EM.py`,
@@ -346,6 +362,7 @@ Not reachable: `pmc.ncbi.nlm.nih.gov`, `genome.cshlp.org` (HTTP 429), `cell.com`
 - **2026-12-26 (B15 audit R3-A3.9)**: `macs3 callvar --fermi auto|on` (`CallVariantsOptions.Fermi`, `FermiLiteAssembler`) + MCP `call_variants_in_peaks` parameters `fermi`, `fermiOverlap`.
 - **2026-12-26 (B15 audit R3-A3.5)**: `macs3 callvar --fermi off` (`CallVariantsInPeaks`, `FormatVariantsAsVcf`, `AddMdTags`) + MCP `call_variants_in_peaks`.
 - **2026-12-26 (B15 audit R3-A2)**: `callpeak -f ELAND/ELANDMULTI/ELANDEXPORT/BOWTIE` parsers and the BAMPE rule on SAM text (`ParseSamFragments`).
+- **2026-12-30 (B15 audit R5-A5)**: `macs3 callpeak` output files (`PeakCallingResult.OutputFiles`, `Format*`, `PeakModelProfile`, `ModelDotKernel`) + MCP `call_peaks` `outputFiles`.
 - **2026-12-26 (B15 audit R3-A1)**: `callpeak --ratio` (`ScalingRatio`) and `--SPMR` (`Spmr`).
 - **2026-12-25 (B15 audit R3-A4)**: `EvalSubset` `-many`/`-scalebeta`/`-lowmem`, `MakeSegmentation` `-many`/`-scalebeta`; shared `EmissionRow`.
 - **2026-12-23 (B15 audit R2-A4)**: ChromHMM `BinarizeBed`/`BinarizeBam`, `MergeBinary`, `ConvertGeneTable`, `StatePruning`, `EvalSubset`, MCP tools.
