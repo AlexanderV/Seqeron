@@ -1765,15 +1765,18 @@ public partial class AlignmentTools
         [Description("The reads of no library are a single-read library of their own (spades.py --s1 next to --pe1) instead of the single reads of the first paired-end library (-s, the default).")] bool pairedSeparateSingleReads = false,
         [Description("spades.py --mismatch-correction: the mismatch corrector without the careful configuration (true), or --careful's configuration without the corrector (false); omitted = as careful. Not in isolate, meta, metaplasmid, metaviral or rnaviral modes.")] bool? mismatchCorrection = null,
         [Description("Contig and long-read libraries {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger, fl-rna in mode rna)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger / --fl-rna (contigs = the sequences, also for long reads). Trusted contigs join the graph of every k and drive their own extenders; the other kinds are aligned to the final graph (GAligner), close its gaps (also with disableRepeatResolution) and drive long-read extenders. The mismatch corrector does not use them. Not accepted without reads.")] SpadesContigLibraryInput[]? contigLibraries = null,
-        [Description("Also return what spades.py writes (default false): 'scaffolds' (the records of scaffolds.fasta) and 'files' [{name, content}]: contigs.fasta and scaffolds.fasta (both corrected when the mismatch corrector runs: careful / mismatchCorrection), before_rr.fasta, assembly_graph.fastg, assembly_graph_with_scaffolds.gfa, contigs.paths, scaffolds.paths (mode meta also first_pe_contigs.fasta and strain_graph.gfa; mode rna: transcripts.fasta / .paths and the soft / hard filtered transcripts; metaplasmid / metaviral: the record files and before_rr.fasta). A file spades.py does not write is absent. 'contigs' and the statistics do not change. Real spades 3.15.5 files are equal byte for byte on the oracle corpus.")] bool outputFiles = false)
+        [Description("Also return what spades.py writes (default false): 'scaffolds' (the records of scaffolds.fasta) and 'files' [{name, content}]: contigs.fasta and scaffolds.fasta (both corrected when the mismatch corrector runs: careful / mismatchCorrection), before_rr.fasta, assembly_graph.fastg, assembly_graph_with_scaffolds.gfa, assembly_graph_after_simplification.gfa, contigs.paths, scaffolds.paths (mode meta also first_pe_contigs.fasta and strain_graph.gfa; mode rna: transcripts.fasta / .paths and the soft / hard filtered transcripts; metaplasmid / metaviral: the record files and before_rr.fasta). A file spades.py does not write is absent. 'contigs' and the statistics do not change. Real spades 3.15.5 files are equal byte for byte on the oracle corpus.")] bool outputFiles = false,
+        [Description("spades.py --merged / --pe1-m: indices into reads of the merged reads (pairs already merged into one read) of the first library; needs pairedInsertSize and pairedReadIndices (the mate pairs of that library, possibly empty). They build the graph and give pair information (first and last unmerged-read-length bases), but do not count in the read length that chooses -k; the gap closer and the mismatch corrector do not read them. Further libraries take mergedReadIndices in additionalLibraries.")] int[]? mergedReadIndices = null)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
         var contigs = ToContigLibraries(contigLibraries);
         global::Seqeron.Genomics.Alignment.SpadesPairedLibrary? library = pairedInsertSize.HasValue
-            ? ToSpadesLibrary(pairedInsertSize.Value, pairedInsertSizeDeviation, pairedOrientation, pairedReadIndices, null, nameof(pairedInsertSize), pairedSeparateSingleReads)
+            ? ToSpadesLibrary(pairedInsertSize.Value, pairedInsertSizeDeviation, pairedOrientation, pairedReadIndices, null, nameof(pairedInsertSize), pairedSeparateSingleReads, mergedReadIndices)
             : null;
-        var extraLibraries = additionalLibraries?.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(additionalLibraries), l.SeparateSingleReads)).ToList();
+        if (mergedReadIndices is not null && library is null)
+            throw new ArgumentException("mergedReadIndices need the first library (pairedInsertSize).", nameof(mergedReadIndices));
+        var extraLibraries = additionalLibraries?.Select(l => ToSpadesLibrary(l, nameof(additionalLibraries))).ToList();
         if (library is null && extraLibraries is not null && extraLibraries.Any(l => l.Type != global::Seqeron.Genomics.Alignment.SpadesLibraryType.SingleReads))
             throw new ArgumentException("additionalLibraries need the first library (pairedInsertSize).", nameof(additionalLibraries));
 
@@ -1896,11 +1899,17 @@ public partial class AlignmentTools
                         throw new ArgumentException("The libraries must not use a read twice when bayesHammer is true.", nameof(pairedReadIndices));
                 }
 
+                var merged = lib.MergedReadIndices ?? Array.Empty<int>();
+                if (merged.Any(i => i < 0 || i >= all.Length || !used.Add(i)))
+                    throw new ArgumentException("A merged read does not exist or is used twice.", nameof(mergedReadIndices));
                 var leftIdx = pairList.Select(p => p.Item1).ToList();
                 var rightIdx = pairList.Select(p => p.Item2).ToList();
                 hammerLibraries.Add(new global::Seqeron.Genomics.Alignment.SpadesHammerLibrary(
-                    new global::Seqeron.Genomics.Alignment.BayesHammerLibrary(leftIdx.Select(i => all[i]).ToArray(), Quality(leftIdx), rightIdx.Select(i => all[i]).ToArray(), Quality(rightIdx)),
-                    lib with { Pairs = null }));
+                    new global::Seqeron.Genomics.Alignment.BayesHammerLibrary(leftIdx.Select(i => all[i]).ToArray(), Quality(leftIdx), rightIdx.Select(i => all[i]).ToArray(), Quality(rightIdx))
+                    {
+                        MergedReads = merged.Select(i => all[i]).ToArray(), MergedQualities = Quality(merged),
+                    },
+                    lib with { Pairs = null, MergedReadIndices = null }));
             }
 
             var singleIdx = Enumerable.Range(0, all.Length).Where(i => !used.Contains(i)).ToList();
@@ -1947,7 +1956,8 @@ public partial class AlignmentTools
             case "truseq" or "moleculo" or "tslr": return global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.Moleculo;
             case "metaplasmid" or "metaplasmidspades": return global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.MetaPlasmid;
             case "metaviral" or "metaviralspades": return global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.MetaViral;
-            default: throw new ArgumentException($"Unknown mode \"{mode}\" (default, sc, isolate, plasmid, meta, rna, rnaviral, truseq, metaplasmid or metaviral).", nameof(mode));
+            case "large-genome" or "largegenome": return global::Seqeron.Genomics.Alignment.SpadesAssemblyMode.LargeGenome;
+            default: throw new ArgumentException($"Unknown mode \"{mode}\" (default, sc, isolate, plasmid, meta, rna, rnaviral, truseq, metaplasmid, metaviral or large-genome).", nameof(mode));
         }
     }
 
@@ -2065,7 +2075,7 @@ public partial class AlignmentTools
         var cutoff = ParseCoverageCutoff(coverageCutoff);
         if (libraries is null)
             throw new ArgumentException("libraries cannot be null", nameof(libraries));
-        var libs = libraries.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries), l.SeparateSingleReads)).ToList();
+        var libs = libraries.Select(l => ToSpadesLibrary(l, nameof(libraries))).ToList();
         var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
         {
             CorrectMismatches = correctMismatches,
@@ -2159,7 +2169,7 @@ public partial class AlignmentTools
         var cutoff = ParseCoverageCutoff(coverageCutoff);
         if (libraries is null)
             throw new ArgumentException("libraries cannot be null", nameof(libraries));
-        var libs = libraries.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries), l.SeparateSingleReads)).ToList();
+        var libs = libraries.Select(l => ToSpadesLibrary(l, nameof(libraries))).ToList();
         var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
         {
             CorrectMismatches = correctMismatches,
@@ -2276,7 +2286,7 @@ public partial class AlignmentTools
         var cutoff = ParseCoverageCutoff(coverageCutoff);
         if (libraries is null)
             throw new ArgumentException("libraries cannot be null", nameof(libraries));
-        var libs = libraries.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries), l.SeparateSingleReads)).ToList();
+        var libs = libraries.Select(l => ToSpadesLibrary(l, nameof(libraries))).ToList();
         var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
         {
             CorrectMismatches = correctMismatches,

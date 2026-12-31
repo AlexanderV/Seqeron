@@ -9,7 +9,8 @@ namespace Seqeron.Mcp.Alignment.Tools;
 public record SpadesTranscriptDto(string Name, string Sequence, int Gene, int Isoform, double Coverage);
 
 /// <summary>Result of <c>assemble_spades_rna</c>: transcripts.fasta, its soft- and hard-filtered variants and the k values used.</summary>
-public record SpadesRnaResultDto(SpadesTranscriptDto[] Transcripts, SpadesTranscriptDto[] SoftFilteredTranscripts, SpadesTranscriptDto[] HardFilteredTranscripts, int[] KSizes);
+public record SpadesRnaResultDto(SpadesTranscriptDto[] Transcripts, SpadesTranscriptDto[] SoftFilteredTranscripts, SpadesTranscriptDto[] HardFilteredTranscripts, int[] KSizes,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] SpadesOutputFileDto[]? Files = null);
 
 public partial class AlignmentTools
 {
@@ -21,7 +22,8 @@ public partial class AlignmentTools
         [Description("Strictly increasing odd k sizes (each >= 3); omitted = the rnaSPAdes choice from the read length.")] int[]? kSizes = null,
         [Description("spades.py --ss: none (default), fr (first read in the transcript orientation) or rf (first read antisense): splits edges by strand coverage and orients every transcript.")] string? strandSpecificity = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto or a positive coverage value.")] string? coverageCutoff = null,
-        [Description("Further sequences {contigs, type (trusted-contigs default; untrusted-contigs, pacbio, nanopore, fl-rna)}: --trusted-contigs, --untrusted-contigs, --pacbio, --nanopore, --fl-rna (full-length transcripts, also added to the output).")] SpadesContigLibraryInput[]? contigLibraries = null)
+        [Description("Further sequences {contigs, type (trusted-contigs default; untrusted-contigs, pacbio, nanopore, fl-rna)}: --trusted-contigs, --untrusted-contigs, --pacbio, --nanopore, --fl-rna (full-length transcripts, also added to the output).")] SpadesContigLibraryInput[]? contigLibraries = null,
+        [Description("Also return the files spades.py --rna writes (default false): 'files' [{name, content}]: transcripts.fasta, transcripts.paths, soft_filtered_transcripts.fasta, hard_filtered_transcripts.fasta, before_rr.fasta, assembly_graph.fastg, assembly_graph_with_scaffolds.gfa and assembly_graph_after_simplification.gfa; with strandSpecificity they are those of spades.py --ss.")] bool outputFiles = false)
     {
         var strand = strandSpecificity?.Trim().ToLowerInvariant() switch
         {
@@ -30,11 +32,11 @@ public partial class AlignmentTools
             "rf" => SpadesStrandSpecificity.Reverse,
             _ => throw new ArgumentException("strandSpecificity must be none, fr or rf.", nameof(strandSpecificity))
         };
-        var libs = libraries?.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries), l.SeparateSingleReads)).ToList();
+        var libs = libraries?.Select(l => ToSpadesLibrary(l, nameof(libraries))).ToList();
         SpadesRnaResult r;
         try
         {
-            r = SequenceAssembler.AssembleDeBruijnSpadesRna(reads ?? Array.Empty<string>(), libs, kSizes, strand, ParseCoverageCutoff(coverageCutoff), ToContigLibraries(contigLibraries));
+            r = SequenceAssembler.AssembleDeBruijnSpadesRna(reads ?? Array.Empty<string>(), libs, kSizes, strand, ParseCoverageCutoff(coverageCutoff), ToContigLibraries(contigLibraries), outputFiles);
         }
         catch (NotSupportedException e)
         {
@@ -47,6 +49,7 @@ public partial class AlignmentTools
 
         static SpadesTranscriptDto[] Map(IReadOnlyList<SpadesTranscript> list)
             => list.Select(t => new SpadesTranscriptDto(t.Name, t.Sequence, t.Gene, t.Isoform, t.Coverage)).ToArray();
-        return new SpadesRnaResultDto(Map(r.Transcripts), Map(r.SoftFilteredTranscripts), Map(r.HardFilteredTranscripts), r.KSizes.ToArray());
+        return new SpadesRnaResultDto(Map(r.Transcripts), Map(r.SoftFilteredTranscripts), Map(r.HardFilteredTranscripts), r.KSizes.ToArray(),
+            r.Files?.Files.Select(f => new SpadesOutputFileDto(f.Key, f.Value)).ToArray());
     }
 }

@@ -209,7 +209,7 @@ public static partial class SequenceAssembler
     {
         var firstDistributions = new List<IReadOnlyDictionary<int, long>?>();
         var firstAssembly = new List<SpadesPathExtendResult>();
-        Func<SpadesRun, IReadOnlyList<string>>? firstPhase = repeatResolution && mode == SpadesAssemblyMode.Meta ? r => SpadesMetaFirstPhase(r, libraries, pairOptions, firstDistributions, firstAssembly) : null;
+        Func<SpadesRun, IReadOnlyList<string>>? firstPhase = repeatResolution && mode == SpadesAssemblyMode.Meta ? r => SpadesMetaFirstPhase(r, libraries, pairOptions, firstDistributions, firstAssembly, contigLibraries) : null;
         var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries, firstPhase);
         if (run == null)
         {
@@ -257,9 +257,17 @@ public static partial class SequenceAssembler
             infos.Add(info);
         }
 
-        var singles = run.SingleLibraries.Select((l, i) => pairOptions.LibraryStrandCoverage && paired.Count == 0 && i == 0
-            ? graph.MapSingleReads(l) with { StrandCoverage = graph.StrandCoverage(l, pairOptions.StrandSpecificity == SpadesStrandSpecificity.None) }
-            : graph.MapSingleReads(l)).ToList();
+        SpadesSingleReadLibrary SingleLibrary(IReadOnlyList<string> l, int i)
+        {
+            if (run.Metagenomic)
+                return new SpadesSingleReadLibrary(Array.Empty<SpadesReadPath>(), l.Sum(r => (long)r.Length), l.Count == 0 ? 0 : l.Max(r => r.Length)) { Mapped = false };
+            var library = graph.MapSingleReads(l);
+            return pairOptions.LibraryStrandCoverage && paired.Count == 0 && i == 0
+                ? library with { StrandCoverage = graph.StrandCoverage(l, pairOptions.StrandSpecificity == SpadesStrandSpecificity.None) }
+                : library;
+        }
+
+        var singles = run.SingleLibraries.Select(SingleLibrary).ToList();
         var contigPaths = new List<SpadesContigLibraryPaths>();
         for (int ci = 0; contigLibraries != null && ci < contigLibraries.Count; ci++)
         {

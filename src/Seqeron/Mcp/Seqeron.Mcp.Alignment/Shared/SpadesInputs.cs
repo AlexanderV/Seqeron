@@ -8,7 +8,7 @@ namespace Seqeron.Mcp.Alignment.Tools;
 /// and the library type: <c>paired-end</c> (default) or <c>hq-mate-pairs</c> (<c>--hqmp1-*</c>: raw unfiltered paired index, mate-pair scaffolding in PathExtend) or
 /// <c>mate-pairs</c> (<c>--mp1-*</c>), or <c>single</c> (<c>--s1</c>, <c>--s2</c>, ...: <c>ReadIndices</c> lists the unpaired reads of this library of its own; the other fields are ignored; paired libraries then need <c>ReadIndices</c>).
 /// <c>SeparateSingleReads</c>: the reads of no library are a library of their own (<c>--s1</c>) instead of the single reads of this paired-end library (<c>-s</c>).</summary>
-public record SpadesLibraryInput(double InsertSize = 0.0, double InsertSizeDeviation = 0.0, string Orientation = "fr", int[]? ReadIndices = null, string Type = "paired-end", bool SeparateSingleReads = false);
+public record SpadesLibraryInput(double InsertSize = 0.0, double InsertSizeDeviation = 0.0, string Orientation = "fr", int[]? ReadIndices = null, string Type = "paired-end", bool SeparateSingleReads = false, int[]? MergedReadIndices = null);
 
 /// <summary>A contig or long-read library of <c>spades.py</c>: the sequences and the kind (<c>trusted-contigs</c> default, <c>untrusted-contigs</c>, <c>pacbio</c>, <c>nanopore</c>, <c>sanger</c>).</summary>
 public record SpadesContigLibraryInput(string[] Contigs, string? Type = "trusted-contigs");
@@ -19,12 +19,18 @@ internal static class SpadesInputs
     internal static SpadesCoverageCutoff? ParseCoverageCutoff(string? text)
         => string.IsNullOrWhiteSpace(text) ? null : SpadesCoverageCutoff.Parse(text);
 
-    internal static SpadesPairedLibrary ToSpadesLibrary(double insertSize, double deviation, string? orientation, int[]? readIndices, string? type, string parameter, bool separateSingleReads = false)
+    internal static SpadesPairedLibrary ToSpadesLibrary(SpadesLibraryInput library, string parameter)
+        => ToSpadesLibrary(library.InsertSize, library.InsertSizeDeviation, library.Orientation, library.ReadIndices, library.Type, parameter, library.SeparateSingleReads, library.MergedReadIndices);
+
+    internal static SpadesPairedLibrary ToSpadesLibrary(double insertSize, double deviation, string? orientation, int[]? readIndices, string? type, string parameter, bool separateSingleReads = false,
+        int[]? mergedReadIndices = null)
     {
         if (type?.ToLowerInvariant() is "single" or "s")
         {
             if (readIndices is null)
                 throw new ArgumentException("A single-read library needs readIndices (its reads).", parameter);
+            if (mergedReadIndices is not null)
+                throw new ArgumentException("Merged reads belong to a paired-end library.", parameter);
             return SpadesPairedLibrary.Unpaired(readIndices);
         }
 
@@ -51,7 +57,9 @@ internal static class SpadesInputs
             "mate-pairs" or "mp" => SpadesLibraryType.MatePairs,
             _ => throw new ArgumentException("The library type must be paired-end, hq-mate-pairs, mate-pairs or single.", parameter)
         };
-        return new SpadesPairedLibrary(insertSize, deviation, o, pairs, t) { SeparateSingleReadLibrary = separateSingleReads };
+        if (mergedReadIndices is not null && pairs is null)
+            throw new ArgumentException("A library with merged reads needs readIndices (its mate pairs, possibly empty).", parameter);
+        return new SpadesPairedLibrary(insertSize, deviation, o, pairs, t) { SeparateSingleReadLibrary = separateSingleReads, MergedReadIndices = mergedReadIndices };
     }
 
     internal static List<SpadesContigLibrary>? ToContigLibraries(SpadesContigLibraryInput[]? libraries)

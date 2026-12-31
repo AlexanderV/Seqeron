@@ -39,6 +39,8 @@ namespace Seqeron.Mcp.Analysis;
 
 // SPAdes HMM stage
 [JsonSerializable(typeof(SpadesHmmToolResult))]
+[JsonSerializable(typeof(SpadesHmmFileItem))]
+[JsonSerializable(typeof(SpadesHmmFileItem[]))]
 
 // SequenceStatistics
 [JsonSerializable(typeof(DoubleProfileResult))]

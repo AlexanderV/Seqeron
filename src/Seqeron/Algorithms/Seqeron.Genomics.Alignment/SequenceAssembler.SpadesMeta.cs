@@ -121,11 +121,15 @@ public static partial class SequenceAssembler
     /// parameters; the contigs (<c>first_pe_contigs.fasta</c>) become the <c>PathExtendContigs</c> library of the second phase (<see cref="SpadesContigLibraryPaths.FirstPhaseContigs"/>).
     /// </summary>
     private static IReadOnlyList<string> SpadesMetaFirstPhase(SpadesRun run, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesPairInfoOptions pairOptions,
-        List<IReadOnlyDictionary<int, long>?> insertSizeDistributions, List<SpadesPathExtendResult> firstAssembly)
+        List<IReadOnlyDictionary<int, long>?> insertSizeDistributions, List<SpadesPathExtendResult> firstAssembly, IReadOnlyList<SpadesContigLibrary>? contigLibraries)
     {
         var assembly = new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0);
         var info = SpadesPairInfoOfRun(run, assembly, libraries, pairOptions, contigLibraries: null);
         insertSizeDistributions.AddRange(info.Libraries.Select(l => l.Estimate?.Distribution));
+        // the contig and long-read libraries are in the dataset but HybridLibrariesAligning has not run: PairInfoCount skips them ("was mapped earlier"), so they have no paths, yet they
+        // make RepeatResolution::HasValidLibs true and get their (empty) extenders
+        if (contigLibraries is { Count: > 0 })
+            info = info with { ContigLibraries = contigLibraries.Select((l, i) => new SpadesContigLibraryPaths(info.Libraries.Count + i, l.Type, Array.Empty<SpadesContigPath>())).ToList() };
         var distances = EstimateSpadesDistances(info, SpadesDistanceEstimationOptions.ForMode(SpadesAssemblyMode.Meta));
         var first = ExtendSpadesPaths(distances, SpadesMetaPathExtend(preliminary: true));
         firstAssembly.Add(first);        // first_pe_contigs.fasta and strain_graph.gfa

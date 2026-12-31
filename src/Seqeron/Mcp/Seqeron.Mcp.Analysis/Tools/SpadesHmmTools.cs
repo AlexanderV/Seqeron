@@ -13,9 +13,13 @@ public record SpadesGeneClusterItem(string Name, string Sequence, int Cluster, i
 /// <summary>One accepted domain alignment: broken scaffold, model and nucleotide range.</summary>
 public record SpadesDomainMatchItem(string Contig, string Model, int Start, int End);
 
+/// <summary>One file of the <c>spades.py</c> output directory (<c>outputFiles</c>).</summary>
+public record SpadesHmmFileItem(string Name, string Content);
+
 /// <summary>Result of <c>assemble_spades_hmm</c>.</summary>
 public record SpadesHmmToolResult(
-    string[] Contigs, string[] Scaffolds, SpadesGeneClusterItem[] GeneClusters, string HmmStatistics, string DomainGraphDot, SpadesDomainMatchItem[] Matches);
+    string[] Contigs, string[] Scaffolds, SpadesGeneClusterItem[] GeneClusters, string HmmStatistics, string DomainGraphDot, SpadesDomainMatchItem[] Matches,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] SpadesHmmFileItem[]? Files = null);
 
 public partial class AnalysisTools
 {
@@ -34,7 +38,8 @@ public partial class AnalysisTools
         [Description("Read libraries over reads, instead of insertSize: {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of all reads), type? (paired-end default|hq-mate-pairs|mate-pairs|single, with readIndices = its reads), separateSingleReads?}; reads of no library are unpaired (-s).")] SpadesLibraryInput[]? libraries = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto or a positive coverage value (not in meta, rnaviral or rna modes).")] string? coverageCutoff = null,
         [Description("Contig and long-read libraries {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger, fl-rna in rna mode)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger / --fl-rna (contigs = the sequences, also for long reads). Not accepted without reads.")] SpadesContigLibraryInput[]? contigLibraries = null,
-        [Description("spades.py --mismatch-correction: the corrector without the careful configuration (true), or --careful's configuration alone (false); omitted = as careful.")] bool? mismatchCorrection = null)
+        [Description("spades.py --mismatch-correction: the corrector without the careful configuration (true), or --careful's configuration alone (false); omitted = as careful.")] bool? mismatchCorrection = null,
+        [Description("Also return the spades.py output directory (default false): 'files' [{name, content}]: raw_contigs.fasta, raw_scaffolds.fasta, raw_scaffolds.paths, contigs.paths, scaffolds.fasta (the gene clusters, as spades.py names them in this mode), hmm_statistics.txt, domain_graph.dot, before_rr.fasta, assembly_graph.fastg, assembly_graph_with_scaffolds.gfa, assembly_graph_after_simplification.gfa (meta / bio: first_pe_contigs.fasta and strain_graph.gfa; rna: the transcript files keep their names) and bgc_in_gfa/<cluster>_<candidate>.gfa.")] bool outputFiles = false)
     {
         if (reads is null || reads.Length == 0)
             throw new ArgumentException("At least one read is required", nameof(reads));
@@ -56,7 +61,7 @@ public partial class AnalysisTools
             "BIO" => SpadesAssemblyMode.Meta,
             _ => ParseHmmAssemblyMode(assemblyMode),
         };
-        List<SpadesPairedLibrary> libs = libraries?.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries), l.SeparateSingleReads)).ToList() ?? new();
+        List<SpadesPairedLibrary> libs = libraries?.Select(l => ToSpadesLibrary(l, nameof(libraries))).ToList() ?? new();
         if (insertSize is { } insert)
             libs.Add(new SpadesPairedLibrary(insert));
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -66,14 +71,15 @@ public partial class AnalysisTools
         {
             var matcher = BuildSpadesMatcher(hmmText, proteinQueries, dnaQueries);
             var result = SequenceAssembler.AssembleDeBruijnSpadesHmm(reads, libs, matcher, kSizes, mode,
-                kind == "BIO" ? SpadesDomainOptions.Bio : SpadesDomainOptions.Default, careful, cutoff, contigs, mismatchCorrection);
+                kind == "BIO" ? SpadesDomainOptions.Bio : SpadesDomainOptions.Default, careful, cutoff, contigs, mismatchCorrection, outputFiles);
             var domains = result.Domains;
             return new SpadesHmmToolResult(
                 result.Assembly.Contigs.Select(c => c.Sequence).ToArray(),
                 result.Assembly.Scaffolds.Select(c => c.Sequence).ToArray(),
                 domains.GeneClusters.Select(c => new SpadesGeneClusterItem(c.Name, c.Sequence, c.Cluster, c.Candidate, c.Domains, c.Gfa)).ToArray(),
                 domains.HmmStatistics, domains.DomainGraphDot,
-                domains.Matches.Select(m => new SpadesDomainMatchItem(m.Contig, m.Model, m.Start, m.End)).ToArray());
+                domains.Matches.Select(m => new SpadesDomainMatchItem(m.Contig, m.Model, m.Start, m.End)).ToArray(),
+                result.Files?.Files.Select(f => new SpadesHmmFileItem(f.Key, f.Value)).ToArray());
         }
         catch (Exception e) when (e is FormatException or InvalidOperationException or NotSupportedException)
         {

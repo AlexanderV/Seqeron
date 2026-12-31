@@ -535,6 +535,9 @@ public static partial class SequenceAssembler
         /// <summary>The reads of every single-read library (<c>-s</c> without a paired library, <c>--s&lt;i&gt;</c>), folded like the graph input.</summary>
         public IReadOnlyList<IReadOnlyList<string>> SingleLibraries { get; init; } = Array.Empty<IReadOnlyList<string>>();
 
+        /// <summary>A metagenomic pipeline: single-read libraries are not mapped.</summary>
+        public bool Metagenomic { get; init; }
+
         /// <summary>The report of the <c>ChromosomeRemoval</c> stage (<c>--plasmid</c>); null in the other modes.</summary>
         public SpadesChromosomeRemovalReport? ChromosomeRemoval { get; init; }
 
@@ -630,7 +633,7 @@ public static partial class SequenceAssembler
             if (mode is SpadesAssemblyMode.SingleCell or SpadesAssemblyMode.Rna && !coverageBound.HasValue) ecBound = graph.UnevenDepthEcBound();
             var current = graph;
             Action? preliminaryRepeatResolution = mode == SpadesAssemblyMode.Meta && last && firstPhase != null
-                ? () => firstPhaseContigs = firstPhase(new SpadesRun(Array.Empty<string>(), current, readPairs, readLength, current.KmerLength) { SingleLibraries = singleLibraries })
+                ? () => firstPhaseContigs = firstPhase(new SpadesRun(Array.Empty<string>(), current, readPairs, readLength, current.KmerLength) { SingleLibraries = singleLibraries, Metagenomic = true })
                 : null;
             graph.Simplify(readLength, last, ecBound, mean, trusted, cfg, gapCloserK, preliminaryRepeatResolution);
             if (options.CorrectMismatches && (!driver || last))
@@ -650,7 +653,7 @@ public static partial class SequenceAssembler
             contigs = graph.CanonicalEdgeSequences();
         }
 
-        return new SpadesRun(contigs, graph, readPairs, readLength, kSizes[^1]) { SingleLibraries = singleLibraries, ChromosomeRemoval = chromosomeRemoval, FirstPhaseContigs = firstPhaseContigs, SimplifiedGraph = simplified };
+        return new SpadesRun(contigs, graph, readPairs, readLength, kSizes[^1]) { SingleLibraries = singleLibraries, Metagenomic = mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral, ChromosomeRemoval = chromosomeRemoval, FirstPhaseContigs = firstPhaseContigs, SimplifiedGraph = simplified };
     }
 
     /// <summary><c>options_storage.GAP_CLOSER_ENABLE_MIN_K</c> of <c>spades.py</c>: a non-final k enables the gap closer from this k on.</summary>

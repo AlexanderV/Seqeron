@@ -289,12 +289,14 @@ public static partial class SequenceAssembler
         bool hasMatePairs = pairInfo.Libraries.Any(l => IsSpadesMatePair(l.Type));
         var contigLibs = pairInfo.ContigLibraries.OrderBy(l => SpadesExtenderPriority(l.Type)).ThenBy(l => l.Library).ToList();        // ExtenderTriplet order
         var singles = pairInfo.SingleReads == null ? new List<SpadesSingleReadLibrary>() : pairInfo.AdditionalSingleReads.Prepend(pairInfo.SingleReads).ToList();
+        // the libraries that were mapped (every one but those of a metagenomic pipeline) have an extender and make the stage run
+        var mappedSingles = singles.Where(l => l.Mapped).ToList();
         // the libraries of a mate-pair-only dataset whose reads were mapped as single reads (HasOnlyMP)
         var mateSingles = pairInfo.Libraries.Where(l => l.SingleReadPaths != null).OrderBy(l => l.Type == SpadesLibraryType.MatePairs ? 1 : 0).ThenBy(l => l.Library).ToList();        // ExtenderTriplet order
         if (pairInfo.Edges.Count == 0)
             return new SpadesPathExtendResult(distances, Array.Empty<SpadesPathExtendPath>(), Array.Empty<SpadesPathExtendPath>());
         // RepeatResolution::run: without a library with an estimated insert size (or a contig library) and without single reads the stage does not run: contigs.fasta is before_rr.fasta
-        if (distances.Libraries.Count == 0 && contigLibs.Count == 0 && singles.Count == 0 && mateSingles.Count == 0 && !pairInfo.Libraries.Any(l => l.Usable && IsSpadesMatePair(l.Type)))
+        if (distances.Libraries.Count == 0 && contigLibs.Count == 0 && mappedSingles.Count == 0 && mateSingles.Count == 0 && !pairInfo.Libraries.Any(l => l.Usable && IsSpadesMatePair(l.Type)))
             return new SpadesPathExtendResult(distances, Array.Empty<SpadesPathExtendPath>(), BeforeRepeatResolutionContigs(pairInfo));
 
         // --plasmid (PathExtendLauncher, IsPlasmidPipeline / cfg.pd): no single-read, contig or long-read extenders, no main unique-edge storage, full unrolling of short loops
@@ -521,7 +523,7 @@ public static partial class SequenceAssembler
         bool onlySingle = pairInfo.Libraries.Count == 0 && contigLibs.Count == 0;
         LoopDetectingExtender RnaLongReadsExtender(PeCoverMap reads, SpadesLongReadsOptions o, long repeatBound)
             => new MultiExtender(g, map, new RnaLongReadsChooser(g, reads, o.Filtering, (int)o.MinSignificantOverlap), repeatBound, 0.0);
-        foreach (var single in plasmid ? new List<SpadesSingleReadLibrary>() : singles)
+        foreach (var single in plasmid ? new List<SpadesSingleReadLibrary>() : mappedSingles)
             singleBasic.Add(options.MultiPathExtend
                 ? RnaLongReadsExtender(PeSingle.BuildCoverageMap(g, single), options.SingleReadsLongReads, Math.Max(10000, single.ReadLength))
                 : SingleReadExtender(single, onlySingle));

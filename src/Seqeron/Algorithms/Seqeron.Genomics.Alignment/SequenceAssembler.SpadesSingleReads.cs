@@ -14,6 +14,10 @@ public sealed record SpadesReadPath(IReadOnlyList<int> Edges, int Weight);
 /// <param name="ReadLength">Longest read.</param>
 public sealed record SpadesSingleReadLibrary(IReadOnlyList<SpadesReadPath> Paths, long TotalNucleotides, int ReadLength)
 {
+    /// <summary>False when the reads were not mapped: the metagenomic pipelines (<c>--meta</c>, <c>--metaplasmid</c>, <c>--metaviral</c>; not <c>--rnaviral</c>) do not use single reads
+    /// (<c>pair_info_count.cpp</c> <c>ShouldObtainSingleReadsPaths</c>: "Single reads are not used in metagenomic mode"), so the library has no paths and no extender; its bases still count in the dataset.</summary>
+    public bool Mapped { get; init; } = true;
+
     /// <summary><c>SSCoverageContainer</c> of the library when it is the first library of an <c>--rna</c> dataset without paired libraries; null otherwise.</summary>
     public IReadOnlyDictionary<int, double>? StrandCoverage { get; init; }
 }

@@ -53,6 +53,7 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(SpadesDistanceEstimationResultDto))]
 [JsonSerializable(typeof(SpadesPathExtendResultDto))]
 [JsonSerializable(typeof(Seqeron.Mcp.Alignment.Tools.SpadesRnaResultDto))]
+[JsonSerializable(typeof(Seqeron.Mcp.Alignment.Tools.SpadesCorrectedContigsDto))]
 [JsonSerializable(typeof(Seqeron.Mcp.Alignment.Tools.SpadesTranscriptDto))]
 [JsonSerializable(typeof(StringGraphResultDto))]
 [JsonSerializable(typeof(OverlapDto))]
