@@ -975,7 +975,7 @@ public static partial class SequenceAssembler
             int[] next = links.Next, rc = CollectionsMarshal.AsSpan(nodes.Rc).ToArray();
             IEnumerable<int> verts = nodes.Ordinal().Where(v => (outm[v] | inm[v]) != 0 || (outm[rc[v]] | inm[rc[v]]) != 0).Where(nodes.IsCanonical).ToList();
             if (kmerIndexSegments > 0)
-                verts = verts.OrderBy(v => SpadesKmerIndexOrder.Key(nodes.Name[v], kmerIndexSegments), Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare)).ToList();
+                verts = verts.OrderBy(v => IndexKeyOfNode(nodes, v, kmerIndexSegments), Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare)).ToList();
 
             void Isolate(int v)
             {
@@ -1046,17 +1046,17 @@ public static partial class SequenceAssembler
 
         private static char Comp(char c) => SequenceExtensions.ComplementAcgt(c, 'A');
 
+        /// <summary><see cref="SpadesKmerIndexOrder.Key"/> of a node, from its packed k-mer.</summary>
+        private static (int Segment, ulong[] Words) IndexKeyOfNode(KmerNodes nodes, int v, int segments)
+        {
+            var words = nodes.IndexWords(v);
+            return (SpadesKmerIndexOrder.Segment(words, segments), words);
+        }
+
         // ------------------------------------------------------------ construction
         public static SpadesGraph Build(int k, Dictionary<string, long> counts, IReadOnlyList<string> trusted, int? earlyTipBound = null, int kmerIndexSegments = 0, int flankRange = SpadesFlankRange, bool lowComplexityClip = false)
         {
             bool faithful = kmerIndexSegments > 0;
-            var keyCache = new Dictionary<string, (int Segment, ulong[] Words)>(StringComparer.Ordinal);
-            (int Segment, ulong[] Words) IndexKey(string v)
-            {
-                if (!keyCache.TryGetValue(v, out var key)) keyCache[v] = key = SpadesKmerIndexOrder.Key(v, kmerIndexSegments);
-                return key;
-            }
-
             var cnt = counts;
             if (trusted.Count > 0)
             {
@@ -1169,7 +1169,7 @@ public static partial class SequenceAssembler
 
                     var candidates = ring.Concat(others).Where(x => !faithful || nodes.IsCanonical(x)).Select(x => names[x]);
                     string start = faithful
-                        ? candidates.MinBy(IndexKey, Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare))!
+                        ? candidates.MinBy(v => SpadesKmerIndexOrder.Key(v, kmerIndexSegments), Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare))!
                         : candidates.Min(StringComparer.Ordinal)!;
                     int startNode = ring.Concat(others).First(x => string.Equals(names[x], start, StringComparison.Ordinal));
                     int first = ring.Contains(startNode) ? startNode : nodes.Rc[startNode];
@@ -1191,7 +1191,7 @@ public static partial class SequenceAssembler
                     rawEdges[s] = (names[first], names[first], raw, posCounts);
                     string rcFirst = names[nodes.Rc[first]];
                     rawEdges[ReverseComplement(s)] = (rcFirst, rcFirst, raw, Enumerable.Reverse(posCounts).ToList());
-                    if (faithful) loops.Add((IndexKey(start), string.CompareOrdinal(s, ReverseComplement(s)) >= 0 ? s : ReverseComplement(s)));
+                    if (faithful) loops.Add((SpadesKmerIndexOrder.Key(start, kmerIndexSegments), CompareToReverseComplement(s) >= 0 ? s : ReverseComplement(s)));
                     for (int i = 0; i < rot.Count; i++)
                     {
                         int a = rot[i], b = rot[(i + 1) % rot.Count];
@@ -1212,7 +1212,7 @@ public static partial class SequenceAssembler
                 // UnbranchingPathExtractor::ExtractUnbranchingPathsAndLoops: junction k-mers in index order, outgoing edges of the stored k-mer then of its reverse complement, a path is kept when !(s < !s);
                 // then CollectLoops (perfect loops in index order, the larger strand). Edge i has id 2*i.
                 var cmp = Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare);
-                var junctions = verts.Where(v => IsNode(v) && nodes.IsCanonical(v)).OrderBy(v => IndexKey(names[v]), cmp).ToList();
+                var junctions = verts.Where(v => IsNode(v) && nodes.IsCanonical(v)).OrderBy(v => IndexKeyOfNode(nodes, v, kmerIndexSegments), cmp).ToList();
                 var list = new List<string>();
                 foreach (int kh in junctions)
                 {
@@ -1224,7 +1224,7 @@ public static partial class SequenceAssembler
                         {
                             if ((outm[x] & (1 << c)) == 0) continue;
                             string s = startSeq[4 * x + c]!;
-                            if (string.CompareOrdinal(s, ReverseComplement(s)) < 0) continue;
+                            if (CompareToReverseComplement(s) < 0) continue;
                             list.Add(s);
                         }
                     }
@@ -1236,9 +1236,10 @@ public static partial class SequenceAssembler
                 {
                     string a = list[i];
                     if (!done.Add(a)) continue;
-                    done.Add(ReverseComplement(a));
+                    string conjugate = ReverseComplement(a);
+                    done.Add(conjugate);
                     var (vs, ve, raw, edgeCounts) = rawEdges[a];
-                    var rcCounts = rawEdges[ReverseComplement(a)].counts;
+                    var rcCounts = rawEdges[conjugate].counts;
                     g._nextId = 2 * i;
                     g.AddPair(vs, ve, a, raw, edgeCounts.Take(g._flankRange).Sum(), rcCounts.Take(g._flankRange).Sum());
                 }
@@ -1315,7 +1316,7 @@ public static partial class SequenceAssembler
         /// <summary><c>FastGraphFromSequencesConstructor</c>: <c>vreserve(2.01·pairs)</c>, the i-th vertex pair in the order of the k-mer index gets the ids <c>2i</c> (canonical k-mer) and <c>2i + 1</c>.</summary>
         private void InitVertexIds()
         {
-            var numbered = KmerIndexSorted(VertexStrings().Where(v => string.CompareOrdinal(v, ReverseComplement(v)) <= 0).ToList());
+            var numbered = KmerIndexSorted(VertexStrings().Where(v => CompareToReverseComplement(v) <= 0).ToList());
             _vertexSlots = new ReclaimingIds((int)(2.01 * numbered.Count));
             for (int i = 0; i < numbered.Count; i++)
             {
@@ -1365,7 +1366,15 @@ public static partial class SequenceAssembler
         }
 
         /// <summary>The first vertex of its conjugate pair in that order (<c>canonical_only</c>: <c>v &lt;= conjugate(v)</c>).</summary>
-        private bool IsCanonicalVertex(string v) => CompareVertices(v, ReverseComplement(v)) <= 0;
+        private bool IsCanonicalVertex(string v)
+        {
+            // CompareVertices(v, ReverseComplement(v)) <= 0 without building the conjugate string
+            Span<char> conjugate = v.Length <= 256 ? stackalloc char[v.Length] : new char[v.Length];
+            for (int i = 0; i < v.Length; i++) conjugate[i] = CoreComplement(v[v.Length - 1 - i]);
+            int? other = _vertexIds.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(conjugate, out int id) ? id : null;
+            int result = (VertexId(v) ?? int.MaxValue).CompareTo(other ?? int.MaxValue);
+            return result != 0 ? result < 0 : CompareToReverseComplement(v) <= 0;
+        }
 
         /// <summary><c>Graph::clear_state()</c> = <c>ReclaimingIdDistributor::clear_state()</c> of both storages, called by <c>GraphPack::PrepareForStage</c> at the start of every pipeline stage
         /// (<c>AssemblyStage::prepare</c>): the first allocation of a stage takes the lowest free id (F1403).</summary>

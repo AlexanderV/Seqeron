@@ -22,7 +22,7 @@ Model: a spanning pair has outer insert X = o1 + o2 + d ~ N(mu, sigma^2); the ob
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2349](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2349)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2371](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L2371)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md)
 
 ## Input Schema

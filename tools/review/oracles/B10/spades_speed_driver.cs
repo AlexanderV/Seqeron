@@ -1,7 +1,7 @@
 // Old-vs-new differential of the SPAdes port's speed work (F4200-F4203): a console program that references the built assemblies of one revision, runs the listed modes on the
 // inputs of spades_speed_inputs.py, writes every public property and field of each result (enumeration order included) and prints "case.mode <seconds> <length> <sha256>".
 //   dotnet run -c Release -- <out dir> <mode,mode,...> <input.json>...        (build it once against the old DLLs and once against the new ones, then compare the out dirs byte for byte)
-// Modes: default noRR single careful sc sccareful isolate meta plasmid rna sortedids trusted hammer.
+// Modes: default noRR single careful sc sccareful isolate meta plasmid rna sortedids trusted hammer hopts (the non-default BayesHammer options and two libraries).
 using System.Collections; using System.Diagnostics; using System.Reflection; using System.Text; using System.Text.Json; using System.Security.Cryptography; using System.Globalization;
 using Seqeron.Genomics.Alignment;
 CultureInfo.CurrentCulture = CultureInfo.InvariantCulture;
@@ -19,6 +19,7 @@ foreach (var file in args.Skip(2))
         object result; var sw = Stopwatch.StartNew();
         try
         {
+            object H(BayesHammerOptions o) { try { return SequenceAssembler.CorrectReadsBayesHammer(r1, A("q1"), r2, A("q2"), options: o); } catch (Exception e) { return e.GetType().Name + e.Message; } }
             result = mode switch
             {
                 "default" => SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, null, libs),
@@ -34,6 +35,13 @@ foreach (var file in args.Skip(2))
                 "sortedids" => SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, null, libs, options: new SpadesSimplificationOptions { EdgeIdOrder = SpadesEdgeIdOrder.SortedSequence }),
                 "trusted" => SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, null, libs, contigLibraries: new[] { new SpadesContigLibrary(new[] { r1[0] + r1[1] + "NNNNNNNNNNNNNNNNNNNNNNNN" + r2[2], r1[3], r2[3] + r1[4] }) }),
                 "hammer" => SequenceAssembler.CorrectReadsBayesHammer(r1, A("q1"), r2, A("q2")),
+                "hopts" => new object[] {
+                    H(new BayesHammerOptions { FilterSingletons = true }), H(new BayesHammerOptions { FilterSingletons = true, SingletonFilter = BayesHammerSingletonFilter.CountingQuotientFilter + 1 }),
+                    H(new BayesHammerOptions { KmerOrder = BayesHammerKmerOrder.Ascending, MaxIterations = 3 }), H(new BayesHammerOptions { HammerMode = true }),
+                    H(new BayesHammerOptions { InitialRefine = false, UseHammingDistance = true }), H(new BayesHammerOptions { UseCorrectThreshold = false, ExpandMaxIterations = 0 }),
+                    H(new BayesHammerOptions { CorrectThreshold = 0.0, NonSingletonThreshold = 0.0, TrimQuality = 20, MaxIterations = 2 }),
+                    SequenceAssembler.CorrectReadsBayesHammerLibraries(new[] { new BayesHammerLibrary(r1, A("q1"), r2, A("q2")), new BayesHammerLibrary(r1.Take(50).ToArray(), null, r2.Take(50).ToArray(), null, r1.Skip(50).Take(40).ToArray(), null) }),
+                    SequenceAssembler.CorrectReadsBayesHammer(r1, null, r2, null) },
                 _ => throw new ArgumentException(mode)
             };
         }

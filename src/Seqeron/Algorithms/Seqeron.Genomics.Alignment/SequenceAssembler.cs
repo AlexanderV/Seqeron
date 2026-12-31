@@ -1372,12 +1372,34 @@ public static partial class SequenceAssembler
         });
 
     /// <summary>Reverse complement through the canonical Core helper.</summary>
-    private static string ReverseComplement(string sequence)
+    private static string ReverseComplement(string sequence) => string.Create(sequence.Length, sequence, static (span, source) =>
     {
-        Span<char> buffer = sequence.Length <= 256 ? stackalloc char[sequence.Length] : new char[sequence.Length];
-        if (!sequence.AsSpan().TryGetReverseComplement(buffer))
-            throw new InvalidOperationException("Reverse-complement buffer too small.");
-        return new string(buffer);
+        for (int i = 0; i < span.Length; i++) span[i] = CoreComplement(source[source.Length - 1 - i]);
+    });
+
+    /// <summary>The Core complement (<c>SequenceExtensions.GetComplementBase</c>, used by <c>TryGetReverseComplement</c>) of the ASCII characters as a table.</summary>
+    private static readonly char[] AsciiComplement = Enumerable.Range(0, 128).Select(c => SequenceExtensions.GetComplementBase((char)c)).ToArray();
+
+    private static char CoreComplement(char c) => c < 128 ? AsciiComplement[c] : SequenceExtensions.GetComplementBase(c);
+
+    /// <summary>The 32 bit pairs of a word in reverse order (nucleotide order of a 2-bit packed k-mer).</summary>
+    private static ulong ReverseBitPairs(ulong x)
+    {
+        x = System.Buffers.Binary.BinaryPrimitives.ReverseEndianness(x);
+        x = ((x & 0x0F0F0F0F0F0F0F0FUL) << 4) | ((x >> 4) & 0x0F0F0F0F0F0F0F0FUL);
+        return ((x & 0x3333333333333333UL) << 2) | ((x >> 2) & 0x3333333333333333UL);
+    }
+
+    /// <summary>The sign of <c>string.CompareOrdinal(s, ReverseComplement(s))</c>, without building the reverse complement.</summary>
+    private static int CompareToReverseComplement(string s)
+    {
+        for (int i = 0, j = s.Length - 1; j >= 0; i++, j--)
+        {
+            int difference = s[i] - CoreComplement(s[j]);
+            if (difference != 0) return difference;
+        }
+
+        return 0;
     }
 
     /// <summary>
