@@ -1,0 +1,65 @@
+namespace Seqeron.Genomics.Infrastructure;
+
+public static partial class StatisticsHelper
+{
+    private static readonly DoubleDouble LogGammaHalfLn2Pi = new(0.9189385332046728, -3.8782941580672414e-17);
+    private static readonly DoubleDouble LogGammaLn2 = new(0.6931471805599453, 2.3190468138462996e-17);
+
+    /// <summary>
+    /// ln Γ(x) for x &gt; 0 evaluated in double-double and rounded once: the value of a <c>long double</c> evaluation rounded to double, as
+    /// <c>boost::math::lgamma(double)</c> returns it (boost promotes double to long double). <see cref="LogGamma"/> (Lanczos, ~1e−15 relative) is
+    /// enough for statistics; this one is for ports whose search order depends on the last bit of a log-likelihood.
+    /// Relative error below 1e−17 before the final rounding, except next to the zeros x = 1 and x = 2, where the absolute error is below 1e−28.
+    /// </summary>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="x"/> is not a finite positive number.</exception>
+    public static double LogGammaPrecise(double x)
+    {
+        if (!(x > 0) || double.IsPositiveInfinity(x))
+            throw new ArgumentOutOfRangeException(nameof(x), x, "ln Γ is evaluated for finite x > 0.");
+        if (x == 1.0 || x == 2.0) return 0.0;
+
+        // shift to y >= 20: ln Γ(x) = ln Γ(x + n) − ln Π (x + k)
+        DoubleDouble y = new(x);
+        DoubleDouble product = DoubleDouble.One;
+        while (y.Hi < 20.0)
+        {
+            product *= y;
+            y += 1.0;
+        }
+
+        DoubleDouble inv = DoubleDouble.One / y, inv2 = inv * inv;
+        // Stirling series: B_{2k}/(2k(2k−1) y^{2k−1}); the term after the last one is below 1e−22 at y = 20
+        ReadOnlySpan<(double Num, double Den)> terms =
+        [
+            (1, 12), (-1, 360), (1, 1260), (-1, 1680), (1, 1188), (-691, 360360), (1, 156), (-3617, 122400), (43867, 244188), (-174611, 125400),
+        ];
+        DoubleDouble power = inv, series = new(0.0);
+        foreach (var (num, den) in terms)
+        {
+            series += power * (new DoubleDouble(num) / new DoubleDouble(den));
+            power *= inv2;
+        }
+
+        DoubleDouble result = (y - new DoubleDouble(0.5)) * LogDoubleDouble(y) - y + LogGammaHalfLn2Pi + series;
+        return (result - LogDoubleDouble(product)).ToDouble();
+    }
+
+    /// <summary>ln v of a positive double-double: v = m·2^e with m in [2/3, 4/3), ln m = 2 atanh((m − 1)/(m + 1)).</summary>
+    private static DoubleDouble LogDoubleDouble(DoubleDouble v)
+    {
+        int e = Math.ILogB(v.Hi);
+        if (Math.ScaleB(v.Hi, -e) >= 4.0 / 3.0) e++;
+        DoubleDouble m = new(Math.ScaleB(v.Hi, -e), Math.ScaleB(v.Lo, -e));
+        DoubleDouble s = (m - DoubleDouble.One) / (m + DoubleDouble.One), s2 = s * s;
+        DoubleDouble term = s, sum = s;
+        for (int k = 3; k < 80; k += 2)
+        {
+            term *= s2;
+            DoubleDouble t = term / new DoubleDouble(k);
+            sum += t;
+            if (Math.Abs(t.Hi) <= Math.Abs(sum.Hi) * 1e-34) break;
+        }
+
+        return sum + sum + LogGammaLn2 * new DoubleDouble(e);
+    }
+}

@@ -1,0 +1,905 @@
+using System.Buffers.Binary;
+using System.Numerics;
+
+namespace Seqeron.Genomics.Alignment;
+
+/// <summary>Options of <see cref="SequenceAssembler.CorrectReadsIonHammer(IReadOnlyList{string}, IReadOnlyList{string?}?, IonHammerOptions?)"/>:
+/// the keys of <c>configs/ionhammer/ionhammer.cfg</c> and the defaults of <c>config_struct.cpp</c> for the keys that file leaves out.</summary>
+public sealed record IonHammerOptions
+{
+    /// <summary><c>keep_uncorrected_ends</c> (true): false trims both ends of a corrected read up to the first genomic hk-mer.</summary>
+    public bool KeepUncorrectedEnds { get; init; } = true;
+
+    /// <summary><c>delta_score_threshold</c> (10, BAM input only): at or above this squared-distance increase of the flow signal the read keeps its original bases.</summary>
+    public double DeltaScoreThreshold { get; init; } = 10.0;
+
+    /// <summary><c>subcluster_min_count</c>: besides the most frequent hk-mer of a cluster only hk-mers with at least this count can be genomic.</summary>
+    public int SubclusterMinCount { get; init; } = 15;
+
+    /// <summary><c>good_threshold</c>: log posterior above which an hk-mer is genomic.</summary>
+    public double GoodThreshold { get; init; } = -0.69;
+
+    /// <summary><c>skip_threshold</c>: log posterior above which the corrector walks over an hk-mer without branching.</summary>
+    public double SkipThreshold { get; init; } = -0.01;
+
+    /// <summary><c>subcluster_threshold</c>: log posterior a further centre of a cluster needs.</summary>
+    public double SubclusterThreshold { get; init; } = -0.001;
+
+    /// <summary><c>subcluster_filter_by_count</c>.</summary>
+    public bool SubclusterFilterByCount { get; init; } = true;
+
+    /// <summary><c>subcluster_count_mult</c>.</summary>
+    public double SubclusterCountMultiplier { get; init; } = 0.3;
+
+    /// <summary><c>subcluster_qual_mult</c>.</summary>
+    public double SubclusterQualityMultiplier { get; init; } = 1.0;
+
+    /// <summary><c>dist_one_subcluster_alpha</c> (the code default 0.51 of <c>config_struct.cpp</c>).</summary>
+    public double DistOneSubclusterAlpha { get; init; } = 0.51;
+
+    /// <summary><c>noise_filter_count_threshold</c>: hk-mers seen at most this often are never genomic.</summary>
+    public int NoiseFilterCountThreshold { get; init; } = 3;
+
+    /// <summary><c>queue_limit_multiplier</c>: the corrector keeps at most this × log2(remaining length + 1) open states.</summary>
+    public int QueueLimitMultiplier { get; init; } = 500;
+
+    /// <summary><c>correction_penalty</c>.</summary>
+    public double CorrectionPenalty { get; init; } = -7;
+
+    /// <summary><c>bad_kmer_penalty</c>.</summary>
+    public double BadKmerPenalty { get; init; } = -20;
+
+    /// <summary><c>count_dist_eps</c>.</summary>
+    public double CountDistributionEpsilon { get; init; } = 1e-3;
+
+    /// <summary><c>count_dist_skip_quantile</c>.</summary>
+    public double CountDistributionSkipQuantile { get; init; } = 0.05;
+
+    /// <summary><c>max_full_del</c>: longest homopolymer run the corrector may delete completely.</summary>
+    public int MaxFullDeletion { get; init; } = 1;
+
+    /// <summary><c>max_indel</c>: longest length change of a run.</summary>
+    public int MaxIndel { get; init; } = 3;
+
+    /// <summary><c>max_second_indel</c>.</summary>
+    public int MaxSecondIndel { get; init; } = 1;
+
+    /// <summary><c>max_from_zero_insertion</c>: longest inserted run of a new nucleotide.</summary>
+    public int MaxFromZeroInsertion { get; init; } = 1;
+
+    /// <summary>Phred value of every base of a read given without quality (IonHammer requires FASTQ or BAM; an extension, default 40).</summary>
+    public int DefaultQuality { get; init; } = 40;
+}
+
+/// <summary>One input library of <see cref="SequenceAssembler.CorrectReadsIonHammerLibraries"/>: FASTQ reads (mate files in pair order plus unpaired reads) and
+/// unaligned or aligned Ion Torrent BAM files (<c>.bam</c> files of the library, corrected into unpaired reads).</summary>
+public sealed record IonHammerLibrary(BayesHammerLibrary Reads, IReadOnlyList<Seqeron.Genomics.IO.BamFile>? BamFiles = null);
+
+/// <summary>Counters of an IonHammer run (<c>main.cpp</c> log lines).</summary>
+public sealed record IonHammerStatistics(int IndexedKmers, int Clusters, int GenomicKmers, int PerfectKmers, long ReadsWithoutGenomicKmer, long ReadsWithQueueOverflow);
+
+/// <summary>A corrected read of a BAM input: the name IonHammer writes (<c>name_delta_fit</c>) and the sequence.</summary>
+public sealed record IonHammerBamRead(string Name, string Sequence);
+
+/// <summary>Corrected dataset of one library, as IonHammer writes its <c>*.cor.fasta</c> files (sequences without qualities).
+/// A pair is kept only if both mates have a non-empty result; the other reads keep their input order.</summary>
+public sealed record IonHammerResult(
+    IReadOnlyList<string> LeftReads, IReadOnlyList<string> RightReads, IReadOnlyList<string> SingleReads, IReadOnlyList<IonHammerBamRead> BamReads,
+    IReadOnlyList<int> PairIndices, IReadOnlyList<int> SingleIndices, IonHammerStatistics Statistics)
+{
+    /// <summary>All reads in dataset order (left, right, single, BAM).</summary>
+    public IReadOnlyList<string> GetAllReads() => LeftReads.Concat(RightReads).Concat(SingleReads).Concat(BamReads.Select(r => r.Sequence)).ToList();
+}
+
+public static partial class SequenceAssembler
+{
+    #region SPAdes IonHammer (Ion Torrent read error correction)
+
+    /// <summary>
+    /// IonHammer, the Ion Torrent read error corrector of <c>spades.py --iontorrent</c>, ported from SPAdes v3.15.5 <c>assembler/src/projects/ionhammer</c>
+    /// (text: <c>main.cpp</c>, <c>valid_hkmer_generator.hpp</c>, <c>kmer_data.cpp</c>, <c>hamcluster_1.h</c>, <c>normal_quality_model.hpp</c>, <c>subcluster.cpp</c>,
+    /// <c>gamma_poisson_model.hpp</c>, <c>penalty_estimator.hpp</c>, <c>read_corrector_new.hpp</c>, <c>read_corrector_structs_new.h</c>, <c>config_struct.cpp</c>,
+    /// <c>seqeval/BaseHypothesisEvaluator.cpp</c>, <c>seqeval/TreephaserLite.cpp</c>).
+    /// <list type="number">
+    /// <item><description><b>hk-mers</b>: 16 homopolymer runs ("flow space"); counts and the float sum of ln(1 − P(correct)) over both strands, after trimming Phred &lt; 5 ends.</description></item>
+    /// <item><description><b>Hamming clusters</b>: hk-mers that differ by one in the length of one run.</description></item>
+    /// <item><description><b>Model</b>: a two-component normal mixture of qual/(count + 60) per longest-run class gives the probability that an hk-mer is genomic; further centres of a cluster pass a count and quality filter.</description></item>
+    /// <item><description><b>Correction</b>: from the longest genomic stretch a best-first search over run length changes, run insertions and deletions, first on the reverse strand, then forward.</description></item>
+    /// </list>
+    /// <para>As in the reference: the last run of a read is in no hk-mer; a read without any genomic hk-mer comes out <b>reverse-complemented</b> (the first pass leaves the loop before
+    /// turning it back); <c>N</c> is read as <c>T</c> by the corrector and kept where the read is returned unchanged.</para>
+    /// <para>The reference result depends on the thread count (float sums in arrival order); the port is the single-thread result (<c>spades.py -t 1</c>).</para>
+    /// </summary>
+    /// <param name="reads">Unpaired reads.</param>
+    /// <param name="qualities">Phred+33 strings, one per read (<c>null</c> or a null element = <see cref="IonHammerOptions.DefaultQuality"/>).</param>
+    /// <param name="options">Options; <c>null</c> = SPAdes values.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="reads"/> or a read is null.</exception>
+    /// <exception cref="ArgumentException">Quality count or length mismatch, a quality outside Phred+33, invalid options.</exception>
+    public static IonHammerResult CorrectReadsIonHammer(IReadOnlyList<string> reads, IReadOnlyList<string?>? qualities = null, IonHammerOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(reads);
+        return CorrectReadsIonHammerLibraries([new IonHammerLibrary(new BayesHammerLibrary([], null, [], null, reads, qualities))], options)[0];
+    }
+
+    /// <summary>IonHammer on a paired library (mates in pair order) plus optional unpaired reads; see <see cref="CorrectReadsIonHammer(IReadOnlyList{string}, IReadOnlyList{string?}?, IonHammerOptions?)"/>.</summary>
+    public static IonHammerResult CorrectReadsIonHammer(
+        IReadOnlyList<string> leftReads, IReadOnlyList<string?>? leftQualities, IReadOnlyList<string> rightReads, IReadOnlyList<string?>? rightQualities,
+        IReadOnlyList<string>? singleReads = null, IReadOnlyList<string?>? singleQualities = null, IonHammerOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(leftReads);
+        ArgumentNullException.ThrowIfNull(rightReads);
+        return CorrectReadsIonHammerLibraries([new IonHammerLibrary(new BayesHammerLibrary(leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities))], options)[0];
+    }
+
+    /// <summary>IonHammer on the reads of an Ion Torrent BAM file (<c>spades.py --iontorrent -s reads.bam</c>): reads without an <c>RG</c> tag are dropped, a read of a
+    /// reverse-strand alignment is corrected in sequencing orientation, and with the flow signal tags (<c>ZM</c>, <c>ZP</c>, <c>ZF</c>, read group <c>FO</c>) a correction
+    /// that fits the signal worse by <see cref="IonHammerOptions.DeltaScoreThreshold"/> or more is rejected.</summary>
+    public static IonHammerResult CorrectReadsIonHammer(Seqeron.Genomics.IO.BamFile bam, IonHammerOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(bam);
+        return CorrectReadsIonHammerLibraries([new IonHammerLibrary(new BayesHammerLibrary([], null, [], null), [bam])], options)[0];
+    }
+
+    /// <summary>IonHammer over several libraries at once: one hk-mer index and model over all of them (libraries and their files in order: left mates, right mates, unpaired reads, BAM files).</summary>
+    public static IReadOnlyList<IonHammerResult> CorrectReadsIonHammerLibraries(IReadOnlyList<IonHammerLibrary> libraries, IonHammerOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(libraries);
+        var o = options ?? new IonHammerOptions();
+        IonValidate(o);
+
+        var flat = new List<(string Seq, sbyte[] Qual)>();
+        var inputs = new List<(List<(string Seq, sbyte[] Qual)> Left, List<(string Seq, sbyte[] Qual)> Right, List<(string Seq, sbyte[] Qual)> Single)>();
+        foreach (var library in libraries)
+        {
+            ArgumentNullException.ThrowIfNull(library, nameof(libraries));
+            var r = library.Reads ?? throw new ArgumentNullException(nameof(libraries), "A library has no reads record.");
+            var left = IonMakeReads(r.LeftReads, r.LeftQualities, o, "left");
+            var right = IonMakeReads(r.RightReads, r.RightQualities, o, "right");
+            if (left.Count != right.Count)
+                throw new ArgumentException("Pair of read files contain unequal amount of reads.", nameof(libraries));
+            var single = IonMakeReads(r.SingleReads ?? [], r.SingleQualities, o, "single");
+            inputs.Add((left, right, single));
+            flat.AddRange(left); flat.AddRange(right); flat.AddRange(single);
+            foreach (var bam in library.BamFiles ?? [])
+            {
+                ArgumentNullException.ThrowIfNull(bam, nameof(libraries));
+                foreach (var record in bam.Records)
+                    flat.Add(IonBamCountingRead(record));
+            }
+        }
+
+        var data = IonBuildKmerData(flat);
+        var clusters = IonHammingClusters(data);
+        var model = IonEstimateModel(data, clusters, o);
+        foreach (var cluster in clusters)
+            IonProcessCluster(data, cluster, model, o);
+
+        int genomic = 0, perfect = 0;
+        for (int i = 0; i < data.Count; i++)
+        {
+            if (data.Posterior[i] > o.GoodThreshold) genomic++;
+            if (data.Posterior[i] > o.SkipThreshold && !data.DistOne[i]) perfect++;
+        }
+
+        var corrector = new IonCorrector(data, o);
+        var results = new List<IonHammerResult>(libraries.Count);
+        for (int l = 0; l < libraries.Count; l++)
+        {
+            var (left, right, single) = inputs[l];
+            var correctedLeft = IonCorrectAll(corrector, left);
+            var correctedRight = IonCorrectAll(corrector, right);
+            var leftOut = new List<string>();
+            var rightOut = new List<string>();
+            var pairs = new List<int>();
+            for (int i = 0; i < left.Count; i++)
+            {
+                if (correctedLeft[i].Length == 0 || correctedRight[i].Length == 0) continue;
+                leftOut.Add(correctedLeft[i]);
+                rightOut.Add(correctedRight[i]);
+                pairs.Add(i);
+            }
+
+            var correctedSingle = IonCorrectAll(corrector, single);
+            var singleOut = new List<string>();
+            var singles = new List<int>();
+            for (int i = 0; i < single.Count; i++)
+            {
+                if (correctedSingle[i].Length == 0) continue;
+                singleOut.Add(correctedSingle[i]);
+                singles.Add(i);
+            }
+
+            var bamOut = new List<IonHammerBamRead>();
+            foreach (var bam in libraries[l].BamFiles ?? [])
+                bamOut.AddRange(IonCorrectBam(corrector, bam, o));
+
+            results.Add(new IonHammerResult(leftOut, rightOut, singleOut, bamOut, pairs, singles, default!));
+        }
+
+        var statistics = new IonHammerStatistics(data.Count, clusters.Count, genomic, perfect, corrector.SkippedReads, corrector.OverflowReads);
+        return results.Select(r => r with { Statistics = statistics }).ToList();
+    }
+
+    private static string[] IonCorrectAll(IonCorrector corrector, List<(string Seq, sbyte[] Qual)> reads)
+    {
+        var result = new string[reads.Count];
+        Parallel.For(0, reads.Count, i => result[i] = corrector.Correct(reads[i].Seq));
+        return result;
+    }
+
+    private static void IonValidate(IonHammerOptions o)
+    {
+        if (o.DefaultQuality < 0 || o.DefaultQuality > 93)
+            throw new ArgumentException("DefaultQuality must be within Phred 0..93.", nameof(o));
+        if (o.QueueLimitMultiplier < 1)
+            throw new ArgumentException("QueueLimitMultiplier must be positive.", nameof(o));
+        if (!(o.DistOneSubclusterAlpha >= 0 && o.DistOneSubclusterAlpha < 1))
+            throw new ArgumentException("DistOneSubclusterAlpha must be in [0, 1).", nameof(o));
+        if (!(o.CountDistributionEpsilon > 0 && o.CountDistributionEpsilon < 0.5) || !(o.CountDistributionSkipQuantile > 0 && o.CountDistributionSkipQuantile < 0.5))
+            throw new ArgumentException("The count distribution quantiles must be in (0, 0.5).", nameof(o));
+        if (o.MaxIndel < 0 || o.MaxIndel > 60 || o.MaxSecondIndel < 0 || o.MaxSecondIndel > 60 || o.MaxFullDeletion < 0 || o.MaxFromZeroInsertion < 0 || o.MaxFromZeroInsertion > 60
+            || o.NoiseFilterCountThreshold < 0 || o.SubclusterMinCount < 0)
+            throw new ArgumentException("Negative or too large correction limits.", nameof(o));
+        if (double.IsNaN(o.GoodThreshold) || double.IsNaN(o.SkipThreshold) || double.IsNaN(o.SubclusterThreshold) || double.IsNaN(o.DeltaScoreThreshold))
+            throw new ArgumentException("Thresholds must not be NaN.", nameof(o));
+    }
+
+    /// <summary>The read and its Phred values (quality character − 33 as a C <c>char</c>).</summary>
+    private static List<(string Seq, sbyte[] Qual)> IonMakeReads(IReadOnlyList<string> reads, IReadOnlyList<string?>? qualities, IonHammerOptions o, string name)
+    {
+        ArgumentNullException.ThrowIfNull(reads, name);
+        if (qualities != null && qualities.Count != reads.Count)
+            throw new ArgumentException($"The {name} reads and qualities differ in number.");
+        var result = new List<(string, sbyte[])>(reads.Count);
+        for (int i = 0; i < reads.Count; i++)
+        {
+            string seq = reads[i] ?? throw new ArgumentNullException(name, "A read is null.");
+            string? q = qualities?[i];
+            var values = new sbyte[seq.Length];
+            if (q == null)
+                Array.Fill(values, (sbyte)o.DefaultQuality);
+            else
+            {
+                if (q.Length != seq.Length)
+                    throw new ArgumentException($"Quality length differs from the read length ({name} read {i}).");
+                for (int j = 0; j < q.Length; j++)
+                {
+                    if (q[j] < 33 || q[j] > 126)
+                        throw new ArgumentException($"Quality character outside Phred+33 ({name} read {i}).");
+                    values[j] = (sbyte)(q[j] - 33);
+                }
+            }
+
+            result.Add((seq, values));
+        }
+
+        return result;
+    }
+
+    #region hk-mers
+
+    /// <summary>A homopolymer k-mer (<c>HSeq&lt;16&gt;</c>): 16 bytes, run i in byte i as length (6 bits, low) and nucleotide (A0 C1 G2 T3, high bits).</summary>
+    private static class HkMer
+    {
+        public const int K = 16;
+
+        public static byte Run(UInt128 kmer, int i) => (byte)(kmer >> (8 * i));
+
+        public static int Length(UInt128 kmer, int i) => Run(kmer, i) & 63;
+
+        public static int Nucl(UInt128 kmer, int i) => Run(kmer, i) >> 6;
+
+        public static UInt128 WithRun(UInt128 kmer, int i, int run) => (kmer & ~((UInt128)0xFF << (8 * i))) | ((UInt128)(byte)run << (8 * i));
+
+        public static UInt128 WithLength(UInt128 kmer, int i, int length) => WithRun(kmer, i, (Run(kmer, i) & 0xC0) | (length & 63));
+
+        /// <summary><c>HSeq::operator&lt;&lt;=(HomopolymerRun)</c>: a run of the last nucleotide lengthens the last run, another one shifts.</summary>
+        public static UInt128 Append(UInt128 kmer, int run)
+        {
+            int last = (int)(kmer >> 120);
+            if ((last >> 6) == (run >> 6))
+                return WithRun(kmer, K - 1, (last & 0xC0) | ((last + run) & 63));
+            return (kmer >> 8) | ((UInt128)(byte)run << 120);
+        }
+
+        public static UInt128 AppendNucl(UInt128 kmer, int nucl) => Append(kmer, (nucl << 6) | 1);
+
+        public static UInt128 ReverseComplement(UInt128 kmer)
+        {
+            ulong low = (ulong)kmer, high = (ulong)(kmer >> 64);
+            const ulong complement = 0xC0C0C0C0C0C0C0C0UL;
+            return new UInt128(BinaryPrimitives.ReverseEndianness(low) ^ complement, BinaryPrimitives.ReverseEndianness(high) ^ complement);
+        }
+
+        public static int Size(UInt128 kmer)
+        {
+            int size = 0;
+            for (int i = 0; i < K; i++) size += Length(kmer, i);
+            return size;
+        }
+
+        public static int MaxRunLength(UInt128 kmer)
+        {
+            int max = 0;
+            for (int i = 0; i < K; i++) max = Math.Max(max, Length(kmer, i));
+            return max;
+        }
+
+        public static void Write(UInt128 kmer, Span<byte> bytes) => BinaryPrimitives.WriteUInt128LittleEndian(bytes, kmer);
+
+        public static ulong Hash(UInt128 kmer)
+        {
+            Span<byte> bytes = stackalloc byte[16];
+            Write(kmer, bytes);
+            return SpadesKmerIndexOrder.Xxh3_64(bytes);
+        }
+
+        /// <summary><c>hkmerDistance</c>: (number of runs of different length, sum of the length differences); infinite if a nucleotide differs.</summary>
+        public static (double Hamming, double Levenshtein) Distance(UInt128 left, UInt128 right)
+        {
+            double hamming = 0, levenshtein = 0;
+            for (int i = 0; i < K; i++)
+            {
+                if (Nucl(left, i) != Nucl(right, i))
+                    return (double.PositiveInfinity, double.PositiveInfinity);
+                int d = Math.Abs(Length(left, i) - Length(right, i));
+                if (d != 0) { hamming += 1; levenshtein += d; }
+            }
+
+            return (hamming, levenshtein);
+        }
+    }
+
+    /// <summary><c>is_nucl</c> and <c>dignucl</c>: the code of A/C/G/T in either case, else −1.</summary>
+    private static int IonNuclCode(char c) => c switch { 'A' or 'a' => 0, 'C' or 'c' => 1, 'G' or 'g' => 2, 'T' or 't' => 3, _ => -1 };
+
+    /// <summary><c>ValidHKMerGenerator&lt;16&gt;</c>. With <c>qual == null</c> the read is not trimmed and the correct probability is not computed.</summary>
+    private sealed class IonHkMerGenerator
+    {
+        private readonly string _seq;
+        private readonly sbyte[]? _qual;
+        private readonly double[] _probs = new double[HkMer.K];
+        private readonly int[] _runLengths = new int[HkMer.K];
+        private int _head, _count, _length, _end;
+        private bool _first = true, _last;
+        private double _correct;
+
+        public IonHkMerGenerator(string seq, sbyte[]? qual)
+        {
+            _seq = seq;
+            _qual = qual;
+            _end = seq.Length;
+            if (qual != null)
+            {
+                int pos = 0;
+                while (pos < seq.Length && Quality(pos) < 5) pos++;
+                Position = pos;
+                while (_end > pos && Quality(_end - 1) < 5) _end--;
+            }
+
+            TrimmedLeft = Position;
+            HasMore = true;
+            Next();
+        }
+
+        public bool HasMore { get; private set; }
+
+        public UInt128 Kmer { get; private set; }
+
+        /// <summary>End of the last generated hk-mer in the read.</summary>
+        public int Position { get; private set; }
+
+        public int TrimmedLeft { get; }
+
+        public double CorrectProbability => Math.Exp(_correct / _length);
+
+        /// <summary><c>GetQual</c>: the C <c>char</c> converted to <c>unsigned</c>.</summary>
+        private uint Quality(int pos) => (uint)_qual![pos];
+
+        private static double Probability(uint q) => Math.Max(1 - Math.Pow(10.0, -(q / 10.0)), 1e-40);
+
+        public void Next()
+        {
+            if (_last)
+            {
+                HasMore = false;
+                return;
+            }
+
+            int toAdd = _first ? HkMer.K : 1;
+            char previous = '\0';
+            bool hasPrevious = false;
+            double cprob = 0.0;
+            int length = 0, n = 0;
+            while (toAdd > 0)
+            {
+                if (Position + n >= _end)
+                {
+                    _last = true;
+                    HasMore = false;
+                    return;
+                }
+
+                char c = _seq[Position + n];
+                int code = IonNuclCode(c);
+                if (code < 0)
+                {
+                    toAdd = HkMer.K;
+                    hasPrevious = false;
+                    Position += n + 1;
+                    n = 0;
+                    length = 0;
+                    _length = 0;
+                    _correct = 0.0;
+                    _head = _count = 0;
+                    continue;
+                }
+
+                if (_qual != null)
+                {
+                    cprob += Math.Log(Probability(Quality(Position + n)));
+                    length++;
+                }
+
+                if (!hasPrevious || c != previous)
+                {
+                    if (hasPrevious)
+                    {
+                        toAdd--;
+                        _correct += cprob;
+                        _length += length;
+                        if (_count == HkMer.K)
+                        {
+                            _correct -= _probs[_head];
+                            _length -= _runLengths[_head];
+                            _head = (_head + 1) % HkMer.K;
+                            _count--;
+                        }
+
+                        int tail = (_head + _count) % HkMer.K;
+                        _probs[tail] = cprob;
+                        _runLengths[tail] = length;
+                        _count++;
+                        cprob = 0.0;
+                        length = 0;
+                    }
+
+                    previous = c;
+                    hasPrevious = true;
+                }
+
+                if (toAdd > 0)
+                {
+                    Kmer = HkMer.AppendNucl(Kmer, code);
+                    n++;
+                }
+            }
+
+            Position += n;
+            _first = false;
+        }
+    }
+
+    #endregion
+
+    #region hk-mer statistics, clusters and model
+
+    /// <summary><c>KMerData</c>: the hk-mers in the order of the reference index, with <c>KMerStat</c>.</summary>
+    private sealed class IonKmerData
+    {
+        public required UInt128[] Kmers;
+        public required Dictionary<UInt128, int> Index;
+        public required int[] Counts;
+        public required float[] Quals;
+        public required float[] Posterior;
+        public required bool[] DistOne;
+
+        public int Count => Kmers.Length;
+
+        /// <summary><c>checking_seq_idx</c>: −1 if the hk-mer is not in the index.</summary>
+        public int Find(UInt128 kmer) => Index.TryGetValue(kmer, out int i) ? i : -1;
+    }
+
+    /// <summary><c>num_files</c> of <c>TKMerDataEstimator</c>: the number of segments of the hk-mer index.</summary>
+    private const int IonIndexSegments = 32;
+
+    private static IonKmerData IonBuildKmerData(List<(string Seq, sbyte[] Qual)> reads)
+    {
+        var seen = new HashSet<UInt128>();
+        foreach (var (seq, qual) in reads)
+        {
+            var gen = new IonHkMerGenerator(seq, qual);
+            while (gen.HasMore)
+            {
+                seen.Add(gen.Kmer);
+                seen.Add(HkMer.ReverseComplement(gen.Kmer));
+                gen.Next();
+            }
+        }
+
+        // KMerIndex::seq_idx: segment multiply_high(XXH3_64, 32), then the rank in the minimal perfect hash of the segment
+        var members = new List<UInt128>[IonIndexSegments];
+        var hashes = new List<(ulong, ulong)>[IonIndexSegments];
+        for (int s = 0; s < IonIndexSegments; s++) { members[s] = new(); hashes[s] = new(); }
+        Span<byte> bytes = stackalloc byte[16];
+        foreach (var kmer in seen)
+        {
+            HkMer.Write(kmer, bytes);
+            int s = (int)Math.BigMul(SpadesKmerIndexOrder.Xxh3_64(bytes), (ulong)IonIndexSegments, out _);
+            members[s].Add(kmer);
+            hashes[s].Add(SpadesKmerIndexOrder.Xxh3_128(bytes));
+        }
+
+        var parts = new UInt128[IonIndexSegments][];
+        Parallel.For(0, IonIndexSegments, s =>
+        {
+            var positions = SpadesKmerIndexOrder.MphfPositions(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(hashes[s]));
+            var keys = members[s].ToArray();
+            Array.Sort(positions, keys);
+            parts[s] = keys;
+        });
+
+        var kmers = parts.SelectMany(p => p).ToArray();
+        var index = new Dictionary<UInt128, int>(kmers.Length);
+        for (int i = 0; i < kmers.Length; i++) index.Add(kmers[i], i);
+        var data = new IonKmerData
+        {
+            Kmers = kmers,
+            Index = index,
+            Counts = new int[kmers.Length],
+            Quals = new float[kmers.Length],
+            Posterior = new float[kmers.Length],
+            DistOne = new bool[kmers.Length],
+        };
+        Array.Fill(data.Posterior, -10000f);
+
+        // KMerDataFiller: in read order, with a tiny positional prior
+        foreach (var (seq, qual) in reads)
+        {
+            var gen = new IonHkMerGenerator(seq, qual);
+            double prior = 1.0;
+            while (gen.HasMore)
+            {
+                UInt128 kmer = gen.Kmer;
+                double p = gen.CorrectProbability;
+                gen.Next();
+                float quality = (float)Math.Log(1 - p * prior);
+                prior *= 0.9999;
+                int i = index[kmer];
+                data.Counts[i]++;
+                data.Quals[i] += quality;
+                int r = index[HkMer.ReverseComplement(kmer)];
+                data.Counts[r]++;
+                data.Quals[r] += quality;
+            }
+        }
+
+        return data;
+    }
+
+    /// <summary><c>TOneErrorClustering</c>: components of the hk-mers that differ by one in one run length (and of their reverse complements); members ascending.</summary>
+    private static List<int[]> IonHammingClusters(IonKmerData data)
+    {
+        var parent = new int[data.Count];
+        for (int i = 0; i < parent.Length; i++) parent[i] = i;
+        int Root(int x)
+        {
+            while (parent[x] != x) { parent[x] = parent[parent[x]]; x = parent[x]; }
+            return x;
+        }
+
+        void Unite(int a, int b)
+        {
+            a = Root(a); b = Root(b);
+            if (a != b) parent[Math.Max(a, b)] = Math.Min(a, b);
+        }
+
+        for (int i = 0; i < data.Count; i++)
+        {
+            if (data.Counts[i] <= 0) continue;
+            UInt128 source = data.Kmers[i];
+            for (int k = 0; k < HkMer.K; k++)
+            {
+                int len = HkMer.Length(source, k);
+                for (int n = Math.Max(len - 1, 1); n <= len + 1; n++)
+                {
+                    if (n == len) continue;
+                    UInt128 fixedKmer = HkMer.WithLength(source, k, n);
+                    int f = data.Find(fixedKmer);
+                    if (f < 0 || data.Counts[f] <= 0) continue;
+                    Unite(i, f);
+                    Unite(data.Index[HkMer.ReverseComplement(source)], data.Index[HkMer.ReverseComplement(fixedKmer)]);
+                }
+            }
+        }
+
+        var size = new int[data.Count];
+        for (int i = 0; i < data.Count; i++) size[Root(i)]++;
+        var slot = new int[data.Count];
+        var clusters = new List<int[]>();
+        for (int i = 0; i < data.Count; i++)
+            if (size[i] > 0) { slot[i] = clusters.Count; clusters.Add(new int[size[i]]); }
+        var fill = new int[clusters.Count];
+        for (int i = 0; i < data.Count; i++)
+        {
+            int c = slot[Root(i)];
+            clusters[c][fill[c]++] = i;
+        }
+
+        return clusters;
+    }
+
+    /// <summary><c>QualityTransform::Apply</c>.</summary>
+    private static double IonQuality(IonKmerData data, int i) => (double)data.Quals[i] / ((double)data.Counts[i] + 60);
+
+    /// <summary><c>GetKmerBinIdx</c>.</summary>
+    private static int IonKmerClass(UInt128 kmer) => HkMer.Size(kmer) > 21 ? 1 + HkMer.MaxRunLength(kmer) : 0;
+
+    private readonly record struct IonNormal(double Mean, double Variance)
+    {
+        public double LogLikelihood(double x) => -0.5 * ((x - Mean) * (x - Mean) / Variance + Math.Log(2 * Math.PI * Variance));
+    }
+
+    private readonly record struct IonMixture(IonNormal Genomic, IonNormal Noise, double GenomicWeight)
+    {
+        public double GenomicLogPosterior(double x)
+        {
+            double first = Genomic.LogLikelihood(x) + Math.Log(GenomicWeight);
+            double second = Noise.LogLikelihood(x) + Math.Log(1.0 - GenomicWeight);
+            double expDiff = Math.Exp(second - first);
+            return double.IsFinite(expDiff) ? -Math.Log(1.0 + Math.Exp(second - first)) : first - second;
+        }
+    }
+
+    private sealed class IonClusterModel
+    {
+        public required List<IonMixture> Mixtures;
+        public required List<double> Borders;
+        public required List<double> MedianQualities;
+        public required int NoiseCount;
+
+        private int Bin(int kmerClass)
+        {
+            int index = 0;
+            while (index < Borders.Count && kmerClass > Borders[index]) index++;
+            return index;
+        }
+
+        public double GenomicLogLikelihood(IonKmerData data, int i)
+        {
+            if (data.Counts[i] <= NoiseCount) return -1e5;
+            return Mixtures[Bin(IonKmerClass(data.Kmers[i]))].GenomicLogPosterior(IonQuality(data, i));
+        }
+
+        public bool IsHighQuality(IonKmerData data, int i) => IonQuality(data, i) <= MedianQualities[Bin(IonKmerClass(data.Kmers[i]))];
+    }
+
+    /// <summary><c>NormalMixtureEstimator::Estimate</c> with 50 iterations; <paramref name="x"/> is sorted ascending.</summary>
+    private static IonMixture IonEstimateMixture(List<double> x)
+    {
+        x.Sort();
+        double threshold = IonTwoClassSplit(x);
+        var prior = new double[x.Count];
+        for (int i = 0; i < x.Count; i++) prior[i] = x[i] <= threshold ? 1 : 0;
+
+        IonMixture mixture = default;
+        for (int iteration = 0; iteration < 50; iteration++)
+        {
+            double sumLeft = 0, sum2Left = 0, weightLeft = 0, sumRight = 0, sum2Right = 0;
+            for (int i = 0; i < x.Count; i++)
+            {
+                double v = x[i], w = prior[i];
+                sum2Left += w * v * v;
+                sumLeft += w * v;
+                weightLeft += w;
+                sum2Right += (1 - w) * v * v;
+                sumRight += (1 - w) * v;
+            }
+
+            static IonNormal FromStats(double sum, double sum2, double weight)
+            {
+                double mu = sum / weight;
+                return new IonNormal(mu, sum2 / weight - mu * mu);
+            }
+
+            mixture = new IonMixture(FromStats(sumLeft, sum2Left, weightLeft), FromStats(sumRight, sum2Right, x.Count - weightLeft), weightLeft / x.Count);
+            for (int i = 0; i < x.Count; i++) prior[i] = Math.Exp(mixture.GenomicLogPosterior(x[i]));
+        }
+
+        return mixture;
+    }
+
+    /// <summary><c>SimpleTwoClassClustering::SimpleThresholdEstimation</c> on sorted samples.</summary>
+    private static double IonTwoClassSplit(List<double> samples)
+    {
+        static double Score(double sum, double weight) => weight > 3 ? -sum * sum * (1 + 2 * Math.Log(weight + 1)) / weight : 0;
+        double total = 0;
+        foreach (double s in samples) total += s;
+        double best = 0, split = 0, sum = 0, weight = 0;
+        foreach (double s in samples)
+        {
+            sum += s;
+            weight++;
+            double score = Score(sum, weight) + Score(total - sum, samples.Count - weight);
+            if (score <= best) { best = score; split = s; }
+        }
+
+        return split;
+    }
+
+    /// <summary><c>ModelEstimator::Estimate</c>: the mixtures per class of the longest run over the best-quality hk-mer of every cluster.</summary>
+    private static IonClusterModel IonEstimateModel(IonKmerData data, List<int[]> clusters, IonHammerOptions o)
+    {
+        var qualities = new List<List<double>>();
+        foreach (var cluster in clusters)
+        {
+            int best = cluster[0];
+            double bestQuality = IonQuality(data, best);
+            foreach (int i in cluster)
+            {
+                double q = IonQuality(data, i);
+                if (q < bestQuality || (q == bestQuality && HkMer.Size(data.Kmers[i]) < HkMer.Size(data.Kmers[best])))
+                {
+                    bestQuality = q;
+                    best = i;
+                }
+            }
+
+            if (data.Counts[best] <= o.NoiseFilterCountThreshold) continue;
+            int kmerClass = IonKmerClass(data.Kmers[best]);
+            while (qualities.Count <= kmerClass) qualities.Add(new());
+            qualities[kmerClass].Add(IonQuality(data, best));
+        }
+
+        var model = new IonClusterModel { Mixtures = new(), Borders = new(), MedianQualities = new(), NoiseCount = o.NoiseFilterCountThreshold };
+        // without an hk-mer above the noise threshold there is nothing to estimate (the reference reads past an empty vector); then no hk-mer can be genomic
+        if (qualities.Count == 0 || qualities[0].Count == 0)
+        {
+            model.Mixtures.Add(new IonMixture(new IonNormal(double.NaN, double.NaN), new IonNormal(double.NaN, double.NaN), double.NaN));
+            model.MedianQualities.Add(double.NaN);
+            return model;
+        }
+
+        ulong total = 0;
+        foreach (var q in qualities) total += (ulong)q.Count;
+
+        void AddModel(List<double> samples, double border)
+        {
+            var mixture = IonEstimateMixture(samples);
+            var good = samples.Where(v => mixture.GenomicLogPosterior(v) > -0.69).ToList();     // samples are sorted
+            double median = good.Count > 0 ? good[(int)(good.Count * o.DistOneSubclusterAlpha)] : double.NaN;
+            model.Mixtures.Add(mixture);
+            model.MedianQualities.Add(median);
+            model.Borders.Add(border);
+        }
+
+        total -= (ulong)qualities[0].Count;
+        AddModel(qualities[0], 0);
+
+        const ulong minSampleSize = 10000;
+        int limit = Math.Min(qualities.Count, 7);
+        for (int maxRun = 2; maxRun < limit; maxRun++)
+        {
+            if (total < minSampleSize) break;
+            int bin = maxRun + 1;
+            var samples = bin < qualities.Count ? new List<double>(qualities[bin]) : new List<double>();
+            unchecked { total -= (ulong)samples.Count; }
+            if ((ulong)samples.Count < minSampleSize)
+            {
+                if (bin + 1 < qualities.Count) qualities[bin + 1].AddRange(samples);
+                continue;
+            }
+
+            AddModel(samples, bin);
+        }
+
+        model.Borders.RemoveAt(model.Borders.Count - 1);
+        return model;
+    }
+
+    /// <summary><c>NormalClusterModel::equal_likelihoods_</c>: ln P(run length read correctly).</summary>
+    private static readonly double[] IonEqualRunLogLikelihood = [-0.001, -0.001, -0.019, -0.05, -0.07, -0.15, -0.2, -0.25];
+
+    /// <summary><c>GenerateLikelihood(kmer, kmer)</c>.</summary>
+    private static double IonSelfLogLikelihood(UInt128 kmer)
+    {
+        double sum = 0;
+        for (int i = 0; i < HkMer.K; i++)
+            sum += IonEqualRunLogLikelihood[Math.Clamp(HkMer.Length(kmer, i) - 1, 0, IonEqualRunLogLikelihood.Length - 1)];
+        return sum;
+    }
+
+    /// <summary><c>TGenomicHKMersEstimator::ProceedCluster</c> (<c>center_type count_max</c>, the default).</summary>
+    private static void IonProcessCluster(IonKmerData data, int[] cluster, IonClusterModel model, IonHammerOptions o)
+    {
+        LibstdcxxSort.Sort(cluster.AsSpan(), (a, b) => data.Counts[a] != data.Counts[b]
+            ? data.Counts[a] > data.Counts[b]
+            : HkMer.Size(data.Kmers[a]) < HkMer.Size(data.Kmers[b]));
+
+        var candidates = new List<int>();
+        var qualities = new List<double>();
+        for (int i = 0; i < cluster.Length; i++)
+        {
+            int idx = cluster[i];
+            if (data.Counts[idx] < o.SubclusterMinCount && i > 0) break;
+            double posterior = model.GenomicLogLikelihood(data, idx);
+            if (!double.IsFinite(posterior)) continue;
+            if (posterior > o.SubclusterThreshold || i == 0)
+            {
+                candidates.Add(idx);
+                qualities.Add(IonQuality(data, idx));
+            }
+        }
+
+        var bestNeighbour = qualities.ToArray();
+        var countThreshold = new double[candidates.Count];
+        var errorRates = new double[candidates.Count];
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            UInt128 candidate = data.Kmers[candidates[i]];
+            errorRates[i] = Math.Exp(IonSelfLogLikelihood(candidate));
+            for (int j = 0; j < i; j++)
+            {
+                int parent = candidates[j];
+                double distance = HkMer.Distance(data.Kmers[parent], candidate).Levenshtein;
+                if (o.SubclusterFilterByCount)
+                    countThreshold[i] += Math.Pow(o.SubclusterCountMultiplier, distance) * data.Counts[parent] / errorRates[j];
+                if (distance <= 1)
+                    bestNeighbour[i] = Math.Min(bestNeighbour[i], qualities[j]);
+            }
+
+            // FindDistOneFullDels: a run of length 1 removed before run k (the runs after k all take the value of run k, as the reference writes them)
+            for (int k = 1; k < HkMer.K; k++)
+            {
+                UInt128 fixedKmer = candidate;
+                for (int j = k + 1; j < HkMer.K; j++) fixedKmer = HkMer.WithRun(fixedKmer, j, HkMer.Run(fixedKmer, j - 1));
+                int previous = HkMer.Nucl(candidate, k - 1), next = HkMer.Nucl(candidate, k);
+                for (int n = 0; n < 4; n++)
+                {
+                    if (n == previous || n == next) continue;
+                    int parent = data.Find(HkMer.WithRun(fixedKmer, k, (n << 6) | 1));
+                    if (parent < 0) continue;
+                    bestNeighbour[i] = Math.Min(bestNeighbour[i], IonQuality(data, parent));
+                    if (o.SubclusterFilterByCount)
+                        countThreshold[i] += o.SubclusterCountMultiplier * data.Counts[parent] / 10 / Math.Exp(IonSelfLogLikelihood(data.Kmers[parent]));
+                }
+            }
+        }
+
+        var centres = new List<int>();
+        for (int i = 0; i < candidates.Count; i++)
+        {
+            int idx = candidates[i];
+            // count <= gamma_q_inva(threshold + 1, 0.99) − 1, the shape a with Q(a, threshold + 1) = 0.99 (Q grows with a)
+            if (o.SubclusterFilterByCount && IonCountBelowThreshold(data.Counts[idx], countThreshold[i] + 1))
+                continue;
+            if (i != 0 && bestNeighbour[i] * o.SubclusterQualityMultiplier < qualities[i] && !model.IsHighQuality(data, idx))
+                continue;
+            centres.Add(idx);
+        }
+
+        for (int k = 0; k < centres.Count; k++)
+        {
+            int idx = centres[k];
+            bool distOne = false;
+            foreach (int other in centres)
+                if (HkMer.Distance(data.Kmers[idx], data.Kmers[other]).Hamming == 1) distOne = true;
+            double quality = model.GenomicLogLikelihood(data, idx);
+            quality = double.IsFinite(quality) ? quality : -1000;
+            quality = Math.Max(quality, -1000.0);
+            data.Posterior[idx] = (float)Math.Max(quality, data.Posterior[idx]);
+            data.DistOne[idx] |= distOne;
+        }
+    }
+
+    /// <summary><c>count &lt;= boost::math::gamma_q_inva(x, 0.99) − 1</c>: Q(a, x) increases with a, so this is Q(count + 1, x) &lt;= 0.99.</summary>
+    private static bool IonCountBelowThreshold(int count, double x)
+    {
+        if (!double.IsFinite(x)) return true;
+        return StatisticsHelper.RegularizedGammaQ(count + 1.0, x) <= 0.99;
+    }
+
+    #endregion
+
+    #endregion
+}
