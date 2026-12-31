@@ -488,6 +488,10 @@
 | predict_plddt_fasta | Analysis | DisorderPredictor.PredictPlddtFasta | Analysis/DisorderPredictor.Metapredict.Batch.cs#L198 | 0/0 | – | – | Build-Ready |
 | predict_dynamine | Analysis | DisorderPredictor.PredictDynaMine | Analysis/DisorderPredictor.DynaMine.cs#L108 | 0/0 | – | – | Build-Ready |
 | predict_ronn | Analysis | DisorderPredictor.PredictRonn | Analysis/DisorderPredictor.Ronn.cs#L119 | 0/0 | – | – | Build-Ready |
+| predict_efoldmine | Analysis | DisorderPredictor.PredictEFoldMine | Analysis/DisorderPredictor.DisoMine.cs#L103 | 0/0 | – | – | Build-Ready |
+| predict_psipred_single | Analysis | DisorderPredictor.PredictPsipred | Analysis/DisorderPredictor.Psipred.cs#L198 | 0/0 | – | – | Build-Ready |
+| predict_disomine | Analysis | DisorderPredictor.PredictDisoMine | Analysis/DisorderPredictor.DisoMine.cs#L262 | 0/0 | – | – | Build-Ready |
+| predict_disopred3 | Analysis | DisorderPredictor.PredictDisopred3 | Analysis/DisorderPredictor.Disopred3Programs.cs#L236 | 0/0 | – | – | Build-Ready |
 | predict_globplot | Analysis | DisorderPredictor.PredictGlobPlot | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L154 | 0/0 | – | – | Build-Ready |
 | predict_iupred1 | Analysis | DisorderPredictor.PredictIupred1 | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L315 | 0/0 | – | – | Build-Ready |
 | predict_disembl | Analysis | DisorderPredictor.PredictDisEmbl | Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L470 | 0/0 | – | – | Build-Ready |

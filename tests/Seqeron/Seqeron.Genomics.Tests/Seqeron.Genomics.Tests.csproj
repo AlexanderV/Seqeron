@@ -59,6 +59,10 @@
     <EmbeddedResource Include="TestData\Disorder\isunstruct_oracle.tsv" />
     <EmbeddedResource Include="TestData\Disorder\dynamine_oracle.tsv" />
     <EmbeddedResource Include="TestData\Disorder\ronn_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\psipred_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\disomine_oracle.tsv" />
+    <!-- DISORDER-PRED-001 DISOPRED3 (B15 R6-A7): synthetic data directory, profiles and the outputs of the authors' programs (tools/review/oracles/B15/disopred3); extracted to a temp directory by the tests. -->
+    <EmbeddedResource Include="TestData\Disorder\Disopred3\**\*" LogicalName="Disopred3/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="TestData\Disorder\espritz\synA.model" />
     <EmbeddedResource Include="TestData\Disorder\espritz\synB.model" />
     <EmbeddedResource Include="TestData\Disorder\espritz\atchley.txt" />

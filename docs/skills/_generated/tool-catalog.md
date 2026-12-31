@@ -121,7 +121,7 @@
 | `trim_read_pairs` | `SequenceAssembler.RunCutadaptPipeline` | [doc](../../mcp/tools/alignment/trim_read_pairs.md) |
 | `velveth_no_hash` | `VelvetReadFiles.Read` | [doc](../../mcp/tools/alignment/velveth_no_hash.md) |
 
-## Analysis (181 tools)
+## Analysis (185 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -242,11 +242,14 @@
 | `predict_coiled_coils` | `ProteinMotifFinder.PredictCoiledCoils` | [doc](../../mcp/tools/analysis/predict_coiled_coils.md) |
 | `predict_compositional_bias_flps` | `DisorderPredictor.DetectCompositionalBiasFasta` | [doc](../../mcp/tools/analysis/predict_compositional_bias_flps.md) |
 | `predict_disembl` | `DisorderPredictor.PredictDisEmbl` | [doc](../../mcp/tools/analysis/predict_disembl.md) |
+| `predict_disomine` | `DisorderPredictor.PredictDisoMine` | [doc](../../mcp/tools/analysis/predict_disomine.md) |
+| `predict_disopred3` | `DisorderPredictor.PredictDisopred3` | [doc](../../mcp/tools/analysis/predict_disopred3.md) |
 | `predict_disorder` | `DisorderPredictor.PredictDisorder` | [doc](../../mcp/tools/analysis/predict_disorder.md) |
 | `predict_disorder_domains` | `DisorderPredictor.PredictDisorderDomains` | [doc](../../mcp/tools/analysis/predict_disorder_domains.md) |
 | `predict_disorder_metapredict` | `DisorderPredictor.PredictMetapredict` | [doc](../../mcp/tools/analysis/predict_disorder_metapredict.md) |
 | `predict_disorder_metapredict_fasta` | `DisorderPredictor.PredictMetapredictFasta` | [doc](../../mcp/tools/analysis/predict_disorder_metapredict_fasta.md) |
 | `predict_dynamine` | `DisorderPredictor.PredictDynaMine` | [doc](../../mcp/tools/analysis/predict_dynamine.md) |
+| `predict_efoldmine` | `DisorderPredictor.PredictEFoldMine` | [doc](../../mcp/tools/analysis/predict_efoldmine.md) |
 | `predict_espritz` | `DisorderPredictor.PredictEspritz` | [doc](../../mcp/tools/analysis/predict_espritz.md) |
 | `predict_foldindex` | `DisorderPredictor.PredictFoldIndex` | [doc](../../mcp/tools/analysis/predict_foldindex.md) |
 | `predict_globplot` | `DisorderPredictor.PredictGlobPlot` | [doc](../../mcp/tools/analysis/predict_globplot.md) |
@@ -266,6 +269,7 @@
 | `predict_morfs_anchor2` | `DisorderPredictor.PredictMoRFsAnchor2` | [doc](../../mcp/tools/analysis/predict_morfs_anchor2.md) |
 | `predict_plddt` | `DisorderPredictor.PredictPlddt` | [doc](../../mcp/tools/analysis/predict_plddt.md) |
 | `predict_plddt_fasta` | `DisorderPredictor.PredictPlddtFasta` | [doc](../../mcp/tools/analysis/predict_plddt_fasta.md) |
+| `predict_psipred_single` | `DisorderPredictor.PredictPsipred` | [doc](../../mcp/tools/analysis/predict_psipred_single.md) |
 | `predict_replication_origin` | `GcSkewCalculator.PredictReplicationOrigin` | [doc](../../mcp/tools/analysis/predict_replication_origin.md) |
 | `predict_rna_structure` | `RnaSecondaryStructure.PredictStructure` | [doc](../../mcp/tools/analysis/predict_rna_structure.md) |
 | `predict_ronn` | `DisorderPredictor.PredictRonn` | [doc](../../mcp/tools/analysis/predict_ronn.md) |

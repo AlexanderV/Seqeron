@@ -1,6 +1,7 @@
 using System.Globalization;
 using System.Text;
 using Seqeron.Genomics.Tests.Helpers;
+using Seqeron.Genomics.Tests.Unit.Analysis;
 
 namespace Seqeron.Mcp.Analysis.Tests;
 
@@ -26,6 +27,8 @@ internal sealed class SyntheticDisorderTables : IDisposable
         WriteIupred1();
         WriteDisEmbl();
         WriteEspritz();
+        PsipredSyntheticWeights.Write(Psipred);
+        WriteDisopred3();
     }
 
     public string Iupred2a => Path.Combine(_root, "iupred2a");
@@ -40,6 +43,14 @@ internal sealed class SyntheticDisorderTables : IDisposable
     /// <summary>ESpritz directory layout (model_definition/ensembleD|N|X, models, atchley) built from the synthetic BRNN 3.01 networks of the test data.</summary>
     public string Espritz => Path.Combine(_root, "espritz");
 
+    /// <summary>Synthetic PSIPRED networks (weights.dat, .dat2, .dat3, weights_p2.dat) of the real topology.</summary>
+    public string Psipred => Path.Combine(_root, "psipred");
+
+    /// <summary>Synthetic DISOPRED 3.1 data/ directory (the committed test data of DISORDER-PRED-001) and its dso_lib library.</summary>
+    public string Disopred3Data => Path.Combine(_root, "disopred3", "data");
+
+    public string Disopred3Library => Path.Combine(_root, "disopred3", "data", "dso_lib");
+
     public string DisEmbl => Path.Combine(_root, "disembl");
 
     public void Dispose() => Directory.Delete(_root, recursive: true);
@@ -52,6 +63,17 @@ internal sealed class SyntheticDisorderTables : IDisposable
         File.WriteAllBytes(Path.Combine(Metapredict, "epoch099_val_loss1107.08.ckpt"), Mc2SyntheticFiles.ResourceBytes("metapredict_synth_v3.ckpt"));
         File.WriteAllBytes(Path.Combine(Metapredict, "alpha_fold_networkV7_hs100_nL2_200e_all_prot.pt"), Mc2SyntheticFiles.ResourceBytes("metapredict_synth_plddt_v1.pt"));
         File.WriteAllBytes(Path.Combine(Metapredict, "epoch019_val_loss1477.45.ckpt"), Mc2SyntheticFiles.ResourceBytes("metapredict_synth_plddt_v2.ckpt"));
+    }
+
+    private void WriteDisopred3()
+    {
+        string src = Path.Combine(AppContext.BaseDirectory, "TestData", "Disorder", "Disopred3", "data");
+        foreach (string file in Directory.EnumerateFiles(src, "*", SearchOption.AllDirectories))
+        {
+            string target = Path.Combine(Disopred3Data, Path.GetRelativePath(src, file));
+            Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+            File.Copy(file, target);
+        }
     }
 
     private void WriteEspritz()

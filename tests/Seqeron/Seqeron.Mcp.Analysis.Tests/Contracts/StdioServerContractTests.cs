@@ -21,7 +21,7 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
         "predict_iupred2_glob", "predict_iupred2_long", "predict_iupred2_short", "predict_iupred3",
         "predict_iupred3_glob", "predict_iupred3_redox", "predict_low_complexity_seg", "predict_mobidb_lite_consensus",
         "predict_morfchibi", "predict_morfs", "predict_morfs_anchor2", "predict_disorder_metapredict", "predict_espritz",
-        "predict_disorder_domains", "predict_plddt", "predict_foldindex", "predict_compositional_bias_flps", "predict_isunstruct", "predict_dynamine", "predict_ronn", "predict_metapredict_all", "percent_disorder",
+        "predict_disorder_domains", "predict_plddt", "predict_foldindex", "predict_compositional_bias_flps", "predict_isunstruct", "predict_dynamine", "predict_ronn", "predict_efoldmine", "predict_psipred_single", "predict_disomine", "predict_disopred3", "predict_metapredict_all", "percent_disorder",
         "predict_disorder_metapredict_fasta", "predict_plddt_fasta",
     };
 
@@ -57,6 +57,13 @@ public sealed class StdioServerContractTests : StdioServerContractTestsBase
             result["parametersDirectory"] = directory;
         if (tool == "predict_espritz")
             result["espritzDirectory"] = _tables.Espritz;
+        if (tool is "predict_psipred_single" or "predict_disomine")
+            result["psipredDirectory"] = _tables.Psipred;
+        if (tool == "predict_disopred3")
+        {
+            result["dataDirectory"] = _tables.Disopred3Data;
+            result["libraryDirectory"] = _tables.Disopred3Library;
+        }
         if (tool is "predict_disorder_metapredict" or "predict_plddt" or "predict_metapredict_all" or "percent_disorder" or "predict_disorder_metapredict_fasta" or "predict_plddt_fasta" || (tool == "predict_disorder_domains" && arguments.ContainsKey("networkPath")))
             result["networkPath"] = _tables.Metapredict;
         return result;
