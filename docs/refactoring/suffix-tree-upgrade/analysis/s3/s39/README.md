@@ -10,6 +10,8 @@ Work package S3.9 of the S3 stage: the clustering of anchors (maximal exact matc
 | `mutants_s39.py`, `run_s39_mutants.py`, `equivalent_s39.tsv`, `results/audit/` | the hand-made mutants of the new code, the runner, the arguments for the equivalent ones and the verdict of each mutant (row R14) |
 | `results/audit_summary.tsv`, `results/audit/*.json`, `results/audit/pass1/` | the verdict of each of the 158 mutants (the tests that killed it); `pass1` holds the first-pass records of the 31 mutants that were run again after tests were added (the allocation tests were made robust against the noise of the thread counter under load, and tests were added for the survivors) |
 | `results/measurements_summary.txt` | the lines of the timing (R7) and memory (R12) runs, one per process |
+| `results/package_end/` | the package-end list on the final head (row R16): `summary_stages.txt`, `chain_times.txt`, `large_units.tsv`, `large_classes.txt`, `harness_reports.txt`, `skips_*.txt`, `chaining_durations.txt`, and `a1_investigation.txt` (the five red cases of the S2 fixture and the variants that were run to find the cause) |
+| `results/release_build.txt`, `results/genomics_r22.txt`, `results/scope_s39.txt` | rows R15, R22 and R17 |
 | `scope_s39.sh`, `privacy_scan.sh` | the scope and the privacy scan of the package's commits (rows R17 and R18) |
 | `results/` | `red_head.txt` (the red suite: the build of the test project against the head without the code), the measurements, the policy stages |
 

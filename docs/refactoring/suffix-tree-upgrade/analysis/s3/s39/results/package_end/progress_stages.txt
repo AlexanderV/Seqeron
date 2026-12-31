@@ -1,0 +1,29 @@
+16:20:52 chain start head cce88090 stages python workflow build default persistent emproto exhaustive fuzz harness harness2
+16:20:52 S python
+16:20:54 python rc=0
+16:20:54 S workflow
+16:20:54 workflow rc=0
+16:20:54 S build
+16:20:56 build rc=0
+16:20:56 S default
+17:12:11 default rc=1
+17:12:11 skips default rc=0
+17:12:11 S persistent
+17:12:36 persistent rc=0
+17:12:36 S emproto
+17:26:32 emproto rc=0
+17:26:32 S exhaustive
+19:02:58 exhaustive rc=0
+19:02:58 S fuzz
+19:20:23 fuzz rc=0
+19:20:23 S harness
+19:33:09 harness seed 20261230 rc=0
+19:33:09 S harness2
+19:47:34 harness seed 20261231 rc=0
+19:47:34 ALLDONE
+23:52:22 chain start head cce88090 stages checked
+23:52:22 S checked
+23:54:20 build checked rc=0
+00:43:34 checked rc=1
+00:43:34 skips checked rc=0
+00:43:34 ALLDONE
