@@ -579,7 +579,7 @@
 | merge_sequences | Alignment | SequenceAssembler.MergeSequences | Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L147 | 0/0 | – | – | Build-Ready |
 | resolve_repeats_with_long_reads | Alignment | SequenceAssembler.ResolveRepeatsWithLongReads | Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L37 | 0/0 | – | – | Build-Ready |
 | resolve_repeats_with_read_pairs | Alignment | SequenceAssembler.ResolveRepeatsWithReadPairs | Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L102 | 0/0 | – | – | Build-Ready |
-| abyss_pe | Alignment | SequenceAssembler.AbyssPeWithLibraries | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L371 | 0/0 | – | – | Build-Ready |
+| abyss_pe | Alignment | SequenceAssembler.AbyssPeWithLibraries | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L379 | 0/0 | – | – | Build-Ready |
 | abyss_adj_list | Alignment | SequenceAssembler.AbyssAdjList | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssAdjList.cs#L29 | 0/0 | – | – | Build-Ready |
 | abyss_convert_graph | Alignment | SequenceAssembler.ConvertAbyssGraph | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssGraphIO.cs#L42 | 0/0 | – | – | Build-Ready |
 | abyss_merge_contigs | Alignment | SequenceAssembler.AbyssMergeContigs | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergeContigs.cs#L38 | 0/0 | – | – | Build-Ready |
@@ -608,6 +608,9 @@
 | sga_correct | Alignment | SequenceAssembler.SgaCorrect | Seqeron.Genomics.Alignment/SequenceAssembler.SgaCorrect.cs#L105 | 0/0 | – | – | Build-Ready |
 | sga_scaffold | Alignment | SequenceAssembler.SgaScaffold | Seqeron.Genomics.Alignment/SequenceAssembler.SgaScaffold.cs#L172 | 0/0 | – | – | Build-Ready |
 | sga_scaffold2fasta | Alignment | SequenceAssembler.SgaScaffoldToFasta | Seqeron.Genomics.Alignment/SequenceAssembler.SgaScaffold2Fasta.cs#L72 | 0/0 | – | – | Build-Ready |
+| sga_gapfill | Alignment | SequenceAssembler.SgaGapFill | Seqeron.Genomics.Alignment/SequenceAssembler.SgaGapFill.cs#L85 | 0/0 | – | – | Build-Ready |
+| sga_astat | Alignment | SequenceAssembler.SgaAStat | Seqeron.Genomics.Alignment/SequenceAssembler.SgaBamTools.cs#L80 | 0/0 | – | – | Build-Ready |
+| sga_bam2de | Alignment | SequenceAssembler.SgaBamToDe | Seqeron.Genomics.Alignment/SequenceAssembler.SgaBamTools.cs#L211 | 0/0 | – | – | Build-Ready |
 | sga_preqc | Alignment | SequenceAssembler.SgaPreqc | Seqeron.Genomics.Alignment/SequenceAssembler.SgaPreqc.cs#L38 | 0/0 | – | – | Build-Ready |
 | assemble_spades_rna | Alignment | SequenceAssembler.AssembleDeBruijnSpadesRna | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L195 | 0/0 | – | – | Build-Ready |
 | correct_spades_contigs | Alignment | SequenceAssembler.CorrectSpadesContigMismatches | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCorrector.cs#L25 | 0/0 | – | – | Build-Ready |

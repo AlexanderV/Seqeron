@@ -122,6 +122,6 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "process_sga_string_graph",
         "process_sga_asqg",
         "assemble_sga_asqg",
-        "sga_filter_reads", "sga_rmdup", "sga_fm_merge", "sga_correct", "sga_scaffold", "sga_scaffold2fasta", "sga_preqc",
+        "sga_filter_reads", "sga_rmdup", "sga_fm_merge", "sga_correct", "sga_scaffold", "sga_scaffold2fasta", "sga_preqc", "sga_gapfill", "sga_astat", "sga_bam2de",
     };
 }

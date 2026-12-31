@@ -1,0 +1,63 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sga_bam2de",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.SgaBamToDe",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SgaBamTools.cs#L211",
+  "description": "sga-bam2de.pl of SGA 0.10.15: distance estimates between contigs for sga_scaffold from read pairs aligned to the contigs (SAM, e.g. bwa_aln with reads2, maxGapOpens 0 and noSmithWaterman, as sga-align does). It runs abyss-fixmate, drops fragment sizes seen fewer than 3 times and runs DistanceEst. Returns the .de and .hist texts. Alignments shorter than minAlign (100) are ignored: lower it for short reads.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "samLines": {
+        "description": "SAM lines: @SQ header lines and alignment records.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "minPairs": {
+        "description": "-n: minimum pairs linking two contigs (default 5).",
+        "type": "integer",
+        "default": 5
+      },
+      "minContigLength": {
+        "description": "-m: minimum contig length (default 200).",
+        "type": "integer",
+        "default": 200
+      },
+      "minDistance": {
+        "description": "--mind: smallest distance tested (default -99).",
+        "type": "integer",
+        "default": -99
+      },
+      "minAlign": {
+        "description": "--mina: minimum alignment length (default 100).",
+        "type": "integer",
+        "default": 100
+      },
+      "kmer": {
+        "description": "-k passed to DistanceEst (default 99).",
+        "type": "integer",
+        "default": 99
+      }
+    },
+    "required": [
+      "samLines"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "de": {
+        "type": "string",
+        "description": "prefix.de (input of sga_scaffold)."
+      },
+      "histogram": {
+        "type": "string",
+        "description": "prefix.hist: fragment sizes seen at least 3 times."
+      }
+    }
+  }
+}
