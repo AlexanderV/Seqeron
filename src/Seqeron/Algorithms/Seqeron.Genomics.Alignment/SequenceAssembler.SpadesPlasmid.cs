@@ -109,7 +109,7 @@ public static partial class SequenceAssembler
         (string Start, string End) Ends(SpadesGraphEdge e)
         {
             int k = e.Sequence.Length - e.Length;
-            return (e.Sequence[..k], e.Sequence[^k..]);
+            return (e.StartVertex ?? e.Sequence[..k], e.EndVertex ?? e.Sequence[^k..]);
         }
 
         foreach (var e in edges)

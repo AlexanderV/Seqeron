@@ -168,3 +168,11 @@ Real-binary evidence outside the stored corpora (not re-runnable offline): 520 g
 ## B10 p12: repeat-rich reads with `-e` (F4370)
 
 `SequenceAssembler_SgaRepeatSeeds_Tests`: the five-read reproducer (values of real `sga rmdup -e 0.1`), 12 `rmdup -e` sets and 12 `overlap -m -e` sets (`sga_repeat_seeds_real_oracle.jsonl.gz`, real sga 0.10.15; every row differed before the fix). Invariant: output equals the program byte for byte (VT and ED records for the ASQG).
+
+## B10 p25: `sga gapfill`
+
+`SequenceAssembler_SgaGapFill_Tests` (Genomics): `SgaGapFill_EqualsRealSga` (61 frozen real sga 0.10.15 rows, `sga_gapfill_real_oracle.jsonl.gz`: output file, the seven printed counters and the `std::out_of_range` abort; every counter and the abort occur), `SgaGapFill_ClosesAGapWithTheSequenceOfTheReads`, `SgaGapFill_KeepsAGapThatHasNoLeftAnchor_AndReadsFastq`, `SgaGapFill_StopsAtARecordWithoutSequence_AndDropsAnUnterminatedLine`, `SgaGapFill_RejectsBadInput`. MCP: `SgaGapFillToolTests` (value, counters, argument errors).
+
+`SequenceAssembler_SgaBamTools_Tests` (Genomics): `SgaAStat_EqualsRealScript` and `SgaBamToDe_EqualsRealScript` (53 frozen rows of the real scripts, `sga_bamtools_real_oracle.jsonl.gz`: standard output of `sga-astat`; `.de` and `.hist` of `sga-bam2de`), `SgaAStat_ValuesOfOneContig`, `SgaBamTools_RejectBadInput`. MCP: `SgaBamToolsToolTests` (values; bam2de output fed to `sga_scaffold`).
+
+`SequenceAssembler_SgaFilterBam_Tests` (Genomics): `SgaFilterBam_EqualsRealSga` (65 frozen rows of real sga 0.10.15, `sga_filterbam_real_oracle.jsonl.gz`: decompressed output BAM, counter lines, aborts), `SgaFilterBam_AppliesTheFiltersOfTheProgram`, `SgaFilterBam_WithAGraph_KeepsOnlyShortPairs`, `SgaFilterBam_RewritesTheHeaderAsBamTools`, `SgaFilterBam_RejectsWhatTheProgramRejects`, `ReadRaw_WriteRaw_KeepsTheRecordBlocks`. MCP: `SgaFilterBamToolTests`.

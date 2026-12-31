@@ -269,18 +269,7 @@ public static partial class SequenceAssembler
             return (histogram, [], names, 1);
         }
 
-        var index = names.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.Ordinal);
-        var alignments = new List<AbyssAlignedRead>();
-        foreach (string line in output)
-        {
-            if (line.StartsWith('@')) continue;
-            var f = line.Split('\t');
-            if (f[2] == "*") continue;
-            int contig = index[f[2]];
-            int mate = f[6] switch { "=" => contig, "*" => -1, var m => index[m] };
-            alignments.Add(new AbyssAlignedRead(contig, int.Parse(f[3], CultureInfo.InvariantCulture) - 1, int.Parse(f[1], CultureInfo.InvariantCulture),
-                int.Parse(f[4], CultureInfo.InvariantCulture), f[5], mate, int.Parse(f[8], CultureInfo.InvariantCulture)));
-        }
+        var alignments = ParseAbyssFixedAlignments(output, names);
 
         if (output.All(l => l.StartsWith('@'))) throw new InvalidOperationException("DistanceEst: Assertion `in' failed (no alignments).");
         // the alignments reach DistanceEst sorted by contig name (sort -snk3); it requires the order of the header
@@ -295,6 +284,25 @@ public static partial class SequenceAssembler
         var records = EstimateAbyssDistances(targets.Select(t => t.Size).ToList(), ParseAbyssHistogram(histogram), alignments, distance with { Db = counters });
         if (counters != null) database.Insert("DistanceEst", counters);
         return (histogram, records, names, names.Count);
+    }
+
+    /// <summary>The mapped records of an <c>abyss-fixmate</c> output as <c>DistanceEst</c> reads them; <paramref name="names"/> in <c>@SQ</c> order.</summary>
+    private static List<AbyssAlignedRead> ParseAbyssFixedAlignments(IEnumerable<string> output, IReadOnlyList<string> names)
+    {
+        var index = names.Select((n, i) => (n, i)).ToDictionary(x => x.n, x => x.i, StringComparer.Ordinal);
+        var alignments = new List<AbyssAlignedRead>();
+        foreach (string line in output)
+        {
+            if (line.StartsWith('@')) continue;
+            var f = line.Split('\t');
+            if (f[2] == "*") continue;
+            int contig = index[f[2]];
+            int mate = f[6] switch { "=" => contig, "*" => -1, var m => index[m] };
+            alignments.Add(new AbyssAlignedRead(contig, int.Parse(f[3], CultureInfo.InvariantCulture) - 1, int.Parse(f[1], CultureInfo.InvariantCulture),
+                int.Parse(f[4], CultureInfo.InvariantCulture), f[5], mate, int.Parse(f[8], CultureInfo.InvariantCulture)));
+        }
+
+        return alignments;
     }
 
     /// <summary><c>abyss-bwamem -l L</c>: <c>abyss-tofastq</c> (the files one after the other) piped to <c>bwa mem -k L</c>, then the wrapper's <c>awk</c>: of

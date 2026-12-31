@@ -203,7 +203,7 @@ public static partial class SequenceAssembler
             {
                 EdgeIds.Add(e.Id);
                 _edge[e.Id] = e;
-                string s = e.Sequence[..K], t = e.Sequence[^K..];
+                string s = e.StartVertex ?? e.Sequence[..K], t = e.EndVertex ?? e.Sequence[^K..];
                 _start[e.Id] = s;
                 _end[e.Id] = t;
                 if (!_out.TryGetValue(s, out var o)) _out[s] = o = new List<int>();

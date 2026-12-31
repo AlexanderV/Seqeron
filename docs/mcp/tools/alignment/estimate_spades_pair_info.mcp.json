@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpadesPairInfo",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L185",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L196",
   "description": "The PairInfoCount stage of SPAdes (late_pair_info_count) on the final graph of assemble_de_bruijn_spades: per paired-end library both mates are mapped on the edges (BasicSequenceMapper), the insert size is estimated from the pairs lying on one edge >= max(min_edge_length_for_is_count, N50 of the edges) (mean/deviation, median/MAD, 80 % interval, histogram = final.lib_data) and the raw paired index (read distance = mean insert size - |read2| + end2 - start1 + mapped1.start - mapped2.end, filtered by raw_filter_threshold, stored with the conjugate points) is returned. Verified against the insert size block of real spades 3.15.5. As SPAdes (kmer_coverage_model.cpp CHECK_FATAL_ERROR), the call fails with 'Invalid kmer coverage histogram' when in a k iteration no (k+1)-mer occurs more than 10 times (default, isolate, plasmid and careful runs, with any coverageCutoff; not mode sc / meta / rna), unless both coverageBound and meanCoverage replace the model and no coverage cut-off is used.",
   "inputSchema": {
     "type": "object",
@@ -159,6 +159,11 @@
           ]
         },
         "description": "Contig and long-read libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger (contigs = the sequences, also for long reads). Contigs are split at runs of 10 N (other non-ACGT characters become A). Trusted contigs join the graph of every k and are mapped on the final graph. The other kinds are aligned by the SPAdes GAligner (BWA-mem seeds, chains, graph gap filling) before the paired-read mapping; gaps of the graph are closed with the first contig sequence (untrusted) or a partial-order-alignment consensus of at least two reads (long reads), and their alignment paths drive a long-read extender and a long-read scaffolding extender. With mode sc (scaffolding_mode old) no long-read scaffolding runs. spades.py needs at least one unpaired, paired-end or high-quality mate-pair read library besides them. In mode rna the type fl-rna (--fl-rna) is accepted as well, sanger is refused, and every sequence library drives the RNA long-read extender."
+      },
+      "readCovThreshold": {
+        "type": "integer",
+        "description": "spades.py --read-cov-threshold (default 0 = off): the graph of every k is built only from the reads whose median (k+1)-mer multiplicity (counting quotient filter over reads and reverse complements) is at least this; each mate is judged on its own.",
+        "default": 0
       }
     },
     "required": [

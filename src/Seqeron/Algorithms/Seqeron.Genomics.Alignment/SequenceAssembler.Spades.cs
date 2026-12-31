@@ -117,6 +117,13 @@ public sealed record SpadesSimplificationOptions
     /// (<see cref="DriverIterationSettings"/> = false: <see cref="SpadesGapCloserOptions.Enabled"/> decides for every k). The <c>EarlyTipClipperProcessor</c> works on the (k+1)-mer extension index before the graph is condensed.</summary>
     public bool EarlyTipClipper { get; init; } = true;
 
+    /// <summary>
+    /// <c>spades.py --read-cov-threshold</c> (<c>construction.read_cov_threshold</c>, default 0 = off): the graph of every k and its coverage are built from the reads whose median (k+1)-mer
+    /// multiplicity is at least this value (stage <c>cqf_filter</c>: multiplicities from the counting quotient filter over the reads of the graph-constructable libraries and their reverse
+    /// complements; each mate is judged on its own). Contigs (trusted, previous k) are not filtered; the later stages use all reads. Has no effect with an input assembly graph (nothing is constructed).
+    /// </summary>
+    public int ReadCoverageThreshold { get; init; }
+
     /// <summary><c>con.early_tip_clipper.length_bound</c>; <c>null</c> = read length − k (<c>EarlyTipClipper::run</c>).</summary>
     public int? EarlyTipLengthBound { get; init; }
 
@@ -282,13 +289,16 @@ public static partial class SequenceAssembler
     /// <exception cref="ArgumentNullException"><paramref name="kSizes"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No k, an even or &lt; 3 k, k sizes not strictly increasing, a negative bound or length.</exception>
     /// <exception cref="InvalidOperationException">The k-mer coverage model cannot be fitted where SPAdes aborts ("Invalid kmer coverage histogram": no (k+1)-mer occurs more than 10 times in a k iteration; not in <c>--sc</c>, <c>--meta</c>, <c>--rna</c>), or a <c>VERIFY</c> of the reference fails.</exception>
+    /// <remarks><c>assemblyGraph</c> is <c>--assembly-graph</c> (the text of a GFA file), taken by <see cref="SpadesAssemblyMode.MetaPlasmid"/> and <see cref="SpadesAssemblyMode.MetaViral"/> only
+    /// (see <see cref="AssembleDeBruijnSpadesMetaPlasmid"/>; with <c>kSizes</c> null the k of the graph is used).</remarks>
     public static AssemblyResult AssembleDeBruijnSpades(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound = null, double? meanCoverage = null,
         bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null, SpadesPairedLibrary? pairedLibrary = null,
         IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
-        bool disableRepeatResolution = false, bool? mismatchCorrection = null, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool outputFiles = false)
+        bool disableRepeatResolution = false, bool? mismatchCorrection = null, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool outputFiles = false,
+        string? assemblyGraph = null)
         => AssembleSpadesPipeline(reads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff,
-            disableRepeatResolution, mismatchCorrection, null, contigLibraries, outputFiles);
+            disableRepeatResolution, mismatchCorrection, null, contigLibraries, outputFiles, assemblyGraph);
 
     /// <summary>The dataset of the mismatch corrector when it is not the dataset of the assembly: <c>spades.py</c> gives <c>spades-corrector-core</c> the input dataset (<c>input_dataset.yaml</c>),
     /// also after BayesHammer (<c>correction_stage.py</c>: <c>cfg["dataset"].yaml_filename</c>), so the raw reads and every raw pair (F2703).</summary>
@@ -297,8 +307,16 @@ public static partial class SequenceAssembler
     private static AssemblyResult AssembleSpadesPipeline(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound, double? meanCoverage, bool careful, int minContigLength, SpadesSimplificationOptions? options,
         SpadesPairedLibrary? pairedLibrary, IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries, SpadesAssemblyMode mode, SpadesCoverageCutoff? coverageCutoff,
-        bool disableRepeatResolution, bool? mismatchCorrection, SpadesCorrectorDataset? correctorDataset, IReadOnlyList<SpadesContigLibrary>? contigLibraries, bool outputFiles)
+        bool disableRepeatResolution, bool? mismatchCorrection, SpadesCorrectorDataset? correctorDataset, IReadOnlyList<SpadesContigLibrary>? contigLibraries, bool outputFiles, string? assemblyGraph)
     {
+        if (assemblyGraph != null)
+        {
+            // pipeline.cpp: without the HMM stage (AssembleDeBruijnSpadesHmm) only the metaextrachromosomal pipeline takes an assembly graph
+            if (!IsSpadesMetaPlasmid(mode))
+                throw new ArgumentException("spades.py: Assembly graph inputs are supported only for plasmid / metaextrachromosomal and / bgc modes (--metaplasmid, --metaviral, or --custom-hmms / --bio / --corona).", nameof(assemblyGraph));
+            kSizes ??= new[] { SpadesGfaGraph.Parse(assemblyGraph).K };
+        }
+
         if (contigLibraries is { Count: > 0 } && reads is { Count: 0 })
             throw new ArgumentException("spades.py: you should specify at least one unpaired, paired-end, or high-quality mate-pairs library (contig and long-read libraries alone are refused).", nameof(reads));
         // spades.py: --careful switches the mismatch corrector on (options_parser.py: args.mismatch_corrector = args.careful); it rejects --mismatch-correction in isolate mode
@@ -309,7 +327,7 @@ public static partial class SequenceAssembler
             throw new ArgumentException("spades.py: you cannot specify --careful, --mismatch-correction or --cov-cutoff in metagenomic mode.", nameof(mismatchCorrection));
 
         // HybridLibrariesAligning runs also with --disable-rr (pipeline.cpp) and closes gaps of the graph, so long-read / untrusted libraries take the pair-info route below
-        if (!outputFiles && disableRepeatResolution && !IsSpadesMetaPlasmid(mode) && !(contigLibraries?.Any(l => l != null && l.Type != SpadesContigLibraryType.Trusted) ?? false))
+        if (!outputFiles && assemblyGraph == null && disableRepeatResolution && !IsSpadesMetaPlasmid(mode) && !(contigLibraries?.Any(l => l != null && l.Type != SpadesContigLibraryType.Trusted) ?? false))
         {
             var core = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, correct ? 0 : minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff, contigLibraries);
             if (!correct || core.Run == null) return core.Result;
@@ -323,8 +341,8 @@ public static partial class SequenceAssembler
         if (reads == null || reads.Count == 0)
             return AssembleSpadesCore(reads!, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff, contigLibraries).Result;
 
-        var extended = AssembleDeBruijnSpadesPathExtend(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, mode: mode, coverageCutoff: coverageCutoff,
-            disableRepeatResolution: disableRepeatResolution, contigLibraries: contigLibraries);
+        var extended = SpadesPathExtendAssembly(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, null, null, null, mode, coverageCutoff,
+            disableRepeatResolution, contigLibraries, assemblyGraph);
         var kSizesUsed = SpadesIterationKSizes(kSizes ?? ResolveSpadesKSizes(null, reads, libraries, mode), reads, libraries,
             ResolveSpadesOptions(options, mode, coverageCutoff, careful), mode);
         if (kSizesUsed.Count == 0) return CalculateStats(new List<string>(), reads.Count, 0);        // no K stage ran
@@ -371,8 +389,10 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound, double? meanCoverage,
         bool careful, int minContigLength, SpadesSimplificationOptions? options, SpadesPairedLibrary? pairedLibrary,
         IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
-        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, Func<SpadesRun, IReadOnlyList<string>>? firstPhase = null)
+        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, Func<SpadesRun, IReadOnlyList<string>>? firstPhase = null, string? assemblyGraph = null)
     {
+        // --assembly-graph: LoadGraph replaces the construction and simplification stages
+        var loaded = assemblyGraph == null ? null : SpadesGfaGraph.Parse(assemblyGraph);
         var trustedContigs = ValidateContigLibraries(contigLibraries);
         if (mode != SpadesAssemblyMode.Rna && (contigLibraries?.Any(l => l?.Type == SpadesContigLibraryType.FlRna) ?? false))
             throw new ArgumentException("--fl-rna libraries belong to --rna.", nameof(contigLibraries));
@@ -384,12 +404,13 @@ public static partial class SequenceAssembler
         }
 
         if (mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral)
-            ValidateSpadesMeta(reads, CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads?.Count ?? 0), contigLibraries, careful, coverageCutoff, mode);
+            ValidateSpadesMeta(reads, CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads?.Count ?? 0), contigLibraries, careful, coverageCutoff, mode, loaded != null);
         if (mode == SpadesAssemblyMode.RnaViral)
             ValidateSpadesRnaViral(careful, coverageCutoff);
         if (mode == SpadesAssemblyMode.Rna)
             ValidateSpadesRna(CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads?.Count ?? 0), contigLibraries, careful);
         options = ResolveSpadesOptions(options, mode, coverageCutoff, careful);
+        kSizes ??= loaded == null ? null : new[] { loaded.K };
         if (kSizes == null)
         {
             if (reads == null || reads.Count == 0) return (new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0), null);
@@ -411,6 +432,7 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegative(minContigLength);
         ArgumentNullException.ThrowIfNull(options.GapCloser);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.KmerIndexSegments, 1);
+        ArgumentOutOfRangeException.ThrowIfNegative(options.ReadCoverageThreshold);
         if (options.EdgeIdOrder == SpadesEdgeIdOrder.KmerIndex && kSizes[^1] > 127)
             throw new ArgumentOutOfRangeException(nameof(kSizes), "SpadesEdgeIdOrder.KmerIndex supports k up to 127 (SPAdes limit).");
         ArgumentOutOfRangeException.ThrowIfNegative(options.GapCloser.MinimalIntersection);
@@ -501,6 +523,9 @@ public static partial class SequenceAssembler
         kSizes = SpadesIterationKSizes(kSizes, reads, libraries, options, mode);
         if (kSizes.Count == 0)        // spades.py: every k >= the read length, no K stage runs and there is no assembly
             return (CalculateStats(new List<string>(), reads.Count, 0), null);
+        // every k stage loads the same file, and LoadGraph stops spades-core when its k differs
+        if (loaded != null && kSizes.FirstOrDefault(k => k != loaded.K) is var other && other != 0)
+            throw new ArgumentException($"Assembly graph: GFA used k-mer length (k={loaded.K}) must match the command line settings (k={other}).", nameof(kSizes));
 
         var folded = new List<string>(reads.Count);
         var trims = new (int Left, int Right)[reads.Count];
@@ -510,7 +535,7 @@ public static partial class SequenceAssembler
             if (folded[i].Length > 0) trims[i] = (start, reads[i].Length - start - folded[i].Length);        // an emptied read keeps no offsets (SingleRead())
         }
 
-        var run = RunSpadesIterations(folded, kSizes, coverageBound, meanCoverage, careful, options, libraries, mode, trustedContigs, trims, firstPhase);
+        var run = RunSpadesIterations(folded, kSizes, coverageBound, meanCoverage, careful, options, libraries, mode, trustedContigs, trims, firstPhase, loaded);
         var contigs = run.Contigs;
 
         var kept = contigs.Where(c => c.Length >= minContigLength)
@@ -544,6 +569,9 @@ public static partial class SequenceAssembler
         /// <summary><c>first_pe_contigs.fasta</c> of <c>two_step_rr</c> (<c>--meta</c> with repeat resolution); null otherwise.</summary>
         public IReadOnlyList<string>? FirstPhaseContigs { get; init; }
 
+        /// <summary><c>--assembly-graph</c>: the graph was loaded, not constructed.</summary>
+        public bool LoadedGraph { get; init; }
+
         /// <summary>The graph of <c>assembly_graph_after_simplification.gfa</c>: the edges and vertex order after the simplification stages of the last k.</summary>
         public (IReadOnlyList<SpadesGraphEdge> Edges, IReadOnlyDictionary<string, int>? VertexPositions)? SimplifiedGraph { get; init; }
     }
@@ -556,7 +584,8 @@ public static partial class SequenceAssembler
     private static SpadesRun RunSpadesIterations(
         IReadOnlyList<string> folded, IReadOnlyList<int> kSizes, double? coverageBound, double? meanCoverage, bool careful,
         SpadesSimplificationOptions options, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesAssemblyMode mode = SpadesAssemblyMode.Default,
-        IReadOnlyList<string>? trustedContigs = null, IReadOnlyList<(int Left, int Right)>? trims = null, Func<SpadesRun, IReadOnlyList<string>>? firstPhase = null)
+        IReadOnlyList<string>? trustedContigs = null, IReadOnlyList<(int Left, int Right)>? trims = null, Func<SpadesRun, IReadOnlyList<string>>? firstPhase = null,
+        SpadesGfaGraph? loaded = null)
     {
         var cfg = SpadesConfig.Create(careful, options, mode);
         var (librarySingles, rest) = SpadesUnpairedReads(folded, libraries);
@@ -599,10 +628,21 @@ public static partial class SequenceAssembler
         SpadesChromosomeRemovalReport? chromosomeRemoval = null;
         IReadOnlyList<string>? firstPhaseContigs = null;
         (IReadOnlyList<SpadesGraphEdge>, IReadOnlyDictionary<string, int>?)? simplified = null;
-        for (int i = 0; i < kSizes.Count; i++)
+        if (loaded != null)
+        {
+            // AddConstructionStages / AddSimplificationStages are not run: only the plasmid stage of the main iteration changes the graph before the repeat resolution
+            graph = SpadesGraph.Load(loaded, mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.RnaViral or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral ? SpadesMetaFlankRange : SpadesFlankRange);
+            if (mode == SpadesAssemblyMode.Plasmid)
+                chromosomeRemoval = graph.RemoveChromosome();
+            contigs = graph.CanonicalEdgeSequences();
+        }
+
+        for (int i = 0; loaded == null && i < kSizes.Count; i++)
         {
             bool last = i == kSizes.Count - 1;
-            var counts = CountCanonicalKPlusOneMers(folded, kSizes[i]);
+            // cqf_filter (--read-cov-threshold): the reads of the construction of this k
+            var constructionReads = SpadesReadCoverageFilter(folded, kSizes[i], options.ReadCoverageThreshold);
+            var counts = CountCanonicalKPlusOneMers(constructionReads, kSizes[i]);
             double ecBound = coverageBound ?? 0, mean = meanCoverage ?? 0, trusted = 0;
             // uneven_depth (--sc, mode mda): the threshold finder works on the graph (below); no coverage model, estimated mean and trusted bound stay 0
             // --meta: GenomicInfoFiller is not part of the pipeline (bounds and mean stay 0)
@@ -653,7 +693,7 @@ public static partial class SequenceAssembler
             contigs = graph.CanonicalEdgeSequences();
         }
 
-        return new SpadesRun(contigs, graph, readPairs, readLength, kSizes[^1]) { SingleLibraries = singleLibraries, Metagenomic = mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral, ChromosomeRemoval = chromosomeRemoval, FirstPhaseContigs = firstPhaseContigs, SimplifiedGraph = simplified };
+        return new SpadesRun(contigs, graph, readPairs, readLength, kSizes[^1]) { SingleLibraries = singleLibraries, Metagenomic = mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral, ChromosomeRemoval = chromosomeRemoval, FirstPhaseContigs = firstPhaseContigs, SimplifiedGraph = simplified, LoadedGraph = loaded != null };
     }
 
     /// <summary><c>options_storage.GAP_CLOSER_ENABLE_MIN_K</c> of <c>spades.py</c>: a non-final k enables the gap closer from this k on.</summary>

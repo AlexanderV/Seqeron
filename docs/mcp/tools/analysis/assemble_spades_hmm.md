@@ -59,6 +59,8 @@ Hits that cover less than a tenth of the model are skipped.
 | `contigLibraries` | array | No | `{ contigs, type? }`; `type` trusted-contigs (default), untrusted-contigs, pacbio, nanopore, sanger, fl-rna |
 | `mismatchCorrection` | boolean | No | The corrector on / off independently of `careful` (default: as `careful`) |
 | `outputFiles` | boolean | No | Also return the spades.py output directory (default false): 'files' [{name, content}]: raw_contigs.fasta, raw_scaffolds.fasta, raw_scaffolds.paths, contigs.paths, scaffolds.fasta (the gene clusters, as spades.py names them in this mode), hmm_statistics.txt, domain_graph.dot, before_rr.fasta, assembly_graph.fastg, assembly_graph_with_scaffolds.gfa, assembly_graph_after_simplification.gfa (meta / bio: first_pe_contigs.fasta and strain_graph.gfa; rna: the transcript files keep their names) and bgc_in_gfa/<cluster>_<candidate>.gfa. |
+| `readCovThreshold` | integer | No | spades.py --read-cov-threshold (default 0 = off): the graph is built only from the reads whose median (k+1)-mer multiplicity is at least this. |
+| `assemblyGraph` | string | No | spades.py --assembly-graph: the text of a GFA 1 file. The graph is loaded instead of constructed and simplified from the reads (which only give pair information): segments need sequences (raw coverage KC:i), links one common odd overlap k such as 55M; kSizes omitted = that k. With hmmMode bio / assemblyMode meta only one paired library. |
 
 ## Output Schema
 

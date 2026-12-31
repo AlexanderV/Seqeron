@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (113 tools)
+## Alignment (118 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -29,6 +29,7 @@
 | `align_read_pair` | `SequenceAssembler.AlignReadPair` | [doc](../../mcp/tools/alignment/align_read_pair.md) |
 | `align_reads` | `SequenceAssembler.Bowtie2ReferenceIndex.AlignReads` | [doc](../../mcp/tools/alignment/align_reads.md) |
 | `alignment_statistics` | `SequenceAligner.CalculateStatistics` | [doc](../../mcp/tools/alignment/alignment_statistics.md) |
+| `analyze_spades_series` | `SequenceAssembler.AnalyzeSpadesSeries` | [doc](../../mcp/tools/alignment/analyze_spades_series.md) |
 | `assemble_de_bruijn` | `SequenceAssembler.AssembleDeBruijn` | [doc](../../mcp/tools/alignment/assemble_de_bruijn.md) |
 | `assemble_de_bruijn_multik` | `SequenceAssembler.AssembleDeBruijnMultiK` | [doc](../../mcp/tools/alignment/assemble_de_bruijn_multik.md) |
 | `assemble_de_bruijn_spades` | `SequenceAssembler.AssembleDeBruijnSpades` | [doc](../../mcp/tools/alignment/assemble_de_bruijn_spades.md) |
@@ -105,9 +106,13 @@
 | `scaffold_contigs` | `SequenceAssembler.Scaffold` | [doc](../../mcp/tools/alignment/scaffold_contigs.md) |
 | `semi_global_align` | `SequenceAligner.SemiGlobalAlign` | [doc](../../mcp/tools/alignment/semi_global_align.md) |
 | `sequence_identity` | `SequenceAssembler.CalculateIdentity` | [doc](../../mcp/tools/alignment/sequence_identity.md) |
+| `sga_astat` | `SequenceAssembler.SgaAStat` | [doc](../../mcp/tools/alignment/sga_astat.md) |
+| `sga_bam2de` | `SequenceAssembler.SgaBamToDe` | [doc](../../mcp/tools/alignment/sga_bam2de.md) |
 | `sga_correct` | `SequenceAssembler.SgaCorrect` | [doc](../../mcp/tools/alignment/sga_correct.md) |
+| `sga_filter_bam` | `SequenceAssembler.SgaFilterBam` | [doc](../../mcp/tools/alignment/sga_filter_bam.md) |
 | `sga_filter_reads` | `SequenceAssembler.SgaFilterReads` | [doc](../../mcp/tools/alignment/sga_filter_reads.md) |
 | `sga_fm_merge` | `SequenceAssembler.SgaFmMerge` | [doc](../../mcp/tools/alignment/sga_fm_merge.md) |
+| `sga_gapfill` | `SequenceAssembler.SgaGapFill` | [doc](../../mcp/tools/alignment/sga_gapfill.md) |
 | `sga_overlap_asqg` | `SequenceAssembler.SgaOverlapAsqg` | [doc](../../mcp/tools/alignment/sga_overlap_asqg.md) |
 | `sga_preprocess` | `SequenceAssembler.SgaPreprocess` | [doc](../../mcp/tools/alignment/sga_preprocess.md) |
 | `sga_preqc` | `SequenceAssembler.SgaPreqc` | [doc](../../mcp/tools/alignment/sga_preqc.md) |

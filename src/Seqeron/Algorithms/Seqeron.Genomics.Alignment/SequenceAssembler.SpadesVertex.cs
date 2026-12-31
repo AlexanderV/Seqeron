@@ -19,6 +19,9 @@ public static partial class SequenceAssembler
             public int Id = -1;
 
             public SpadesVertex(string name) => Name = name;
+
+            /// <summary>The k-mer of the vertex (<see cref="Name"/> without the <c>|n</c> of a loaded graph).</summary>
+            public string Kmer => Name.IndexOf('|', StringComparison.Ordinal) is var bar && bar >= 0 ? Name[..bar] : Name;
         }
 
         private readonly Dictionary<string, SpadesVertex> _vertices = new(StringComparer.Ordinal);

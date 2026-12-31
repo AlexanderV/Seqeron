@@ -45,10 +45,9 @@ public static partial class SequenceAssembler
             public int OutCount(string v) => G.Outgoing(v).Count;
             public int InCount(string v) => G.Incoming(v).Count;
             public IReadOnlyList<string> Vertices() => _vertices;
-            public static string ConjVertex(string v) => ReverseComplement(v);
+            public static string ConjVertex(string v) => SpadesConjugateVertex(v);
             public IEnumerable<int> CanonicalEdges() => Edges.Where(e => e <= Conj(e));
             public List<int> EdgesBetween(string u, string v) => Outgoing(u).Where(e => End(e) == v).ToList();
-            private static string ReverseComplement(string s) => SequenceExtensions.ReverseComplementAcgt(s, 'N');
         }
 
         /// <summary><c>path_extend::Gap</c>: distance, nucleotides trimmed from the previous / current edge, finality flag, optional filling sequence.</summary>

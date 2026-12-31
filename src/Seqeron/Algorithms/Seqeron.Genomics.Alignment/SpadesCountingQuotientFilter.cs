@@ -22,6 +22,38 @@ internal sealed class SpadesCountingQuotientFilter
     private readonly ulong _rangeMask;
     private readonly long _slotLimit;
 
+    private const int HllPrecision = 24;
+
+    /// <summary>
+    /// <c>qbits</c> of <c>qf::cqf(maxn)</c> (<c>common/adt/cqf.hpp</c>) with <c>maxn</c> = <c>upper_bound_cardinality()</c> = 1.1 × the estimate of <c>hll::hll&lt;24&gt;</c>
+    /// (<c>common/adt/hll.hpp</c>) over <paramref name="digests"/>: <c>qbits = max(7, ceil(log2 maxn)) + 1</c> (2^qbits slots, <c>qbits + 8</c> hash bits).
+    /// </summary>
+    public static int QuotientBitsFor(IEnumerable<ulong> digests)
+    {
+        const int m = 1 << HllPrecision;
+        const ulong rest = ulong.MaxValue >> HllPrecision;
+        var registers = new byte[m];
+        foreach (ulong digest in digests)
+        {
+            int id = (int)(digest >> (64 - HllPrecision));
+            byte rho = (byte)(BitOperations.LeadingZeroCount(digest & rest) - HllPrecision + 1);
+            if (registers[id] < rho) registers[id] = rho;
+        }
+
+        double sum = 0.0;
+        int zeros = 0;
+        foreach (byte b in registers)
+        {
+            sum += Math.ScaleB(1.0, -b);
+            if (b == 0) zeros++;
+        }
+
+        double estimate = 0.7213 / (1.0 + 1.079 / m) * m * m / sum;
+        if (estimate <= 5.0 * m / 2 && zeros > 0) estimate = m * (Math.Log(m) - Math.Log(zeros));
+        ulong maxn = (ulong)(1.1 * estimate);
+        return Math.Max(7, (int)Math.Ceiling(Math.Log2(maxn))) + 1;
+    }
+
     /// <summary><c>qf_init</c> with <c>nslots = 2^qbits</c> and <c>key_bits = qbits + 8</c>.</summary>
     public SpadesCountingQuotientFilter(int quotientBits)
     {

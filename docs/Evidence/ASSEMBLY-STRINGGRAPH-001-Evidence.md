@@ -249,3 +249,22 @@ Sources read as text (jts/sga v0.10.15): `SGA/preprocess.cpp`, `Util/SeqReader.c
 - **Oracle:** `tools/review/oracles/B10/sga_tools_real_oracle.py HARNESS WORK {rmdupr|overlapr|rmdup} N 12`, apt sga 0.10.15-7build1. Before: `rmdupr` 373 of 1500 differ (`NumDuplicates`, kept reads), `overlapr` (`sga overlap -m -e`) 271 of 600. After: `rmdupr` 1500/1500, `overlapr` 600/600 (VT and ED records), `rmdup` 1000/1000; seed 21: 400/400 and 400/400.
 - **Five-read case** (`sga rmdup -e 0.1`): the all-GC read has `NumDuplicates=7`, the earlier port 6.
 - **Transcription corrected:** `sga_fmindex_oracle.py` had the same stable sort; it now calls libstdc++ `std::sort` through a g++ shim. `gen 20261205 320`: 4 rows change (edges of cases 14, 74, 254, 259). The port equals real `sga overlap` (VT and ED records) on all 64 inexact both-strand rows without a seed limit, which include 14, 74 and 259.
+
+## B10 p25: `sga gapfill`
+
+- **Sources (read as text):** jts/sga v0.10.15 `SGA/gapfill.cpp`, `Algorithm/{GapFillProcess,HaplotypeBuilder}.cpp`, `SuffixTools/{BWTAlgorithms,BWTIntervalCache}.cpp`, `StringGraph/{SGSearch.cpp,SGWalk.cpp,GraphSearchTree.h,SGAlgorithms.cpp}`, `Util/{SeqReader.cpp,Util.h}`.
+- **Oracle:** installed `sga` 0.10.15-7build1, `tools/review/oracles/B10/sga_gapfill_real_oracle.py` (`sga index --no-reverse` + `sga gapfill`; random genomes with repeats, tandem repeats and two haplotypes, read errors, both strands, 1-5 gaps per scaffold with wrong size estimates, edge gaps, lower case, other symbols, FASTA/FASTQ, malformed files, k from 1 to 101; `--stress`: branch limits, gaps of about 2000 bases, alleles of different length). Output file and printed counters equal on 2,260 of 2,260 runs (seeds 1: 500; 2 stress: 300; 7: 1000; 11: 400; 12 stress: 60), including 37 aborts.
+- **Found against the binary:** `-x` has no effect (no `case 'x'` in `parseGapFillOptions`; `-x 1000` fills as the default); `-s 25 -e 5` aborts with `std::out_of_range` on a gap that stays open (`size_t` k wraps); a trailing gap is reported as "no anchor".
+
+## B10 p25: `sga-astat.py` and `sga-bam2de.pl`
+
+- **Sources:** the installed scripts of the `sga` 0.10.15-7build1 package (`/usr/bin/sga-astat`, `/usr/bin/sga-bam2de`, `/usr/bin/sga-align`).
+- **Oracle:** `tools/review/oracles/B10/sga_bamtools_real_oracle.py`: random SAM converted by `samtools view -b`, the real script on the BAM, the port on the SAM. `sga-astat` (run with `/usr/bin/python3.12`, the interpreter of the distribution's pysam; `python3` is another version and cannot import it): standard output equal on 1000/1000 (seed 1; 260 are script exceptions, errors here too). `sga-bam2de` (with abyss 2.3.7): `.de` and `.hist` equal on 300/300 (seed 2). Further seeds: 200/200 and 120/120.
+- **Found against the script:** htslib turns a mapped record with CIGAR `*` (or no reference / position) into an unmapped one when it writes BAM, so `sga-astat` does not count it; `sga-bam2de` with reads shorter than `--mina` (100) writes an empty `.de`.
+- `sga-align` needs no new method: `bwa aln -o 0` and `bwa sampe -s` are `bwa_aln` with `maxGapOpens = 0`, `noSmithWaterman = true`.
+
+## B10 p25: `sga filterBAM`
+
+- **Sources (read as text):** jts/sga v0.10.15 `SGA/filterBAM.cpp`, `StringGraph/{SGUtil,SGSearch,SGWalk}.cpp`, `Util/SeqCoord.cpp`; BamTools v2.5.2 `BamAlignment.{h,cpp}`, `SamHeader.cpp`, `internal/{bam,sam}/*`.
+- **Oracle:** installed `sga` 0.10.15-7build1 (libbamtools 2.5.2), `tools/review/oracles/B10/sga_filterbam_real_oracle.py` (own BAM writer: every NM type, stored bins, padding nibbles, missing qualities, CG long CIGARs, header variants; random ASQG graphs; `sga index` for `-p`). Decompressed output BAM and counter lines equal on 2,400 of 2,400 runs (seeds 1: 400; 2: 1200; `--stress` 3: 500; 4: 300), aborts included. The BGZF compression itself differs.
+- **Found against the binary:** see the algorithm page, section 2.4; also any BamTools header parse error empties the whole header text, and a header field shorter than 3 characters aborts.

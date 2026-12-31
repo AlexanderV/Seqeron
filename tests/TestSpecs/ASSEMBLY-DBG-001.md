@@ -1177,3 +1177,15 @@ Test class `SequenceAssembler_SpadesHmmQueries_F4521_Tests` (+ MCP `AssembleSpad
 | F510-04 | `MergedReads_DoNotCountInTheEstimatedReadLength`, `MergedReads_LibraryValidation` | read lengths ignore merged reads; refused inputs |
 | F510-05 | `Corrector_DoesNotAlignMergedReads`, `BayesHammer_KeepsMergedReadsApart` | merged reads do not vote; corrected merged reads stay separate |
 | F510-06 | `R43SpadesCompletenessToolsTests`, `AssembleSpadesHmmOutputFilesTests` (MCP) | merged, large-genome, RNA / HMM output files and `correct_spades_contigs` equal the real runs |
+
+## F5300 - SPAdes run options (`--assembly-graph`, `--read-cov-threshold`, `--series-analysis`)
+
+| ID | Test | Expected |
+|----|------|----------|
+| F5300-01 | `SequenceAssembler_SpadesRunOptions_F5300_Tests.AssemblyGraphInput_MatchesSpades` (24 rows) | every file of the real run (metaplasmid / metaviral: record set); no `before_rr.fasta` record |
+| F5300-02 | `...AssemblyGraphInput_RefusesWhatSpadesRefuses` (5 rows) | no links, mixed overlaps, even k, other k; the general entry refuses a graph in the plain modes |
+| F5301-01 | `...ReadCoverageThreshold_MatchesSpades` (13 rows) | every output file equal; each row differs from the run without the option |
+| F5301-02 | `...ReadCoverageThreshold_ZeroIsOffAndNegativeIsRefused` | 0 = no filter; negative throws |
+| F5302-01 | `...SeriesAnalysis_MatchesSpades` (8 rows) | `edges_sqn`, `edges_mpl`, `edge_fragments_mpl` byte for byte, index round trip through `Write` / `Read` |
+| F5302-02 | `...KmerProfiles_ReadTheIndexWrittenByTheOracleScript`, `...KmerProfiles_CombineFollowsTheCounterRules` | independent index is read; -s / -m / strand / uint16 rules |
+| F5300-03 | `R44SpadesRunOptionsToolsTests`, `AssembleSpadesHmmGraphInputTests` (MCP) | tool results equal the real files; refusals |

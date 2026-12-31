@@ -85,11 +85,44 @@ public static class BamWriter
             index.TryAdd(references[i].Name, i);
 
         using var bgzf = new BgzfWriter(output, level, leaveOpen: true);
+        WriteHeader(bgzf, Encoding.UTF8.GetBytes(headerText), references);
+
+        var buffer = new MemoryStream();
+        foreach (var record in records)
+        {
+            buffer.SetLength(0);
+            EncodeRecord(buffer, record, index);
+            bgzf.FlushBlockIfNeeded(buffer.Length);
+            bgzf.Write(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
+        }
+    }
+
+    /// <summary>Writes a BAM stream from header text bytes, references and record blocks as <see cref="BamReader.ReadRaw"/> returns them.</summary>
+    public static void WriteRaw(
+        Stream output, ReadOnlySpan<byte> headerText, IReadOnlyList<BamReference> references, IEnumerable<byte[]> records,
+        CompressionLevel level = CompressionLevel.Optimal)
+    {
+        ArgumentNullException.ThrowIfNull(output);
+        ArgumentNullException.ThrowIfNull(references);
+        ArgumentNullException.ThrowIfNull(records);
+        using var bgzf = new BgzfWriter(output, level, leaveOpen: true);
+        WriteHeader(bgzf, headerText, references);
+        Span<byte> size = stackalloc byte[4];
+        foreach (var block in records)
+        {
+            BinaryPrimitives.WriteInt32LittleEndian(size, block.Length);
+            bgzf.FlushBlockIfNeeded(4 + block.Length);
+            bgzf.Write(size);
+            bgzf.Write(block);
+        }
+    }
+
+    private static void WriteHeader(BgzfWriter bgzf, ReadOnlySpan<byte> headerText, IReadOnlyList<BamReference> references)
+    {
         var head = new MemoryStream();
         head.Write("BAM\u0001"u8);
-        var textBytes = Encoding.UTF8.GetBytes(headerText);
-        WriteInt(head, textBytes.Length);
-        head.Write(textBytes);
+        WriteInt(head, headerText.Length);
+        head.Write(headerText);
         WriteInt(head, references.Count);
         foreach (var reference in references)
         {
@@ -102,15 +135,6 @@ public static class BamWriter
 
         bgzf.Write(head.GetBuffer().AsSpan(0, (int)head.Length));
         bgzf.Flush(); // the header ends its own block, as htslib bam_hdr_write
-
-        var buffer = new MemoryStream();
-        foreach (var record in records)
-        {
-            buffer.SetLength(0);
-            EncodeRecord(buffer, record, index);
-            bgzf.FlushBlockIfNeeded(buffer.Length);
-            bgzf.Write(buffer.GetBuffer().AsSpan(0, (int)buffer.Length));
-        }
     }
 
     private static List<BamReference> ReferencesOf(string headerText)

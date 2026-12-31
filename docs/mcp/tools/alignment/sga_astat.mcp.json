@@ -1,0 +1,67 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sga_astat",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.SgaAStat",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SgaBamTools.cs#L80",
+  "description": "sga-astat.py of SGA 0.10.15: Myers' A-statistic and copy number of every contig from the reads aligned to it (SAM; the script reads the same from BAM). The arrival rate comes from the longest contigs and is re-estimated from contigs with an A-statistic above 30. Returns the .astat text sga_scaffold reads. Fails where the script divides by zero.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "samLines": {
+        "description": "SAM lines: @SQ header lines and alignment records in file order.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "minLength": {
+        "description": "-m: only contigs at least this long are written and re-estimate the rate (default 0).",
+        "type": "integer",
+        "default": 0
+      },
+      "bootstrapContigs": {
+        "description": "-b: longest contigs of the initial estimate (default 20).",
+        "type": "integer",
+        "default": 20
+      },
+      "iterations": {
+        "description": "-n: bootstrap iterations (default 3).",
+        "type": "integer",
+        "default": 3
+      },
+      "genomeSize": {
+        "description": "-g: genome size; 0 (default) estimates it.",
+        "type": "integer",
+        "default": 0
+      },
+      "noDuplicates": {
+        "description": "--no-duplicates: count consecutive alignments at one position once.",
+        "type": "boolean",
+        "default": false
+      }
+    },
+    "required": [
+      "samLines"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "aStat": {
+        "type": "string",
+        "description": "The .astat text (input of sga_scaffold)."
+      },
+      "arrivalRate": {
+        "type": "number",
+        "description": "Read arrival rate used."
+      },
+      "genomeSize": {
+        "type": "integer",
+        "description": "Genome size used."
+      }
+    }
+  }
+}

@@ -88,7 +88,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AbyssPeWithLibraries",
     "docPath": "docs/mcp/tools/alignment/abyss_pe.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L371"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L379"
   },
   {
     "tool": "abyss_pop_bubbles",
@@ -147,6 +147,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAligner.cs#L570"
   },
   {
+    "tool": "analyze_spades_series",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AnalyzeSpadesSeries",
+    "docPath": "docs/mcp/tools/alignment/analyze_spades_series.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesSeriesAnalysis.cs"
+  },
+  {
     "tool": "assemble_de_bruijn",
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleDeBruijn",
@@ -165,7 +172,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleDeBruijnSpades",
     "docPath": "docs/mcp/tools/alignment/assemble_de_bruijn_spades.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L285"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L294"
   },
   {
     "tool": "assemble_idba_ud",
@@ -193,7 +200,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleDeBruijnSpadesRna",
     "docPath": "docs/mcp/tools/alignment/assemble_spades_rna.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L178"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L196"
   },
   {
     "tool": "assemble_string_graph",
@@ -319,7 +326,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.CorrectReadsBayesHammer",
     "docPath": "docs/mcp/tools/alignment/correct_reads_bayes_hammer.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L162"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.BayesHammer.cs#L178"
   },
   {
     "tool": "correct_spades_contigs",
@@ -679,11 +686,32 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L746"
   },
   {
+    "tool": "sga_astat",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.SgaAStat",
+    "docPath": "docs/mcp/tools/alignment/sga_astat.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaBamTools.cs#L80"
+  },
+  {
+    "tool": "sga_bam2de",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.SgaBamToDe",
+    "docPath": "docs/mcp/tools/alignment/sga_bam2de.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaBamTools.cs#L211"
+  },
+  {
     "tool": "sga_correct",
     "server": "Alignment",
     "methodId": "SequenceAssembler.SgaCorrect",
     "docPath": "docs/mcp/tools/alignment/sga_correct.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaCorrect.cs#L105"
+  },
+  {
+    "tool": "sga_filter_bam",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.SgaFilterBam",
+    "docPath": "docs/mcp/tools/alignment/sga_filter_bam.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaFilterBam.cs#L74"
   },
   {
     "tool": "sga_filter_reads",
@@ -698,6 +726,13 @@
     "methodId": "SequenceAssembler.SgaFmMerge",
     "docPath": "docs/mcp/tools/alignment/sga_fm_merge.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaRmdupMerge.cs#L144"
+  },
+  {
+    "tool": "sga_gapfill",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.SgaGapFill",
+    "docPath": "docs/mcp/tools/alignment/sga_gapfill.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaGapFill.cs#L85"
   },
   {
     "tool": "sga_overlap_asqg",

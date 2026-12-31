@@ -25,6 +25,11 @@ public sealed record SpadesGraphEdge(int Id, int Conjugate, string Sequence, int
 {
     /// <summary><c>FlankingCoverage::CoverageOfStart</c>: mean coverage of the first <c>flanking_range</c> (55) k-mers of the edge (the coverage of its end is the value of the conjugate edge); <c>null</c> = not known, the coverage is used.</summary>
     public double? FlankingCoverage { get; init; }
+
+    /// <summary>The vertex keys of the edge when the graph was loaded from an assembly graph (vertices come from the links); null = the terminal k-mers of <see cref="Sequence"/>.</summary>
+    internal string? StartVertex { get; init; }
+
+    internal string? EndVertex { get; init; }
 }
 
 /// <summary>A raw (unclustered) paired-info point: reads of edge <see cref="First"/> and edge <see cref="Second"/> at <see cref="Distance"/> (<c>RawPoint</c>), weight = number of read pairs.</summary>
@@ -115,6 +120,12 @@ public sealed record SpadesPairInfoOptions
 public sealed record SpadesPairInfoResult(
     SequenceAssembler.AssemblyResult Assembly, IReadOnlyList<SpadesGraphEdge> Edges, int MinEdgeLengthForEstimation, IReadOnlyList<SpadesLibraryPairInfo> Libraries)
 {
+    /// <summary>The graph was loaded from <c>--assembly-graph</c> instead of constructed from the reads.</summary>
+    public bool AssemblyGraphInput { get; init; }
+
+    /// <summary>No k stage ran (no reads, or every k not smaller than the read length): there is no graph and <c>spades.py</c> has no output files.</summary>
+    internal bool NoStageRan { get; init; }
+
     /// <summary>The <c>spades.py</c> mode of the assembly: <see cref="SequenceAssembler.EstimateSpadesDistances"/> and <see cref="SequenceAssembler.ExtendSpadesPaths"/> take its presets when no options are given.</summary>
     public SpadesAssemblyMode Mode { get; init; }
 
@@ -205,12 +216,12 @@ public static partial class SequenceAssembler
     private static SpadesPairInfoResult SpadesPairInfoStage(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, IReadOnlyList<SpadesPairedLibrary> libraries, double? coverageBound, double? meanCoverage, bool careful,
         SpadesSimplificationOptions? options, SpadesPairInfoOptions pairOptions, SpadesAssemblyMode mode, SpadesCoverageCutoff? coverageCutoff,
-        IReadOnlyList<SpadesContigLibrary>? contigLibraries, bool repeatResolution)
+        IReadOnlyList<SpadesContigLibrary>? contigLibraries, bool repeatResolution, string? assemblyGraph = null)
     {
         var firstDistributions = new List<IReadOnlyDictionary<int, long>?>();
         var firstAssembly = new List<SpadesPathExtendResult>();
         Func<SpadesRun, IReadOnlyList<string>>? firstPhase = repeatResolution && mode == SpadesAssemblyMode.Meta ? r => SpadesMetaFirstPhase(r, libraries, pairOptions, firstDistributions, firstAssembly, contigLibraries) : null;
-        var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries, firstPhase);
+        var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries, firstPhase, assemblyGraph);
         if (run == null)
         {
             // no graph (no reads, or every k >= the read length): one unusable entry per paired library of a dataset with reads, as for a graph without edges
@@ -218,7 +229,7 @@ public static partial class SequenceAssembler
                 ? new List<SpadesLibraryPairInfo>()
                 : libraries.Where(l => l.Type != SpadesLibraryType.SingleReads)
                     .Select((l, i) => new SpadesLibraryPairInfo(i, false, null, 0, 0, 0, 0, Array.Empty<SpadesRawPairedPoint>()) { Type = l.Type }).ToList();
-            return new SpadesPairInfoResult(assembly, Array.Empty<SpadesGraphEdge>(), 0, unusable) { Mode = mode, StrandSpecificity = pairOptions.StrandSpecificity };
+            return new SpadesPairInfoResult(assembly, Array.Empty<SpadesGraphEdge>(), 0, unusable) { Mode = mode, StrandSpecificity = pairOptions.StrandSpecificity, NoStageRan = true };
         }
 
         // RepeatResolution::HasValidLibs of the first resolution (F4051): the distributions are null for the libraries without an insert size estimate
@@ -284,14 +295,16 @@ public static partial class SequenceAssembler
         if (run.FirstPhaseContigs is { } firstContigs)
             contigPaths.Add(new SpadesContigLibraryPaths(paired.Count + contigPaths.Count, SpadesContigLibraryType.Untrusted, graph.MapFirstPhaseContigs(firstContigs)) { FirstPhaseContigs = true });
 
-        return new SpadesPairInfoResult(assembly, edges, threshold, infos) { ContigLibraries = contigPaths, SingleReads = singles.Count > 0 ? singles[0] : null, AdditionalSingleReads = singles.Skip(1).ToList(), VertexPositions = graph.ReferenceVertexPositions(), ChromosomeRemoval = run.ChromosomeRemoval, FirstPhaseContigs = run.FirstPhaseContigs ?? Array.Empty<string>(), SimplifiedGraph = run.SimplifiedGraph };
+        return new SpadesPairInfoResult(assembly, edges, threshold, infos) { ContigLibraries = contigPaths, SingleReads = singles.Count > 0 ? singles[0] : null, AdditionalSingleReads = singles.Skip(1).ToList(), VertexPositions = graph.ReferenceVertexPositions(), ChromosomeRemoval = run.ChromosomeRemoval, FirstPhaseContigs = run.FirstPhaseContigs ?? Array.Empty<string>(), SimplifiedGraph = run.SimplifiedGraph, AssemblyGraphInput = run.LoadedGraph };
     }
 
     private sealed partial class SpadesGraph
     {
         /// <summary>All edges (both strands) as public records.</summary>
         public List<SpadesGraphEdge> PairInfoEdges()
-            => EdgeIds.Select(e => new SpadesGraphEdge(e, _edges[e].Conj, _edges[e].Seq, Length(e), Cov(e)) { FlankingCoverage = FlankCov(e) }).ToList();
+            => EdgeIds.Select(e => LoadedEnds(_edges[e]) is var (s, t)
+                ? new SpadesGraphEdge(e, _edges[e].Conj, _edges[e].Seq, Length(e), Cov(e)) { FlankingCoverage = FlankCov(e), StartVertex = s, EndVertex = t }
+                : null!).ToList();
 
         /// <summary><c>Nx(graph, percent)</c> (<c>basic_graph_stats.hpp</c>) over all edges of both strands, lengths in k-mers.</summary>
         public int NxEdgeLength(double percent)

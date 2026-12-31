@@ -23,7 +23,8 @@ public partial class AlignmentTools
         [Description("spades.py --ss: none (default), fr (first read in the transcript orientation) or rf (first read antisense): splits edges by strand coverage and orients every transcript.")] string? strandSpecificity = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto or a positive coverage value.")] string? coverageCutoff = null,
         [Description("Further sequences {contigs, type (trusted-contigs default; untrusted-contigs, pacbio, nanopore, fl-rna)}: --trusted-contigs, --untrusted-contigs, --pacbio, --nanopore, --fl-rna (full-length transcripts, also added to the output).")] SpadesContigLibraryInput[]? contigLibraries = null,
-        [Description("Also return the files spades.py --rna writes (default false): 'files' [{name, content}]: transcripts.fasta, transcripts.paths, soft_filtered_transcripts.fasta, hard_filtered_transcripts.fasta, before_rr.fasta, assembly_graph.fastg, assembly_graph_with_scaffolds.gfa and assembly_graph_after_simplification.gfa; with strandSpecificity they are those of spades.py --ss.")] bool outputFiles = false)
+        [Description("Also return the files spades.py --rna writes (default false): 'files' [{name, content}]: transcripts.fasta, transcripts.paths, soft_filtered_transcripts.fasta, hard_filtered_transcripts.fasta, before_rr.fasta, assembly_graph.fastg, assembly_graph_with_scaffolds.gfa and assembly_graph_after_simplification.gfa; with strandSpecificity they are those of spades.py --ss.")] bool outputFiles = false,
+        [Description("spades.py --read-cov-threshold (default 0 = off): the graph is built only from the reads whose median (k+1)-mer multiplicity is at least this.")] int readCovThreshold = 0)
     {
         var strand = strandSpecificity?.Trim().ToLowerInvariant() switch
         {
@@ -36,7 +37,7 @@ public partial class AlignmentTools
         SpadesRnaResult r;
         try
         {
-            r = SequenceAssembler.AssembleDeBruijnSpadesRna(reads ?? Array.Empty<string>(), libs, kSizes, strand, ParseCoverageCutoff(coverageCutoff), ToContigLibraries(contigLibraries), outputFiles);
+            r = SequenceAssembler.AssembleDeBruijnSpadesRna(reads ?? Array.Empty<string>(), libs, kSizes, strand, ParseCoverageCutoff(coverageCutoff), ToContigLibraries(contigLibraries), outputFiles, readCovThreshold);
         }
         catch (NotSupportedException e)
         {

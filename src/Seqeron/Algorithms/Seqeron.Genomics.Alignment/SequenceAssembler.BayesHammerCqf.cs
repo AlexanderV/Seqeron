@@ -1,5 +1,3 @@
-using System.Numerics;
-
 namespace Seqeron.Genomics.Alignment;
 
 /// <summary>How <see cref="BayesHammerOptions.FilterSingletons"/> decides that a k-mer occurs once.</summary>
@@ -19,9 +17,6 @@ public enum BayesHammerSingletonFilter
 
 public static partial class SequenceAssembler
 {
-    /// <summary><c>hll::hll&lt;24&gt;</c> of <c>common/adt/hll.hpp</c>: the precision of the distinct k-mer estimate.</summary>
-    private const int HammerHllPrecision = 24;
-
     /// <summary>
     /// The k-mers of the trimmed reads that the index is built from when singletons are filtered: every k-mer (read orientation) whose count is above one,
     /// together with its reverse complement (<c>HammerFilteringKMerSplitter</c> tests the read orientation only and pushes both strands).
@@ -57,7 +52,7 @@ public static partial class SequenceAssembler
         }
         else
         {
-            var cqf = new SpadesCountingQuotientFilter(HammerCqfQuotientBits(kmers));
+            var cqf = new SpadesCountingQuotientFilter(SpadesCountingQuotientFilter.QuotientBitsFor(kmers.SelectMany(k => new[] { HammerHash(k), HammerHash(HammerRc(k)) })));
             foreach (ulong kmer in kmers)
             {
                 cqf.Add(HammerHash(kmer));
@@ -73,41 +68,5 @@ public static partial class SequenceAssembler
         }
 
         return set;
-    }
-
-    /// <summary>
-    /// <c>qbits</c> of <c>qf::cqf(maxn)</c> (<c>common/adt/cqf.hpp</c>) with <c>maxn</c> = <c>upper_bound_cardinality()</c> = 1.1 × the HyperLogLog
-    /// estimate over both strands of every k-mer: <c>qbits = max(7, ceil(log2 maxn)) + 1</c> (2^qbits slots, <c>qbits + 8</c> hash bits).
-    /// </summary>
-    private static int HammerCqfQuotientBits(IReadOnlyList<ulong> kmers)
-    {
-        const int m = 1 << HammerHllPrecision;
-        const ulong rest = ulong.MaxValue >> HammerHllPrecision;
-        var registers = new byte[m];
-        void Add(ulong digest)
-        {
-            int id = (int)(digest >> (64 - HammerHllPrecision));
-            byte rho = (byte)(BitOperations.LeadingZeroCount(digest & rest) - HammerHllPrecision + 1);
-            if (registers[id] < rho) registers[id] = rho;
-        }
-
-        foreach (ulong kmer in kmers)
-        {
-            Add(HammerHash(kmer));
-            Add(HammerHash(HammerRc(kmer)));
-        }
-
-        double sum = 0.0;
-        int zeros = 0;
-        foreach (byte b in registers)
-        {
-            sum += Math.ScaleB(1.0, -b);
-            if (b == 0) zeros++;
-        }
-
-        double estimate = 0.7213 / (1.0 + 1.079 / m) * m * m / sum;
-        if (estimate <= 5.0 * m / 2 && zeros > 0) estimate = m * (Math.Log(m) - Math.Log(zeros));
-        ulong maxn = (ulong)(1.1 * estimate);
-        return Math.Max(7, (int)Math.Ceiling(Math.Log2(maxn))) + 1;
     }
 }

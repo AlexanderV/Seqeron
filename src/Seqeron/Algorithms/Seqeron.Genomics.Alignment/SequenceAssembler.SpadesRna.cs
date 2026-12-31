@@ -188,6 +188,7 @@ public static partial class SequenceAssembler
     /// <param name="strandSpecificity"><c>--ss fr</c> / <c>--ss rf</c>.</param>
     /// <param name="coverageCutoff"><c>--cov-cutoff</c>.</param>
     /// <param name="contigLibraries"><c>--trusted-contigs</c> / <c>--untrusted-contigs</c> libraries.</param>
+    /// <param name="readCoverageThreshold"><c>--read-cov-threshold</c> (<see cref="SpadesSimplificationOptions.ReadCoverageThreshold"/>).</param>
     /// <param name="outputFiles">Also return the files <c>spades.py</c> writes (<see cref="SpadesRnaResult.Files"/>).</param>
     /// <exception cref="ArgumentNullException"><paramref name="reads"/> is null.</exception>
     /// <exception cref="ArgumentException">A library type that RNA mode refuses.</exception>
@@ -195,9 +196,10 @@ public static partial class SequenceAssembler
     public static SpadesRnaResult AssembleDeBruijnSpadesRna(
         IReadOnlyList<string> reads, IReadOnlyList<SpadesPairedLibrary>? libraries = null, IReadOnlyList<int>? kSizes = null,
         SpadesStrandSpecificity strandSpecificity = SpadesStrandSpecificity.None, SpadesCoverageCutoff? coverageCutoff = null,
-        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool outputFiles = false)
+        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool outputFiles = false, int readCoverageThreshold = 0)
     {
         ArgumentNullException.ThrowIfNull(reads);
+        ArgumentOutOfRangeException.ThrowIfNegative(readCoverageThreshold);
         if (!Enum.IsDefined(strandSpecificity)) throw new ArgumentOutOfRangeException(nameof(strandSpecificity), strandSpecificity, "Unknown strand specificity.");
         libraries ??= Array.Empty<SpadesPairedLibrary>();
         var empty = Array.Empty<SpadesTranscript>();
@@ -205,7 +207,7 @@ public static partial class SequenceAssembler
         var k = kSizes ?? ResolveSpadesKSizes(null, reads, libraries, SpadesAssemblyMode.Rna);
         const SpadesAssemblyMode mode = SpadesAssemblyMode.Rna;
         var extended = AssembleDeBruijnSpadesPathExtend(reads, k, libraries,
-            options: SpadesRnaSimplification() with { StrandSpecificity = strandSpecificity },
+            options: SpadesRnaSimplification() with { StrandSpecificity = strandSpecificity, ReadCoverageThreshold = readCoverageThreshold },
             pairOptions: SpadesPairInfoOptions.ForMode(mode) with { StrandSpecificity = strandSpecificity },
             pathExtendOptions: SpadesRnaPathExtendOptions() with { StrandSpecificity = strandSpecificity },
             mode: mode, coverageCutoff: coverageCutoff, contigLibraries: contigLibraries);

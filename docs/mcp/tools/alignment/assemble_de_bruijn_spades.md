@@ -48,7 +48,7 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L285](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L285)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L294](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L294)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.4)
 
 **RNA mode (B10 R34c, F3450-F3459).** `mode: rna` is `spades.py --rna` (rnaSPAdes): `mda_mode.info` + `rna_mode.info`, k list from the read length, no BayesHammer; the dedicated tool `assemble_spades_rna` returns the gene / isoform names, the filtered transcript sets and takes `--ss`.
@@ -151,6 +151,8 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 | `outputFiles` | boolean | No | Also return `scaffolds` and the output `files` of `spades.py` (default false). |
 | `systemNloptStopRule` | boolean | No | Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ. |
 | `mergedReadIndices` | array | No | spades.py --merged / --pe1-m: indices into reads of the merged reads (pairs already merged into one read) of the first library; needs pairedInsertSize and pairedReadIndices (the mate pairs of that library, possibly empty). They build the graph and give pair information (first and last unmerged-read-length bases), but do not count in the read length that chooses -k; the gap closer and the mismatch corrector do not read them. Further libraries take mergedReadIndices in additionalLibraries. |
+| `readCovThreshold` | integer | No | spades.py --read-cov-threshold (default 0 = off): the graph of every k is built only from the reads whose median (k+1)-mer multiplicity (counting quotient filter over reads and reverse complements) is at least this; each mate is judged on its own. |
+| `assemblyGraph` | string | No | spades.py --assembly-graph: the text of a GFA 1 file, only for mode metaplasmid / metaviral (the HMM modes: assemble_spades_hmm). The graph is loaded instead of constructed and simplified from the reads, which only give pair information: segments need sequences (raw coverage KC:i), links one common odd overlap k such as 55M; kSizes omitted = that k. The result holds no before_rr.fasta. |
 
 ## Output Schema
 
