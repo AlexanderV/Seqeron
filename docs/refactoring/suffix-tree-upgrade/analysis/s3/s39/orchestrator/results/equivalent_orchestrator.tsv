@@ -1,0 +1,28 @@
+file	line	old	new	argument
+ChainEngine.Chains.cs	25	0	1	an entry 0 (a parent with index 0) never occurs: index 0 is the root of its set only while it is alone, its first union gives the root to the other set (the first argument loses or ties, and a tie goes to the second root)
+ChainEngine.Chains.cs	95	1	2	bestFrom is only asked as >= 0 (-1 and -2 both end the chain)
+ChainEngine.Chains.cs	104	>=	>	penalty == previous gives candidate = length, which is never above best (best starts at length): the match is skipped either way
+ChainEngine.Chains.cs	126	>	>=	total == long.MaxValue - length: total + length is long.MaxValue, the saturated value
+ChainEngine.Chains.cs	139	0	1	previousEnd1 is read only for the second match onward (the first match has gaps 0 by n == 0) and is assigned before
+ChainEngine.Chains.cs	200	0	1	the starts of the pooled text are strictly increasing (a document adds its length and one separator) and every position lies in [0, total): the window without index 0 gives ~1 for position 0, and ~1 - 1 = 0 is the record the exact hit gives
+ChainEngine.Mgaps.cs	60	>	>=	on an equal extent the assignments write the values the fields already hold
+ChainEngine.Mgaps.cs	107	>=	>	no parent entry is 0 (see Chains.cs:25), so the loop stops at the same root
+ChainEngine.Mgaps.cs	107	0	1	the same
+ChainEngine.Mgaps.cs	109	!=	==	the compression of the path changes the speed of the next Find, never the root it returns
+ChainEngine.Mgaps.cs	152	<	<=	the last record has no later one: the inner loop of Link runs over j = n .. n - 1, empty; only the check of the token (every 1024) differs
+ChainEngine.Mgaps.cs	152	1	0	the same
+ChainEngine.Mgaps.cs	154	==	!=	the cadence of the token check inside Link: it changes how soon a token that another thread cancels is seen, not a result; a single-threaded cancel (before the call, by a sink) is seen by the checks before Order and before every cluster
+ChainEngine.Mgaps.cs	154	0	1	the same
+ChainEngine.Mgaps.cs	175	>=	>	no entry is 0 (see Chains.cs:25)
+ChainEngine.Mgaps.cs	175	0	1	the same
+ChainEngine.cs	21	1	2	the result of the comparison is used by its sign only
+ChainPlan.cs	75	1	2	lastSlot is only used as >= 0
+ChainPlan.cs	78	==	!=	the same as ChainPlan.cs:161
+ChainPlan.cs	97	1	0	the shortcut also needs previous >= 0, which the first anchor does not have
+ChainPlan.cs	103	>=	>	the shortcut of the slot 0 is skipped and the dictionary gives the same slot (speed only)
+ChainPlan.cs	110	*	+	the arrays grow by 2 slots instead of doubling: the same content, more copies
+ChainPlan.cs	131	0	1	order[0] is 0 by default
+ChainPlan.cs	159	0	1	the first anchor is not placed: its place keeps 0, its own index, so a group is rotated and the groups are sorted by a total order afterwards
+ChainPlan.cs	161	==	!=	the cadence of the token check while the groups are placed: latency of a token that another thread cancels; the token is checked before the plan
+MatchChaining.cs	170	0	1	the initial capacity of the buffer
+MatchChaining.cs	175	>=	>	buffer.Count >= Array.MaxLength needs 2,147,483,591 anchors (86 GB): not reachable here; the budget test next to it refuses first at the default budget

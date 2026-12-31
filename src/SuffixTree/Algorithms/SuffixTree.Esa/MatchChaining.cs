@@ -37,7 +37,7 @@ public static class MatchChaining
     /// <summary>
     /// The clusters of the anchors, each (strand, document) alone, materialised.
     /// </summary>
-    /// <param name="anchors">The anchors, in any order, duplicates allowed. An array or a list is read in place and must not change during the call; any other enumerable is buffered first (40 bytes an anchor, within the budget).</param>
+    /// <param name="anchors">The anchors, in any order, duplicates allowed. An array or a list is read in place and must not change during the call; any other enumerable is buffered first (40 bytes an anchor, within the budget; the buffer grows by doubling, so the memory of a lazy enumerable near the budget is up to twice that: pass an array or a list).</param>
     /// <param name="options">The thresholds and the budget.</param>
     /// <param name="cancellationToken">Read before the work, between groups, between clusters and inside the loops of a group.</param>
     /// <returns>The clusters in the order of the output (see the class remarks).</returns>
@@ -165,7 +165,9 @@ public static class MatchChaining
     {
         if (anchors is Anchor[] array) return array;
         if (anchors is List<Anchor> list) return CollectionsMarshal.AsSpan(list);
-        var buffer = new List<Anchor>(anchors.TryGetNonEnumeratedCount(out int known) ? Math.Min(known, Array.MaxLength) : 0);
+        // the count of a collection is a hint, not a promise: it never sizes the buffer above what the budget allows (a refusal by name comes from the loop below, not from an allocation of the size of the hint)
+        long room = Math.Min(Array.MaxLength, options.StateBudgetBytes / AnchorBytes);
+        var buffer = new List<Anchor>(anchors.TryGetNonEnumeratedCount(out int known) ? (int)Math.Min(known, room) : 0);
         foreach (Anchor anchor in anchors)
         {
             if ((buffer.Count & 0xFFFF) == 0) cancellationToken.ThrowIfCancellationRequested();

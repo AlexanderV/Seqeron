@@ -1,0 +1,10 @@
+cancel at item 100 pooled False: OperationCanceledException, items pulled 65537
+cancel at item 100 pooled True: OperationCanceledException, items pulled 65537
+cancel at item 65535 pooled False: OperationCanceledException, items pulled 65537
+cancel at item 65535 pooled True: OperationCanceledException, items pulled 65537
+cancel at item 65536 pooled False: OperationCanceledException, items pulled 65537
+cancel at item 65536 pooled True: OperationCanceledException, items pulled 65537
+cancel at item 65537 pooled False: OperationCanceledException, items pulled 70000
+cancel at item 65537 pooled True: OperationCanceledException, items pulled 70000
+cancel at item 69999 pooled False: OperationCanceledException, items pulled 70000
+cancel at item 69999 pooled True: OperationCanceledException, items pulled 70000

@@ -1,0 +1,47 @@
+Cluster(null,o): ArgumentNullException param=anchors msg=Value cannot be null
+Cluster(a,null): ArgumentNullException param=options msg=Value cannot be null
+ClusterPooled(null): ArgumentNullException param=anchors msg=Value cannot be null
+ClusterPooled(lengths null): ArgumentNullException param=documentLengths msg=Value cannot be null
+ClusterPooled(options null): ArgumentNullException param=options msg=Value cannot be null
+options minCluster 0: ArgumentOutOfRangeException param=minClusterLength msg=minClusterLength ('0') must be greater than or equal to '1'
+options minCluster -5: ArgumentOutOfRangeException param=minClusterLength msg=minClusterLength ('-5') must be greater than or equal to '1'
+options maxGap -1: ArgumentOutOfRangeException param=maxGap msg=maxGap ('-1') must be a non-negative value
+options factor NaN: ArgumentOutOfRangeException param=diagonalFactor msg=The diagonal factor must be finite and at least 0
+options factor +inf: ArgumentOutOfRangeException param=diagonalFactor msg=The diagonal factor must be finite and at least 0
+options factor -inf: ArgumentOutOfRangeException param=diagonalFactor msg=The diagonal factor must be finite and at least 0
+options factor -0.001: ArgumentOutOfRangeException param=diagonalFactor msg=The diagonal factor must be finite and at least 0
+options diagDiff -1: ArgumentOutOfRangeException param=diagonalDifference msg=diagonalDifference ('-1') must be a non-negative value
+options budget 0: ArgumentOutOfRangeException param=stateBudgetBytes msg=stateBudgetBytes ('0') must be greater than or equal to '1'
+options factor -0.0 (ok?): no exception
+options factor double.MaxValue (ok): no exception
+Cluster anchor len 0 (at index 2, doc 0): ArgumentException param=anchors msg=The anchor at index 2 (document 0) is refused: its length 0 is below 1
+Cluster anchor len -1 (at index 2, doc 0): ArgumentException param=anchors msg=The anchor at index 2 (document 0) is refused: its length -1 is below 1
+Cluster anchor doc -1 (at index 2, doc -1): ArgumentException param=anchors msg=The anchor at index 2 (document -1) is refused: its document is negative
+Cluster anchor ref -1 (at index 2, doc 0): ArgumentException param=anchors msg=The anchor at index 2 (document 0) is refused: its reference offset -1 is negative
+Cluster anchor qry -1 (at index 2, doc 0): ArgumentException param=anchors msg=The anchor at index 2 (document 0) is refused: its query offset -1 is negative
+Cluster anchor strand 2 (at index 2, doc 0): ArgumentException param=anchors msg=The anchor at index 2 (document 0) is refused: its strand 2 is not Forward or Reverse
+Cluster anchor strand -1 (at index 2, doc 0): ArgumentException param=anchors msg=The anchor at index 2 (document 0) is refused: its strand -1 is not Forward or Reverse
+Cluster anchor strand 255 (at index 2, doc 0): ArgumentException param=anchors msg=The anchor at index 2 (document 0) is refused: its strand 255 is not Forward or Reverse
+Cluster anchor ref+len overflow (at index 2, doc 0): ArgumentException param=anchors msg=The anchor at index 2 (document 0) is refused: its reference offset plus its length is above long
+Cluster anchor qry+len overflow (at index 2, doc 0): ArgumentException param=anchors msg=The anchor at index 2 (document 0) is refused: its query offset plus its length is above long
+Cluster anchor ref+len == max (at index 2, doc 0): no exception
+Pooled doc beyond: ArgumentException param=anchors msg=The anchor at index 0 (document 3) is refused: the document is not one of the 2 documents of the lengths
+Pooled leaves doc: ArgumentException param=anchors msg=The anchor at index 0 (document 0) is refused: its interval ends at 105, beyond the 100 letters of its document
+Pooled negative length: ArgumentException param=documentLengths msg=The length of the document at index 1 is negative
+Pooled sum overflow: ArgumentException param=documentLengths msg=The documents with their separators are longer than long
+Pooled one doc at the edge (ok): no exception
+Pooled empty doc list no anchors (ok): no exception
+Pooled empty doc list, anchor: ArgumentException param=anchors msg=The anchor at index 0 (document 0) is refused: the document is not one of the 0 documents of the lengths
+refusal before output: clusters handed over = 0
+cancelled before: OperationCanceledException param=- msg=The operation was canceled
+cancel by sink: OperationCanceledException after 3 clusters
+empty input: clusters 0
+one anchor of 100: clusters 1 matches 1 extent 0..100
+one anchor of 64 (<65): clusters 0
+Matches IList.Add: NotSupportedException param=- msg=Collection is read-only
+StateBytes(10,3)=136 MaxGroupAnchors(10, 100)=1 MaxGroupAnchors(10,79)=-1
+StateBytes(-1,0): ArgumentOutOfRangeException param=anchors msg=anchors ('-1') must be a non-negative value
+StateBytes(2^31,0): ArgumentOutOfRangeException param=anchors msg=anchors ('2147483648') must be less than or equal to '2147483647'
+StateBytes(5,6): ArgumentOutOfRangeException param=largestGroup msg=largestGroup ('6') must be less than or equal to '5'
+MaxGroupAnchors(5,-1): ArgumentOutOfRangeException param=budgetBytes msg=budgetBytes ('-1') must be a non-negative value
+ForwardQueryStart short: ArgumentOutOfRangeException param=queryLength msg=queryLength ('10') must be greater than or equal to '100'
