@@ -1,4 +1,4 @@
-import sys, os, subprocess, random, glob
+import sys, os, subprocess, random, glob, shutil
 from gen import *
 from graph_common import perturb
 H=os.environ['P24_DRIVER']
@@ -19,6 +19,7 @@ for seed in range(lo,hi):
     mode,flags=rnd.choice([('Default',[]),('Meta',['--meta']),('SingleCell',['--sc']),('Default',['--isolate']) ,('Plasmid',['--plasmid'])])
     if flags==['--isolate']: mode='Isolate'
     ref=f'{d}/ref'
+    shutil.rmtree(f'{d}/my',ignore_errors=True)
     code=spades(d,flags+['-1',f'{d}/r1.fq','-2',f'{d}/r2.fq','-k',str(k),'--assembly-graph',gfa,'--custom-hmms',f'{d}/q'],ref)
     cmds.append(f'{d}/my {mode} {k} {gfa} 0 {d}/r1.fq {d}/r2.fq {d}/q/q.fa')
     cases.append((seed,mode,k,ref,f'{d}/my',code))

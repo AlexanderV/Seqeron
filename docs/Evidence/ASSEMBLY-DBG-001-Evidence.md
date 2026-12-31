@@ -1587,10 +1587,29 @@ Sweeps during the work (`spades_p24_sweeps/`, seeded generators):
 | Sweep | Result |
 |-------|--------|
 | `--metaviral --assembly-graph` (k 21/33/55, asis and perturbed graphs) | 25/25 identical record sets |
-| `--metaplasmid --assembly-graph` | 18/25; 5 differences also without the graph, 2 only with it (F5305) |
-| `--custom-hmms --assembly-graph` (default, meta, sc, isolate, plasmid) | 39/40, every file (`domain_graph.dot` without the path counter); seed 14 open (F5306) |
+| `--metaplasmid --assembly-graph` | 18/25; 5 differences also without the graph, 2 only with it (F5305; fixed, see F5500) |
+| `--custom-hmms --assembly-graph` (default, meta, sc, isolate, plasmid) | 39/40, every file (`domain_graph.dot` without the path counter); seed 14 open (F5306; fixed, see F5502) |
 | `--read-cov-threshold` 1..100 (default, meta, isolate, sc; single and paired; 1-3 k) | 9/9 identical; 2 further `--sc` runs where the tool aborts on an emptied read set |
 | `--series-analysis` (k of the index 21/31/33/55, 1-5 samples, multiplicities above 65535) | 36/36, three files byte for byte (1702 profile lines) |
 | run management: `--checkpoints all`, `--continue`, `--restart-from`, `--save-gp`, `--tmp-dir`, `--debug`, `--trace-time`, gzip | identical result files |
 
 Defect found on the way: with `--plasmid --custom-hmms`, a graph emptied by chromosome removal gave no output files in the port; the tool writes empty ones (F5304).
+
+## F5500-F5502 - state carried through `--metaplasmid` and `--assembly-graph` (the former open F5305, F5306)
+
+Oracle: apt `spades` 3.15.5 `-t 1`, `tools/review/oracles/B10/spades_p26_real.py` -> `spades_f5500_real.jsonl.gz` (5 rows; all 5 fail without the fixes). Paths of every resolution round were read from `path_extend/` (`--debug` with a `--configs-dir` copy that sets `debug_output true`; FIFOs keep the earlier rounds).
+
+| Defect | Source (v3.15.5) | Observed |
+|--------|------------------|----------|
+| F5500: the paired index cached an edge's length by id; a merge that reused the id of a deleted edge gave wrong gap distances | `common/paired_info/paired_info.hpp` (`PairedInfoIndexHandler::HandleMerge`, keys are `EdgeId`) | at cutoff 15 a merged edge of 5308 k-mers took the 345 of the deleted edge: the conjugate view of a 5 bp distance read 4968; circular records added, lost or rotated (graph.py seeds 3, 5, 7, 10, 16) |
+| F5501: `chromosome_coverage_` taken as 0 in the meta pipeline | `common/modules/chromosome_remover.cpp/.hpp` (`chromosome_coverage_((double) ext_limit)`) | the small-component filter of chromosome coverage never removed anything (seeds 11, 12) |
+| F5502: with `--assembly-graph` the estimated library coverage came from the loaded graph | `common/stages/simplification.cpp`, `projects/spades/chromosome_removal.cpp` (only writers of `ds.average_coverage`), `pipeline/launch_support.cpp` | the tool logs `Estimated coverage of library #0 is 0`; a path stopped 972 k-mers early, so overlap removal did not trim the first contig (hmm.py seed 14) |
+
+Sweeps after the fixes (`spades_p24_sweeps/`):
+
+| Sweep | Result |
+|-------|--------|
+| `wide.py` 0-149 and 1000-1149: `--metaplasmid` / `--metaviral` with and without `--assembly-graph`, `--plasmid` | 1500/1500 identical (865 with at least one record) |
+| `hmm.py` 0-299: `--custom-hmms --assembly-graph` (default, meta, sc, isolate, plasmid) | 300/300, every file |
+| `rct.py` 0-19 | 17/17; 3 further runs where `spades-core` aborts on an emptied read set (`unlink(2) failed`, F5301) |
+| `series.py` 0-35 | 36/36 |

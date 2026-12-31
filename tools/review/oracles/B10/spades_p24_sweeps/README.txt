@@ -6,7 +6,10 @@ Copy the scripts into an empty work directory (they import gen.py from there) an
   python3 rct.py 0 20       # --read-cov-threshold, every output file
   python3 series.py 0 36    # --series-analysis: the port writes .kmm/.bpr, spades-core reads them, the three files are compared
 
-Open findings reproduced here (B10 F5305, F5306):
-  graph.py: seeds 3, 5, 7, 10, 12 (MetaPlasmid) differ with and without the graph (pre-existing metaplasmid path extension divergence);
-            seeds 11, 16 (MetaPlasmid) differ with the graph only, same symptom (an extra or a missing circular record).
-  hmm.py:   seed 14 (Default mode, perturbed graph): one contig is extended past the edge where spades-core stops.
+  python3 wide.py 0 150  # --metaplasmid / --metaviral (graph and plain) and --plasmid, many seeds
+spades-core compiles DEBUG/TRACE logging out; to compare paths, copy /usr/share/spades/configs, set debug_output true in
+debruijn/pe_params.info and run spades.py --debug --configs-dir <copy>: K<k>/path_extend holds the paths of the last resolution
+(for the earlier rounds, rerun the spades-core command of run_spades.sh with FIFOs in place of those files).
+
+B10 F5305 (metaplasmid circular records) and F5306 (one HMM contig extension), found by these sweeps, are fixed (F5500-F5502):
+graph.py seeds 3, 5, 7, 10, 11, 12, 16 and hmm.py seed 14.

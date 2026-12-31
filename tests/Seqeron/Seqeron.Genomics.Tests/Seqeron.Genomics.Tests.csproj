@@ -570,6 +570,8 @@
     <EmbeddedResource Include="TestData\Assembly\tblastn_subject_set_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_f5100_completeness_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_f5300_real.jsonl.gz" />
+    <!-- F5500-: tools/review/oracles/B10/spades_p26_real.py (apt spades 3.15.5). -->
+    <EmbeddedResource Include="TestData\Assembly\spades_f5500_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_tr_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_genome_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_cleanup_oracle.jsonl.gz" />

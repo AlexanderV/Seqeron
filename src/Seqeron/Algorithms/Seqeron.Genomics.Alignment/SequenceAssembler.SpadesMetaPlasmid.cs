@@ -294,6 +294,8 @@ public static partial class SequenceAssembler
             return _edges[e] = (_graph!.Length(e), _graph.Conj(e));
         }
 
+        private void Refresh(int e) => _edges[e] = (_graph!.Length(e), _graph.Conj(e));
+
         /// <summary><c>Histogram::merge_point</c> with <c>PointT::operator+</c>.</summary>
         private static void MergePoint(List<Point> histogram, Point point)
         {
@@ -344,6 +346,9 @@ public static partial class SequenceAssembler
 
         public void Merge(IReadOnlyList<int> oldEdges, int newEdge)
         {
+            // edge ids are reused: the new edge (and its conjugate) may carry the id of an edge deleted earlier, whose cached length is stale
+            Refresh(newEdge);
+            Refresh(Edge(newEdge).Conjugate);
             var shifts = new Dictionary<int, long>();
             var forbidden = new HashSet<int>();
             long shift = 0;
@@ -434,7 +439,7 @@ public static partial class SequenceAssembler
 
             PlasmidCompressAll();
             PlasmidSimplify(forbidden);
-            FilterSmallComponents(components, 0, forbidden);        // chromosome_coverage_ is 0 in the meta pipeline
+            FilterSmallComponents(components, cutoff, forbidden);        // ChromosomeRemover: chromosome_coverage_ is ext_limit_, the cutoff of the round
             return outputLinear ? NineShapeComponents() : Array.Empty<IReadOnlyList<int>>();
         }
 

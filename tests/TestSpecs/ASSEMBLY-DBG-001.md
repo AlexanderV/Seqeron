@@ -1189,3 +1189,11 @@ Test class `SequenceAssembler_SpadesHmmQueries_F4521_Tests` (+ MCP `AssembleSpad
 | F5302-01 | `...SeriesAnalysis_MatchesSpades` (8 rows) | `edges_sqn`, `edges_mpl`, `edge_fragments_mpl` byte for byte, index round trip through `Write` / `Read` |
 | F5302-02 | `...KmerProfiles_ReadTheIndexWrittenByTheOracleScript`, `...KmerProfiles_CombineFollowsTheCounterRules` | independent index is read; -s / -m / strand / uint16 rules |
 | F5300-03 | `R44SpadesRunOptionsToolsTests`, `AssembleSpadesHmmGraphInputTests` (MCP) | tool results equal the real files; refusals |
+
+## F5500 - state carried through `--metaplasmid` and `--assembly-graph`
+
+| ID | Test | Expected |
+|----|------|----------|
+| F5500-01 | `SequenceAssembler_SpadesGraphState_F5500_Tests.MetaPlasmid_AfterEdgeRemovalRounds_MatchesSpades` (seeds 3 plain and graph, 16 graph) | the record set of the real run: edge ids reused by merges carry their own length in the paired index |
+| F5501-01 | the same test (seed 11, graph) | no record: the cutoff is the chromosome coverage of the small-component filter |
+| F5502-01 | `...AssemblyGraphInput_DefaultMode_LibraryCoverageIsZeroAsInSpades` (HMM seed 14) | contigs, scaffolds, paths, graphs and `hmm_statistics.txt` of the real run |
