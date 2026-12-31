@@ -100,7 +100,7 @@ public static partial class SequenceAssembler
     /// besides one long-read library, or two when there are two long-read libraries). No <c>--careful</c>, <c>--mismatch-correction</c> or <c>--cov-cutoff</c>.
     /// </summary>
     private static void ValidateSpadesMeta(IReadOnlyList<string>? reads, IReadOnlyList<SpadesPairedLibrary> libraries, IReadOnlyList<SpadesContigLibrary>? contigLibraries,
-        bool careful, SpadesCoverageCutoff? coverageCutoff, SpadesAssemblyMode mode)
+        bool careful, SpadesCoverageCutoff? coverageCutoff, SpadesAssemblyMode mode, bool assemblyGraph = false)
     {
         const string Libraries = "spades.py: you cannot specify any data types except a single paired-end library (optionally accompanied by a single library of PacBio reads or Nanopore reads) in metaSPAdes mode" +
             " (one further library of another kind is accepted as well).";
@@ -112,7 +112,9 @@ public static partial class SequenceAssembler
         int longReads = contigLibraries?.Count(l => l?.Type is SpadesContigLibraryType.PacBio or SpadesContigLibraryType.Nanopore) ?? 0;
         int further = libraries.Count - 1 + (contigLibraries?.Count ?? 0)
             + (reads is { Count: > 0 } && SpadesUnpairedReads(reads, libraries).Single.Count > 0 ? 1 : 0);
-        if (further > (mode == SpadesAssemblyMode.Meta ? 1 : 1 + Math.Max(1, longReads)))
+        // an assembly graph is a library of its own: it takes the second place of MetaCompatibleLibraries (--bio) and the graph slot of the spades.py count
+        int limit = (mode == SpadesAssemblyMode.Meta ? 1 : 1 + Math.Max(1, longReads)) - (assemblyGraph ? 1 : 0);
+        if (further > limit)
             throw new ArgumentException(Libraries, contigLibraries is { Count: > 0 } ? nameof(contigLibraries) : nameof(libraries));
     }
 

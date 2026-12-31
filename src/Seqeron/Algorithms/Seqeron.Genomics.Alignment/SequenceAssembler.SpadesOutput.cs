@@ -75,7 +75,8 @@ public static partial class SequenceAssembler
         }
 
         // the final ContigOutput stage writes before_rr.fasta again, from the final graph (after ChromosomeRemoval and the gap closing of HybridLibrariesAligning)
-        files["before_rr.fasta"] = SpadesFasta(info.Edges.Where(e => e.Id <= e.Conjugate).OrderBy(e => e.Id)
+        if (!(info.AssemblyGraphInput && IsSpadesMetaPlasmid(mode)))
+            files["before_rr.fasta"] = SpadesFasta(info.Edges.Where(e => e.Id <= e.Conjugate).OrderBy(e => e.Id)
             .Select((e, i) => new SpadesOutputRecord($"NODE_{i + 1}_length_{e.Sequence.Length}_cov_{SpadesCoverageText(e.Coverage)}", e.Sequence, e.Coverage)));
 
         var scaffolds = new List<SpadesOutputRecord>();
@@ -213,7 +214,7 @@ public static partial class SequenceAssembler
 
             foreach (string v in _vertices)
             {
-                if (_order.TryGetValue(SequenceExtensions.ReverseComplementAcgt(v, 'N'), out int conjugate) && conjugate < _order[v]) continue;        // canonical vertices
+                if (_order.TryGetValue(SpadesConjugateVertex(v), out int conjugate) && conjugate < _order[v]) continue;        // canonical vertices
                 foreach (int inc in _g.Incoming(v))
                     foreach (int next in _g.Outgoing(v))
                         text.Append("L\t").Append(Segment(inc)).Append('\t').Append(IsCanonical(inc) ? '+' : '-').Append('\t')

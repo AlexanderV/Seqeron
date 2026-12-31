@@ -309,12 +309,14 @@ public static partial class SequenceAssembler
         double avgCoverage = covSum / lenSum;
         // TotalNuclsInGraph / dataset RL: the graph-constructable libraries (mate-pair libraries `--mp` are not)
         long totalNucl = pairInfo.Libraries.Where(l => l.Type != SpadesLibraryType.MatePairs).Sum(l => l.TotalNucleotides);
+        // cfg.ds.RL is set by the Construction stage; with --assembly-graph it stays 0
         int datasetReadLength = pairInfo.Libraries.Where(l => l.Type != SpadesLibraryType.MatePairs).Select(l => l.ReadLength).DefaultIfEmpty(0).Max();
         foreach (var single in singles)
         {
             totalNucl += single.TotalNucleotides;
             datasetReadLength = Math.Max(datasetReadLength, single.ReadLength);
         }
+        if (pairInfo.AssemblyGraphInput) datasetReadLength = 0;
 
         var libs = new List<(PeLib Clustered, PeLib Scaffolding)>();
         foreach (var d in distances.Libraries)
@@ -695,6 +697,14 @@ public static partial class SequenceAssembler
         SpadesSimplificationOptions? options = null, SpadesPairInfoOptions? pairOptions = null, SpadesDistanceEstimationOptions? distanceOptions = null,
         SpadesPathExtendOptions? pathExtendOptions = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
         bool disableRepeatResolution = false, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null)
+        => SpadesPathExtendAssembly(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions, distanceOptions, pathExtendOptions, mode, coverageCutoff,
+            disableRepeatResolution, contigLibraries, assemblyGraph: null);
+
+    private static SpadesPathExtendResult SpadesPathExtendAssembly(
+        IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, IReadOnlyList<SpadesPairedLibrary> libraries,
+        double? coverageBound, double? meanCoverage, bool careful, SpadesSimplificationOptions? options, SpadesPairInfoOptions? pairOptions, SpadesDistanceEstimationOptions? distanceOptions,
+        SpadesPathExtendOptions? pathExtendOptions, SpadesAssemblyMode mode, SpadesCoverageCutoff? coverageCutoff, bool disableRepeatResolution,
+        IReadOnlyList<SpadesContigLibrary>? contigLibraries, string? assemblyGraph)
     {
         ArgumentNullException.ThrowIfNull(libraries);
         if (IsSpadesMetaPlasmid(mode))        // the records of contigs.fasta = scaffolds.fasta; with --disable-rr the reference writes neither (no repeat resolution in any round)
@@ -702,7 +712,7 @@ public static partial class SequenceAssembler
             var metaPlasmid = disableRepeatResolution
                 ? (Assembly: new SpadesExtrachromosomalAssembly(Array.Empty<SpadesExtrachromosomalContig>(), Array.Empty<string>(), kSizes ?? Array.Empty<int>()),
                    PairInfo: SpadesPairInfoStage(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions ?? SpadesDefaultPairOptions(mode, options), mode, coverageCutoff, contigLibraries, repeatResolution: false))
-                : SpadesMetaPlasmid(reads ?? Array.Empty<string>(), kSizes, libraries, options, contigLibraries, mode, careful, coverageCutoff);
+                : SpadesMetaPlasmid(reads ?? Array.Empty<string>(), kSizes, libraries, options, contigLibraries, mode, careful, coverageCutoff, assemblyGraph);
             var records = metaPlasmid.Assembly.Contigs.Select(c => new SpadesPathExtendPath(Array.Empty<int>(), Array.Empty<int>(), c.Sequence, c.Coverage) { Name = c.Name }).ToList();
             var pairInfo = metaPlasmid.PairInfo ?? new SpadesPairInfoResult(new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0), Array.Empty<SpadesGraphEdge>(), 0, Array.Empty<SpadesLibraryPairInfo>()) { Mode = mode };
             return new SpadesPathExtendResult(new SpadesDistanceEstimationResult(pairInfo, Array.Empty<SpadesLibraryDistances>()), records, records) { DomainPaths = metaPlasmid.Assembly.DomainPaths };
@@ -713,6 +723,13 @@ public static partial class SequenceAssembler
             var info = SpadesPairInfoStage(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions ?? SpadesDefaultPairOptions(mode, options), mode, coverageCutoff, contigLibraries, repeatResolution: false);
             var contigs = BeforeRepeatResolutionContigs(info);
             return new SpadesPathExtendResult(new SpadesDistanceEstimationResult(info, Array.Empty<SpadesLibraryDistances>()), Array.Empty<SpadesPathExtendPath>(), contigs);
+        }
+
+        if (assemblyGraph != null)
+        {
+            var loaded = SpadesPairInfoStage(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, pairOptions ?? SpadesDefaultPairOptions(mode, options), mode, coverageCutoff,
+                contigLibraries, repeatResolution: true, assemblyGraph);
+            return ExtendSpadesPaths(EstimateSpadesDistances(loaded, distanceOptions ?? SpadesDistanceEstimationOptions.ForMode(mode)), pathExtendOptions);
         }
 
         // without pathExtendOptions ExtendSpadesPaths takes the preset of the mode with the strand specificity of the pair-info result

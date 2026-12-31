@@ -452,7 +452,7 @@ public static partial class SequenceAssembler
                 int start = ClipEnd(gap.Left, gap.LeftTrim);
                 int end = Conj(ClipEnd(Conj(gap.Right), gap.RightTrim));
                 SpadesVertex v1 = En(start), v2 = St(end);
-                int added = AddPair(v1, v2, v1.Name + gap.Filling + v2.Name, 0);
+                int added = AddPair(v1, v2, v1.Kmer + gap.Filling + v2.Kmer, 0);
                 replace(Array.Empty<int>(), added);
                 replace(Array.Empty<int>(), Conj(added));
             }

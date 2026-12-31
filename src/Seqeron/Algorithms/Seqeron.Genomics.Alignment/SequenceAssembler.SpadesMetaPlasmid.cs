@@ -69,33 +69,38 @@ public static partial class SequenceAssembler
     /// <param name="viral"><c>--metaviral</c>.</param>
     /// <param name="options">Simplification options; <c>null</c> = the values of the mode.</param>
     /// <param name="contigLibraries">A PacBio or Nanopore library (hybrid gap closing only: the plasmid pipeline has no long-read extenders).</param>
+    /// <param name="assemblyGraph">
+    /// <c>--assembly-graph</c>: the text of a GFA 1 file. The graph is loaded (<c>LoadGraph</c>) instead of constructed and simplified from the reads, which only supply the pair information: a segment
+    /// per edge with raw coverage <c>KC:i</c>, links with one odd overlap k (the only k; <paramref name="kSizes"/> null = that k), no flanking coverage, read length 0 in the length cut-offs.
+    /// </param>
     /// <exception cref="ArgumentNullException"><paramref name="reads"/> or <paramref name="libraries"/> is null.</exception>
     /// <exception cref="ArgumentException">A library set or option that <c>spades.py</c> refuses in metagenomic mode.</exception>
     public static SpadesExtrachromosomalAssembly AssembleDeBruijnSpadesMetaPlasmid(
         IReadOnlyList<string> reads, IReadOnlyList<SpadesPairedLibrary> libraries, IReadOnlyList<int>? kSizes = null, bool viral = false,
-        SpadesSimplificationOptions? options = null, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null)
+        SpadesSimplificationOptions? options = null, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, string? assemblyGraph = null)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(libraries);
         var mode = viral ? SpadesAssemblyMode.MetaViral : SpadesAssemblyMode.MetaPlasmid;
-        return SpadesMetaPlasmid(reads, kSizes, libraries, options, contigLibraries, mode, careful: false, coverageCutoff: null).Assembly;
+        return SpadesMetaPlasmid(reads, kSizes, libraries, options, contigLibraries, mode, careful: false, coverageCutoff: null, assemblyGraph).Assembly;
     }
 
     private static (SpadesExtrachromosomalAssembly Assembly, SpadesPairInfoResult? PairInfo) SpadesMetaPlasmid(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesSimplificationOptions? options,
-        IReadOnlyList<SpadesContigLibrary>? contigLibraries, SpadesAssemblyMode mode, bool careful, SpadesCoverageCutoff? coverageCutoff)
+        IReadOnlyList<SpadesContigLibrary>? contigLibraries, SpadesAssemblyMode mode, bool careful, SpadesCoverageCutoff? coverageCutoff, string? assemblyGraph = null)
     {
         var empty = new SpadesExtrachromosomalAssembly(Array.Empty<SpadesExtrachromosomalContig>(), Array.Empty<string>(), kSizes ?? Array.Empty<int>());
         if (reads.Count == 0) return (empty, null);
-        ValidateSpadesMeta(reads, libraries, contigLibraries, careful, coverageCutoff, mode);
-        var k = kSizes ?? ResolveSpadesKSizes(null, reads, libraries, mode);
-        var (assembly, run) = AssembleSpadesCore(reads, k, null, null, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries);
+        ValidateSpadesMeta(reads, libraries, contigLibraries, careful, coverageCutoff, mode, assemblyGraph != null);
+        var k = kSizes ?? (assemblyGraph != null ? new[] { SpadesGfaGraph.Parse(assemblyGraph).K } : ResolveSpadesKSizes(null, reads, libraries, mode));
+        var (assembly, run) = AssembleSpadesCore(reads, k, null, null, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries, assemblyGraph: assemblyGraph);
         if (run?.Graph == null) return (empty with { KSizes = k }, null);
         var graph = run.Graph;
         var pairOptions = SpadesPairInfoOptions.ForMode(mode);
         var info = SpadesPairInfoOfRun(run, assembly, libraries, pairOptions, contigLibraries) with { Mode = mode };
         var distances = EstimateSpadesDistances(info, SpadesDistanceEstimationOptions.ForMode(mode));
-        var beforeRr = info.Edges.Where(e => e.Id <= e.Conjugate).Select(e => e.Sequence).ToList();
+        // ContigOutput(GetBeforeRROutput) is part of the construction branch: no before_rr.fasta with an assembly graph
+        var beforeRr = run.LoadedGraph ? new List<string>() : info.Edges.Where(e => e.Id <= e.Conjugate).Select(e => e.Sequence).ToList();
         // cfg.pd is loaded: the plasmid rules of path extension (no single-read / contig extenders, full unrolling of short loops) hold already for the first resolution
         var plasmidRules = new SpadesChromosomeRemovalReport(0, 0, 0, 0);
 
@@ -146,7 +151,8 @@ public static partial class SequenceAssembler
             var circulars = new List<SpadesPathExtendPath>();
             foreach (var path in result.BrokenPaths)
             {
-                bool circular = edges[path.Edges[0]].Sequence.AsSpan(0, kmer).SequenceEqual(edges[path.Edges[^1]].Sequence.AsSpan(edges[path.Edges[^1]].Sequence.Length - kmer));
+                // BidirectionalPath::IsCircular: the start vertex of the first edge is the end vertex of the last
+                bool circular = (edges[path.Edges[0]].StartVertex ?? edges[path.Edges[0]].Sequence[..kmer]) == (edges[path.Edges[^1]].EndVertex ?? edges[path.Edges[^1]].Sequence[^kmer..]);
                 if (!circular || used.CheckUsedPath(path.Edges) || path.Sequence.Length - kmer < SpadesMinCircularLength) continue;
                 circulars.Add(path);
             }
@@ -162,7 +168,8 @@ public static partial class SequenceAssembler
             foreach (var path in result.BrokenPaths)
             {
                 if (path.Sequence.Length - kmer < SpadesMinLinearLength || used.CheckUsedPath(path.Edges)
-                    || !forbidden.Contains(edges[path.Edges[0]].Sequence[..kmer]) || !forbidden.Contains(edges[path.Edges[^1]].Sequence[^kmer..])) continue;
+                    || !forbidden.Contains(edges[path.Edges[0]].StartVertex ?? edges[path.Edges[0]].Sequence[..kmer])
+                    || !forbidden.Contains(edges[path.Edges[^1]].EndVertex ?? edges[path.Edges[^1]].Sequence[^kmer..])) continue;
                 linears.Add(path);
             }
 
