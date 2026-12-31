@@ -6,13 +6,15 @@ namespace Seqeron.Mcp.Alignment.Tests;
 
 /// <summary>
 /// B10: stdout of the stdio transport carries only JSON-RPC messages; the host's log lines go to stderr.
-/// The same source is compiled into the Chromosome server tests.
+/// The same source is compiled into the Chromosome and Analysis server tests.
 /// </summary>
 [TestFixture]
 public class StdioStreamTests
 {
 #if CHROMOSOME_SERVER
     private const string Server = "Seqeron.Mcp.Chromosome.dll";
+#elif ANALYSIS_SERVER
+    private const string Server = "Seqeron.Mcp.Analysis.dll";
 #else
     private const string Server = "Seqeron.Mcp.Alignment.dll";
 #endif

@@ -1,5 +1,6 @@
 using System.ComponentModel;
 using ModelContextProtocol.Server;
+using static Seqeron.Mcp.Alignment.Tools.SpadesInputs;
 using Seqeron.Genomics.Alignment;
 
 namespace Seqeron.Mcp.Alignment.Tools;

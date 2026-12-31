@@ -20,7 +20,7 @@ Equals methylKit 1.28.0 methSeg (fastseg 1.48.0, mclust 6.1.4, R 4.3.3) on 8 con
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.MethylationSegmentation.cs#L60](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MethylationSegmentation.cs#L60)
+- Source: [EpigeneticsAnalyzer.MethylationSegmentation.cs#L91](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MethylationSegmentation.cs#L91)
 - Algorithm: [Differentially_Methylated_Regions.md](../../../algorithms/Epigenetics/Differentially_Methylated_Regions.md)
 
 ## Input Schema

@@ -4,6 +4,7 @@
 using System.IO.Compression;
 using System.Text.Json;
 using NUnit.Framework;
+using Seqeron.Mcp.Alignment.Tools;
 using Seqeron.Mcp.Analysis.Tools;
 
 namespace Seqeron.Mcp.Analysis.Tests;
@@ -65,6 +66,34 @@ public class AssembleSpadesHmmTests
                 Is.EqualTo(row.GetProperty("clusters").EnumerateArray().Select(c => c[1].GetString()!).ToArray()));
             Assert.That(result.GeneClusters.Select(c => c.Gfa).ToArray(),
                 Is.EqualTo(result.GeneClusters.Select(c => row.GetProperty("gfa").GetProperty($"{c.Cluster}_{c.Candidate}.gfa").GetString()!).ToArray()));
+        });
+    }
+
+    // F4700: --careful corrects raw_contigs / raw_scaffolds, not the gene clusters; typed libraries, cov-cutoff and contig libraries are accepted
+    [Test]
+    public void CarefulAndTypedLibraries_EqualRealSpades()
+    {
+        var row = Rows("spades_f4700_careful_libs_real.jsonl.gz").First(r => r.GetProperty("name").GetString()!.StartsWith("hmm_default", StringComparison.Ordinal));
+        var r1 = row.GetProperty("r1").EnumerateArray().Select(x => x.GetString()!).ToList();
+        var r2 = row.GetProperty("r2").EnumerateArray().Select(x => x.GetString()!).ToList();
+        var reads = r1.SelectMany((s, i) => new[] { s, r2[i] }).ToArray();
+        string models = row.GetProperty("models").GetString()!;
+        static string Rc(string s) => new(s.Reverse().Select(c => c switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', 'T' => 'A', _ => 'N' }).ToArray());
+        static string[] Canon(IEnumerable<string> x) => x.Select(s => string.CompareOrdinal(s, Rc(s)) <= 0 ? s : Rc(s)).OrderBy(s => s, StringComparer.Ordinal).ToArray();
+
+        var result = AnalysisTools.AssembleSpadesHmm(reads, models, careful: true, libraries: new[] { new SpadesLibraryInput(300.0) });
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Canon(result.Contigs), Is.EqualTo(Canon(row.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!))));
+            Assert.That(Canon(result.Scaffolds), Is.EqualTo(Canon(row.GetProperty("scaffolds").EnumerateArray().Select(x => x.GetString()!))));
+            Assert.That(result.GeneClusters.Select(c => c.Sequence).ToArray(),
+                Is.EqualTo(row.GetProperty("clusters").EnumerateArray().Select(c => c[1].GetString()!).ToArray()));
+            Assert.That(() => AnalysisTools.AssembleSpadesHmm(reads, models, insertSize: 300, libraries: new[] { new SpadesLibraryInput(300.0) }), Throws.ArgumentException);
+            Assert.That(() => AnalysisTools.AssembleSpadesHmm(reads, models, coverageCutoff: "nope"), Throws.ArgumentException);
+            Assert.That(() => AnalysisTools.AssembleSpadesHmm(reads, models, contigLibraries: new[] { new SpadesContigLibraryInput(reads, "nope") }), Throws.ArgumentException);
+            Assert.That(AnalysisTools.AssembleSpadesHmm(reads, models, insertSize: 300, coverageCutoff: "off",
+                contigLibraries: new[] { new SpadesContigLibraryInput(row.GetProperty("contigs").EnumerateArray().Select(x => x.GetString()!).ToArray()) }).Contigs, Is.Not.Empty);
         });
     }
 

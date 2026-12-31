@@ -34,6 +34,8 @@
   <ItemGroup>
     <!-- one copy of the call-tool error filter (B16 F49), shared as in Seqeron.Mcp.Parsers -->
     <Compile Include="..\Seqeron.Mcp.Population\ToolErrorMessages.cs" Link="ToolErrorMessages.cs" />
+    <!-- the SPAdes library inputs of the Alignment server, for assemble_spades_hmm (B10 R39) -->
+    <Compile Include="..\Seqeron.Mcp.Alignment\Shared\SpadesInputs.cs" Link="SpadesInputs.cs" />
   </ItemGroup>
 
   <ItemGroup>

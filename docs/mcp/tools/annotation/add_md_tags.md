@@ -20,7 +20,7 @@ The tags equal those of `samtools calmd` on the three SAM corpora of the macs3 c
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.CallVariants.cs#L435](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.CallVariants.cs#L435)
+- Source: [EpigeneticsAnalyzer.CallVariants.cs#L453](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.CallVariants.cs#L453)
 - Algorithm: [Chromatin_State_Prediction.md](../../../algorithms/Epigenetics/Chromatin_State_Prediction.md)
 
 ## Input Schema

@@ -31,7 +31,7 @@ Each region reports the measured value of every criterion that fired: `maxGcDevi
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L3207](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3207)
+- Source: [GenomeAssemblyAnalyzer.cs#L3256](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3256)
 
 ## Input Schema
 
@@ -62,5 +62,5 @@ A 600-bp poly-A sequence → one region `[0, 599]`, reason `Low complexity`, `ma
 
 ## References
 
-- [GenomeAssemblyAnalyzer.FindSuspiciousRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3207)
+- [GenomeAssemblyAnalyzer.FindSuspiciousRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3256)
 - [local_quality](local_quality.md)

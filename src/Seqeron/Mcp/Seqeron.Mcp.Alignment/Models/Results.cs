@@ -97,12 +97,6 @@ public record AssemblyResultDto(
     int LongestContig,
     long TotalLength);
 
-/// <summary>A paired library of the SPAdes tools (<c>--pe1-ins</c>, <c>--pe1-fr</c>): insert size, deviation, orientation (fr, rf, ff, rr), explicit mate indices (flat [mate1, mate2, ...]; omitted = consecutive mates of the reads)
-/// and the library type: <c>paired-end</c> (default) or <c>hq-mate-pairs</c> (<c>--hqmp1-*</c>: raw unfiltered paired index, mate-pair scaffolding in PathExtend) or
-/// <c>mate-pairs</c> (<c>--mp1-*</c>), or <c>single</c> (<c>--s1</c>, <c>--s2</c>, ...: <c>ReadIndices</c> lists the unpaired reads of this library of its own; the other fields are ignored; paired libraries then need <c>ReadIndices</c>).
-/// <c>SeparateSingleReads</c>: the reads of no library are a library of their own (<c>--s1</c>) instead of the single reads of this paired-end library (<c>-s</c>).</summary>
-public record SpadesLibraryInput(double InsertSize = 0.0, double InsertSizeDeviation = 0.0, string Orientation = "fr", int[]? ReadIndices = null, string Type = "paired-end", bool SeparateSingleReads = false);
-
 /// <summary>An edge of the final SPAdes graph (both strands are listed, <c>Conjugate</c> is the id of the reverse-complement edge, <c>Length</c> in k-mers).</summary>
 public record SpadesGraphEdgeDto(int Id, int Conjugate, string Sequence, int Length, double Coverage);
 
@@ -126,9 +120,6 @@ public record SpadesPairInfoResultDto(
     /// <summary>The contig and long-read libraries as paths on the final graph; null without such a library.</summary>
     public SpadesContigLibraryPathsDto[]? ContigLibraries { get; init; }
 }
-
-/// <summary>A contig or long-read library of <c>spades.py</c>: the sequences and the kind (<c>trusted-contigs</c> default, <c>untrusted-contigs</c>, <c>pacbio</c>, <c>nanopore</c>, <c>sanger</c>).</summary>
-public record SpadesContigLibraryInput(string[] Contigs, string? Type = "trusted-contigs");
 
 /// <summary>A contig mapped on the final graph: edge ids, the gap before each edge (0 for adjacent edges) and the filling sequence of a gap (<c>Gap::gap_seq</c>) or null.</summary>
 public record SpadesContigPathDto(int[] Edges, int[] Gaps, string?[] GapSequences)

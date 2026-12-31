@@ -22,7 +22,7 @@ which penalises an assembly shorter than the genome and is comparable across ass
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L578](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L578)
+- Source: [GenomeAssemblyAnalyzer.cs#L589](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L589)
 
 ## Input Schema
 
@@ -49,4 +49,4 @@ which penalises an assembly shorter than the genome and is comparable across ass
 
 ## References
 
-- [GenomeAssemblyAnalyzer.CalculateAuN](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L578)
+- [GenomeAssemblyAnalyzer.CalculateAuN](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L589)

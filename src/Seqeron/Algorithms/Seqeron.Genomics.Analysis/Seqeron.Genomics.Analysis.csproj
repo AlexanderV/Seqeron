@@ -31,6 +31,8 @@
     <InternalsVisibleTo Include="Seqeron.Genomics.Tests" />
     <!-- AltumAge (Annotation) reads its PyTorch state dict with TorchCheckpoint (B15 R6-A5.4). -->
     <InternalsVisibleTo Include="Seqeron.Genomics.Annotation" />
+    <!-- windowmasker -dust (Chromosome) uses the symmetric-DUST port of SequenceComplexity (B10 R39). -->
+    <InternalsVisibleTo Include="Seqeron.Genomics.Chromosome" />
   </ItemGroup>
 
   <!-- Turner 1999 parameters: ViennaRNA's rna_turner1999.par, under the ViennaRNA licence, NOT MIT (RNA-STRUCT-001).

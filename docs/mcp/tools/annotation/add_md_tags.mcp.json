@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.AddMdTags",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.CallVariants.cs#L435",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.CallVariants.cs#L453",
   "description": "samtools calmd: the MD:Z tag of every mapped SAM record computed from the reference (htslib bam_fillmd1_core): matches are counted between the read base and the upper-cased reference base ('=' in the read always matches, N never does), a mismatch writes the count so far and the reference base, a deletion writes the count, '^' and the deleted bases; insertions and soft clips are skipped. An existing MD tag is replaced (the tag is appended as the last field), NM is not touched; header lines, unmapped records and records with CIGAR * pass unchanged. A mapped record whose reference is not given is an error.",
   "inputSchema": {
     "type": "object",

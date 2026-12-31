@@ -220,6 +220,8 @@
     <EmbeddedResource Include="TestData\Assembly\abyss_bowtie_db_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\quake_correct_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r26a_galigner_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_f4700_careful_libs_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\windowmasker_f4710_dust_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r27a_corrector_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r27a_careful_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r30a_*.jsonl.gz" />

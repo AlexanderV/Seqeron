@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.MethSeg",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MethylationSegmentation.cs#L60",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MethylationSegmentation.cs#L91",
   "description": "methylKit methSeg: fastseg segmentation (local t-statistic breakpoints, type 1 or 2) of the methylation (percent) or methylation-difference track of every chromosome, then BIC-selected univariate Gaussian mixture (mclust, 1-9 components, models E / V) of the segment means giving seg.group; optional joining of neighbouring segments of one group. Sites must be sorted per chromosome (unsorted input is sorted). More than 2000 segments need mclustSubset (R draws a random subset). num.mark = endRow - startRow as in R. Equals methylKit 1.28.0 methSeg (fastseg 1.48.0, mclust 6.1.4, R 4.3.3) on 8 configurations (types 1 / 2, join.neighbours, G / modelNames, eps, segMedianT).",
   "inputSchema": {
     "type": "object",

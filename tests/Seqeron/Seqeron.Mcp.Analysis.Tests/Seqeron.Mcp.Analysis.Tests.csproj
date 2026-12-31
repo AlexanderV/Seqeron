@@ -25,6 +25,7 @@
     <Compile Include="..\Seqeron.Genomics.Tests\Helpers\Mc2SyntheticFiles.cs" Link="Helpers\Mc2SyntheticFiles.cs" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\spades_f4500_hmm_real.jsonl.gz" Link="TestData\Assembly\spades_f4500_hmm_real.jsonl.gz" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\spades_f4521_hmm_query_real.jsonl.gz" Link="TestData\Assembly\spades_f4521_hmm_query_real.jsonl.gz" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\spades_f4700_careful_libs_real.jsonl.gz" Link="TestData\Assembly\spades_f4700_careful_libs_real.jsonl.gz" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\mc2_synth_data.pkl" Link="TestData\Disorder\mc2_synth_data.pkl" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\mc2_synth_oracle.tsv" Link="TestData\Disorder\mc2_synth_oracle.tsv" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\metapredict_synth_*" LinkBase="TestData\Disorder" />
@@ -50,6 +51,15 @@
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Prosite\prosite_options_evaluator.dat" Link="TestData\Prosite\prosite_options_evaluator.dat" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Prosite\prosite_options_sequences.fa" Link="TestData\Prosite\prosite_options_sequences.fa" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Prosite\prosite_options_ps_scan_oracle.tsv" Link="TestData\Prosite\prosite_options_ps_scan_oracle.tsv" />
+  </ItemGroup>
+
+  <PropertyGroup>
+    <DefineConstants>$(DefineConstants);ANALYSIS_SERVER</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <!-- stdout / stderr stream test of the stdio servers (B10), one copy with the Alignment server tests -->
+    <Compile Include="..\Seqeron.Mcp.Alignment.Tests\StdioStreamTests.cs" Link="StdioStreamTests.cs" />
   </ItemGroup>
 
   <ItemGroup>
