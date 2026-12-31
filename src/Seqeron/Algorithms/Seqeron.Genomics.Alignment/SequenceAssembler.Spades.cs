@@ -1313,8 +1313,9 @@ public static partial class SequenceAssembler
         /// <summary><c>DeleteVertex</c> of a vertex (pair) without edges: both ids are released.</summary>
         private void ReleaseVertexIds(string v)
         {
+            if (_vertexSlots == null || OutCount(v) + InCount(v) > 0) return;
             string rv = ReverseComplement(v);
-            if (_vertexSlots == null || OutCount(v) + InCount(v) + OutCount(rv) + InCount(rv) > 0) return;
+            if (OutCount(rv) + InCount(rv) > 0) return;
             if (_vertexIds.Remove(v, out int id)) _vertexSlots.Release(id);
             if (_vertexIds.Remove(rv, out int conjugate)) _vertexSlots.Release(conjugate);
         }
@@ -1331,8 +1332,11 @@ public static partial class SequenceAssembler
 
         private List<string> InIdOrder(IEnumerable<string> vertices)
         {
-            var list = vertices.ToList();
-            list.Sort(CompareVertices);
+            // CompareVertices with the id of every vertex looked up once
+            var keyed = vertices.Select(v => (Id: VertexId(v) ?? int.MaxValue, Vertex: v)).ToList();
+            keyed.Sort(static (a, b) => a.Id != b.Id ? a.Id.CompareTo(b.Id) : string.CompareOrdinal(a.Vertex, b.Vertex));
+            var list = new List<string>(keyed.Count);
+            foreach (var (_, v) in keyed) list.Add(v);
             return list;
         }
 
@@ -2272,12 +2276,12 @@ public static partial class SequenceAssembler
                     }
                     else
                     {
+                        // the buffer is analysed in parallel (the graph is only read, as in the reference), the bulges are taken in buffer order
+                        var alternatives = new List<int>[buffer.Count];
+                        Parallel.For(0, buffer.Count, i => alternatives[i] = Analyze(buffer[i]));
                         var bulges = new List<(int e, List<int> alt)>();
-                        foreach (int e in buffer)
-                        {
-                            var alt = Analyze(e);
-                            if (alt.Count > 0) bulges.Add((e, alt));
-                        }
+                        for (int i = 0; i < buffer.Count; i++)
+                            if (alternatives[i].Count > 0) bulges.Add((buffer[i], alternatives[i]));
 
                         var interacting = NewSmartSet();
                         var involved = new HashSet<int>();
