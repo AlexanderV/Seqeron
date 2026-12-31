@@ -8,8 +8,8 @@ public static partial class SequenceAssembler
 
     private sealed partial class SpadesGraph
     {
-        private IEnumerable<string> ExistingVertices()
-            => InIdOrder(_out.Keys.Concat(_in.Keys).Distinct().Where(VertexExists));
+        private IEnumerable<SpadesVertex> ExistingVertices()
+            => InIdOrder(_withOut.Concat(_withIn).Distinct().Where(VertexExists));
 
         private static void Verify(bool condition, string what)
         {
@@ -25,7 +25,7 @@ public static partial class SequenceAssembler
             var d1 = _edges[edge1];
             var d2 = _edges[edge2];
             long conjFlank = _edges[Conj(edge1)].Flank + _edges[Conj(edge2)].Flank;
-            HandleGlue(d1.Seq, d2.Seq, d1.Conj == edge1);
+            HandleGlue(edge1, edge2, d1.Conj == edge1);
             int n = AddPair(d2.Start, d2.End, d2.Seq, d1.Raw + d2.Raw, d1.Flank + d2.Flank, conjFlank);
             FireDelete(edge1);
             FireDelete(edge2);
@@ -39,19 +39,19 @@ public static partial class SequenceAssembler
         private void DeleteComponent(List<int> componentEdges, bool alterVertices)
         {
             var edges = new SortedSet<int>();
-            var vertices = new List<string>();
+            var vertices = new List<SpadesVertex>();
             foreach (int e in componentEdges.OrderBy(x => x))
             {
                 if (!edges.Contains(Conj(e))) edges.Add(e);
-                foreach (string v in new[] { St(e), En(e) })
-                    if (!vertices.Contains(ReverseComplement(v))) vertices.Add(v);
+                foreach (SpadesVertex v in new[] { St(e), En(e) })
+                    if (!vertices.Contains(v.Conj)) vertices.Add(v);
             }
 
             foreach (int e in edges)
                 if (_edges.ContainsKey(e)) DeleteNow(e);
             if (!alterVertices) return;
             // std::set<VertexId>: vertex id order (it decides which compressed edge takes the first free id)
-            foreach (string v in InIdOrder(vertices.Distinct()))
+            foreach (SpadesVertex v in InIdOrder(vertices.Distinct()))
                 RemoveIsolatedOrCompress(v);
         }
 
@@ -60,7 +60,7 @@ public static partial class SequenceAssembler
         private sealed class FlowGraph
         {
             public readonly SortedDictionary<int, SortedDictionary<int, int>> Cap = new();
-            public readonly Dictionary<string, int> Mapping = new(StringComparer.Ordinal);
+            public readonly Dictionary<SpadesVertex, int> Mapping = new();
             public const int Source = 0, Sink = 1;
             private int _count;
 
@@ -76,7 +76,7 @@ public static partial class SequenceAssembler
                 return _count++;
             }
 
-            public void AddVertex(string outer) => Mapping[outer] = AddFlowVertex();
+            public void AddVertex(SpadesVertex outer) => Mapping[outer] = AddFlowVertex();
 
             private void AddEdge(int first, int second, int capacity)
             {
@@ -84,9 +84,9 @@ public static partial class SequenceAssembler
                 Cap[second][first] = Cap[second].GetValueOrDefault(first);
             }
 
-            public void AddEdge(string a, string b, int capacity = 10000) => AddEdge(Mapping[a], Mapping[b], capacity);
-            public void AddSource(string v, int capacity) => AddEdge(Source, Mapping[v], capacity);
-            public void AddSink(string v, int capacity) => AddEdge(Mapping[v], Sink, capacity);
+            public void AddEdge(SpadesVertex a, SpadesVertex b, int capacity = 10000) => AddEdge(Mapping[a], Mapping[b], capacity);
+            public void AddSource(SpadesVertex v, int capacity) => AddEdge(Source, Mapping[v], capacity);
+            public void AddSink(SpadesVertex v, int capacity) => AddEdge(Mapping[v], Sink, capacity);
             public int Capacity(int a, int b) => Cap.TryGetValue(a, out var m) && m.TryGetValue(b, out int c) ? c : 0;
             public bool Connected(int a, int b) => Capacity(a, b) > 0;
             public List<int> Outgoing(int v) => Cap[v].Where(p => p.Value > 0).Select(p => p.Key).ToList();
@@ -207,36 +207,36 @@ public static partial class SequenceAssembler
         {
             Verify(uniquenessLength >= plausibilityLength, "uniqueness_length >= plausibility_length");
             Verify(plausibilityLength > maxLength, "plausibility_length > max_ec_length");
-            bool IsTerminal(string v) => OutCount(v) + InCount(v) == 1;
+            bool IsTerminal(SpadesVertex v) => OutCount(v) + InCount(v) == 1;
             bool IsTip(int e) => IsTerminal(St(e)) || IsTerminal(En(e));
             bool IsSuspicious(int e) => Length(e) <= maxLength && !IsTip(e);
             bool IsPlausible(int e) => Length(e) >= plausibilityLength && !IsTip(e);
             bool IsUnique(int e) => Length(e) >= uniquenessLength;
 
-            var relaxed = new HashSet<string>(StringComparer.Ordinal);
-            foreach (string start in ExistingVertices().ToList())
+            var relaxed = new HashSet<SpadesVertex>();
+            foreach (SpadesVertex start in ExistingVertices().ToList())
             {
                 if (relaxed.Contains(start)) continue;
                 // ShortEdgeComponentFinder: the vertices at distance 0 (edges of length <= bound cost 0, unoriented neighbours)
-                var component = new SortedSet<string>(Comparer<string>.Create(CompareVertices)) { start };
-                var todo = new Stack<string>();
+                var component = new SortedSet<SpadesVertex>(Comparer<SpadesVertex>.Create(CompareVertices)) { start };
+                var todo = new Stack<SpadesVertex>();
                 todo.Push(start);
                 while (todo.Count > 0)
                 {
-                    string v = todo.Pop();
+                    SpadesVertex v = todo.Pop();
                     foreach (int e in Ins(v).Concat(Outs(v)))
                     {
                         if (Length(e) > uniquenessLength) continue;
-                        foreach (string w in new[] { St(e), En(e) })
+                        foreach (SpadesVertex w in new[] { St(e), En(e) })
                             if (component.Add(w)) todo.Push(w);
                     }
                 }
 
-                foreach (string v in component) relaxed.Add(v);
+                foreach (SpadesVertex v in component) relaxed.Add(v);
 
                 var fg = new FlowGraph();
-                foreach (string v in component) fg.AddVertex(v);
-                foreach (string v in component)
+                foreach (SpadesVertex v in component) fg.AddVertex(v);
+                foreach (SpadesVertex v in component)
                 {
                     foreach (int e in Outs(v))
                     {
@@ -252,7 +252,7 @@ public static partial class SequenceAssembler
                 if (fg.Outgoing(FlowGraph.Source).Count != 0 || fg.Incoming(FlowGraph.Sink).Count != 0) continue;
                 var colouring = fg.Colour();
                 var toRemove = new List<int>();
-                foreach (string s in component)
+                foreach (SpadesVertex s in component)
                     foreach (int e in Outs(s))
                         if (component.Contains(En(e)) && IsSuspicious(e) && colouring[fg.Mapping[s]] != colouring[fg.Mapping[En(e)]])
                             toRemove.Add(e);
@@ -266,33 +266,33 @@ public static partial class SequenceAssembler
         private sealed record RccParameters(double CoverageGap, long LengthBound, long TipAllowingLengthBound, long LongestConnectingPathBound, double MaxCoverage, int VertexCountLimit);
 
         /// <summary><c>RelativeCoverageHelper::LocalCoverage(e, v)</c> = <c>FlankingCoverage::LocalCoverage</c>: the flanking coverage of the start (<paramref name="v"/> is the start) or of the end of the edge.</summary>
-        private double LocalCoverage(int e, string v)
+        private double LocalCoverage(int e, SpadesVertex v)
         {
             if (St(e) == v) return FlankCov(e);
             Verify(En(e) == v, "LocalCoverage: the vertex is not an end of the edge");
             return FlankCov(Conj(e));
         }
 
-        private double MaxLocalCoverage(IEnumerable<int> edges, string v)
+        private double MaxLocalCoverage(IEnumerable<int> edges, SpadesVertex v)
         {
             double answer = 0.0;
             foreach (int e in edges) answer = Math.Max(answer, LocalCoverage(e, v));
             return answer;
         }
 
-        private bool AnyHighlyCovered(IEnumerable<int> edges, string v, double baseCoverage, double gap)
+        private bool AnyHighlyCovered(IEnumerable<int> edges, SpadesVertex v, double baseCoverage, double gap)
             => SpadesGr(MaxLocalCoverage(edges, v), baseCoverage * gap);
 
-        private IEnumerable<int> Incident(string v) => Ins(v).Concat(Outs(v));
+        private IEnumerable<int> Incident(SpadesVertex v) => Ins(v).Concat(Outs(v));
 
         /// <summary><c>relative_coverage::Component</c>.</summary>
         private sealed class RccComponent
         {
             private readonly SpadesGraph _g;
             public readonly SortedSet<int> Edges = new();
-            public readonly HashSet<string> Inner = new(StringComparer.Ordinal);
-            public readonly SortedSet<string> Border = new(StringComparer.Ordinal);
-            public readonly SortedSet<string> Terminating = new(StringComparer.Ordinal);
+            public readonly HashSet<SpadesVertex> Inner = new();
+            public readonly SortedSet<SpadesVertex> Border = new(VertexByName);
+            public readonly SortedSet<SpadesVertex> Terminating = new(VertexByName);
             public long Length;
             public bool ContainsDeadends;
 
@@ -305,24 +305,24 @@ public static partial class SequenceAssembler
                 Border.Add(g.En(e));
             }
 
-            public void MakeInner(string v)
+            public void MakeInner(SpadesVertex v)
             {
                 Verify(Border.Contains(v), "MakeInner: the vertex is not on the border");
-                if (_g.OutCount(v) == 0 || _g.InCount(v) == 0) ContainsDeadends = true;
+                if (OutCount(v) == 0 || InCount(v) == 0) ContainsDeadends = true;
                 Inner.Add(v);
                 foreach (int e in _g.Incident(v))
                 {
                     if (Edges.Contains(e)) continue;
                     Edges.Add(e);
                     Length += _g.Length(e);
-                    string other = _g.St(e) == v ? _g.En(e) : _g.St(e);
+                    SpadesVertex other = _g.St(e) == v ? _g.En(e) : _g.St(e);
                     if (!Inner.Contains(other)) Border.Add(other);
                 }
 
                 Verify(Border.Remove(v), "RemoveFromBorder");
             }
 
-            public void TerminateOnVertex(string v)
+            public void TerminateOnVertex(SpadesVertex v)
             {
                 Terminating.Add(v);
                 Verify(Border.Remove(v), "RemoveFromBorder");
@@ -332,18 +332,18 @@ public static partial class SequenceAssembler
         /// <summary><c>component_remover::LongestPathFinder::Find</c>; <c>null</c> = <c>NOT_FOUND</c> (a cycle or no path between terminating vertices).</summary>
         private long? RccLongestPath(RccComponent c)
         {
-            var maxDistance = new Dictionary<string, long>(StringComparer.Ordinal);
-            var stack = new List<string>();
+            var maxDistance = new Dictionary<SpadesVertex, long>();
+            var stack = new List<SpadesVertex>();
             bool cycle = false;
             const long MinusInfinity = int.MinValue;
 
-            bool TryGet(string v, out long distance)
+            bool TryGet(SpadesVertex v, out long distance)
             {
                 if (maxDistance.TryGetValue(v, out distance)) return true;
                 distance = MinusInfinity;
                 foreach (int e in Ins(v))
                 {
-                    string start = St(e);
+                    SpadesVertex start = St(e);
                     if (!c.Edges.Contains(e)) continue;
                     if (!maxDistance.TryGetValue(start, out long startDistance))
                     {
@@ -360,13 +360,13 @@ public static partial class SequenceAssembler
             }
 
             long answer = 0;
-            foreach (string t in c.Terminating)
+            foreach (SpadesVertex t in c.Terminating)
             {
                 stack.Add(t);
                 while (stack.Count > 0)
                 {
                     if (cycle) return null;
-                    string v = stack[^1];
+                    SpadesVertex v = stack[^1];
                     if (TryGet(v, out long d))
                     {
                         maxDistance[v] = d;
@@ -385,7 +385,7 @@ public static partial class SequenceAssembler
         /// <summary><c>RelativeCovComponentFinder::operator()</c> (+ <c>InnerComponentSearcher</c>, <c>ComponentChecker</c>): the edges of the relatively low covered component that starts with <paramref name="e"/>, or <c>null</c>.</summary>
         private List<int>? FindRelativeCoverageComponent(int e, RccParameters p)
         {
-            string v = St(e);
+            SpadesVertex v = St(e);
             if (InCount(v) == 0 || OutCount(v) < 2) return null;
             double localCoverage = LocalCoverage(e, v);
             if (!(AnyHighlyCovered(Ins(v), v, localCoverage, p.CoverageGap) && AnyHighlyCovered(Outs(v), v, localCoverage, p.CoverageGap))) return null;
@@ -394,7 +394,7 @@ public static partial class SequenceAssembler
             while (c.Border.Count > 0)
             {
                 if (c.Inner.Count > p.VertexCountLimit) return null;
-                string w = c.Border.Min!;
+                SpadesVertex w = c.Border.Min!;
                 double baseCoverage = MaxLocalCoverage(Incident(w).Where(c.Edges.Contains), w);
                 bool terminate = AnyHighlyCovered(Outs(w).Where(x => !c.Edges.Contains(x)), w, baseCoverage, p.CoverageGap)
                     && AnyHighlyCovered(Ins(w).Where(x => !c.Edges.Contains(x)), w, baseCoverage, p.CoverageGap);
@@ -462,32 +462,32 @@ public static partial class SequenceAssembler
         /// <summary><c>LocalizedComponent</c>: start vertex, end vertices, the (inclusive) distance range of every vertex, and the multimap height -> vertices.</summary>
         private sealed class CbrComponent
         {
-            public readonly string Start;
-            public readonly SortedSet<string> Ends = new(StringComparer.Ordinal);
-            public readonly Dictionary<string, (long Min, long Max)> Depth = new(StringComparer.Ordinal);
-            public readonly SortedDictionary<long, List<string>> Heights = new();
+            public readonly SpadesVertex Start;
+            public readonly SortedSet<SpadesVertex> Ends = new(VertexByName);
+            public readonly Dictionary<SpadesVertex, (long Min, long Max)> Depth = new();
+            public readonly SortedDictionary<long, List<SpadesVertex>> Heights = new();
 
-            public CbrComponent(string start)
+            public CbrComponent(SpadesVertex start)
             {
                 Start = start;
                 Ends.Add(start);
                 Depth[start] = (0, 0);
-                Heights[0] = new List<string> { start };
+                Heights[0] = new List<SpadesVertex> { start };
             }
 
-            public bool Contains(string v) => Depth.ContainsKey(v);
-            public long Avg(string v) => Depth[v].Min;
-            public IEnumerable<string> OnHeight(long h)
-                => Heights.TryGetValue(h, out var l) ? l.Distinct().OrderBy(x => x, StringComparer.Ordinal) : Enumerable.Empty<string>();
+            public bool Contains(SpadesVertex v) => Depth.ContainsKey(v);
+            public long Avg(SpadesVertex v) => Depth[v].Min;
+            public IEnumerable<SpadesVertex> OnHeight(long h)
+                => Heights.TryGetValue(h, out var l) ? l.Distinct().OrderBy(x => x.Name, StringComparer.Ordinal) : Enumerable.Empty<SpadesVertex>();
             public List<long> AvgDistances() => Depth.Values.Select(r => r.Min).Distinct().OrderBy(x => x).ToList();
 
-            public void HeightAdd(long h, string v)
+            public void HeightAdd(long h, SpadesVertex v)
             {
-                if (!Heights.TryGetValue(h, out var l)) Heights[h] = l = new List<string>();
+                if (!Heights.TryGetValue(h, out var l)) Heights[h] = l = new List<SpadesVertex>();
                 l.Add(v);
             }
 
-            public void Remove(string v)
+            public void Remove(SpadesVertex v)
             {
                 Verify(!Ends.Contains(v), "HandleDelete: an end vertex is deleted");
                 if (!Depth.TryGetValue(v, out var r)) return;
@@ -496,23 +496,23 @@ public static partial class SequenceAssembler
             }
         }
 
-        private List<int> InducedEdges(IEnumerable<string> vertices)
+        private List<int> InducedEdges(IEnumerable<SpadesVertex> vertices)
         {
-            var set = new HashSet<string>(vertices, StringComparer.Ordinal);
+            var set = new HashSet<SpadesVertex>(vertices);
             var edges = new SortedSet<int>();
-            foreach (string v in set)
+            foreach (SpadesVertex v in set)
                 foreach (int e in Outs(v))
                     if (set.Contains(En(e))) edges.Add(e);
             return edges.ToList();
         }
 
         /// <summary><c>DominatedSetFinder::FillDominated</c> (no vertex count limit); the dominated map is kept also when the length limit stopped the search.</summary>
-        private SortedDictionary<string, (long Min, long Max)> CbrDominated(string start, long maxLength)
+        private SortedDictionary<SpadesVertex, (long Min, long Max)> CbrDominated(SpadesVertex start, long maxLength)
         {
-            var dominated = new SortedDictionary<string, (long Min, long Max)>(StringComparer.Ordinal) { [start] = (0, 0) };
-            var queue = new Queue<string>();
-            bool CanBeProcessed(string w) => Ins(w).All(e => dominated.ContainsKey(St(e)));
-            void Update(string w)
+            var dominated = new SortedDictionary<SpadesVertex, (long Min, long Max)>(VertexByName) { [start] = (0, 0) };
+            var queue = new Queue<SpadesVertex>();
+            bool CanBeProcessed(SpadesVertex w) => Ins(w).All(e => dominated.ContainsKey(St(e)));
+            void Update(SpadesVertex w)
             {
                 foreach (int e in Outs(w))
                     if (CanBeProcessed(En(e))) queue.Enqueue(En(e));
@@ -521,7 +521,7 @@ public static partial class SequenceAssembler
             Update(start);
             while (queue.Count > 0)
             {
-                string w = queue.Dequeue();
+                SpadesVertex w = queue.Dequeue();
                 long min = long.MaxValue, max = 0;
                 Verify(InCount(w) > 0 && CanBeProcessed(w), "NeighbourDistanceRange");
                 foreach (int e in Ins(w))
@@ -548,11 +548,11 @@ public static partial class SequenceAssembler
             private const int ExitBound = 32;
             private readonly SpadesGraph _g;
             private readonly long _lengthDiff;
-            private readonly SortedDictionary<string, (long Min, long Max)> _dominated;
-            private readonly SortedSet<string> _interfering = new(StringComparer.Ordinal);
+            private readonly SortedDictionary<SpadesVertex, (long Min, long Max)> _dominated;
+            private readonly SortedSet<SpadesVertex> _interfering = new(VertexByName);
             public readonly CbrComponent Component;
 
-            public CbrComponentFinder(SpadesGraph g, long maxLength, long lengthDiff, string start)
+            public CbrComponentFinder(SpadesGraph g, long maxLength, long lengthDiff, SpadesVertex start)
             {
                 _g = g;
                 _lengthDiff = lengthDiff;
@@ -560,9 +560,9 @@ public static partial class SequenceAssembler
                 _dominated = g.CbrDominated(start, maxLength);
             }
 
-            private bool IsEnd(string v) => !_g.Outs(v).Any(e => Component.Contains(_g.En(e)));
+            private bool IsEnd(SpadesVertex v) => !Outs(v).Any(e => Component.Contains(_g.En(e)));
 
-            private void AddVertex(string v, (long Min, long Max) range)
+            private void AddVertex(SpadesVertex v, (long Min, long Max) range)
             {
                 if (!Component.Depth.ContainsKey(v)) Component.Depth[v] = range;
                 Component.HeightAdd(range.Min, v);
@@ -570,20 +570,20 @@ public static partial class SequenceAssembler
                 if (IsEnd(v)) Component.Ends.Add(v);
             }
 
-            private bool ProcessLocality(string v)
+            private bool ProcessLocality(SpadesVertex v)
             {
-                var processed = new List<string>();
-                var unprocessed = new List<string>();
-                foreach (int e in _g.Outs(v))
+                var processed = new List<SpadesVertex>();
+                var unprocessed = new List<SpadesVertex>();
+                foreach (int e in Outs(v))
                 {
-                    string w = _g.En(e);
+                    SpadesVertex w = _g.En(e);
                     if (Component.Contains(w)) processed.Add(w);
                     else unprocessed.Add(w);
                 }
 
                 if (processed.Count > 0)
                 {
-                    foreach (string w in unprocessed)
+                    foreach (SpadesVertex w in unprocessed)
                     {
                         if (_dominated.ContainsKey(w)) _interfering.Add(w);
                         else return false;
@@ -593,13 +593,13 @@ public static partial class SequenceAssembler
                 return true;
             }
 
-            private bool AddVertexWithBackwardPaths(string v)
+            private bool AddVertexWithBackwardPaths(SpadesVertex v)
             {
-                var queue = new Queue<string>();
+                var queue = new Queue<SpadesVertex>();
                 queue.Enqueue(v);
                 while (queue.Count > 0)
                 {
-                    string next = queue.Dequeue();
+                    SpadesVertex next = queue.Dequeue();
                     if (!ProcessLocality(next)) return false;
                     if (!Component.Contains(next))
                     {
@@ -616,7 +616,7 @@ public static partial class SequenceAssembler
             {
                 while (_interfering.Count > 0)
                 {
-                    string v = _interfering.Min!;
+                    SpadesVertex v = _interfering.Min!;
                     _interfering.Remove(v);
                     if (!AddVertexWithBackwardPaths(v)) return false;
                 }
@@ -626,11 +626,11 @@ public static partial class SequenceAssembler
 
             private bool CheckCompleteness()
             {
-                foreach (string v in Component.Depth.Keys)
+                foreach (SpadesVertex v in Component.Depth.Keys)
                 {
                     if (v == Component.Start) continue;
-                    bool allIn = _g.Outs(v).All(e => Component.Contains(_g.En(e)));
-                    bool allOut = _g.Outs(v).All(e => !Component.Contains(_g.En(e)));
+                    bool allIn = Outs(v).All(e => Component.Contains(_g.En(e)));
+                    bool allOut = Outs(v).All(e => !Component.Contains(_g.En(e)));
                     if (!allIn && !allOut) return false;
                 }
 
@@ -639,11 +639,11 @@ public static partial class SequenceAssembler
 
             public bool NeedsProjection()
             {
-                foreach (string v in Component.Depth.Keys)
+                foreach (SpadesVertex v in Component.Depth.Keys)
                 {
                     if (v == Component.Start) continue;
                     Verify(_g.Ins(v).All(e => Component.Contains(_g.St(e))), "Strange component");
-                    if (_g.InCount(v) > 1) return true;
+                    if (InCount(v) > 1) return true;
                 }
 
                 return false;
@@ -653,7 +653,7 @@ public static partial class SequenceAssembler
             {
                 do
                 {
-                    string? next = null;
+                    SpadesVertex? next = null;
                     long min = long.MaxValue;
                     foreach (var (v, r) in _dominated)
                         if (!Component.Contains(v) && r.Min < min)
@@ -669,15 +669,15 @@ public static partial class SequenceAssembler
                 while (!NeedsProjection());
 
                 Verify(_interfering.Count == 0 && CheckCompleteness(), "component completeness");
-                foreach (string v in Component.Ends)
+                foreach (SpadesVertex v in Component.Ends)
                     if (Component.Depth[v].Max - Component.Depth[v].Min > _lengthDiff) return false;
                 foreach (int e in _g.InducedEdges(Component.Depth.Keys))
                     if (Component.Avg(_g.En(e)) <= Component.Avg(_g.St(e))) return false;
-                var conjugates = new HashSet<string>(StringComparer.Ordinal);
-                foreach (string v in Component.Depth.Keys)
+                var conjugates = new HashSet<SpadesVertex>();
+                foreach (SpadesVertex v in Component.Depth.Keys)
                 {
                     if (conjugates.Contains(v)) return false;          // ContainsConjugateVertices
-                    conjugates.Add(ReverseComplement(v));
+                    conjugates.Add(v.Conj);
                 }
 
                 return Component.Ends.Count <= ExitBound;
@@ -717,7 +717,7 @@ public static partial class SequenceAssembler
         private sealed class CbrColoring
         {
             private readonly SpadesGraph _g;
-            public readonly Dictionary<string, long> Colors = new(StringComparer.Ordinal);
+            public readonly Dictionary<SpadesVertex, long> Colors = new();
             public readonly int ColorCount;
 
             public CbrColoring(SpadesGraph g, CbrComponent c)
@@ -726,20 +726,20 @@ public static partial class SequenceAssembler
                 ColorCount = c.Ends.Count;
                 Verify(ColorCount <= 63, "exit count");
                 int i = 0;
-                foreach (string v in c.Ends) Colors[v] = 1L << i++;
+                foreach (SpadesVertex v in c.Ends) Colors[v] = 1L << i++;
                 foreach (var (_, vs) in c.Heights.Reverse())
-                    foreach (string v in Enumerable.Reverse(vs))
+                    foreach (SpadesVertex v in Enumerable.Reverse(vs))
                         if (!Colors.ContainsKey(v)) Colors[v] = Count(v);
             }
 
-            private long Count(string v)
+            private long Count(SpadesVertex v)
             {
                 long answer = 0;
-                foreach (int e in _g.Outs(v)) answer |= Color(e);
+                foreach (int e in Outs(v)) answer |= Color(e);
                 return answer;
             }
 
-            public long Color(string v)
+            public long Color(SpadesVertex v)
             {
                 Verify(Colors.ContainsKey(v), "colour of a vertex");
                 return Colors[v];
@@ -755,14 +755,14 @@ public static partial class SequenceAssembler
 
             public static int AnyPrimitive(long color) => BitOperations.TrailingZeroCount((ulong)color);
             public static bool IsSubset(long super, long sub) => (super | sub) == super;
-            public void OnSplit(string newVertex, int secondEdge) => Colors.TryAdd(newVertex, Color(secondEdge));
+            public void OnSplit(SpadesVertex newVertex, int secondEdge) => Colors.TryAdd(newVertex, Color(secondEdge));
         }
 
         /// <summary><c>SkeletonTree</c>.</summary>
         private sealed class CbrTree
         {
             public readonly SortedSet<int> Edges;
-            public readonly HashSet<string> Vertices = new(StringComparer.Ordinal);
+            public readonly HashSet<SpadesVertex> Vertices = new();
 
             public CbrTree(SpadesGraph g, IEnumerable<int> edges)
             {
@@ -783,10 +783,10 @@ public static partial class SequenceAssembler
             private readonly CbrColoring _col;
             private readonly List<long> _levels;
             private readonly CbrDsu _dsu;
-            private readonly HashSet<string> _goodVertices = new(StringComparer.Ordinal);
+            private readonly HashSet<SpadesVertex> _goodVertices = new();
             private readonly HashSet<int> _goodEdges = new();
-            private readonly Dictionary<string, List<int>> _next = new(StringComparer.Ordinal);
-            private readonly Dictionary<string, long> _subtree = new(StringComparer.Ordinal);
+            private readonly Dictionary<SpadesVertex, List<int>> _next = new();
+            private readonly Dictionary<SpadesVertex, long> _subtree = new();
 
             public CbrTreeFinder(SpadesGraph g, CbrComponent c, CbrColoring col)
             {
@@ -795,7 +795,7 @@ public static partial class SequenceAssembler
                 _col = col;
                 _levels = c.AvgDistances();
                 _dsu = new CbrDsu(c.Ends.Count);
-                foreach (string v in c.Ends)
+                foreach (SpadesVertex v in c.Ends)
                 {
                     _goodVertices.Add(v);
                     _subtree[v] = 0;
@@ -806,37 +806,37 @@ public static partial class SequenceAssembler
 
             private bool IsGoodEdge(int e)
             {
-                string end = _g.En(e);
+                SpadesVertex end = _g.En(e);
                 return _goodVertices.Contains(end) && Consistent(_col.Color(end));
             }
 
-            private void UpdatePartition(string v)
+            private void UpdatePartition(SpadesVertex v)
             {
-                Verify(_g.OutCount(v) > 0, "UpdateColorPartitionWithVertex");
-                var outs = _g.Outs(v);
+                Verify(OutCount(v) > 0, "UpdateColorPartitionWithVertex");
+                var outs = Outs(v);
                 int ds = _dsu.Find(CbrColoring.AnyPrimitive(_col.Color(outs[0])));
                 foreach (int e in outs) _dsu.Unite(ds, _dsu.Find(CbrColoring.AnyPrimitive(_col.Color(e))));
             }
 
-            private bool IsGoodVertex(string v)
+            private bool IsGoodVertex(SpadesVertex v)
             {
                 if (!Consistent(_col.Color(v))) return false;
                 long union = 0;
-                foreach (int e in _g.Outs(v))
+                foreach (int e in Outs(v))
                     if (_goodEdges.Contains(e)) union |= _col.Color(e);
                 return _col.Color(v) == union;
             }
 
             private long AbsoluteCoverage(int e) => (long)(_g.Cov(e) * (double)_g.Length(e));
 
-            private void UpdateNextEdgesAndCoverage(string v)
+            private void UpdateNextEdgesAndCoverage(SpadesVertex v)
             {
                 var bestCoverage = new SortedDictionary<long, long>();
                 var bestEdge = new SortedDictionary<long, int>();
-                foreach (int e in _g.Outs(v))
+                foreach (int e in Outs(v))
                 {
                     if (!_goodEdges.Contains(e)) continue;
-                    string end = _g.En(e);
+                    SpadesVertex end = _g.En(e);
                     long color = _col.Color(e);
                     Verify(_subtree.ContainsKey(end), "subtree coverage");
                     long candidate = _subtree[end] + AbsoluteCoverage(e);
@@ -857,14 +857,14 @@ public static partial class SequenceAssembler
                 {
                     var vertices = _c.OnHeight(_levels[level]).ToList();
                     Verify(vertices.Count > 0, "level vertices");
-                    foreach (string v in vertices)
+                    foreach (SpadesVertex v in vertices)
                     {
                         if (_c.Ends.Contains(v)) continue;
-                        foreach (int e in _g.Outs(v))
+                        foreach (int e in Outs(v))
                             if (IsGoodEdge(e)) _goodEdges.Add(e);
                     }
 
-                    foreach (string v in vertices)
+                    foreach (SpadesVertex v in vertices)
                     {
                         if (_c.Ends.Contains(v)) continue;
                         UpdatePartition(v);
@@ -882,11 +882,11 @@ public static partial class SequenceAssembler
             public SortedSet<int> TreeEdges()
             {
                 var answer = new SortedSet<int>();
-                var queue = new Queue<string>();
+                var queue = new Queue<SpadesVertex>();
                 queue.Enqueue(_c.Start);
                 while (queue.Count > 0)
                 {
-                    string v = queue.Dequeue();
+                    SpadesVertex v = queue.Dequeue();
                     if (!_next.TryGetValue(v, out var edges)) continue;
                     foreach (int e in edges)
                     {
@@ -900,7 +900,7 @@ public static partial class SequenceAssembler
         }
 
         /// <summary><c>CandidateFinder::Check</c>: some candidate component of the vertex has a skeleton tree.</summary>
-        private bool CbrCandidate(string v, long maxLength, long lengthDiff)
+        private bool CbrCandidate(SpadesVertex v, long maxLength, long lengthDiff)
         {
             var finder = new CbrComponentFinder(this, maxLength, lengthDiff, v);
             while (finder.ProceedFurther())
@@ -913,7 +913,7 @@ public static partial class SequenceAssembler
         }
 
         /// <summary>The vertex-removal events of the glue: the start and the end of the removed edge are deleted from the graph when nothing is attached to them any more.</summary>
-        private void CbrVertexDeleted(CbrComponent c, CbrColoring col, CbrTree tree, string v)
+        private static void CbrVertexDeleted(CbrComponent c, CbrColoring col, CbrTree tree, SpadesVertex v)
         {
             if (VertexExists(v)) return;
             c.Remove(v);
@@ -922,13 +922,13 @@ public static partial class SequenceAssembler
         }
 
         /// <summary><c>ComponentProjector::ProjectComponent</c>; false when a split position was out of the edge (the added vertices are returned for the revert).</summary>
-        private bool CbrProject(CbrComponent c, CbrColoring col, CbrTree tree, List<string> added)
+        private bool CbrProject(CbrComponent c, CbrColoring col, CbrTree tree, List<SpadesVertex> added)
         {
             // SplitComponent
             var levels = c.AvgDistances();
             foreach (int original in InducedEdges(c.Depth.Keys))
             {
-                string startVertex = St(original), endVertex = En(original);
+                SpadesVertex startVertex = St(original), endVertex = En(original);
                 long startDist = c.Avg(startVertex), endDist = c.Avg(endVertex);
                 long offset = startDist;
                 int e = original;
@@ -937,12 +937,12 @@ public static partial class SequenceAssembler
                     if (curr == startDist || curr == endDist) continue;
                     long pos = curr - offset;
                     if (pos >= Length(e)) return false;
-                    string splitStart = St(e);
+                    SpadesVertex splitStart = St(e);
                     bool inTree = tree.Edges.Contains(e);
                     var (first, second) = SplitEdge(e, (int)pos);
-                    string inner = En(first);
+                    SpadesVertex inner = En(first);
                     added.Add(inner);
-                    added.Add(ReverseComplement(inner));
+                    added.Add(inner.Conj);
                     // LocalizedComponent / ComponentColoring / SkeletonTree HandleSplit
                     var range = c.Depth[splitStart];
                     var shifted = (range.Min + Length(first), range.Max + Length(first));
@@ -971,7 +971,7 @@ public static partial class SequenceAssembler
                 long startHeight = c.Avg(St(e)), endHeight = c.Avg(En(e));
                 long color = col.Color(e);
                 int target = -1;
-                foreach (string v in c.OnHeight(startHeight))
+                foreach (SpadesVertex v in c.OnHeight(startHeight))
                 {
                     if (c.Ends.Contains(v)) continue;
                     foreach (int x in Outs(v))
@@ -990,7 +990,7 @@ public static partial class SequenceAssembler
                 Verify(target >= 0, "CorrespondingTreeEdge");
                 if (target != e)
                 {
-                    string s1 = St(e), t1 = En(e);
+                    SpadesVertex s1 = St(e), t1 = En(e);
                     if (c.Contains(s1) && c.Contains(t1))
                     {
                         Verify(c.Contains(St(target)) && c.Contains(En(target)), "ComponentColoring::HandleGlue");
@@ -1035,15 +1035,15 @@ public static partial class SequenceAssembler
             public int Run(bool primary, double progress)
             {
                 // SmartVertexIterator: all vertices (both strands) in id order; an entry keeps the id it was queued with, because a freed id is given out again
-                var queue = new SortedSet<(int Id, string Vertex)>(Comparer<(int Id, string Vertex)>.Create((a, b) =>
-                    a.Id != b.Id ? a.Id.CompareTo(b.Id) : string.CompareOrdinal(a.Vertex, b.Vertex)));
-                foreach (string v in _g.ExistingVertices().ToList())
+                var queue = new SortedSet<(int Id, SpadesVertex Vertex)>(Comparer<(int Id, SpadesVertex Vertex)>.Create((a, b) =>
+                    a.Id != b.Id ? a.Id.CompareTo(b.Id) : string.CompareOrdinal(a.Vertex.Name, b.Vertex.Name)));
+                foreach (SpadesVertex v in _g.ExistingVertices().ToList())
                     if (_g.CbrCandidate(v, _maxLength, _lengthDiff)) Enqueue(queue, v);
                 int triggered = 0;
                 while (queue.Count > 0)
                 {
                     var (id, v) = queue.Min;
-                    if (_g.VertexExists(v) && (_g.VertexId(v) ?? int.MaxValue) == id && Process(v, queue)) triggered++;
+                    if (VertexExists(v) && (VertexIdOrMax(v)) == id && Process(v, queue)) triggered++;
                     // DynamicQueueIterator::operator++ erases the current element after it is processed, also when it was returned for consideration meanwhile
                     queue.Remove((id, v));
                 }
@@ -1051,11 +1051,11 @@ public static partial class SequenceAssembler
                 return triggered;
             }
 
-            private void Enqueue(SortedSet<(int Id, string Vertex)> queue, string v) => queue.Add((_g.VertexId(v) ?? int.MaxValue, v));
+            private static void Enqueue(SortedSet<(int Id, SpadesVertex Vertex)> queue, SpadesVertex v) => queue.Add((VertexIdOrMax(v), v));
 
-            private bool Process(string v, SortedSet<(int Id, string Vertex)> queue)
+            private bool Process(SpadesVertex v, SortedSet<(int Id, SpadesVertex Vertex)> queue)
             {
-                var added = new List<string>();
+                var added = new List<SpadesVertex>();
                 var finder = new CbrComponentFinder(_g, _maxLength, _lengthDiff, v);
                 while (finder.ProceedFurther())
                 {
@@ -1065,9 +1065,9 @@ public static partial class SequenceAssembler
                     if (!treeFinder.FindTree()) continue;
                     var tree = new CbrTree(_g, treeFinder.TreeEdges());
                     bool projected = _g.CbrProject(c, coloring, tree, added);
-                    foreach (string a in added) Enqueue(queue, a);
+                    foreach (SpadesVertex a in added) Enqueue(queue, a);
                     if (!projected) continue;
-                    foreach (string p in _g.InIdOrder(c.Depth.Keys))
+                    foreach (SpadesVertex p in InIdOrder(c.Depth.Keys))
                     {
                         foreach (var n in _g.Incident(p).SelectMany(e => new[] { _g.St(e), _g.En(e) }).Distinct().ToList())
                             Enqueue(queue, n);
@@ -1078,7 +1078,7 @@ public static partial class SequenceAssembler
                 }
 
                 // the revert of a failed attempt: the vertices added by the split are compressed
-                foreach (string a in _g.InIdOrder(added.Distinct()))
+                foreach (SpadesVertex a in InIdOrder(added.Distinct()))
                     _g.Compress(a);
                 return false;
             }

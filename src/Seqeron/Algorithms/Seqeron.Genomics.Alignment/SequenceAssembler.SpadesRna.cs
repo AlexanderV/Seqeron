@@ -397,7 +397,7 @@ public static partial class SequenceAssembler
             {
                 int e = queue.Top;
                 queue.Erase(e);
-                if (St(e) != En(e) && St(e) != ReverseComplement(En(e))) continue;
+                if (St(e) != En(e) && St(e) != En(e).Conj) continue;
                 double inCov = FlankCov(e), outCov = FlankCov(Conj(e));
                 bool badStart = inCov * relativeThreshold < outCov && inCov < ecBound;
                 bool badEnd = !badStart && outCov * relativeThreshold < inCov && outCov < ecBound;

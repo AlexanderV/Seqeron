@@ -38,7 +38,7 @@ public static partial class SequenceAssembler
             private readonly Dictionary<(ulong, ulong), int> _final = new();
             private readonly int[] _edge;
             private readonly int[] _offset;
-            private Dictionary<string, (int edge, int offset)>? _snapshot;
+            private Dictionary<ReadOnlyMemory<char>, (int edge, int offset)>? _snapshot;
 
             public SpadesAttachedEdgeIndex(SpadesGraph g)
             {
@@ -159,18 +159,18 @@ public static partial class SequenceAssembler
             }
 
             /// <summary>What <c>EdgeIndex::get</c> answers for every k-mer of both strands.</summary>
-            public Dictionary<string, (int edge, int offset)> Snapshot()
+            public Dictionary<ReadOnlyMemory<char>, (int edge, int offset)> Snapshot()
             {
                 if (_snapshot != null) return _snapshot;
                 int k1 = _g._k + 1;
-                var index = new Dictionary<string, (int edge, int offset)>(StringComparer.Ordinal);
+                var index = new Dictionary<ReadOnlyMemory<char>, (int edge, int offset)>(SpadesKmerSliceComparer.Instance);
                 for (int slot = 0; slot < _edge.Length; slot++)
                 {
                     if (_edge[slot] < 0) continue;
                     var d = _g._edges[_edge[slot]];
-                    string w = d.Seq.Substring(_offset[slot], k1);
-                    index[w] = (_edge[slot], _offset[slot]);
-                    index.TryAdd(ReverseComplement(w), (d.Conj, d.Seq.Length - k1 - _offset[slot]));
+                    index[d.Seq.AsMemory(_offset[slot], k1)] = (_edge[slot], _offset[slot]);
+                    int mirrored = d.Seq.Length - k1 - _offset[slot];
+                    index.TryAdd(_g._edges[d.Conj].Seq.AsMemory(mirrored, k1), (d.Conj, mirrored));        // the reverse complement
                 }
 
                 return _snapshot = index;

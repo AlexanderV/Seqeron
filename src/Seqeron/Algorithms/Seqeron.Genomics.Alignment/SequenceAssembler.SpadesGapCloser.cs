@@ -264,12 +264,12 @@ public static partial class SequenceAssembler
                 indexed.Add(Conj(e));
             }
 
-            var index = new Dictionary<string, (int edge, int offset)>(indexed.Sum(e => Math.Max(0, _edges[e].Seq.Length - k)), StringComparer.Ordinal);
+            var index = new Dictionary<ReadOnlyMemory<char>, (int edge, int offset)>(indexed.Sum(e => Math.Max(0, _edges[e].Seq.Length - k)), SpadesKmerSliceComparer.Instance);
             foreach (int e in indexed)
             {
                 string s = _edges[e].Seq;
                 for (int off = 0; off + k1 <= s.Length; off++)
-                    index.TryAdd(s.Substring(off, k1), (e, off));
+                    index.TryAdd(s.AsMemory(off, k1), (e, off));
             }
 
             // GapCloserPairedIndexFiller::ProcessPairedRead: raw points (0, 1.0) of the pair (e1, e2), stored with the conjugate pair (PairedInfoIndex: both directions, self-conjugate pairs twice)
@@ -348,7 +348,7 @@ public static partial class SequenceAssembler
                 while (stack.Count > 0)
                 {
                     var (cur, dist) = stack.Pop();
-                    string start = St(cur);
+                    SpadesVertex start = St(cur);
                     dist += Length(cur);
                     if (OutCount(start) != 1 || dist > maxDist) continue;
                     foreach (int e in Ins(start))

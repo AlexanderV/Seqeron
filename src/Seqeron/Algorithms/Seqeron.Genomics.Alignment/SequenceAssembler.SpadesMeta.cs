@@ -281,7 +281,7 @@ public static partial class SequenceAssembler
             int maxLength = _k + 100;                                   // isec.max_ec_length_coefficient
             const int SpanDistance = 15000, MaxEdgeCount = 5;
             return new MetaThornRemover(this, e => Length(e) <= maxLength && HighlyCoveredOnFourSides(e, 2.0)
-                && InCount(St(e)) == 1 && UniquePathLengthLowerBound(_in[St(e)].First(), SpadesMetaUniquenessLength)
+                && InCount(St(e)) == 1 && UniquePathLengthLowerBound(St(e).In!.First(), SpadesMetaUniquenessLength)
                 && ShortThorn(e, SpanDistance, MaxEdgeCount));
         }
 
@@ -306,7 +306,7 @@ public static partial class SequenceAssembler
         /// <summary><c>RelativeCoverageHelper::AnyHighlyCoveredOnFourSides</c>: at both ends of the edge an incoming and an outgoing edge have flanking coverage above <paramref name="gap"/> times its own.</summary>
         private bool HighlyCoveredOnFourSides(int e, double gap)
         {
-            bool Side(string v, double local)
+            bool Side(SpadesVertex v, double local)
                 => AnyHighlyCovered(Ins(v), v, local, gap) && AnyHighlyCovered(Outs(v), v, local, gap);
 
             return Side(St(e), FlankCov(e)) && Side(En(e), FlankCov(Conj(e)));
@@ -315,21 +315,21 @@ public static partial class SequenceAssembler
         /// <summary><c>TopologicalThornCondition</c> with <c>max_edge_cnt</c>: start → conjugate end in at most <paramref name="maxEdges"/> edges of total length at most <paramref name="span"/>.</summary>
         private bool ShortThorn(int e, int span, int maxEdges)
         {
-            string s = St(e), t = En(e);
+            SpadesVertex s = St(e), t = En(e);
             if (s == t || OutCount(s) != 2 || InCount(s) != 1 || OutCount(t) != 1 || InCount(t) != 2) return false;
-            string target = ReverseComplement(t);
+            SpadesVertex target = t.Conj;
             if (target == s) return true;
             // shortest length to every vertex reachable with 1, 2, ... maxEdges edges
-            var frontier = new Dictionary<string, long>(StringComparer.Ordinal) { [s] = 0 };
+            var frontier = new Dictionary<SpadesVertex, long>() { [s] = 0 };
             for (int step = 0; step < maxEdges && frontier.Count > 0; step++)
             {
-                var next = new Dictionary<string, long>(StringComparer.Ordinal);
+                var next = new Dictionary<SpadesVertex, long>();
                 foreach (var (v, distance) in frontier)
                     foreach (int x in Outs(v))
                     {
                         long d = distance + Length(x);
                         if (d > span) continue;
-                        string w = En(x);
+                        SpadesVertex w = En(x);
                         if (w == target) return true;
                         if (!next.TryGetValue(w, out long old) || d < old) next[w] = d;
                     }
@@ -344,20 +344,20 @@ public static partial class SequenceAssembler
         /// disconnected when <paramref name="relativeThreshold"/> times it is below the other one, otherwise both are.</summary>
         private void RemoveMetaHiddenEc(int uniquenessLength, double relativeThreshold)
         {
-            bool Suspicious(string v)
+            bool Suspicious(SpadesVertex v)
             {
                 if (InCount(v) != 1 || OutCount(v) != 2) return false;
                 var outgoing = Outs(v);
-                return Conj(outgoing[0]) == outgoing[1] && UniquePathLengthLowerBound(_in[v].First(), uniquenessLength);
+                return Conj(outgoing[0]) == outgoing[1] && UniquePathLengthLowerBound(v.In!.First(), uniquenessLength);
             }
 
             int trim = _k + 1;
             bool changed = true;
             while (changed)
             {
-                var candidates = InIdOrder(VertexStrings().Where(Suspicious));
+                var candidates = InIdOrder(Vertices().Where(Suspicious));
                 int triggered = 0;
-                foreach (string v in candidates)
+                foreach (SpadesVertex v in candidates)
                 {
                     if (!Suspicious(v)) continue;
                     var edges = Outs(v).ToList();
@@ -365,7 +365,7 @@ public static partial class SequenceAssembler
                     if (SpadesGr(FlankCov(edges[^1]), FlankCov(edges[0]) * relativeThreshold))
                         Disconnect(edges[0], trim, true);
                     else
-                        while (OutCount(v) > 0) Disconnect(_out[v].First(), trim, false);
+                        while (OutCount(v) > 0) Disconnect(v.Out!.First(), trim, false);
                     triggered++;
                 }
 

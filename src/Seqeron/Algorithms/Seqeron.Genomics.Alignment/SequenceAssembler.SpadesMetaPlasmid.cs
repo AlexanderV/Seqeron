@@ -395,7 +395,7 @@ public static partial class SequenceAssembler
 
         /// <summary><c>FillForbiddenSet</c>: the vertices that are a dead start or a dead end.</summary>
         public HashSet<string> DeadEndVertices()
-            => VertexStrings().Where(v => InCount(v) == 0 || OutCount(v) == 0).ToHashSet(StringComparer.Ordinal);
+            => Vertices().Where(v => InCount(v) == 0 || OutCount(v) == 0).Select(v => v.Name).ToHashSet(StringComparer.Ordinal);
 
         private void PlasmidSimplify(IReadOnlySet<string> forbidden)
         {
@@ -450,7 +450,7 @@ public static partial class SequenceAssembler
                     if (!seen.Add(cur)) continue;
                     component.Add(cur);
                     size += Length(cur);
-                    string s = St(cur), t = En(cur);
+                    SpadesVertex s = St(cur), t = En(cur);
                     if (InCount(s) == 0) deadEnds++;
                     if (OutCount(t) == 0) deadEnds++;
                     foreach (int x in Outs(s).Concat(Ins(s)).Concat(Outs(t)).Concat(Ins(t)).Append(Conj(cur))) next.Push(x);
