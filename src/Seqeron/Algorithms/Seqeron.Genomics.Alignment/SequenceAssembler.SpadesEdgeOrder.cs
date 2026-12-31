@@ -153,7 +153,7 @@ public static partial class SequenceAssembler
         }
 
         /// <summary>Segment (bucket) of a k-mer: <c>multiply_high_u64(XXH3_64bits(words), segments)</c>.</summary>
-        internal static int Segment(ulong[] words, int segments)
+        internal static int Segment(ReadOnlySpan<ulong> words, int segments)
         {
             if (segments == 1) return 0;
             Span<byte> bytes = stackalloc byte[words.Length * 8];

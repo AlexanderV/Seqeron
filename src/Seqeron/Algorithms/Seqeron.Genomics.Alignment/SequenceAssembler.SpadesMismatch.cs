@@ -34,10 +34,11 @@ public static partial class SequenceAssembler
         {
             int k1 = _k + 1;
             long oldLength = oldSeq.Length - k1 + 1, newLength = newSeq.Length - k1 + 1;
+            var lookup = _kmerMap.GetAlternateLookup<ReadOnlySpan<char>>();
             for (int i = k1 - 1; i < oldSeq.Length; i++)
             {
-                string oldKmer = oldSeq.Substring(i - k1 + 1, k1);
-                if (_kmerMap.ContainsKey(oldKmer)) continue;
+                var oldSpan = oldSeq.AsSpan(i - k1 + 1, k1);
+                if (lookup.ContainsKey(oldSpan)) continue;
                 long oldOffset = i - k1 + 1;
                 long newOffset = UniformPosition(oldLength, newLength, oldOffset);
                 if (oldOffset * 2 + 1 == oldLength && newLength % 2 == 0)
@@ -47,8 +48,9 @@ public static partial class SequenceAssembler
                         newOffset = newLength - 1 - newOffset;
                 }
 
-                string newKmer = newSeq.Substring((int)newOffset, k1);
-                if (oldKmer == newKmer) continue;
+                var newSpan = newSeq.AsSpan((int)newOffset, k1);
+                if (oldSpan.SequenceEqual(newSpan)) continue;
+                string oldKmer = oldSpan.ToString(), newKmer = newSpan.ToString();
                 if (_kmerMap.ContainsKey(newKmer))
                 {
                     if (SubstituteKmer(newKmer) == oldKmer) _kmerMap.Remove(newKmer);
@@ -77,7 +79,9 @@ public static partial class SequenceAssembler
         {
             if (_edgeIndex != null) return _edgeIndex.Snapshot();
             int k1 = _k + 1;
-            var index = new Dictionary<string, (int edge, int offset)>(StringComparer.Ordinal);
+            int windows = 0;        // sized once: growing the dictionary would allocate it several times over
+            foreach (var edge in _edges.Values) windows += Math.Max(0, edge.Seq.Length - k1 + 1);
+            var index = new Dictionary<string, (int edge, int offset)>(windows, StringComparer.Ordinal);
             var repeated = new List<string>();
             foreach (int e in EdgeIds)
             {
@@ -137,11 +141,20 @@ public static partial class SequenceAssembler
 
             // BasicSequenceMapper over every read and its reverse complement, MismatchStatistics::ProcessSingleReadImpl
             var stats = new Dictionary<int, Dictionary<int, int[]>>();
-            foreach (string read in reads)
+            // blocks of reads are mapped in parallel (the graph is only read), the statistics are collected in the read order
+            const int blockSize = 8192;
+            var block = new (string Sequence, List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> Ranges)[2 * Math.Min(blockSize, reads.Count)];
+            for (int from = 0; from < reads.Count; from += blockSize)
             {
-                foreach (string r in new[] { read, ReverseComplement(read) })
+                int size = Math.Min(blockSize, reads.Count - from);
+                Parallel.For(0, 2 * size, i =>
                 {
-                    var ranges = MapSequence(r, k1, index);
+                    string r = (i & 1) == 0 ? reads[from + i / 2] : ReverseComplement(reads[from + i / 2]);
+                    block[i] = (r, MapSequence(r, k1, index));
+                });
+                for (int b = 0; b < 2 * size; b++)
+                {
+                    var (r, ranges) = block[b];
                     if (ranges.Count != 1) continue;
                     var (e, initStart, initEnd, mapStart, mapEnd) = ranges[0];
                     if (initEnd - initStart != mapEnd - mapStart) continue;
