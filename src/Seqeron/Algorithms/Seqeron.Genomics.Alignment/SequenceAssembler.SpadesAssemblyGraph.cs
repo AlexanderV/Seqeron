@@ -203,7 +203,7 @@ public static partial class SequenceAssembler
             }
 
             if (k < 0)
-                throw new ArgumentException("Assembly graph: failed to determine the GFA k-mer length (every link needs the same overlap, e.g. 55M, and there must be at least one link).");
+                throw new ArgumentException("Assembly graph: Failed to determine GFA k-mer length (every link needs the same overlap, e.g. 55M, and there must be at least one link).");
             if (k % 2 != 1)
                 throw new ArgumentException($"Assembly graph: GFA used k-mer length must be odd (k={k.ToString(CultureInfo.InvariantCulture)}).");
             foreach (var s in Segments)

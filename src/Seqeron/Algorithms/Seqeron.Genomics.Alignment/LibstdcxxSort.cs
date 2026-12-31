@@ -3,7 +3,7 @@ using System.Runtime.InteropServices;
 namespace Seqeron.Genomics.Alignment;
 
 /// <summary>
-/// The single shared port of the libstdc++ algorithms whose order of equal keys the reference programs depend on: <c>std::sort</c> (<c>bits/stl_algo.h</c>) and <c>std::push_heap</c> /
+/// The single shared port of the libstdc++ algorithms whose order of equal keys the reference programs depend on: <c>std::sort</c>, <c>std::nth_element</c> (<c>bits/stl_algo.h</c>) and <c>std::push_heap</c> /
 /// <c>std::pop_heap</c> (<c>bits/stl_heap.h</c>, hence <c>std::priority_queue</c>). C++ programs whose output depends on that order (IDBA, SGA, BayesHammer, MUMmer
 /// <c>postnuc</c>/<c>postpro</c>/<c>delta-filter</c>/<c>show-diff</c>/<c>show-coords</c>, SPAdes, ABySS, Musket, MetaBAT) get it from here; LINQ <c>OrderBy</c>,
 /// <see cref="List{T}.Sort(Comparison{T})"/> and <see cref="PriorityQueue{TElement, TPriority}"/> give a different one.
@@ -55,22 +55,66 @@ internal static class LibstdcxxSort
             }
 
             depth--;
-            int mid = first + (last - first) / 2;
-            MedianToFirst(a, first, first + 1, mid, last - 1, comp);
-            int lo = first + 1, hi = last;
-            int cut;
-            while (true)
-            {
-                while (comp(a[lo], a[first])) lo++;
-                hi--;
-                while (comp(a[first], a[hi])) hi--;
-                if (lo >= hi) { cut = lo; break; }
-                (a[lo], a[hi]) = (a[hi], a[lo]);
-                lo++;
-            }
-
+            int cut = PartitionPivot(a, first, last, comp);
             IntroSortLoop(a, cut, last, depth, comp);
             last = cut;
+        }
+    }
+
+    /// <summary><c>__unguarded_partition_pivot</c>: median of three to the front, then the unguarded partition of the rest.</summary>
+    private static int PartitionPivot<T>(Span<T> a, int first, int last, Func<T, T, bool> comp)
+    {
+        int mid = first + (last - first) / 2;
+        MedianToFirst(a, first, first + 1, mid, last - 1, comp);
+        int lo = first + 1, hi = last;
+        while (true)
+        {
+            while (comp(a[lo], a[first])) lo++;
+            hi--;
+            while (comp(a[first], a[hi])) hi--;
+            if (lo >= hi) return lo;
+            (a[lo], a[hi]) = (a[hi], a[lo]);
+            lo++;
+        }
+    }
+
+    /// <summary>libstdc++ <c>std::nth_element</c> (<c>__introselect</c>): the element of rank <paramref name="nth"/> goes to its place; the order of the other elements is that of a gcc build.</summary>
+    internal static void NthElement<T>(Span<T> a, int nth, Func<T, T, bool> comp)
+    {
+        if (a.Length == 0 || nth >= a.Length) return;
+        int first = 0, last = a.Length, depth = 0;
+        for (int m = a.Length; m > 1; m >>= 1)
+            depth += 2;
+        while (last - first > 3)
+        {
+            if (depth == 0)
+            {
+                HeapSelect(a, first, nth + 1, last, comp);
+                (a[first], a[nth]) = (a[nth], a[first]);
+                return;
+            }
+
+            depth--;
+            int cut = PartitionPivot(a, first, last, comp);
+            if (cut <= nth) first = cut;
+            else last = cut;
+        }
+
+        InsertionSort(a, first, last, comp);
+    }
+
+    /// <summary><c>__heap_select</c>: <c>[first, middle)</c> becomes the max-heap of the smallest elements of <c>[first, last)</c>.</summary>
+    private static void HeapSelect<T>(Span<T> a, int first, int middle, int last, Func<T, T, bool> comp)
+    {
+        var heap = a[first..middle];
+        for (int parent = (heap.Length - 2) / 2; parent >= 0 && heap.Length > 1; parent--)
+            AdjustHeap(heap, parent, heap[parent], comp);
+        for (int i = middle; i < last; i++)
+        {
+            if (!comp(a[i], heap[0])) continue;
+            T v = a[i];
+            a[i] = heap[0];
+            AdjustHeap(heap, 0, v, comp);
         }
     }
 
