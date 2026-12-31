@@ -1,0 +1,97 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "altumage",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CalculateAltumAge",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AltumAgeGpAge.cs#L84",
+  "description": "AltumAge epigenetic age in years (de Lima Camillo et al. 2022, npj Aging 8:1): β at 20,318 CpGs standardised with the training centre / scale, then a six-block batch-normalised SELU network (20318 → 32 → 32 → 32 → 32 → 32 → 1) computed in single precision like biolearn's AltumAgeModel. Missing CpGs are imputed by default with the Sesame blood medians as biolearn; 'Skip' sets them to β = 0 (biolearn 'none'); referenceMeans may carry the training centres (biolearn 'altumage_center'). Equals the unmodified biolearn 0.10.1 AltumAgeModel (torch float32) to 2e-3 years (all missing-value modes).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "methylationAtClockCpGs": {
+        "description": "Methylation values (CpG ID → β 0..1)",
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        }
+      },
+      "missingCpGHandling": {
+        "description": "Missing CpGs: 'ImputeReferenceMeans' (default), 'Throw' or 'Skip' (= β 0, biolearn 'none')",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "referenceMeans": {
+        "description": "Reference mean β per CpG for imputation (overrides referenceSet)",
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": {
+          "type": "number"
+        }
+      },
+      "referenceSet": {
+        "description": "Built-in imputation reference: 'sesame450k' (default) or 'sesame_epic'",
+        "type": "string"
+      }
+    },
+    "required": [
+      "methylationAtClockCpGs"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "clock": {
+        "type": "string"
+      },
+      "value": {
+        "type": "number"
+      },
+      "clockCpGs": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "clock",
+      "value",
+      "clockCpGs"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Methylation map cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "missingCpGHandling must be one of: 'ImputeReferenceMeans', 'Throw', 'Skip'"
+    },
+    {
+      "code": 1001,
+      "message": "N clock CpGs have no methylation value, e.g. cg00000029, ... (Throw; with ImputeReferenceMeans: and no reference mean)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Four CpGs given, the other 20,314 imputed with the Sesame blood medians",
+      "input": {
+        "methylationAtClockCpGs": {
+          "cg00000292": 0.8,
+          "cg00002426": 0.5,
+          "cg00003994": 0.1,
+          "cg00005847": 0.3
+        }
+      },
+      "output": {
+        "clock": "altumage",
+        "value": 37.26992416381836,
+        "clockCpGs": 20318
+      }
+    }
+  ]
+}

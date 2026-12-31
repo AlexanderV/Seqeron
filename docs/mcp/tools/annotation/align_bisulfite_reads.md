@@ -14,13 +14,13 @@ Bismark-style alignment of single-end bisulfite reads.
 
 ## Description
 
-Align single-end bisulfite reads like bismark --bowtie2 (Krueger & Andrews 2011): reads and the reference are converted C->T / G->A in silico, aligned with the library's Bowtie 2 port to the four strands (OT, OB; with library NonDirectional also CTOT, CTOB; Pbat = CTOT/CTOB only) and the unique best hit is kept (Bismark check_results_single_end; defaults --score_min L,0,-0.2, gaps 5+3n, mismatch 6, --ignore-quals; local=true is --local with --score_min G,20,8 and Bismark's local MAPQ table). Returns per read status (Unique / Unaligned / Ambiguous / ContextUnavailable), chromosome, 0-based position, strand, CIGAR, alignment score, second-best score, Bismark MAPQ and the --non_bs_mm count, optionally the --ambig_bam record of ambiguous reads, plus the mapping-report counts and the --un / --ambiguous read routing. Bowtie 2 parameters -L -N -D -R, --rdg and --rfg and --phred64-quals are exposed. The two converted genomes are indexed once and shared by every read (the index is not rebuilt per read).
+Align single-end bisulfite reads like bismark --bowtie2 (Krueger & Andrews 2011): reads and the reference are converted C->T / G->A in silico, aligned with the library's Bowtie 2 port to the four strands (OT, OB; with library NonDirectional also CTOT, CTOB; Pbat = CTOT/CTOB only) and the unique best hit is kept (Bismark check_results_single_end; defaults --score_min L,0,-0.2, gaps 5+3n, mismatch 6, --ignore-quals; local=true is --local with --score_min G,20,8 and Bismark's local MAPQ table). Returns per read status (Unique / Unaligned / Ambiguous / ContextUnavailable), chromosome, 0-based position, strand, CIGAR, alignment score, second-best score, Bismark MAPQ and the --non_bs_mm count, optionally the --ambig_bam record of ambiguous reads, plus the mapping-report counts and the --un / --ambiguous read routing. Bowtie 2 parameters -L -N -D -R, --rdg and --rfg and --phred64-quals are exposed. The two converted genomes are indexed once and shared by every read (the index is not rebuilt per read).  Options slam (--slam: SLAM-seq T->C / A->G conversion, genome prepared with --slam, calls of methylation_call_slam) and icpc (--icpc: read identifiers cut at the first space or tab) follow bismark.
 
 See also: [methylation_from_bisulfite_reads](methylation_from_bisulfite_reads.md) (alignment followed by the methylation call).
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BisulfiteAlignment.cs#L347](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L347)
+- Source: [EpigeneticsAnalyzer.BisulfiteAlignment.cs#L363](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L363)
 
 ## Input Schema
 
@@ -60,6 +60,8 @@ See also: [methylation_from_bisulfite_reads](methylation_from_bisulfite_reads.md
 | 1001 | Give at least one reference chromosome |
 | 1003 | library must be one of: 'Directional', 'NonDirectional', 'Pbat' |
 | 1003 | Invalid chromosome name / sequence, read name / sequence / qualities or score_min |
+| `slam` | boolean | No (default false) | Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam |
+| `icpc` | boolean | No (default false) | Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores |
 
 ## Examples
 

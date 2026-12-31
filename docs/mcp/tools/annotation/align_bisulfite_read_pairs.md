@@ -14,7 +14,7 @@ Bismark-style paired-end alignment of bisulfite read pairs.
 
 ## Description
 
-Align paired-end bisulfite reads like bismark --bowtie2 -1 -2 (v0.24.2): Bowtie 2 in pair mode (--no-mixed --no-discordant --dovetail, -I/-X) on up to four converted instances (directional OT+OB, PBAT CTOT+CTOB, non-directional all four), the pair kept by the best sum of the mates' scores (Bismark check_results_paired_end, equal to the real tool on 359 pairs x 3 library modes) with Bismark's pair MAPQ. Returns per pair status, chromosome, both 0-based positions and CIGARs, both scores, the pair score sum, second-best sum, MAPQ and the --non_bs_mm counts of both mates, optionally the two --ambig_bam records of ambiguous pairs, the mapping report and the --un / --ambiguous routing. Local alignment (--local), --phred64-quals, -L -N -D -R, --rdg and --rfg, -I and -X and --no_dovetail are exposed. The two converted genomes are indexed once and shared by every pair (the index is not rebuilt per pair).
+Align paired-end bisulfite reads like bismark --bowtie2 -1 -2 (v0.24.2): Bowtie 2 in pair mode (--no-mixed --no-discordant --dovetail, -I/-X) on up to four converted instances (directional OT+OB, PBAT CTOT+CTOB, non-directional all four), the pair kept by the best sum of the mates' scores (Bismark check_results_paired_end, equal to the real tool on 359 pairs x 3 library modes) with Bismark's pair MAPQ. Returns per pair status, chromosome, both 0-based positions and CIGARs, both scores, the pair score sum, second-best sum, MAPQ and the --non_bs_mm counts of both mates, optionally the two --ambig_bam records of ambiguous pairs, the mapping report and the --un / --ambiguous routing. Local alignment (--local), --phred64-quals, -L -N -D -R, --rdg and --rfg, -I and -X and --no_dovetail are exposed. The two converted genomes are indexed once and shared by every pair (the index is not rebuilt per pair).  Options slam (--slam: SLAM-seq T->C / A->G conversion, genome prepared with --slam, calls of methylation_call_slam) and icpc (--icpc: read identifiers cut at the first space or tab) follow bismark.
 
 See also: [align_bisulfite_reads](align_bisulfite_reads.md), [methylation_from_bisulfite_reads](methylation_from_bisulfite_reads.md).
 
@@ -63,6 +63,8 @@ See also: [align_bisulfite_reads](align_bisulfite_reads.md), [methylation_from_b
 | 1001 | Give at least one reference chromosome |
 | 1003 | library must be one of: 'Directional', 'NonDirectional', 'Pbat' |
 | 1003 | Invalid chromosome name / sequence, pair name / mate sequence / qualities, score_min, fragment limits or context |
+| `slam` | boolean | No (default false) | Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam |
+| `icpc` | boolean | No (default false) | Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores |
 
 ## Examples
 

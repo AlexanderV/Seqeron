@@ -66,8 +66,8 @@ public class EpigeneticsAnalyzer_BismarkReports_Tests
         return chromosomes;
     }
 
-    private static BisulfiteGenome? _genome;
-    private static BisulfiteGenome Genome() => _genome ??= new BisulfiteGenome(ReadFasta("bismark_aligner_genome.fa"));
+    private static readonly Lazy<BisulfiteGenome> _genomeLazy = new(() => new BisulfiteGenome(ReadFasta("bismark_aligner_genome.fa")), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+    private static BisulfiteGenome Genome() => _genomeLazy.Value;
 
     private static BisulfiteLibrary Library(string mode) => mode.EndsWith("nd", StringComparison.Ordinal) ? BisulfiteLibrary.NonDirectional : BisulfiteLibrary.Directional;
 
@@ -415,8 +415,8 @@ public class EpigeneticsAnalyzer_BismarkReports_Tests
     private static List<string> OracleLines(string[][] rows, string mode, string setting, string kind) =>
         rows.Where(r => r[0] == mode && r[1] == setting && r[2] == kind).Select(r => r[3]).ToList();
 
-    private static string[][]? _bedGraphRows;
-    private static string[][] BedGraphRows() => _bedGraphRows ??= Rows("bismark_postalign_bedgraph_oracle.tsv.gz").ToArray();
+    private static readonly Lazy<string[][]> _bedGraphRowsLazy = new(() => Rows("bismark_postalign_bedgraph_oracle.tsv.gz").ToArray(), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+    private static string[][] BedGraphRows() => _bedGraphRowsLazy.Value;
 
     private static List<string> Lines(string text) => text.Split('\n').Where(l => l.Length > 0).ToList();
 
@@ -529,8 +529,8 @@ public class EpigeneticsAnalyzer_BismarkReports_Tests
 
     // ---- coverage2cytosine ---------------------------------------------------------------------------------------------------------
 
-    private static string[][]? _cytosineRows;
-    private static string[][] CytosineRows() => _cytosineRows ??= Rows("bismark_postalign_cytosine_oracle.tsv.gz", 6).ToArray();
+    private static readonly Lazy<string[][]> _cytosineRowsLazy = new(() => Rows("bismark_postalign_cytosine_oracle.tsv.gz", 6).ToArray(), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+    private static string[][] CytosineRows() => _cytosineRowsLazy.Value;
 
     private static CytosineReportOptions OptionsOf(string text, out bool drach, out int drachThreshold)
     {

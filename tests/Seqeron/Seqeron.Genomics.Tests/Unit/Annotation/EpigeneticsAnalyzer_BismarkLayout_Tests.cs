@@ -40,8 +40,8 @@ public class EpigeneticsAnalyzer_BismarkLayout_Tests
         return chromosomes;
     }
 
-    private static string[][]? _rows;
-    private static string[][] OracleRows() => _rows ??= Resource("bismark_c2c_layout_oracle.tsv.gz").Split('\n').Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split('\t', 6)).ToArray();
+    private static readonly Lazy<string[][]> _rowsLazy = new(() => Resource("bismark_c2c_layout_oracle.tsv.gz").Split('\n').Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split('\t', 6)).ToArray(), System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+    private static string[][] OracleRows() => _rowsLazy.Value;
 
     private static List<string> Lines(string text) => text.Split('\n').Where(l => l.Length > 0).ToList();
 

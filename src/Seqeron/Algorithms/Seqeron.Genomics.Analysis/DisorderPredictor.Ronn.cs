@@ -86,12 +86,10 @@ public static partial class DisorderPredictor
 
     private static RonnModel[] LoadRonnModels()
     {
-        var asm = typeof(DisorderPredictor).Assembly;
         var models = new RonnModel[RonnModelCount];
         for (int m = 0; m < RonnModelCount; m++)
         {
-            string name = asm.GetManifestResourceNames().Single(n => n.EndsWith($".model{m}.rec", StringComparison.Ordinal));
-            using var reader = new StreamReader(asm.GetManifestResourceStream(name)!, Encoding.Latin1);
+            using var reader = new StreamReader(EmbeddedResource.OpenBySuffix(typeof(DisorderPredictor), $".model{m}.rec"), Encoding.Latin1);
             int count = int.Parse(reader.ReadLine()!.Trim(), CultureInfo.InvariantCulture);
             reader.ReadLine(); // the window size, always 19
             var prototypes = new short[count][];
@@ -121,7 +119,7 @@ public static partial class DisorderPredictor
         ArgumentNullException.ThrowIfNull(sequence);
         if (!(disorderPrior > 0f && disorderPrior < 1f))
             throw new ArgumentOutOfRangeException(nameof(disorderPrior), disorderPrior, "The prior of disorder must lie strictly between 0 and 1.");
-        var residues = sequence.Where(c => c > ' ').Select(char.ToUpperInvariant).ToArray();
+        var residues = sequence.Where(c => c > ' ').Select(SequenceCase.ToUpperAscii).ToArray();
         if (residues.Length < RonnMinimumLength)
             throw new ArgumentException($"RONN needs at least {RonnMinimumLength} residues.", nameof(sequence));
         var query = new short[residues.Length];

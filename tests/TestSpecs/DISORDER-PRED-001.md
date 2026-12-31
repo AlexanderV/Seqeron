@@ -78,7 +78,7 @@
 | INV-2 | All DisorderScore values ∈ [0, 1] | Yes | Normalized TOP-IDP averaging (inherently [0,1]) |
 | INV-3 | OverallDisorderContent ∈ [0, 1] | Yes | Fraction definition |
 | INV-4 | MeanDisorderScore ∈ [0, 1] | Yes | Average of normalized values ∈ [0, 1] |
-| INV-5 | Case invariance: upper == lower results | Yes | Implementation ToUpperInvariant |
+| INV-5 | Case invariance: upper == lower results | Yes | Implementation `SequenceCase.ToUpperAscii` (ASCII-only, U+017F is not `S`) |
 | INV-6 | DisorderPromoting ∪ OrderPromoting ∪ Ambiguous = all 20 AA | Yes | Dunker et al. (2001): 8+8+4=20 |
 | INV-7 | Empty sequence → empty result (no predictions, no regions) | Yes | Standard edge case |
 
@@ -241,3 +241,17 @@ Real V1/V2/V3 disorder files and V1/V2 pLDDT files of the PyPI sdist (not commit
 | MB1 | `DisorderPredictor_MetapredictBatch_Tests`: `PredictAll_...` x 8 (5 networks, 1.1e-4), `PercentDisorder_...` x 108 (1e-9, both modes, thresholds default / 0.3 / 0.7), FASTA x 20 (V1-V3 disorder, V1-V2 pLDDT, sequences exact), the six `InvalidSequenceAction` values and protfasta errors | `metapredict_synth_{all,percent,fasta}_oracle.tsv` = unmodified `metapredict.meta` on the synthetic networks; protfasta 0.1.28 |
 | MM2 | MCP `DisorderDynaMineRonnMcpTests` (5): `predict_dynamine` all six types against `dynamine_oracle.tsv`, single type / forced window, errors; `predict_ronn` against `ronn_oracle.tsv`, regions, prior, errors; contract tests list both tools |
 | MM1 | MCP `DisorderMetapredictBatchMcpTests` (8): `predict_foldindex`, `predict_isunstruct`, `predict_metapredict_all`, `percent_disorder`, `predict_disorder_metapredict_fasta`, `predict_plddt_fasta` against the same oracle rows, error mapping (`FormatException` -> `ArgumentException`); contract tests list the six tools |
+
+
+### R6-A7 additions: EFoldMine, PSIPRED single sequence, DisoMine, DISOPRED 3.1 (F240-F246)
+
+| ID | Test | Reference value |
+|---|---|---|
+| PS1 | `DisorderPredictor_Psipred_Tests` (12 + 1 env-gated): synthetic-network rows (exact: states and the three-decimal C / H / E of pass 1 and pass 2; three `psipass2` parameter variants), real-weights rows (`SEQERON_PSIPRED_DATA`), oracle coverage (5-residue minimum, B / Z / U / J letters, all three states), case / whitespace, value format, invalid sequences, 10000 residues, weight-file errors (missing, truncated, oversized, non-numeric) | `psipred_oracle.tsv` = `seq2mtx`, `psipred`, `psipass2` compiled from the PSIPRED 4.1 source (20 rows) |
+| EF1 | `DisorderPredictor_DisoMine_Tests` EFoldMine rows x 6 (1e-9: 7, 12, 25, 60, 120, 300 residues; lower case; the numpy / Python rounding rule is exercised by e120), guards (7-residue minimum), threshold constant | `disomine_oracle.tsv` = unmodified b2bTools 3.0.9 `EFoldMine.predictSeqs` |
+| DM1b | `DisorderPredictor_DisoMine_Tests` DisoMine rows (5 sequences of 20-250 residues x synthetic / real PSIPRED, 5e-6), `PsipredResult` overload equals the networks overload, probability range, case / whitespace, PSIPRED input sensitivity, guards | `disomine_oracle.tsv` = unmodified wheel Python, PSIPRED programs from source |
+| DP1 | `DisorderPredictor_Disopred3_Tests` (25 + 1 env-gated): five profiles through the pipeline against the five output files of the programs column by column (DISOPRED2 raw / smoothed / call, network, nearest neighbour, combined score / call, protein-binding state / score), rates 1 / 10, real trained data (`SEQERON_DISOPRED_DATA`), oracle discrimination, `FromSequence` equals the `seq2mtx` text, protein-binding switch, determinism, guards, profile / data / library parse errors, comment tokens, wrong residue count entries dropped | `Disopred3/oracle` = `disopred2`, `diso_neu_net`, `diso_neighb`, `combine`, `svm-predict` compiled from the DISOPRED 3.1 source, driven by `run_disopred.pl` |
+| DP2 | MCP `DisorderDisoMinePsipredDisopredToolTests` (8): the four tools against the same oracle rows, forwarded `iterations`, profile text, rate / protein-binding switches, errors, environment variables; registration and stdio contract lists with the four documented examples | same oracles |
+
+Open assumptions: the DISOPRED nearest-neighbour library is synthetic (the real `dso_lib` was unreachable, HTTP 503); the PSIPRED binaries of the b2bTools wheel were not executed, so equality of the wheel's binaries with the repository source is not tested here; `long double` arithmetic of the DISOPRED2 step is emulated with `double` (all compared values are rounded text).
+

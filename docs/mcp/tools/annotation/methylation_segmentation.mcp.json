@@ -1,0 +1,921 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "methylation_segmentation",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.MethSeg",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MethylationSegmentation.cs#L60",
+  "description": "methylKit methSeg: fastseg segmentation (local t-statistic breakpoints, type 1 or 2) of the methylation (percent) or methylation-difference track of every chromosome, then BIC-selected univariate Gaussian mixture (mclust, 1-9 components, models E / V) of the segment means giving seg.group; optional joining of neighbouring segments of one group. Sites must be sorted per chromosome (unsorted input is sorted). More than 2000 segments need mclustSubset (R draws a random subset). num.mark = endRow - startRow as in R. Equals methylKit 1.28.0 methSeg (fastseg 1.48.0, mclust 6.1.4, R 4.3.3) on 8 configurations (types 1 / 2, join.neighbours, G / modelNames, eps, segMedianT).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sites": {
+        "description": "Scored sites: percent methylation (100*numCs/coverage) or meth.diff; NaN = NA",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "score": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "score"
+          ]
+        }
+      },
+      "id": {
+        "description": "Score column name reported in every segment (meth or meth.diff)",
+        "type": "string"
+      },
+      "joinNeighbours": {
+        "description": "join.neighbours: merge neighbouring segments of one group",
+        "type": "boolean"
+      },
+      "fastsegType": {
+        "description": "fastseg type: 1 or 2 (segmentCyberT)",
+        "type": "integer"
+      },
+      "alpha": {
+        "description": "fastseg alpha: fraction in (0,1) or integer count",
+        "type": "number"
+      },
+      "segMedianT": {
+        "description": "fastseg segMedianT (one value v = ±|v|; null = median ± 1.5 sd; 0,0 = no merging)",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "number"
+        }
+      },
+      "minSeg": {
+        "description": "fastseg minSeg",
+        "type": "integer"
+      },
+      "eps": {
+        "description": "fastseg eps (null = 0, the fastseg() default)",
+        "type": [
+          "number",
+          "null"
+        ]
+      },
+      "delta": {
+        "description": "fastseg delta",
+        "type": "integer"
+      },
+      "maxInt": {
+        "description": "fastseg maxInt",
+        "type": "integer"
+      },
+      "cyberWeight": {
+        "description": "fastseg cyberWeight",
+        "type": "number"
+      },
+      "mclustGroups": {
+        "description": "Mclust G (default 1-9)",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "integer"
+        }
+      },
+      "mclustModels": {
+        "description": "Mclust modelNames: 'E' and / or 'V'",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      },
+      "mclustSubset": {
+        "description": "1-based segments that initialise mclust (required above 2000 segments)",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "integer"
+        }
+      }
+    },
+    "required": [
+      "sites"
+    ]
+  },
+  "outputSchema": {
+    "type": "array",
+    "items": {
+      "type": "object",
+      "properties": {
+        "chromosome": {
+          "type": "string"
+        },
+        "start": {
+          "type": "integer"
+        },
+        "end": {
+          "type": "integer"
+        },
+        "id": {
+          "type": "string"
+        },
+        "numMark": {
+          "type": "integer"
+        },
+        "segMean": {
+          "type": "number"
+        },
+        "startRow": {
+          "type": "integer"
+        },
+        "endRow": {
+          "type": "integer"
+        },
+        "segGroup": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "chromosome",
+        "start",
+        "end",
+        "id",
+        "numMark",
+        "segMean",
+        "startRow",
+        "endRow",
+        "segGroup"
+      ]
+    }
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "segmentation requires at least two ranges."
+    },
+    {
+      "code": 1001,
+      "message": "no chromosome has at least two ranges."
+    },
+    {
+      "code": 1001,
+      "message": "Alpha must be either between 0 and 1 or an integer greater than 1."
+    }
+  ],
+  "examples": [
+    {
+      "name": "115 sites of one chromosome with five plateaus (10, 85, 10, 60, 15 percent)",
+      "input": {
+        "sites": [
+          {
+            "chromosome": "chr1",
+            "start": 1033,
+            "end": 1033,
+            "score": 14.389
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1067,
+            "end": 1067,
+            "score": 9.422
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1084,
+            "end": 1084,
+            "score": 6.216
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1121,
+            "end": 1121,
+            "score": 9.709
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1137,
+            "end": 1137,
+            "score": 5.129
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1161,
+            "end": 1161,
+            "score": 5.702
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1200,
+            "end": 1200,
+            "score": 13.716
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1207,
+            "end": 1207,
+            "score": 11.145
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1237,
+            "end": 1237,
+            "score": 15.577
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1252,
+            "end": 1252,
+            "score": 11.478
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1290,
+            "end": 1290,
+            "score": 4.758
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1297,
+            "end": 1297,
+            "score": 6.282
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1317,
+            "end": 1317,
+            "score": 11.195
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1351,
+            "end": 1351,
+            "score": 7.916
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1368,
+            "end": 1368,
+            "score": 10.229
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1391,
+            "end": 1391,
+            "score": 9.997
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1401,
+            "end": 1401,
+            "score": 9.488
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1423,
+            "end": 1423,
+            "score": 8.881
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1463,
+            "end": 1463,
+            "score": 15.948
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1473,
+            "end": 1473,
+            "score": 12.494
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1498,
+            "end": 1498,
+            "score": 13.096
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1535,
+            "end": 1535,
+            "score": 7.468
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1544,
+            "end": 1544,
+            "score": 10.758
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1555,
+            "end": 1555,
+            "score": 8.805
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1578,
+            "end": 1578,
+            "score": 8.638
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1584,
+            "end": 1584,
+            "score": 89.168
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1589,
+            "end": 1589,
+            "score": 81.562
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1597,
+            "end": 1597,
+            "score": 84.64
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1627,
+            "end": 1627,
+            "score": 84.037
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1644,
+            "end": 1644,
+            "score": 88.342
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1666,
+            "end": 1666,
+            "score": 83.043
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1690,
+            "end": 1690,
+            "score": 82.991
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1721,
+            "end": 1721,
+            "score": 88.096
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1733,
+            "end": 1733,
+            "score": 80.615
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1744,
+            "end": 1744,
+            "score": 79.131
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1778,
+            "end": 1778,
+            "score": 88.564
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1794,
+            "end": 1794,
+            "score": 87.185
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1811,
+            "end": 1811,
+            "score": 84.369
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1828,
+            "end": 1828,
+            "score": 90.823
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1841,
+            "end": 1841,
+            "score": 84.031
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1870,
+            "end": 1870,
+            "score": 80.398
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1901,
+            "end": 1901,
+            "score": 90.881
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1906,
+            "end": 1906,
+            "score": 82.238
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1930,
+            "end": 1930,
+            "score": 90.975
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1936,
+            "end": 1936,
+            "score": 81.529
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1966,
+            "end": 1966,
+            "score": 90.95
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1977,
+            "end": 1977,
+            "score": 79.505
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1991,
+            "end": 1991,
+            "score": 81.559
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2012,
+            "end": 2012,
+            "score": 79.115
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2038,
+            "end": 2038,
+            "score": 88.963
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2067,
+            "end": 2067,
+            "score": 4.881
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2077,
+            "end": 2077,
+            "score": 6.505
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2097,
+            "end": 2097,
+            "score": 4.186
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2125,
+            "end": 2125,
+            "score": 8.46
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2159,
+            "end": 2159,
+            "score": 5.527
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2194,
+            "end": 2194,
+            "score": 13.988
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2207,
+            "end": 2207,
+            "score": 14.398
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2223,
+            "end": 2223,
+            "score": 11.527
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2247,
+            "end": 2247,
+            "score": 14.901
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2267,
+            "end": 2267,
+            "score": 12.705
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2282,
+            "end": 2282,
+            "score": 12.873
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2322,
+            "end": 2322,
+            "score": 6.359
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2351,
+            "end": 2351,
+            "score": 14.586
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2361,
+            "end": 2361,
+            "score": 9.057
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2372,
+            "end": 2372,
+            "score": 5.309
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2409,
+            "end": 2409,
+            "score": 15.552
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2429,
+            "end": 2429,
+            "score": 12.878
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2459,
+            "end": 2459,
+            "score": 7.084
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2495,
+            "end": 2495,
+            "score": 7.521
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2511,
+            "end": 2511,
+            "score": 15.151
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2520,
+            "end": 2520,
+            "score": 55.517
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2555,
+            "end": 2555,
+            "score": 60.712
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2564,
+            "end": 2564,
+            "score": 57.363
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2582,
+            "end": 2582,
+            "score": 62.988
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2591,
+            "end": 2591,
+            "score": 57.23
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2624,
+            "end": 2624,
+            "score": 56.989
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2631,
+            "end": 2631,
+            "score": 56.115
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2659,
+            "end": 2659,
+            "score": 60.372
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2672,
+            "end": 2672,
+            "score": 55.106
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2685,
+            "end": 2685,
+            "score": 64.691
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2711,
+            "end": 2711,
+            "score": 61.883
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2749,
+            "end": 2749,
+            "score": 61.013
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2762,
+            "end": 2762,
+            "score": 61.079
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2768,
+            "end": 2768,
+            "score": 59.698
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2795,
+            "end": 2795,
+            "score": 62.412
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2802,
+            "end": 2802,
+            "score": 54.255
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2811,
+            "end": 2811,
+            "score": 59.787
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2835,
+            "end": 2835,
+            "score": 57.827
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2844,
+            "end": 2844,
+            "score": 54.903
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2883,
+            "end": 2883,
+            "score": 58.413
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2890,
+            "end": 2890,
+            "score": 64.802
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2903,
+            "end": 2903,
+            "score": 63.519
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2929,
+            "end": 2929,
+            "score": 58.222
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2964,
+            "end": 2964,
+            "score": 64.81
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2995,
+            "end": 2995,
+            "score": 65.331
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3001,
+            "end": 3001,
+            "score": 19.362
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3006,
+            "end": 3006,
+            "score": 16.5
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3035,
+            "end": 3035,
+            "score": 13.55
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3040,
+            "end": 3040,
+            "score": 16.306
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3050,
+            "end": 3050,
+            "score": 10.088
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3062,
+            "end": 3062,
+            "score": 20.92
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3093,
+            "end": 3093,
+            "score": 17.738
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3122,
+            "end": 3122,
+            "score": 20.211
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3156,
+            "end": 3156,
+            "score": 14.286
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3195,
+            "end": 3195,
+            "score": 10.005
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3232,
+            "end": 3232,
+            "score": 9.357
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3242,
+            "end": 3242,
+            "score": 14.771
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3261,
+            "end": 3261,
+            "score": 20.489
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3273,
+            "end": 3273,
+            "score": 14.967
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3309,
+            "end": 3309,
+            "score": 12.07
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3314,
+            "end": 3314,
+            "score": 13.415
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3328,
+            "end": 3328,
+            "score": 17.138
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3345,
+            "end": 3345,
+            "score": 15.221
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3371,
+            "end": 3371,
+            "score": 16.92
+          },
+          {
+            "chromosome": "chr1",
+            "start": 3404,
+            "end": 3404,
+            "score": 14.98
+          }
+        ]
+      },
+      "output": [
+        {
+          "chromosome": "chr1",
+          "start": 1033,
+          "end": 1578,
+          "id": "meth",
+          "numMark": 24,
+          "segMean": 9.93744,
+          "startRow": 1,
+          "endRow": 25,
+          "segGroup": "1"
+        },
+        {
+          "chromosome": "chr1",
+          "start": 1584,
+          "end": 2038,
+          "id": "meth",
+          "numMark": 24,
+          "segMean": 84.9084,
+          "startRow": 26,
+          "endRow": 50,
+          "segGroup": "2"
+        },
+        {
+          "chromosome": "chr1",
+          "start": 2067,
+          "end": 3404,
+          "id": "meth",
+          "numMark": 64,
+          "segMean": 30.873523076923078,
+          "startRow": 51,
+          "endRow": 115,
+          "segGroup": "1"
+        }
+      ]
+    }
+  ]
+}

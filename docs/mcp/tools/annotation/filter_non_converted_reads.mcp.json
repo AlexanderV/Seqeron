@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.FilterNonConversion",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L389",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L365",
   "description": "Bismark filter_non_conversion: flag reads (or pairs) with apparent non-bisulfite conversion from their XM:Z methylation-call strings. Default: remove a read with >= threshold (3) methylated non-CG calls (H or X) anywhere in the read; consecutive = true counts only uninterrupted runs (any z, h or x resets); percentageCutoff (1..100, mutually exclusive with consecutive) removes reads with at least minimumCount (5) non-CG calls whose methylated percentage, rounded to one decimal as the script does, reaches the cutoff. For pairs either mate failing removes the pair. Give either methylationCalls (single-end) or pairs (paired-end). Returns the removed flag per read, counts and the script's report text.",
   "inputSchema": {
     "type": "object",

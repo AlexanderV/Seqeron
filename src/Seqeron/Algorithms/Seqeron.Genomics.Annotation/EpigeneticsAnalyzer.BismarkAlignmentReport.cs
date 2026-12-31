@@ -82,7 +82,7 @@ public static partial class EpigeneticsAnalyzer
         {
             if (a.Status != BisulfiteAlignmentStatus.Unique || a.Read is not { } read || a.Chromosome is null || a.Strand is not { } strand)
                 continue;
-            AddCounts(cytosines, BuildMate(genome.GetChromosome(a.Chromosome), strand, a.Position, a.Cigar!, read).Counts);
+            AddCounts(cytosines, BuildMate(genome.GetChromosome(a.Chromosome), strand, a.Position, a.Cigar!, read, genome.Slam).Counts);
         }
 
         var text = new StringBuilder();
@@ -102,9 +102,8 @@ public static partial class EpigeneticsAnalyzer
         text.Append($"GA/GA:\t{summary.PerStrand[(int)BisulfiteStrand.CTOB]}\t(complementary to (converted) bottom strand)\n\n");
         if (alignment.Library == BisulfiteLibrary.Directional)
             text.Append("Number of alignments to (merely theoretical) complementary strands being rejected in total:\t0\n\n");
+        // No tab-stop warning: the script counts tabs after fix_IDs has already replaced / truncated them, so for FASTQ input the counter never rises (oracle bismark_slam_oracle, icpc_*_off runs).
         AppendCytosineReport(text, cytosines);
-        if (alignments.Any(a => a.ReadName.Contains('\t')))
-            text.Append("The sequence IDs in the provided file contain tab-stops which might prevent sequence alignments. If this happened, please replace all tab characters within the seqID field with spaces before running Bismark.\n\n");
         text.Append(CompletionLine(options.ElapsedSeconds));
         return text.ToString();
     }
@@ -127,8 +126,8 @@ public static partial class EpigeneticsAnalyzer
             if (a.Status != BisulfiteAlignmentStatus.Unique || a.Read1 is not { } read1 || a.Read2 is not { } read2 || a.Chromosome is null || a.Strand is not { } strand)
                 continue;
             string chromosome = genome.GetChromosome(a.Chromosome);
-            AddCounts(cytosines, BuildMate(chromosome, strand, a.Position1, a.Cigar1!, read1).Counts);
-            AddCounts(cytosines, BuildMate(chromosome, MateTwoStrand(strand), a.Position2, a.Cigar2!, read2).Counts);
+            AddCounts(cytosines, BuildMate(chromosome, strand, a.Position1, a.Cigar1!, read1, genome.Slam).Counts);
+            AddCounts(cytosines, BuildMate(chromosome, MateTwoStrand(strand), a.Position2, a.Cigar2!, read2, genome.Slam).Counts);
         }
 
         var text = new StringBuilder();
@@ -148,9 +147,8 @@ public static partial class EpigeneticsAnalyzer
         text.Append($"CT/GA/GA:\t{summary.PerStrand[(int)BisulfiteStrand.OB]}\t((converted) bottom strand)\n\n");
         if (alignment.Library == BisulfiteLibrary.Directional)
             text.Append("Number of alignments to (merely theoretical) complementary strands being rejected in total:\t0\n\n");
+        // No tab-stop warning: the script counts tabs after fix_IDs has already replaced / truncated them, so for FASTQ input the counter never rises (oracle bismark_slam_oracle, icpc_*_off runs).
         AppendCytosineReport(text, cytosines);
-        if (alignments.Any(a => a.PairName.Contains('\t')))
-            text.Append("The sequence IDs in the provided file contain tab-stops which might prevent sequence alignments. If this happened, please replace all tab characters within the seqID field with spaces before running Bismark.\n\n");
         text.Append(CompletionLine(options.ElapsedSeconds));
         return text.ToString();
     }

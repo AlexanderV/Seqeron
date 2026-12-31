@@ -197,8 +197,8 @@ public static partial class DisorderPredictor
             var aa = new int[n];
             for (int i = 0; i < n; i++)
             {
-                int k = AminoAcids.IndexOf(char.ToUpperInvariant(sequence[i]));
-                aa[i] = k >= 0 ? k : throw new ArgumentException($"Invalid amino acid detected: {char.ToUpperInvariant(sequence[i])}", nameof(sequence));
+                int k = AminoAcids.IndexOf(SequenceCase.ToUpperAscii(sequence[i]));
+                aa[i] = k >= 0 ? k : throw new ArgumentException($"Invalid amino acid detected: {sequence[i]}", nameof(sequence));
             }
 
             double[][]? input = null;                              // null: layer 0 reads the one-hot columns directly

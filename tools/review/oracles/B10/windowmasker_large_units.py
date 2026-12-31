@@ -132,10 +132,20 @@ if huge:
         check(f"key of 31 bits, 1 collision bit ({fmt})", (k, bc) == (31, 1))
         check(f"ustat 31-bit {fmt}", masked("nocag.fa", "big"))
         if fmt == "obinary":
-            # converting to an optimised format at 31 bits again would hold two 8 GiB tables in one process
             for out in ("ascii", "binary"):
                 run("windowmasker", "-convert", "-in", "big", "-sformat", out, "-out", "conv")
                 check(f"convert 31-bit obinary -> {out}", ours("convert", "nocag.fa", "big", "512", out) == sha("conv"))
+            # 31 bits -> 31 bits: the toolkit holds both 8 GiB tables (about 13.5 GiB resident: give a 16 GB machine some
+            # swap), ours releases the input first. The tool's output goes through a pipe, so no second 9 GB file.
+            os.environ["DOTNET_TieredCompilation"] = "0"
+            for out in ("obinary", "oascii"):
+                os.mkfifo("pipe")
+                real = subprocess.Popen(("sha256sum", "pipe"), stdout=subprocess.PIPE, text=True)
+                run("windowmasker", "-convert", "-in", "big", "-sformat", out, "-smem", "8192", "-out", "pipe")
+                expected = real.communicate()[0].split()[0]
+                os.remove("pipe")
+                check(f"convert 31-bit obinary -> {out} at 31 bits", ours("convert", "nocag.fa", "big", "8192", out) == expected)
+            del os.environ["DOTNET_TieredCompilation"]
         os.remove("big")
     # 31 key bits and 2 collision bits: the toolkit writes the file and its own reader rejects it, as ours does.
     k, _, bc = mk("g.fa", 16, 8200, "obinary", "big")

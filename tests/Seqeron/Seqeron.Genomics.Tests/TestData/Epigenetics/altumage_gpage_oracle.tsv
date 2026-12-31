@@ -1,0 +1,45 @@
+clock	case	value	reference
+altumage	full0	68.63011932373047	biolearn 0.10.1
+altumage	full1	61.49098587036133	biolearn 0.10.1
+altumage	full2	67.12506103515625	biolearn 0.10.1
+altumage	miss450	48.78275680541992	biolearn 0.10.1 (sesame_450k hybrid_impute)
+altumage	missepic	49.002017974853516	biolearn 0.10.1 on the profile completed with the EPIC medians
+altumage	abs_center	52.279170989990234	biolearn 0.10.1 (altumage_center), absent CpGs
+altumage	abs_none	52.22856521606445	biolearn 0.10.1 (none: absent -> 0)
+altumage	miss_none	51.473453521728516	biolearn 0.10.1 (none: NaN -> 0)
+gpage_10	full0	42.73797401959489	GPy formula (numpy)
+gpage_10	full1	7.875002248557796	GPy formula (numpy)
+gpage_10	full2	23.31552408091661	GPy formula (numpy)
+gpage_10	miss450	19.85253990082702	GPy formula on the profile completed with the Sesame 450K medians (biolearn hybrid_impute)
+gpage_10	missepic	18.058033107165077	GPy formula on the profile completed with the EPIC medians
+gpage_10	skip	20.88534101521994	biolearn GPAgeModel with imputation none: training mean
+gpage_30	full0	55.83666345412048	GPy formula (numpy)
+gpage_30	full1	21.59110816512126	GPy formula (numpy)
+gpage_30	full2	31.158570276504328	GPy formula (numpy)
+gpage_30	miss450	43.76668501226945	GPy formula on the profile completed with the Sesame 450K medians (biolearn hybrid_impute)
+gpage_30	missepic	40.265171004641125	GPy formula on the profile completed with the EPIC medians
+gpage_30	skip	46.29623147212735	biolearn GPAgeModel with imputation none: training mean
+gpage_71	full0	43.38414491499271	GPy formula (numpy)
+gpage_71	full1	25.92725198392534	GPy formula (numpy)
+gpage_71	full2	21.721942787640305	GPy formula (numpy)
+gpage_71	miss450	33.55939330073359	GPy formula on the profile completed with the Sesame 450K medians (biolearn hybrid_impute)
+gpage_71	missepic	31.5843320081099	GPy formula on the profile completed with the EPIC medians
+gpage_71	skip	35.33002408731044	biolearn GPAgeModel with imputation none: training mean
+gpage_a	full0	33.88464109018822	GPy formula (numpy)
+gpage_a	full1	13.298846035250802	GPy formula (numpy)
+gpage_a	full2	30.125652745141622	GPy formula (numpy)
+gpage_a	miss450	46.26968545216121	GPy formula on the profile completed with the Sesame 450K medians (biolearn hybrid_impute)
+gpage_a	missepic	46.04651259123604	GPy formula on the profile completed with the EPIC medians
+gpage_a	skip	50.71290846599859	biolearn GPAgeModel with imputation none: training mean
+gpage_b	full0	46.54300805894461	GPy formula (numpy)
+gpage_b	full1	10.546429771644616	GPy formula (numpy)
+gpage_b	full2	15.414161459110225	GPy formula (numpy)
+gpage_b	miss450	30.653836795685603	GPy formula on the profile completed with the Sesame 450K medians (biolearn hybrid_impute)
+gpage_b	missepic	30.592262248578955	GPy formula on the profile completed with the EPIC medians
+gpage_b	skip	33.72966146809583	biolearn GPAgeModel with imputation none: training mean
+gpage_c	full0	11.727535587379776	GPy formula (numpy)
+gpage_c	full1	22.843056811986592	GPy formula (numpy)
+gpage_c	full2	32.42644120735238	GPy formula (numpy)
+gpage_c	miss450	49.72572554199566	GPy formula on the profile completed with the Sesame 450K medians (biolearn hybrid_impute)
+gpage_c	missepic	53.79814297495008	GPy formula on the profile completed with the EPIC medians
+gpage_c	skip	61.22116254184526	biolearn GPAgeModel with imputation none: training mean

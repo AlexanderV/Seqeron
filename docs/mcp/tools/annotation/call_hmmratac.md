@@ -14,7 +14,7 @@ ATAC-seq accessible regions with HMMRATAC (MACS3 hmmratac).
 
 ## Description
 
-Ports `macs3 hmmratac` (3.1.0, `hmmratac_cmd.py`): the fragment-length EM (`HMMR_EM`), the short / mono- / di- / tri-nucleosomal signals (`HMMR_Signal_Processing`), fold-change training regions, the three-state hmmlearn `GaussianHMM` (full covariance, k-means++ start through numpy `RandomState`) or `PoissonHMM`, six-decimal posterior probabilities, the state path and the nucleosome-open-nucleosome accessible regions (`save_accessible_regions`, `refine_peaks`). The result equals every file `macs3 hmmratac` writes (narrowPeak, states, likelihood and digested bedGraphs, training regions, model JSON, cutoff analysis) on 14 simulated runs; the quirks of MACS3 are kept (reverse chromosome order within a decoding chunk, the last accessible region not reported, `exclude` never testing the last fragment of a chromosome, `--pileup-short` dividing the short signal in place). BAM input is not parsed here (IO-BAM).
+Ports `macs3 hmmratac` (3.1.0, `hmmratac_cmd.py`): the fragment-length EM (`HMMR_EM`), the short / mono- / di- / tri-nucleosomal signals (`HMMR_Signal_Processing`), fold-change training regions, the three-state hmmlearn `GaussianHMM` (full covariance, k-means++ start through numpy `RandomState`) or `PoissonHMM`, six-decimal posterior probabilities, the state path and the nucleosome-open-nucleosome accessible regions (`save_accessible_regions`, `refine_peaks`). The result equals every file `macs3 hmmratac` writes (narrowPeak, states, likelihood and digested bedGraphs, training regions, model JSON, cutoff analysis) on 14 simulated runs; the quirks of MACS3 are kept (reverse chromosome order within a decoding chunk, the last accessible region not reported, `exclude` never testing the last fragment of a chromosome, `--pileup-short` dividing the short signal in place). Binary BAM input (`-f BAMPE`, `bamBase64`) is decoded by `BamReader` and read with the `_bam_load_petrack` rule (`ParseBamFragments`); `macs3 hmmratac -f BAMPE` on the BAM of the fragments of the BEDPE oracle gives the same 14 accessible regions as the BEDPE run (R6-A1, F212-F214).
 
 ## Core Documentation Reference
 
@@ -25,8 +25,8 @@ Ports `macs3 hmmratac` (3.1.0, `hmmratac_cmd.py`): the fragment-length EM (`HMMR
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `fragments` | string | Yes | Fragment file text (BEDPE or FRAG) |
-| `format` | string | No (default "BEDPE") | Format: BEDPE (default) or FRAG |
+| `fragments` | string | No (default "") | Fragment file text (BEDPE or FRAG); ignored for BAMPE |
+| `format` | string | No (default "BEDPE") | Format: BEDPE (default), FRAG or BAMPE (binary BAM in `bamBase64`) |
 | `lowerCutoff` | number | No (default 10) | Lower fold-change cutoff of the training regions (-l); default 10 |
 | `upperCutoff` | number | No (default 20) | Upper fold-change cutoff of the training regions (-u); default 20 |
 | `fragmentMeans` | array | No | Four initial fragment-length means (--means); default 50 200 400 600 |
@@ -54,6 +54,7 @@ Ports `macs3 hmmratac` (3.1.0, `hmmratac_cmd.py`): the fragment-length EM (`HMMR
 | `cutoffAnalysisOnly` | boolean | No (default false) | Return only the cutoff analysis table (--cutoff-analysis-only); default false |
 | `includeLikelihoods` | boolean | No (default false) | Also return the posterior probability bedGraphs of the three states; default false |
 | `includeBackgroundStates` | boolean | No (default false) | Also return the background state runs in states; default false (MACS3 writes open and nuc only) |
+| `bamBase64` | string | No | The BAM file bytes as base64 (format BAMPE) |
 
 ## Output Schema
 

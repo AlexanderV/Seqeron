@@ -220,16 +220,16 @@ public static partial class EpigeneticsAnalyzer
     /// </summary>
     /// <param name="chromosome">Forward reference sequence of the chromosome the read is aligned to.</param>
     /// <param name="read">The aligned read (<see cref="BisulfiteReadAlignment.Read"/>), with its CIGAR for gapped alignments.</param>
-    public static string BismarkMethylationCalls(string chromosome, BisulfiteRead read)
+    /// <param name="slam"><c>--slam</c> (<see cref="BisulfiteGenome.Slam"/>): the <c>methylation_call_slam</c> string, with <c>z</c> for a T that stayed T and <c>Z</c> for a T read as C.</param>
+    public static string BismarkMethylationCalls(string chromosome, BisulfiteRead read, bool slam = false)
     {
         ArgumentNullException.ThrowIfNull(chromosome);
-        return BismarkMethylationCalls(chromosome, CytosineContexts(chromosome), read);
+        return XmCall(chromosome, read, slam);
     }
 
     // The literal port of Bismark's methylation_call (the one the SAM writer uses), so the string carries U/u for a cytosine whose downstream base is unknown, as the script writes it.
-    private static string BismarkMethylationCalls(string chromosome, (MethylationType?[] Top, MethylationType?[] Bottom) contexts, BisulfiteRead read)
+    private static string XmCall(string chromosome, BisulfiteRead read, bool slam)
     {
-        _ = contexts;
         var strand = (read.ReverseStrand, read.ComplementaryStrand) switch
         {
             (false, false) => BisulfiteStrand.OT,
@@ -238,7 +238,7 @@ public static partial class EpigeneticsAnalyzer
             _ => BisulfiteStrand.CTOB,
         };
         string cigar = read.Cigar ?? read.Sequence.Length.ToString(CultureInfo.InvariantCulture) + "M";
-        return BuildMate(chromosome, strand, read.StartPosition, cigar, read).Xm[5..];
+        return BuildMate(chromosome, strand, read.StartPosition, cigar, read, slam).Xm[5..];
     }
 
     /// <summary>The <c>XM:Z</c> strings of the unique alignments of <see cref="AlignBisulfiteReads"/> (<c>null</c> for the others), parallel to <paramref name="alignments"/>.</summary>
@@ -248,7 +248,6 @@ public static partial class EpigeneticsAnalyzer
     {
         ArgumentNullException.ThrowIfNull(genome);
         ArgumentNullException.ThrowIfNull(alignments);
-        var contexts = new Dictionary<string, (MethylationType?[] Top, MethylationType?[] Bottom)>(StringComparer.Ordinal);
         var result = new List<string?>();
         foreach (var a in alignments)
         {
@@ -258,7 +257,7 @@ public static partial class EpigeneticsAnalyzer
                 continue;
             }
 
-            result.Add(BismarkMethylationCalls(genome.GetChromosome(a.Chromosome), ContextsOf(genome, a.Chromosome, contexts), read));
+            result.Add(XmCall(genome.GetChromosome(a.Chromosome), read, genome.Slam));
         }
 
         return result;
@@ -271,7 +270,6 @@ public static partial class EpigeneticsAnalyzer
     {
         ArgumentNullException.ThrowIfNull(genome);
         ArgumentNullException.ThrowIfNull(alignments);
-        var contexts = new Dictionary<string, (MethylationType?[] Top, MethylationType?[] Bottom)>(StringComparer.Ordinal);
         var result = new List<(string, string)?>();
         foreach (var a in alignments)
         {
@@ -282,8 +280,7 @@ public static partial class EpigeneticsAnalyzer
             }
 
             string sequence = genome.GetChromosome(a.Chromosome);
-            var c = ContextsOf(genome, a.Chromosome, contexts);
-            result.Add((BismarkMethylationCalls(sequence, c, read1), BismarkMethylationCalls(sequence, c, read2)));
+            result.Add((XmCall(sequence, read1, genome.Slam), XmCall(sequence, read2, genome.Slam)));
         }
 
         return result;
@@ -293,7 +290,7 @@ public static partial class EpigeneticsAnalyzer
         BisulfiteGenome genome, string chromosome, Dictionary<string, (MethylationType?[] Top, MethylationType?[] Bottom)> cache)
     {
         if (!cache.TryGetValue(chromosome, out var contexts))
-            cache[chromosome] = contexts = CytosineContexts(genome.GetChromosome(chromosome));
+            cache[chromosome] = contexts = CytosineContexts(genome.GetChromosome(chromosome), genome.Slam);
         return contexts;
     }
 
@@ -484,6 +481,24 @@ public static partial class EpigeneticsAnalyzer
             return sb.ToString();
         }
 
+        /// <summary>
+        /// <c>bismark2bedGraph --ucsc</c>: the bedGraph with UCSC chromosome names (<c>*_UCSC.bedGraph.gz</c>): the <c>track</c> line as it is, every chromosome name that does not start with <c>chr</c>
+        /// gets that prefix, and <c>MT</c> becomes <c>chrM</c>; the other columns are copied unchanged.
+        /// </summary>
+        public string FormatUcscBedGraph()
+        {
+            var sb = new StringBuilder("track type=bedGraph\n");
+            foreach (var r in Coverage)
+            {
+                string chromosome = r.Chromosome == "MT" ? "chrM" : r.Chromosome;
+                if (!chromosome.StartsWith("chr", StringComparison.Ordinal))
+                    chromosome = "chr" + chromosome;
+                sb.Append(chromosome).Append('\t').Append((r.Start - 1).ToString(CultureInfo.InvariantCulture)).Append('\t').Append(r.End.ToString(CultureInfo.InvariantCulture)).Append('\t').Append(PerlNumberFormat.G15(r.Percentage)).Append('\n');
+            }
+
+            return sb.ToString();
+        }
+
         /// <summary>The coverage file (<c>*.bismark.cov</c>): <c>chr \t pos \t pos \t % \t methylated \t unmethylated</c>.</summary>
         public string FormatCoverage() => FormatCoverageLines(Coverage, zeroBased: false);
 
@@ -497,8 +512,9 @@ public static partial class EpigeneticsAnalyzer
         /// </summary>
         /// <param name="outputName">The <c>-o</c> name, without a path.</param>
         /// <param name="zeroBased"><c>--zero_based</c>: also the zero-based, half-open coverage file.</param>
+        /// <param name="ucsc"><c>--ucsc</c>: also the UCSC-named bedGraph, <c>&lt;bedGraph name without .gz&gt;_UCSC.bedGraph.gz</c> (<see cref="FormatUcscBedGraph"/>).</param>
         /// <exception cref="ArgumentException">An empty name or one with path information (the script stops).</exception>
-        public IReadOnlyList<CytosineReportFile> ToFiles(string outputName = "x.bedGraph", bool zeroBased = false)
+        public IReadOnlyList<CytosineReportFile> ToFiles(string outputName = "x.bedGraph", bool zeroBased = false, bool ucsc = false)
         {
             ArgumentException.ThrowIfNullOrEmpty(outputName);
             if (outputName.Contains('/'))
@@ -508,6 +524,8 @@ public static partial class EpigeneticsAnalyzer
             var files = new List<CytosineReportFile> { new(bedGraph, FormatBedGraph()), new(coverage, FormatCoverage()) };
             if (zeroBased)
                 files.Add(new CytosineReportFile(bedGraph + ".bismark.zero.cov", FormatZeroBasedCoverage()));
+            if (ucsc)
+                files.Add(new CytosineReportFile(bedGraph[..^".gz".Length] + "_UCSC.bedGraph.gz", FormatUcscBedGraph()));
             return files;
         }
     }
@@ -533,10 +551,16 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="files">The extractor context files, in the order they are given to the script.</param>
     /// <param name="cutoff">Minimum number of calls (<c>--cutoff</c>), at least 1.</param>
     /// <param name="cxContext"><c>--CX</c>: use every file, i.e. every cytosine context.</param>
+    /// <param name="scaffolds">
+    /// <c>--scaffolds</c> / <c>--gazillion</c>: no per-chromosome temporary files; the (merged) calls are sorted by <c>sort -k3,3V -k4,4n</c>, so the chromosomes follow GNU version order
+    /// (<c>chr2</c> before <c>chr10</c>, see <see cref="GnuVersionCompare"/>; the key is the field with its leading tab, which also switches off the leading-dot rule) instead of the order of the temporary file names. Two chromosome names that are equal under version order but differ (<c>chr01</c>, <c>chr1</c>)
+    /// are interleaved by position with ties decided by the read ids of the lines, which the aggregated calls do not carry: such input is rejected.
+    /// <c>--ample_memory</c> and <c>--buffer_size</c> only change how the positions are sorted (arrays, sort buffer) and give the same text, so they need no parameter.
+    /// </param>
     /// <returns>The coverage rows (1-based); <see cref="BismarkBedGraphResult.FormatBedGraph"/> gives the bedGraph.</returns>
     /// <exception cref="ArgumentException">No input file is usable ("trying to generate bedGraph files for files not starting with CpG"), a chromosome name contains <c>|</c> or <c>/</c> and collides with another after the script's replacement by <c>_</c>, or a position is not positive.</exception>
     /// <exception cref="ArgumentOutOfRangeException"><paramref name="cutoff"/> is below 1.</exception>
-    public static BismarkBedGraphResult ConvertBismarkToBedGraph(IEnumerable<BismarkCallFile> files, int cutoff = 1, bool cxContext = false)
+    public static BismarkBedGraphResult ConvertBismarkToBedGraph(IEnumerable<BismarkCallFile> files, int cutoff = 1, bool cxContext = false, bool scaffolds = false)
     {
         ArgumentNullException.ThrowIfNull(files);
         ArgumentOutOfRangeException.ThrowIfLessThan(cutoff, 1);
@@ -559,7 +583,7 @@ public static partial class EpigeneticsAnalyzer
                 if (!temp.TryGetValue(call.Chromosome, out var entry))
                 {
                     string clean = call.Chromosome.Replace('|', '_').Replace('/', '_');
-                    if (sanitized.TryGetValue(clean, out var other) && other != call.Chromosome)
+                    if (!scaffolds && sanitized.TryGetValue(clean, out var other) && other != call.Chromosome)
                         throw new ArgumentException($"The chromosomes '{other}' and '{call.Chromosome}' share one temporary file after bismark2bedGraph replaces '|' and '/' by '_'.", nameof(files));
                     sanitized[clean] = call.Chromosome;
                     entry = (file.Name + ".chr" + clean + ".methXtractor.temp", new SortedDictionary<int, (long, long)>());
@@ -571,8 +595,26 @@ public static partial class EpigeneticsAnalyzer
             }
         }
 
+        IEnumerable<KeyValuePair<string, (string TempName, SortedDictionary<int, (long Methylated, long Unmethylated)> Positions)>> ordered;
+        if (scaffolds)
+        {
+            // the sort key -k3,3V is the third blank-separated field including its leading tab, so the comparison sees "\t" + name
+            var byVersion = Comparer<string>.Create((x, y) => GnuVersionCompare("\t" + x, "\t" + y));
+            ordered = temp.OrderBy(kv => kv.Key, byVersion).ToList();
+            var names = ordered.Select(kv => kv.Key).ToList();
+            for (int i = 1; i < names.Count; i++)
+            {
+                if (byVersion.Compare(names[i - 1], names[i]) == 0)
+                    throw new ArgumentException($"The chromosomes '{names[i - 1]}' and '{names[i]}' are equal under GNU version order; the script's order between their calls depends on the read ids.", nameof(files));
+            }
+        }
+        else
+        {
+            ordered = temp.OrderBy(kv => kv.Value.TempName, StringComparer.Ordinal);
+        }
+
         var coverage = new List<BismarkCoverageRecord>();
-        foreach (var (chromosome, (_, positions)) in temp.OrderBy(kv => kv.Value.TempName, StringComparer.Ordinal))
+        foreach (var (chromosome, (_, positions)) in ordered)
         {
             foreach (var (position, (methylated, unmethylated)) in positions)
             {
@@ -584,6 +626,118 @@ public static partial class EpigeneticsAnalyzer
         }
 
         return new BismarkBedGraphResult(coverage);
+    }
+
+    /// <summary>
+    /// GNU <c>sort -V</c> / <c>filevercmp</c> order of two strings in the C locale (coreutils 9.x, gnulib <c>filevercmp.c</c>): the order of the key <c>-k3,3V</c> that <c>bismark2bedGraph --scaffolds</c> sorts the chromosome names
+    /// by. Runs of digits compare by value (leading zeros ignored), other characters by letter, then by the other punctuation; <c>~</c> sorts before the end of the string; a leading <c>.</c> sorts before other names, and a file suffix
+    /// (<c>.[A-Za-z~][A-Za-z0-9~]*</c> repeated) is compared only when the rest is equal.
+    /// </summary>
+    /// <returns>A negative number, zero or a positive number as <paramref name="a"/> sorts before, equal to or after <paramref name="b"/>.</returns>
+    public static int GnuVersionCompare(string a, string b)
+    {
+        ArgumentNullException.ThrowIfNull(a);
+        ArgumentNullException.ThrowIfNull(b);
+        if (a.Length == 0)
+            return b.Length == 0 ? 0 : -1;
+        if (b.Length == 0)
+            return 1;
+        if (a[0] == '.')
+        {
+            if (b[0] != '.')
+                return -1;
+            if (a.Length == 1)
+                return b.Length == 1 ? 0 : -1;
+            if (b.Length == 1)
+                return 1;
+            bool aDotDot = a == "..", bDotDot = b == "..";
+            if (aDotDot)
+                return bDotDot ? 0 : -1;
+            if (bDotDot)
+                return 1;
+        }
+        else if (b[0] == '.')
+        {
+            return 1;
+        }
+
+        int aPrefix = VersionPrefixLength(a), bPrefix = VersionPrefixLength(b);
+        bool onePassOnly = aPrefix == a.Length && bPrefix == b.Length;
+        int result = VersionRevCompare(a, aPrefix, b, bPrefix);
+        return result != 0 || onePassOnly ? result : VersionRevCompare(a, a.Length, b, b.Length);
+    }
+
+    private static bool IsAsciiDigit(char c) => c is >= '0' and <= '9';
+
+    private static bool IsAsciiAlpha(char c) => c is (>= 'a' and <= 'z') or (>= 'A' and <= 'Z');
+
+    // gnulib file_prefixlen: the length of the prefix before the longest suffix matching (\.[A-Za-z~][A-Za-z0-9~]*)*$ (not the whole string when it is not empty).
+    private static int VersionPrefixLength(string s)
+    {
+        int n = s.Length, prefixLength = 0, i = 0;
+        while (true)
+        {
+            if (i == n)
+                return prefixLength;
+            i++;
+            prefixLength = i;
+            while (i + 1 < n && s[i] == '.' && (IsAsciiAlpha(s[i + 1]) || s[i + 1] == '~'))
+            {
+                i += 2;
+                while (i < n && (IsAsciiAlpha(s[i]) || IsAsciiDigit(s[i]) || s[i] == '~'))
+                    i++;
+            }
+        }
+    }
+
+    private static int VersionOrder(string s, int pos, int len)
+    {
+        if (pos == len)
+            return -1;
+        char c = s[pos];
+        if (IsAsciiDigit(c))
+            return 0;
+        if (IsAsciiAlpha(c))
+            return c;
+        return c == '~' ? -2 : c + 256;
+    }
+
+    private static int VersionRevCompare(string s1, int len1, string s2, int len2)
+    {
+        int p1 = 0, p2 = 0;
+        while (p1 < len1 || p2 < len2)
+        {
+            int firstDiff = 0;
+            while ((p1 < len1 && !IsAsciiDigit(s1[p1])) || (p2 < len2 && !IsAsciiDigit(s2[p2])))
+            {
+                int c1 = VersionOrder(s1, p1, len1), c2 = VersionOrder(s2, p2, len2);
+                if (c1 != c2)
+                    return c1 < c2 ? -1 : 1;
+                p1++;
+                p2++;
+            }
+
+            while (p1 < len1 && s1[p1] == '0')
+                p1++;
+            while (p2 < len2 && s2[p2] == '0')
+                p2++;
+            while (p1 < len1 && p2 < len2 && IsAsciiDigit(s1[p1]) && IsAsciiDigit(s2[p2]))
+            {
+                if (firstDiff == 0)
+                    firstDiff = s1[p1] - s2[p2];
+                p1++;
+                p2++;
+            }
+
+            if (p1 < len1 && IsAsciiDigit(s1[p1]))
+                return 1;
+            if (p2 < len2 && IsAsciiDigit(s2[p2]))
+                return -1;
+            if (firstDiff != 0)
+                return firstDiff < 0 ? -1 : 1;
+        }
+
+        return 0;
     }
 
     /// <summary>
@@ -624,7 +778,12 @@ public static partial class EpigeneticsAnalyzer
     /// <param name="name">File name.</param>
     /// <param name="lines">Lines of the file.</param>
     /// <param name="noHeader"><c>--no_header</c>: the file has no version line.</param>
-    public static BismarkCallFile ParseMethylationExtractorOutput(string name, IEnumerable<string> lines, bool noHeader = false)
+    /// <param name="removeSpaces">
+    /// The input went through <see cref="RemoveSpacesFromExtractorOutput"/> (<c>--remove_spaces</c>). Without it a read identifier must not contain a space: the script sorts by
+    /// <c>sort -k4,4n</c> with blank-separated fields, so a space in the identifier shifts the position column and the script's counts are no longer per position.
+    /// </param>
+    /// <exception cref="ArgumentException">A read identifier contains a space and <paramref name="removeSpaces"/> is false.</exception>
+    public static BismarkCallFile ParseMethylationExtractorOutput(string name, IEnumerable<string> lines, bool noHeader = false, bool removeSpaces = false)
     {
         ArgumentNullException.ThrowIfNull(name);
         ArgumentNullException.ThrowIfNull(lines);
@@ -645,6 +804,8 @@ public static partial class EpigeneticsAnalyzer
             var f = line.TrimEnd('\r', '\n').Split('\t');
             if (f.Length < 5)
                 continue;
+            if (!removeSpaces && f[0].Contains(' '))
+                throw new ArgumentException($"The read identifier '{f[0]}' contains a space; bismark2bedGraph sorts by blank-separated fields and needs --remove_spaces (removeSpaces) for such files.", nameof(lines));
             string state = f[1], call = f[4];
             bool consistent = call.StartsWith('z') || call.StartsWith('Z')
                 ? (state == "+" && call == "Z") || (state == "-" && call == "z")
@@ -658,6 +819,39 @@ public static partial class EpigeneticsAnalyzer
         }
 
         return new BismarkCallFile(name, order.Select(k => new BismarkCytosineCalls(k.Chromosome, k.Position, counts[k].Methylated, counts[k].Unmethylated)).ToList());
+    }
+
+    /// <summary>
+    /// <c>bismark2bedGraph --remove_spaces</c>: rewrites an extractor file so that no read identifier contains whitespace (<c>s/\s+/_/g</c>), keeping the first five columns of every line
+    /// (<c>id, +/-, chromosome, position, call</c>; the three <c>--yacht</c> columns are dropped); the version line is copied as it is unless <paramref name="noHeader"/>. The script writes it to
+    /// <c>&lt;input name&gt;.spaces_removed.txt</c> and uses it as the input of the conversion.
+    /// </summary>
+    /// <param name="name">Name of the input file (a path is cut to its file name, as the script does).</param>
+    /// <param name="text">Text of the extractor file.</param>
+    /// <param name="noHeader"><c>--no_header</c>: the file has no version line.</param>
+    public static BismarkOutputFile RemoveSpacesFromExtractorOutput(string name, string text, bool noHeader = false)
+    {
+        ArgumentException.ThrowIfNullOrEmpty(name);
+        ArgumentNullException.ThrowIfNull(text);
+        var output = new StringBuilder();
+        var lines = text.Split('\n');
+        int count = lines.Length > 0 && lines[^1].Length == 0 ? lines.Length - 1 : lines.Length;
+        for (int i = 0; i < count; i++)
+        {
+            string line = lines[i];
+            if (i == 0 && !noHeader)
+            {
+                output.Append(line).Append('\n');
+                continue;
+            }
+
+            var f = line.Split('\t');
+            string id = System.Text.RegularExpressions.Regex.Replace(f[0], @"\s+", "_");
+            output.Append(string.Join('\t', new[] { id }.Concat(f.Skip(1).Take(4)))).Append('\n');
+        }
+
+        string file = name.Replace('\\', '/').Split('/')[^1];
+        return new BismarkOutputFile(file + ".spaces_removed.txt", output.ToString());
     }
 
     #endregion

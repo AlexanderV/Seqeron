@@ -220,3 +220,26 @@
 ## Audit R3-A6 (B15): coverage pre-processing
 
 `FilterByCoverage(sites, loCount, loPerc, hiCount, hiPerc)` (methylKit `filterByCoverage`: percentile overrides count, keep `coverage >= lo` and `< hi`, R type-7 quantile over covered bases), `NormalizeCoverage(samples, Median|Mean)` (methylKit `normalizeCoverage`: `sc.fac = max(x)/x`, `round` half-to-even of coverage, numCs, numTs) and `DmrOptions.MinCoverage/LowCoveragePercentile/HighCoverage/HighCoveragePercentile/CoverageNormalization` (default off), MCP `find_dmrs` (`minCoverage`, `lowCoveragePercentile`, `maxCoverage`, `highCoveragePercentile`, `normalizeCoverage`) plus tools `filter_methylation_by_coverage`, `normalize_methylation_coverage`. Tests (`EpigeneticsAnalyzer_CoverageFilter_Tests`, R oracle `methylkit_coverage_*.tsv`, generator `methylkit_coverage_simulate.R`): `FilterByCoverage_EqualsMethylKit` (8 configs x 3 samples), `FilterByCoverage_UpperBoundIsExclusive_LowerInclusive`, `..._NoCutoff_ReturnsInputUnchanged_AndZeroCoverageIsNotAMethylKitBase`, `..._InvalidArguments_Throw`, `NormalizeCoverage_EqualsMethylKit` (median/mean x 3), `NormalizeCoverage_RoundHalfToEven_AndCountsOfTheTiling` (2), `NormalizeCoverage_NoneAndEmptySamples`, `FindDMRs_FilterThenNormalize_EqualsMethylKitPipeline` (median/mean, 40 windows each), `DmrOptions_CoverageDefaultsAreOff_AndInvalidValuesThrow`; MCP `CoverageFilterNormalizeTests` (3).
+
+## Audit R6-A6 (B15): methylKit functions around `calculateDiffMeth` (F230-F232, F238-F239)
+
+Test classes: `EpigeneticsAnalyzer_MethylationQc_Tests` (percMethylation, getCorrelation, diffMethPerChr, clusterSamples, PCASamples), `EpigeneticsAnalyzer_MethSeg_Tests` (methSeg, methSeg2bed),
+`FastSegmentation` / `UnivariateMclust` / `RHierarchicalClustering` argument checks, MCP `MethylationQcToolsTests`. Oracles are the **real methylKit 1.28.0** run in R 4.3.3
+(`tools/review/oracles/B15/methylkit_qc/methylkit_qc_oracle.R`, `methseg_oracle.R`; with fastseg 1.48.0, mclust 6.1.4, rtracklayer for the BED files); the 1.40.0 sources of these functions were
+read and are the same code (`R/backbone.R`, `R/clusterSamples.R`, `R/pcaSamples.R`, `R/diffMeth.R`, `R/methSeg.R`). Data: `TestData/Epigenetics/methylkit_qc_oracle.tsv`, `methseg_oracle.tsv`, `methseg_A*.bed`.
+
+| Function | Cases | Expected (source) |
+|----------|-------|-------------------|
+| `PercentMethylation` | 6 samples, sites with coverage 0 (NaN), row ids `chr.start.end` | `percMethylation` values (1e-12) |
+| `GetCorrelation` | pearson / kendall / spearman, NaN pairs | `getCorrelation` matrices (1e-12); Kendall tau-b = `StatisticsHelper.KendallTauB` |
+| `DiffMethPerChromosome` | five (q-value, methylation difference, keep-empty) sets, NA, boundaries | `diffMethPerChr` counts and percentages; chromosome order as R |
+| `ClusterSamples` | 74 configurations: distances x linkages, `sd.filter` quantile / absolute / off | `hclust` merge / height / order and `dist` (1e-12); Canberra denominator `|x| + |y|` (R 4.3.3) |
+| `PcaSamples` | scale / centre / transpose variants, sd filter | `prcomp` sdev, importance (unrounded), rotation, scores up to sign |
+| `MethSeg` | 8 configurations: default, `join.neighbours`, difference track, `type = 2`, `alpha` / `minSeg` / `delta` / `cyberWeight`, `G = 1:3` + `E`, `segMedianT = c(0, 0)` + join, `eps` + `segMedianT = 40` | segments (chromosome, start, end, num.mark, seg.mean, startRow, endRow, seg.group) equal methylKit `methSeg` |
+| `MethSegToBed` | track line, no track line, no colours | the BED files of `methSeg2bed` byte for byte |
+| Preconditions | unsorted input, one-site chromosome, one segment, `mclustSubset` above 2000 segments | documented R behaviour (sorting, dropped chromosome, `seg.group = "1"`) |
+
+Finding of the audit: `fastseg()` passes its explicit default `eps = 0` to `segmentGeneral`, so `methSeg` never uses the "0.75 quantile of |diff|" default of `segmentGeneral` (F238).
+Limits: R draws a random subset of 2000 segments for `Mclust` when there are more; the caller passes `MclustSubset` (documented, `ArgumentException` otherwise). R's second clustering after `join.neighbours` only feeds
+plots and is not computed. Chromosomes are processed in ordinal name order.
+

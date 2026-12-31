@@ -36,6 +36,10 @@
     <EmbeddedResource Include="TestData\Syri\plotsr_col_ler_chr5.tsv" />
     <!-- EPIGEN-CPG-001 (B15 R2-A8): EMBOSS newcpgreport 6.6.0 output and the cpg_lh (UCSC cpgIslandExt) transcription oracle. -->
     <EmbeddedResource Include="TestData\CpGIslands\*.tsv" />
+    <!-- IO-BAM-001 (B15 R6-A1): 42 generated SAM files and the BAM / SAM text samtools 1.19.2 makes of them (tools/review/oracles/B15/bam_samtools_oracle.py). -->
+    <EmbeddedResource Include="TestData\Bam\bam_samtools_oracle.jsonl.gz" />
+    <!-- IO-BAM-001 / EPIGEN-CHROM-001 (B15 R6-A1): macs3 3.1.0 callpeak / filterdup / hmmratac on BAM files made by samtools (tools/review/oracles/B15/macs3_bam_input_oracle.py). -->
+    <EmbeddedResource Include="TestData\Bam\macs3_bam_input_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Azimuth\nopos_oracle.csv" />
     <!-- DISORDER-LC-001: segments reported by the original SEG program (ncbi-seg). -->
     <EmbeddedResource Include="TestData\Disorder\ncbi_seg_oracle.tsv" />
@@ -50,9 +54,15 @@
     <EmbeddedResource Include="TestData\Disorder\mc2_synth_oracle.tsv" />
     <EmbeddedResource Include="TestData\Disorder\metapredict_synth_*" />
     <EmbeddedResource Include="TestData\Disorder\foldindex_sherlocc_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\flps_oracle.txt.gz" />
+    <EmbeddedResource Include="TestData\Disorder\flps_oracle_input.fasta" />
     <EmbeddedResource Include="TestData\Disorder\isunstruct_oracle.tsv" />
     <EmbeddedResource Include="TestData\Disorder\dynamine_oracle.tsv" />
     <EmbeddedResource Include="TestData\Disorder\ronn_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\psipred_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Disorder\disomine_oracle.tsv" />
+    <!-- DISORDER-PRED-001 DISOPRED3 (B15 R6-A7): synthetic data directory, profiles and the outputs of the authors' programs (tools/review/oracles/B15/disopred3); extracted to a temp directory by the tests. -->
+    <EmbeddedResource Include="TestData\Disorder\Disopred3\**\*" LogicalName="Disopred3/%(RecursiveDir)%(Filename)%(Extension)" />
     <EmbeddedResource Include="TestData\Disorder\espritz\synA.model" />
     <EmbeddedResource Include="TestData\Disorder\espritz\synB.model" />
     <EmbeddedResource Include="TestData\Disorder\espritz\atchley.txt" />
@@ -60,6 +70,16 @@
     <EmbeddedResource Include="TestData\Disorder\espritz\espritz_real_oracle.tsv" />
     <!-- EPIGEN-METHYL-001: Bismark methylation_call contexts (perl, unmodified) and scipy binomial/BH profile oracle. -->
     <EmbeddedResource Include="TestData\Epigenetics\published_clocks_oracle.tsv" />
+    <!-- EPIGEN-AGE-001 (B15 R6-A5): biolearn 0.10.1 / pred.R / PoAmProjector / EpiMitClocks / meffonym rows (tools/review/oracles/B15/otherclocks_r6). -->
+    <EmbeddedResource Include="TestData\Epigenetics\published_clocks_r6_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\altumage_gpage_oracle.tsv" />
+    <!-- EPIGEN-DMR-001 (B15 R6-A6): methylKit 1.28.0 percMethylation / getCorrelation / clusterSamples / PCASamples / diffMethPerChr (tools/review/oracles/B15/methylkit_qc). -->
+    <EmbeddedResource Include="TestData\Epigenetics\methylkit_qc_oracle.tsv" />
+    <!-- EPIGEN-DMR-001 (B15 R6-A6.3): methSeg / methSeg2bed oracle (real methylKit 1.28.0 + fastseg 1.48.0 + mclust 6.1.4 + rtracklayer). -->
+    <EmbeddedResource Include="TestData\Epigenetics\methseg_oracle.tsv" />
+    <EmbeddedResource Include="TestData\Epigenetics\methseg_A.bed" />
+    <EmbeddedResource Include="TestData\Epigenetics\methseg_A_notrack.bed" />
+    <EmbeddedResource Include="TestData\Epigenetics\methseg_A_nocolor.bed" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_context_oracle.tsv" />
     <EmbeddedResource Include="TestData\Epigenetics\methylation_profile_binomial_oracle.tsv" />
     <!-- EPIGEN-BISULF-001: Bismark methylation_call over aligned reads (perl, unmodified), Bismark coverage2cytosine merge_CpG mode (perl, unmodified), methylpy non-conversion rate (python, verbatim). -->
@@ -94,6 +114,16 @@
     <EmbeddedResource Include="TestData\Epigenetics\bismark_genome_conversion_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_bam2nuc_oracle.tsv.gz" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_extractor_files_oracle.tsv.gz" />
+    <!-- EPIGEN-BISULF-001 (B15 R6-A3): yacht, NOMe_filtering, bedGraph ucsc, scaffolds, remove_spaces, slam, icpc oracles (tools/review/oracles/B15) -->
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_yacht_nome_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_bedgraph_extras_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_slam_oracle.tsv.gz" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_slam_reads.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_slam_pairs_1.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_slam_pairs_2.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_icpc_reads.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_icpc_pairs_1.fq" />
+    <EmbeddedResource Include="TestData\Epigenetics\bismark_icpc_pairs_2.fq" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge_genome.fa" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge.cov" />
     <EmbeddedResource Include="TestData\Epigenetics\bismark_postalign_edge_clean.cov" />
@@ -181,6 +211,8 @@
     <EmbeddedResource Include="TestData\Coverage\gapped_cover_oracle.jsonl.gz" />
     <!-- ASSEMBLY-CORRECT-001 (B10 R1-WP21b, A9-6): Quake q-mer corrector oracle rows (tools/review/oracles/B10/quake_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\spades_f4500_*.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_f4521_*.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\hmm_single_builder_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_r29a_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_sw_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_aln_r33c.jsonl.gz" />

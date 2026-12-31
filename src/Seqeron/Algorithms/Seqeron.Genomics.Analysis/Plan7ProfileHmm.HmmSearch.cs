@@ -64,6 +64,23 @@ public sealed partial class Plan7ProfileHmm
     /// <exception cref="ArgumentOutOfRangeException">A threshold, search-space size or filter limit of <paramref name="options"/> is NaN.</exception>
     /// <exception cref="InvalidOperationException">Profile not calibrated, or the requested cutoff line is absent (<c>GA bit thresholds unavailable</c>).</exception>
     public HmmSearchResult HmmSearch(IReadOnlyList<(string Name, string Sequence)> targets, HmmSearchOptions? options = null, IDictionary<string, SequenceHit>? domainCache = null)
+        => HmmSearch(targets, options, domainCache, rng: null);
+
+    /// <summary>
+    /// Searches over successive target batches with one pipeline random generator that is never re-seeded (<c>pli-&gt;do_reseeding = FALSE</c>): the stochastic
+    /// tracebacks of a multi-domain region continue the sequence of the previous ones, as in SPAdes' <c>hmmer::HMMMatcher</c>, whose results therefore depend
+    /// on the order of the targets.
+    /// </summary>
+    internal sealed class UnreseededSearch(Plan7ProfileHmm profile)
+    {
+        private readonly EslLcgRandom _rng = new(EnsembleSeed);
+
+        public HmmSearchResult Search(IReadOnlyList<(string Name, string Sequence)> targets, HmmSearchOptions options)
+            => profile.HmmSearch(targets, options, null, _rng);
+    }
+
+    private HmmSearchResult HmmSearch(
+        IReadOnlyList<(string Name, string Sequence)> targets, HmmSearchOptions? options, IDictionary<string, SequenceHit>? domainCache, EslLcgRandom? rng)
     {
         ArgumentNullException.ThrowIfNull(targets);
         var o = options ?? new HmmSearchOptions();
@@ -100,7 +117,7 @@ public sealed partial class Plan7ProfileHmm
             if (domainCache is not null && domainCache.TryGetValue(key, out var cached)) hit = cached;
             else
             {
-                hit = SearchSequence(seq, o.Null2);
+                hit = SearchSequence(seq, o.Null2, rng);
                 if (hit is not null && domainCache is not null) domainCache[key] = hit;
             }
 

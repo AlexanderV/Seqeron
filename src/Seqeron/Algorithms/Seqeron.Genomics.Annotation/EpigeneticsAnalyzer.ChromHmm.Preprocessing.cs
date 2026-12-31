@@ -169,6 +169,25 @@ public static partial class EpigeneticsAnalyzer
         => BinarizeReads(ChromHmmReadFormat.Sam, chromosomeLengths, cellMarkTable, files, options);
 
     /// <summary>
+    /// ChromHMM <c>BinarizeBam</c> over binary BAM files: each file is decoded by <see cref="BamReader"/> and processed as the SAM text <c>samtools view -h</c> prints
+    /// for it (<see cref="BamFile.ToSamText"/>), so the result equals <see cref="BinarizeBam(IReadOnlyList{ChromHmmChromosomeLength}, string, IReadOnlyDictionary{string, string}, ChromHmmBinarizeReadsOptions?)"/>
+    /// on the SAM text of the same files. See <see cref="BinarizeReads"/>.
+    /// </summary>
+    /// <param name="chromosomeLengths">The chromosome-length table.</param>
+    /// <param name="cellMarkTable">The cell-mark-file table.</param>
+    /// <param name="bamFiles">The read and control files: file name → BAM bytes.</param>
+    /// <param name="options">Options (defaults = ChromHMM's).</param>
+    /// <exception cref="InvalidDataException">A file is not a BAM file.</exception>
+    public static IReadOnlyList<ChromHmmBinarizedChromosome> BinarizeBam(
+        IReadOnlyList<ChromHmmChromosomeLength> chromosomeLengths, string cellMarkTable,
+        IReadOnlyDictionary<string, byte[]> bamFiles, ChromHmmBinarizeReadsOptions? options = null)
+    {
+        ArgumentNullException.ThrowIfNull(bamFiles);
+        return BinarizeBam(chromosomeLengths, cellMarkTable,
+            bamFiles.ToDictionary(f => f.Key, f => BamReader.Read(f.Value).ToSamText(), StringComparer.Ordinal), options);
+    }
+
+    /// <summary>
     /// Converts read-level data into ChromHMM's binarized data (<c>BinarizeBed</c> / <c>BinarizeBam</c>, ChromHMM v1.28
     /// <c>Preprocessing.makeBinaryDataFromBed</c>): every read is assigned to one bin (its 5' end shifted by
     /// <c>-n</c>, its centre, its fragment centre for paired reads, or every overlapped bin with <c>-peaks</c>), a mark is

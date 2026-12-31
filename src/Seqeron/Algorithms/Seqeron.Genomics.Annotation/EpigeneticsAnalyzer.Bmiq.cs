@@ -464,9 +464,7 @@ public static partial class EpigeneticsAnalyzer
     private static (string[] Probes, double[] Beta, IReadOnlyDictionary<string, double> Map) LoadHorvathBmiqGoldStandard()
     {
         const string resource = "Seqeron.Genomics.Annotation.Data.horvath_bmiq_goldstandard.csv.gz";
-        using var stream = typeof(EpigeneticsAnalyzer).Assembly.GetManifestResourceStream(resource)
-            ?? throw new InvalidOperationException($"Embedded resource {resource} is missing.");
-        using var reader = new StreamReader(new GZipStream(stream, CompressionMode.Decompress));
+        using var reader = new StreamReader(EmbeddedResource.OpenGzip(typeof(EpigeneticsAnalyzer), resource));
 
         var probes = new List<string>(21368);
         var beta = new List<double>(21368);

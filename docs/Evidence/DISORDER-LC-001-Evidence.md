@@ -103,6 +103,12 @@ The M6-type boundaries (0,34)/(67,99) recorded on 2026-06-14 and the assumption 
 
 ---
 
+## fLPS compositional bias (audit R6-A2, F204)
+
+Source opened: Harrison PM (2017) BMC Bioinformatics 18:476 and the package `fLPS.tar.gz` of github.com/pmharrison/flps (`src/fLPS.c` 1,398 lines, `src/tables.h` 6,026 lines, `COMPOSITION.awk`, `LICENSE.txt` 3-clause BSD; `README.first`; examples `examples.tar.gz` with `YEAST.fasta`, `YEAST.composition` and four published outputs). SHA-256 of `tables.h` 24c60acd...e040. Method and options: see `docs/algorithms/ProteinPred/Low_Complexity_Region_Detection.md` section 7.4. Oracle: the unmodified `fLPS.c` compiled with `gcc -O2 -o fLPS fLPS.c -lm` (no `-march=native`), one process per sequence; `TestData/Disorder/flps_oracle.txt.gz` (17 option sets over 130 sequences) and `flps_oracle_input.fasta`; generator `tools/review/oracles/B15/flps/gen_flps_oracle.py`. Sequences whose run indexes the threshold table past row 1001 (C undefined behaviour) are excluded from the oracle (instrumented copy of the source). The published example outputs of the package were produced on macOS and differ from the glibc build only in the order of equal P-values (and in the merges that depend on it).
+
+---
+
 ## Recommendations for Test Coverage
 
 1. **MUST Test:** Homopolymer of length ≥ W (e.g. 26×Q) → exactly one segment spanning [0, n−1]; window entropy 0 ≤ K1. — Evidence: NCBI/GCG defaults + s_Entropy (H=0 for single residue).

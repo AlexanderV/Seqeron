@@ -38,12 +38,12 @@ public class EpigeneticsAnalyzer_BisulfiteAlignment_Tests
     private static List<string[]> Rows(string name) =>
         Resource(name).Split('\n').Where(l => l.Length > 0 && l[0] != '#').Select(l => l.Split('\t')).ToList();
 
-    private static BisulfiteGenome? _genome;
-    private static List<BisulfiteReadInput>? _reads;
 
-    private static BisulfiteGenome Genome()
+    private static readonly Lazy<BisulfiteGenome> _genomeLazy = new(BuildGenome, System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+    private static BisulfiteGenome Genome() => _genomeLazy.Value;
+
+    private static BisulfiteGenome BuildGenome()
     {
-        if (_genome is not null) return _genome;
         var chromosomes = new List<KeyValuePair<string, string>>();
         string? name = null;
         var sb = new System.Text.StringBuilder();
@@ -58,17 +58,19 @@ public class EpigeneticsAnalyzer_BisulfiteAlignment_Tests
             else sb.Append(line.Trim());
         }
         chromosomes.Add(new(name!, sb.ToString()));
-        return _genome = new BisulfiteGenome(chromosomes);
+        return new BisulfiteGenome(chromosomes);
     }
 
-    private static List<BisulfiteReadInput> Reads()
+    private static readonly Lazy<IReadOnlyList<BisulfiteReadInput>> _readsLazy = new(BuildReads, System.Threading.LazyThreadSafetyMode.ExecutionAndPublication);
+    private static IReadOnlyList<BisulfiteReadInput> Reads() => _readsLazy.Value;
+
+    private static IReadOnlyList<BisulfiteReadInput> BuildReads()
     {
-        if (_reads is not null) return _reads;
         var lines = Resource("bismark_aligner_reads.fq").Split('\n');
         var reads = new List<BisulfiteReadInput>();
         for (int i = 0; i + 3 < lines.Length; i += 4)
             reads.Add(new BisulfiteReadInput(lines[i][1..], lines[i + 1], lines[i + 3]));
-        return _reads = reads;
+        return reads;
     }
 
     private static BisulfiteLibrary Library(string mode) => mode switch

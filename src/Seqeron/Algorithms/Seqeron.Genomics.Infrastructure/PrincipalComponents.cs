@@ -25,9 +25,10 @@ public static class PrincipalComponents
     /// <summary>Computes the first <paramref name="componentCount"/> components (fewer if the matrix is smaller).</summary>
     /// <param name="observations">One row per observation, all of the same length, finite values.</param>
     /// <param name="componentCount">Largest number of components to return.</param>
+    /// <param name="centre">Subtract the column means first (R <c>prcomp(center = TRUE)</c>, the default); false decomposes the matrix as given (<c>center = FALSE</c>).</param>
     /// <exception cref="ArgumentNullException"><paramref name="observations"/> is null.</exception>
     /// <exception cref="ArgumentException">Rows of different lengths, or a value that is not finite.</exception>
-    public static Result Compute(IReadOnlyList<IReadOnlyList<double>> observations, int componentCount)
+    public static Result Compute(IReadOnlyList<IReadOnlyList<double>> observations, int componentCount, bool centre = true)
     {
         ArgumentNullException.ThrowIfNull(observations);
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(componentCount);
@@ -43,7 +44,7 @@ public static class PrincipalComponents
 
         // Orthogonalise the vectors of the smaller dimension: rows (observations) or columns (variables).
         bool byRow = n <= p;
-        double[][] vectors = Centre(observations, n, p, byRow);
+        double[][] vectors = Centre(observations, n, p, byRow, centre);
         double[][] rotation = SingularValueDecomposition.Orthogonalise(vectors);
 
         double[] singular = vectors.Select(v => Math.Sqrt(StatisticsHelper.DotProduct(v, v))).ToArray();
@@ -75,14 +76,14 @@ public static class PrincipalComponents
         return new Result(scores, loadings, variance, ratio);
     }
 
-    private static double[][] Centre(IReadOnlyList<IReadOnlyList<double>> rows, int n, int p, bool byRow)
+    private static double[][] Centre(IReadOnlyList<IReadOnlyList<double>> rows, int n, int p, bool byRow, bool subtractMean)
     {
         var vectors = Enumerable.Range(0, byRow ? n : p).Select(_ => new double[byRow ? p : n]).ToArray();
         var column = new double[n];
         for (int j = 0; j < p; j++)
         {
             for (int i = 0; i < n; i++) column[i] = rows[i][j];
-            double mean = StatisticsHelper.RMean(column);
+            double mean = subtractMean ? StatisticsHelper.RMean(column) : 0.0;
             for (int i = 0; i < n; i++)
             {
                 if (byRow) vectors[i][j] = column[i] - mean;

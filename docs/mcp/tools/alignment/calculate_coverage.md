@@ -18,7 +18,7 @@ Align each read to the reference and return per-base coverage depth (samtools de
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3277](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3277)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3299](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3299)
 
 ## Input Schema
 
@@ -164,5 +164,5 @@ Read `ACGTA` matches at positions 0 and 4 (and as its reverse complement `TACGT`
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3277](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3277)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3299](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3299)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

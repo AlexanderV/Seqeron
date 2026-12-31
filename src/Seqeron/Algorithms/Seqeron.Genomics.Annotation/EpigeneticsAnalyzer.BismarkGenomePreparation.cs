@@ -105,7 +105,7 @@ public static partial class EpigeneticsAnalyzer
                 var sequence = new StringBuilder(line.Length);
                 foreach (char c0 in line)
                 {
-                    char c = char.ToUpperInvariant(c0);
+                    char c = SequenceCase.ToUpperAscii(c0);
                     sequence.Append(c is 'A' or 'C' or 'G' or 'T' or 'N' or '\n' or '\r' ? c : 'N');
                 }
 

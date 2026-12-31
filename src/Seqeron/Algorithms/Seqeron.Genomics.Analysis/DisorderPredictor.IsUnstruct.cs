@@ -92,7 +92,7 @@ public static partial class DisorderPredictor
     {
         ArgumentNullException.ThrowIfNull(sequence);
         if (!Enum.IsDefined(patterns)) throw new ArgumentOutOfRangeException(nameof(patterns), patterns, "Unknown pattern option.");
-        var residues = sequence.Where(c => c > ' ').Select(char.ToUpperInvariant).ToArray();
+        var residues = sequence.Where(c => c > ' ').Select(SequenceCase.ToUpperAscii).ToArray();
         if (residues.Length == 0) throw new ArgumentException("The sequence has no residue.", nameof(sequence));
 
         var set = IsUnstructSets[(int)patterns];

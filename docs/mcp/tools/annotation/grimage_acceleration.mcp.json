@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CalculateGrimAgeAcceleration",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L526",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L525",
   "description": "AgeAccelGrim of a cohort: the residuals of DNAmGrimAge regressed on chronological age (ordinary least squares with intercept, as biolearn's GrimageModel).",
   "inputSchema": {
     "type": "object",

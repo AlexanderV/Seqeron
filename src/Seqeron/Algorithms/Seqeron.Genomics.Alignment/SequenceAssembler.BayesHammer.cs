@@ -412,32 +412,13 @@ public static partial class SequenceAssembler
         return v;
     }
 
-    private static ulong HammerRc(ulong kmer)
-    {
-        ulong r = 0;
-        for (int i = 0; i < HammerK; i++)
-        {
-            r = (r << 2) | (3 - (kmer & 3));
-            kmer >>= 2;
-        }
-
-        return r;
-    }
+    private static ulong HammerRc(ulong kmer) => ReverseBitPairs(~kmer) >> (64 - 2 * HammerK);
 
     /// <summary><c>count_numfiles</c> of <c>configs/hammer/config.info</c>: the number of segments of the k-mer index.</summary>
     private const int HammerIndexSegments = 16;
 
     /// <summary><c>Seq::GetHash</c> and the 64-bit word of a k-mer as the reference stores it (nucleotide <c>i</c> in bits <c>2*i</c>): XXH3-64 and XXH3-128 of that word.</summary>
-    private static ulong HammerWord(ulong kmer)
-    {
-        ulong w = 0;
-        for (int i = 0; i < HammerK; i++)
-        {
-            w |= ((kmer >> (2 * (HammerK - 1 - i))) & 3) << (2 * i);
-        }
-
-        return w;
-    }
+    private static ulong HammerWord(ulong kmer) => ReverseBitPairs(kmer) >> (64 - 2 * HammerK);
 
     private static ulong HammerHash(ulong kmer)
     {
@@ -461,13 +442,20 @@ public static partial class SequenceAssembler
             hashes[s].Add(SpadesKmerIndexOrder.Xxh3_128(bytes));
         }
 
-        var res = new ulong[sorted.Length];
-        int at = 0;
-        for (int s = 0; s < HammerIndexSegments; s++)
+        // the segments are independent: their minimal perfect hashes are built in parallel
+        var parts = new ulong[HammerIndexSegments][];
+        Parallel.For(0, HammerIndexSegments, s =>
         {
             var positions = SpadesKmerIndexOrder.MphfPositions(System.Runtime.InteropServices.CollectionsMarshal.AsSpan(hashes[s]));
             var keys = members[s].ToArray();
             Array.Sort(positions, keys);
+            parts[s] = keys;
+        });
+
+        var res = new ulong[sorted.Length];
+        int at = 0;
+        foreach (var keys in parts)
+        {
             keys.CopyTo(res, at);
             at += keys.Length;
         }
@@ -482,7 +470,15 @@ public static partial class SequenceAssembler
     /// <summary><c>ValidKMerGenerator&lt;21&gt;</c> with <c>bad_quality_threshold</c> 2: (k-mer, gen.pos() after Next, correct probability).</summary>
     private static List<(ulong Kmer, int Pos, double Prob)> HammerKmers(string seq, int[] qual)
     {
-        var res = new List<(ulong, int, double)>();
+        var res = new List<(ulong Kmer, int Pos, double Prob)>();
+        HammerKmers(seq, qual, res);
+        return res;
+    }
+
+    /// <summary><see cref="HammerKmers(string, int[])"/> into a reused list.</summary>
+    private static void HammerKmers(string seq, int[] qual, List<(ulong Kmer, int Pos, double Prob)> res)
+    {
+        res.Clear();
         int n = seq.Length;
         int Q(int p) => p >= n ? 2 : qual[p];
         int pos = 0;
@@ -529,34 +525,120 @@ public static partial class SequenceAssembler
             }
 
             first = false;
-            if (!hasMore) return res;
+            if (!hasMore) return;
             res.Add((kmer, pos, cp));
+        }
+    }
+
+    /// <summary>Open-addressing table of k-mers (at most 42 bits, so all ones marks a free slot) with an int value each.</summary>
+    private sealed class HammerTable
+    {
+        private const ulong Free = ulong.MaxValue;
+        private ulong[] _keys;
+        private int[] _values;
+        private int _shift;
+
+        public int Count { get; private set; }
+
+        public HammerTable(int expected)
+        {
+            int size = (int)System.Numerics.BitOperations.RoundUpToPowerOf2((uint)Math.Max(16L, Math.Min(1L << 30, 2L * expected)));
+            _keys = new ulong[size];
+            Array.Fill(_keys, Free);
+            _values = new int[size];
+            _shift = 64 - System.Numerics.BitOperations.Log2((uint)size);
+        }
+
+        private int Slot(ulong key)
+        {
+            int mask = _keys.Length - 1, slot = (int)((key * 0x9E3779B97F4A7C15UL) >> _shift);
+            while (true)
+            {
+                ulong at = _keys[slot];
+                if (at == key || at == Free) return slot;
+                slot = (slot + 1) & mask;
+            }
+        }
+
+        public int Get(ulong key)
+        {
+            int slot = Slot(key);
+            return _keys[slot] == key ? _values[slot] : -1;
+        }
+
+        public void Set(ulong key, int value)
+        {
+            int slot = Slot(key);
+            bool added = _keys[slot] != key;
+            _keys[slot] = key;
+            _values[slot] = value;
+            if (!added || 2L * ++Count <= _keys.Length) return;
+            var (keys, values) = (_keys, _values);
+            _keys = new ulong[checked(2 * keys.Length)];
+            Array.Fill(_keys, Free);
+            _values = new int[_keys.Length];
+            _shift--;
+            for (int i = 0; i < keys.Length; i++)
+            {
+                if (keys[i] == Free) continue;
+                int to = Slot(keys[i]);
+                _keys[to] = keys[i];
+                _values[to] = values[i];
+            }
+        }
+
+        public ulong[] Keys()
+        {
+            var result = new ulong[Count];
+            int n = 0;
+            foreach (ulong key in _keys)
+                if (key != Free) result[n++] = key;
+            return result;
         }
     }
 
     private sealed class HammerData
     {
         public readonly ulong[] Kmers;
-        public readonly Dictionary<ulong, int> Index;
+        private readonly HammerTable _index;
         public readonly HammerStat[] Stats;
         public readonly List<(ulong Kmer, HammerStat Stat)> Extra = new();
 
         public HammerData(ulong[] indexed)
         {
             Kmers = indexed;
-            Index = new Dictionary<ulong, int>(indexed.Length);
+            _index = new HammerTable(indexed.Length);
             Stats = new HammerStat[indexed.Length];
             for (int i = 0; i < indexed.Length; i++)
             {
-                Index[indexed[i]] = i;
+                _index.Set(indexed[i], i);
                 Stats[i] = new HammerStat();
             }
         }
 
-        public int Idx(ulong k) => Index.TryGetValue(k, out int i) ? i : -1;
-        public HammerStat Stat(int i) => i < Kmers.Length ? Stats[i] : Extra[i - Kmers.Length].Stat;
-        public ulong Kmer(int i) => i < Kmers.Length ? Kmers[i] : Extra[i - Kmers.Length].Kmer;
-        public int PushBack(ulong k, HammerStat s) { Extra.Add((k, s)); return Kmers.Length + Extra.Count - 1; }
+        public int Idx(ulong k) => _index.Get(k);
+
+        // the clusters are processed in parallel: the list of added k-mers is locked (its entries are only used by the cluster that added them)
+        public HammerStat Stat(int i)
+        {
+            if (i < Kmers.Length) return Stats[i];
+            lock (Extra) return Extra[i - Kmers.Length].Stat;
+        }
+
+        public ulong Kmer(int i)
+        {
+            if (i < Kmers.Length) return Kmers[i];
+            lock (Extra) return Extra[i - Kmers.Length].Kmer;
+        }
+
+        public int PushBack(ulong k, HammerStat s)
+        {
+            lock (Extra)
+            {
+                Extra.Add((k, s));
+                return Kmers.Length + Extra.Count - 1;
+            }
+        }
     }
 
     private sealed class HammerDsu
@@ -915,13 +997,20 @@ public static partial class SequenceAssembler
     {
         int n = data.Kmers.Length;
         var uf = new HammerDsu(n);
+        // The neighbour look-ups only read the index: they are done in parallel for a block of k-mers, the unions afterwards in the k-mer order
+        const int Block = 64 * 1024, Neighbours = 3 * HammerK;
+        var found = new (int Forward, int Reverse)[Math.Min(n, Block) * Neighbours];
+        var count = new int[Math.Min(n, Block)];
+        var reverse = new int[count.Length];
         for (int start = 0; start < n;)
         {
-            int end = Math.Min(start + 64 * 1024, n);
-            for (int idx = start; idx < end; idx++)
+            int first = start, end = Math.Min(start + Block, n);
+            Parallel.For(first, end, idx =>
             {
+                int at = idx - first;
+                count[at] = 0;
                 ulong kmer = data.Kmers[idx], kr = HammerRc(kmer);
-                if (order == BayesHammerKmerOrder.SpadesIndex ? HammerHash(kmer) > HammerHash(kr) : kmer > kr) continue;
+                if (order == BayesHammerKmerOrder.SpadesIndex ? HammerHash(kmer) > HammerHash(kr) : kmer > kr) return;
                 int rckidx = -1;
                 for (int k = 0; k < HammerK; k++)
                 {
@@ -932,13 +1021,25 @@ public static partial class SequenceAssembler
                         if (nc == c) continue;
                         ulong cand = (kmer & ~(3UL << shift)) | ((ulong)nc << shift);
                         int cidx = data.Idx(cand);
-                        if (cidx != -1 && uf.RootAux(idx) != 3 && uf.RootAux(cidx) != 3)
-                        {
-                            uf.Unite(idx, cidx);
-                            int rccidx = data.Idx(HammerRc(cand));
-                            if (rckidx == -1) rckidx = data.Idx(kr);
-                            uf.Unite(rckidx, rccidx);
-                        }
+                        if (cidx == -1) continue;
+                        if (rckidx == -1) rckidx = data.Idx(kr);
+                        found[at * Neighbours + count[at]++] = (cidx, data.Idx(HammerRc(cand)));
+                    }
+                }
+
+                reverse[at] = rckidx;
+            });
+
+            for (int idx = start; idx < end; idx++)
+            {
+                int at = idx - start;
+                for (int j = 0; j < count[at]; j++)
+                {
+                    var (cidx, rccidx) = found[at * Neighbours + j];
+                    if (uf.RootAux(idx) != 3 && uf.RootAux(cidx) != 3)
+                    {
+                        uf.Unite(idx, cidx);
+                        uf.Unite(reverse[at], rccidx);
                     }
                 }
             }
@@ -952,48 +1053,107 @@ public static partial class SequenceAssembler
             start = end;
         }
 
-        var map = new SortedDictionary<int, List<int>>();
+        // the clusters in ascending order of their root, the members ascending
+        var root = new int[n];
+        var size = new int[n];
         for (int x = 0; x < n; x++)
         {
-            int r = uf.Find(x);
-            if (!map.TryGetValue(r, out var l)) map[r] = l = new List<int>();
-            l.Add(x);
+            root[x] = uf.Find(x);
+            size[root[x]]++;
         }
 
-        return map.Values.ToList();
+        var lists = new List<int>[n];
+        for (int x = 0; x < n; x++)
+            (lists[root[x]] ??= new List<int>(size[root[x]])).Add(x);
+        return lists.Where(l => l != null).ToList();
     }
 
-    private static int HammerExpand(HammerData data, List<HammerRead> reads, BayesHammerOptions o)
+    /// <summary>Per read that the expander looks at (at least k nucleotides after trimming): the index of the k-mer starting at every position, else -1. The reads and the index do not change between the expansion rounds.</summary>
+    private static int[]?[] HammerReadKmers(HammerData data, List<HammerRead> reads, BayesHammerOptions o)
     {
-        int changed = 0;
-        foreach (var r0 in reads)
+        var result = new int[]?[reads.Count];
+        Parallel.For(0, reads.Count, () => new List<(ulong Kmer, int Pos, double Prob)>(), (r, _, kmers) =>
         {
-            var rr = r0.Clone();
+            var rr = reads[r].Clone();
             int sz = rr.Trim(o.TrimQuality);
-            if (sz < HammerK) continue;
-            var covered = new bool[sz];
+            if (sz < HammerK) return kmers;
             var kidx = new int[sz];
             Array.Fill(kidx, -1);
-            foreach (var (kmer, pos, _) in HammerKmers(rr.Seq, rr.Qual))
+            HammerKmers(rr.Seq, rr.Qual, kmers);
+            foreach (var (kmer, pos, _) in kmers)
             {
                 int idx = data.Idx(kmer);
-                if (idx == -1) continue;
-                int rp = pos - 1;
-                kidx[rp] = idx;
-                if (data.Stats[idx].Good)
-                    for (int j = rp; j < rp + HammerK; j++) covered[j] = true;
+                if (idx != -1) kidx[pos - 1] = idx;
             }
 
-            if (covered.Contains(false)) continue;
-            for (int j = 0; j < sz; j++)
+            result[r] = kidx;
+            return kmers;
+        }, _ => { });
+        return result;
+    }
+
+    /// <summary>One expansion round, read by read in order (a k-mer marked good by a read counts for the following reads).</summary>
+    private static int HammerExpand(HammerData data, int[]?[] readKmers)
+    {
+        int changed = 0;
+        foreach (var kidx in readKmers)
+        {
+            if (kidx == null) continue;
+            // every position must be covered by a good k-mer
+            int covered = 0;
+            for (int j = 0; j < kidx.Length && j <= covered; j++)
             {
-                if (kidx[j] == -1) continue;
-                var st = data.Stats[kidx[j]];
+                if (kidx[j] != -1 && data.Stats[kidx[j]].Good) covered = j + HammerK;
+            }
+
+            if (covered < kidx.Length) continue;
+            foreach (int idx in kidx)
+            {
+                if (idx == -1) continue;
+                var st = data.Stats[idx];
                 if (!st.Good) { changed++; st.Good = true; }
             }
         }
 
         return changed;
+    }
+
+    /// <summary>The k-mer statistics of <c>FillKMerData</c>. Chunk by chunk the occurrences are extracted in parallel and then merged in parallel, every k-mer by one thread and in read order.</summary>
+    private static void HammerFill(HammerData data, List<HammerRead> reads, BayesHammerOptions o)
+    {
+        const int Chunk = 8192;
+        int partitions = Math.Max(1, Math.Min(64, Environment.ProcessorCount));
+        var trimmed = new HammerRead[Math.Min(Chunk, reads.Count)];
+        var found = new List<(int Forward, int Reverse, int Start, float Prob)>[trimmed.Length];
+        for (int i = 0; i < found.Length; i++) found[i] = new();
+        for (int start = 0; start < reads.Count; start += Chunk)
+        {
+            int first = start, length = Math.Min(Chunk, reads.Count - start);
+            Parallel.For(0, length, () => new List<(ulong Kmer, int Pos, double Prob)>(), (i, _, kmers) =>
+            {
+                found[i].Clear();
+                var rr = reads[first + i].Clone();
+                trimmed[i] = rr;
+                if (rr.Trim(o.TrimQuality) < HammerK) return kmers;
+                HammerKmers(rr.Seq, rr.Qual, kmers);
+                foreach (var (kmer, pos, cp) in kmers)
+                    found[i].Add((data.Idx(kmer), data.Idx(HammerRc(kmer)), pos - 1, (float)(1 - cp)));
+                return kmers;
+            }, _ => { });
+
+            Parallel.For(0, partitions, part =>
+            {
+                for (int i = 0; i < length; i++)
+                {
+                    int[] qual = trimmed[i].Qual;
+                    foreach (var (forward, reverse, at, prob) in found[i])
+                    {
+                        if (forward != -1 && forward % partitions == part) HammerMerge(data.Stats[forward], qual, at, false, prob);
+                        if (reverse != -1 && reverse % partitions == part) HammerMerge(data.Stats[reverse], qual, at, true, prob);
+                    }
+                }
+            });
+        }
     }
 
     private sealed class HammerState
@@ -1290,84 +1450,76 @@ public static partial class SequenceAssembler
             var flat = new List<HammerRead>();
             foreach (var l in libs) { flat.AddRange(l.Left); flat.AddRange(l.Right); flat.AddRange(l.Single); }
             // BuildKMerIndex
-            HashSet<ulong> set;
+            ulong[] sorted;
             if (o.FilterSingletons)
             {
-                set = HammerNonSingletons(flat, o);
+                sorted = HammerNonSingletons(flat, o).ToArray();
             }
             else
             {
-                set = new HashSet<ulong>();
+                var distinct = new HammerTable(1 << 16);
+                var kmers = new List<(ulong Kmer, int Pos, double Prob)>();
                 foreach (var r in flat)
                 {
                     var rr = r.Clone();
                     if (rr.Trim(o.TrimQuality) < HammerK) continue;
-                    foreach (var (kmer, _, _) in HammerKmers(rr.Seq, rr.Qual))
+                    HammerKmers(rr.Seq, rr.Qual, kmers);
+                    foreach (var (kmer, _, _) in kmers)
                     {
-                        set.Add(kmer);
-                        set.Add(HammerRc(kmer));
+                        distinct.Set(kmer, 0);
+                        distinct.Set(HammerRc(kmer), 0);
                     }
                 }
+
+                sorted = distinct.Keys();
             }
 
-            var sorted = set.ToArray();
             Array.Sort(sorted);
             var data = new HammerData(o.KmerOrder == BayesHammerKmerOrder.SpadesIndex ? HammerIndexOrder(sorted) : sorted);
 
-            // FillKMerData
-            foreach (var r in flat)
-            {
-                var rr = r.Clone();
-                if (rr.Trim(o.TrimQuality) < HammerK) continue;
-                foreach (var (kmer, pos, cp) in HammerKmers(rr.Seq, rr.Qual))
-                {
-                    var kq = new byte[HammerK];
-                    for (int i = 0; i < HammerK; i++) kq[i] = (byte)(rr.Qual[pos - 1 + i] & 63);
-                    float prob = (float)(1 - cp);
-                    int idx = data.Idx(kmer);
-                    if (idx != -1) HammerMerge(data.Stats[idx], kq, prob);
-                    idx = data.Idx(HammerRc(kmer));
-                    if (idx != -1)
-                    {
-                        var rq = (byte[])kq.Clone();
-                        Array.Reverse(rq);
-                        HammerMerge(data.Stats[idx], rq, prob);
-                    }
-                }
-            }
+            HammerFill(data, flat, o);
 
             foreach (var st in data.Stats) st.Good = false;
 
             // Hamming clusters + Bayesian subclustering
             int newKmers = 0;
-            foreach (var cls in HammerHammingClusters(data, o.KmerOrder))
+            var clusters = HammerHammingClusters(data, o.KmerOrder);
+            // each cluster only touches its own k-mers
+            Parallel.ForEach(System.Collections.Concurrent.Partitioner.Create(clusters, loadBalance: true), () => 0, (cls, _, added) =>
             {
                 LibstdcxxSort.Sort(cls, (a, b) => data.Stat(a).Count > data.Stat(b).Count);
-                HammerProcessCluster(data, cls, o, ref newKmers);
-            }
+                HammerProcessCluster(data, cls, o, ref added);
+                return added;
+            }, added => Interlocked.Add(ref newKmers, added));
 
             // Expander
             int expIters = 0;
+            var readKmers = o.ExpandMaxIterations > 0 ? HammerReadKmers(data, flat, o) : Array.Empty<int[]?>();
             for (int e = 0; e < o.ExpandMaxIterations; e++)
             {
-                int ch = HammerExpand(data, flat, o);
+                int ch = HammerExpand(data, readKmers);
                 expIters++;
                 if (ch < 10) break;
             }
 
             int solidCount = data.Stats.Count(s => s.Good);
             var ctr = new long[4];
-            List<(bool Ok, HammerRead Read)> Run(List<HammerRead> lst)
+            // the reads are corrected independently (the k-mer data is only read)
+            (bool Ok, HammerRead Read)[] Run(List<HammerRead> lst)
             {
-                var res = new List<(bool, HammerRead)>(lst.Count);
-                foreach (var r in lst)
+                var res = new (bool, HammerRead)[lst.Count];
+                Parallel.For(0, lst.Count, () => new long[4], (i, _, local) =>
                 {
-                    var rr = r.Clone();
+                    var rr = lst[i].Clone();
                     rr.Trim(o.TrimQuality);
-                    bool ok = rr.Seq.Length >= HammerK && HammerCorrectOne(data, rr, ctr);
-                    res.Add((ok, rr));
-                }
-
+                    bool ok = rr.Seq.Length >= HammerK && HammerCorrectOne(data, rr, local);
+                    res[i] = (ok, rr);
+                    return local;
+                }, local =>
+                {
+                    lock (ctr)
+                        for (int j = 0; j < ctr.Length; j++) ctr[j] += local[j];
+                });
                 return res;
             }
 
@@ -1379,7 +1531,7 @@ public static partial class SequenceAssembler
                 var newRight = new List<HammerRead>();
                 var unp = new List<HammerRead>();
                 var newIdx = new List<int>();
-                for (int i = 0; i < lres.Count; i++)
+                for (int i = 0; i < lres.Length; i++)
                 {
                     if (lres[i].Ok && rres[i].Ok)
                     {
@@ -1417,11 +1569,16 @@ public static partial class SequenceAssembler
         }).ToList();
     }
 
-    private static void HammerMerge(HammerStat lhs, byte[] q, float prob)
+    /// <summary>Adds one occurrence: the qualities of the k nucleotides from <paramref name="start"/> (6 bits each), reversed for the reverse complement.</summary>
+    private static void HammerMerge(HammerStat lhs, int[] qual, int start, bool reversed, float prob)
     {
         lhs.Count++;
         lhs.TotalQual *= prob;
-        for (int i = 0; i < HammerK; i++) lhs.Qual[i] = (byte)Math.Min(63, lhs.Qual[i] + q[i]);
+        for (int i = 0; i < HammerK; i++)
+        {
+            int q = qual[start + (reversed ? HammerK - 1 - i : i)] & 63;
+            lhs.Qual[i] = (byte)Math.Min(63, lhs.Qual[i] + q);
+        }
     }
 
     #endregion

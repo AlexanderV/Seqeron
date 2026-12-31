@@ -20,7 +20,7 @@ Equals biolearn's GrimAge1 / GrimAge2 models (DNAmGrimAge and every surrogate, 4
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.PublishedClocks.cs#L469](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L469)
+- Source: [EpigeneticsAnalyzer.PublishedClocks.cs#L468](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocks.cs#L468)
 - Algorithm: [Epigenetic_Age_Estimation.md](../../../algorithms/Epigenetics/Epigenetic_Age_Estimation.md)
 
 ## Input Schema

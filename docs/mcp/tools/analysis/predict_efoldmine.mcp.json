@@ -1,0 +1,116 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_efoldmine",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictEFoldMine",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.DisoMine.cs#L103",
+  "description": "EFoldMine (Raimondi et al. 2017) per-residue early-folding probability from the sequence alone: DynaMine backbone, helix, sheet, coil and side-chain predictions, windowed over +-2 residues, through the RBF support-vector classifier of the b2bTools 3.0.9 wheel (Platt probabilities by the LIBSVM pairwise coupling); calls at the reference threshold 0.169. Needs at least 7 residues. The tables are bundled (GPL-3, see Resources/DisoMine/NOTICE.md).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Protein sequence of at least 7 residues (case-insensitive; letters other than the 20 amino acids read as X in DynaMine)."
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scores": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      },
+      "threshold": {
+        "type": "number"
+      },
+      "earlyFolding": {
+        "type": "array",
+        "items": {
+          "type": "boolean"
+        }
+      }
+    },
+    "required": [
+      "scores",
+      "threshold",
+      "earlyFolding"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "EFoldMine needs at least 7 residues"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Twenty-two residues",
+      "input": {
+        "sequence": "MKTAYIAKQRQISFVKSHFSRQ"
+      },
+      "output": {
+        "scores": [
+          0.017257756261471538,
+          0.04393276997337292,
+          0.21374181840613024,
+          0.2799008742393884,
+          0.354311121898513,
+          0.45643083681381724,
+          0.5,
+          0.41254559483654835,
+          0.35085254382047293,
+          0.2638047675910895,
+          0.2466049229816872,
+          0.28212655931872727,
+          0.260903922374223,
+          0.29392599055714935,
+          0.24976195132216378,
+          0.11763556475985261,
+          0.0869038220800711,
+          0.07809166980779642,
+          0.09287916727666595,
+          0.08502769703766352,
+          0.042532095663415925,
+          0.04359129554559544
+        ],
+        "threshold": 0.169,
+        "earlyFolding": [
+          false,
+          false,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          true,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false,
+          false
+        ]
+      }
+    }
+  ]
+}

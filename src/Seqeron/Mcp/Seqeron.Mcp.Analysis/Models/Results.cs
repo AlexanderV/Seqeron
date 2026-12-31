@@ -1224,6 +1224,18 @@ public record PlddtResult(double[] Scores, string Scale);
 /// <summary>Result of <c>predict_foldindex</c>: the window, the FoldIndex of the window centred on each residue (null where the window does not fit) and the unfolded regions (runs of negative values; 0-based, half-open).</summary>
 public record FoldIndexToolResult(int Window, double?[] Scores, DisorderSpanItem[] Unfolded);
 
+/// <summary>One compositional-bias region of <c>predict_compositional_bias_flps</c> (fLPS row; 1-based inclusive positions of the analysed residues).</summary>
+public record CompositionalBiasRegionItem(
+    int Start, int End, int ResidueCount, double Log10PValue, double PValue, string Signature, double SumLog10PValue,
+    int CoreStart, int CoreEnd, string Core, string NTermContext, string Sequence, string CTermContext);
+
+/// <summary>fLPS result of one sequence: SINGLE, MULTIPLE and WHOLE biases.</summary>
+public record CompositionalBiasSequenceItem(
+    string Name, int Length, CompositionalBiasRegionItem[] Single, CompositionalBiasRegionItem[] Multiple, CompositionalBiasRegionItem[] Whole);
+
+/// <summary>Result of <c>predict_compositional_bias_flps</c>: the sequences and the text fLPS would print for them in the chosen format.</summary>
+public record CompositionalBiasToolResult(CompositionalBiasSequenceItem[] Sequences, string Output);
+
 /// <summary>Result of <c>predict_isunstruct</c>: per-residue probability of being unstructured, the 'P' (tag pattern) flags and the program's state call (probability above 0.5).</summary>
 public record IsUnstructToolResult(double[] Probabilities, bool[] InPattern, bool[] Unstructured);
 
@@ -1250,6 +1262,16 @@ public record MetapredictFastaResult(MetapredictFastaItem[] Records, string Scal
 
 /// <summary>Result of <c>predict_espritz</c>: per-residue ESpritz scores, the MobiDB-lite threshold of the flavour and the states (score above the threshold).</summary>
 public record EspritzResult(string Flavor, double[] Scores, double Threshold, bool[] States);
+
+/// <summary>Result of <c>predict_efoldmine</c>: per-residue early-folding probability, the threshold of the reference and the calls (probability at or above the threshold).</summary>
+public record EFoldMineToolResult(double[] Scores, double Threshold, bool[] EarlyFolding);
+
+/// <summary>Result of <c>predict_psipred_single</c>: the states (C / H / E) and the three class probabilities per residue.</summary>
+public record PsipredToolResult(string Sequence, string States, double[] Coil, double[] Helix, double[] Strand);
+
+/// <summary>Result of <c>predict_disopred3</c>: the DISOPRED 3.1 components and final disorder / protein-binding calls per residue (see <c>DisorderPredictor.Disopred3Result</c>).</summary>
+public record Disopred3ToolResult(string Sequence, double[] Disopred2Score, double[] Disopred2SmoothedScore, bool[] Disopred2Disordered, double[] NeuralNetworkScore,
+    int[] NearestNeighbourScore, double[] DisorderScore, bool[] Disordered, double?[] ProteinBindingScore, string ProteinBindingStates);
 
 /// <summary>Result of <c>predict_iupred2_glob</c> / <c>predict_iupred3_glob</c>: scores and globular domains (0-based inclusive).</summary>
 public record IupredGlobToolResult(double[] Scores, DisorderSpanItem[] Domains);

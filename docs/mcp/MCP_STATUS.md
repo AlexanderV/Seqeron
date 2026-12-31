@@ -1,6 +1,6 @@
 # MCP Completion — Source of Truth & Campaign Ledger
 
-> Reality-based ledger of the 915 MCP tools across 12 servers (recounted from the code and docs 2026-12-30). Campaign COMPLETE (2026-07-01):
+> Reality-based ledger of the 935 MCP tools across 12 servers (recounted from the code and docs 2026-12-30). Campaign COMPLETE (2026-07-01):
 > every tool has a gold-standard binding (`[McpServerTool(Name/Title/ReadOnly)]` + `[Description]`,
 > structured record, input validation, real `Seqeron.Genomics` delegation), a Schema+Binding NUnit
 > test, and `{tool}.md` + `{tool}.mcp.json` docs. Supersedes `docs/mcp-plan.md` / `docs/mcp-checklist.md` (v4).
@@ -9,9 +9,9 @@
 
 | Metric | Done | Total |
 |---|---:|---:|
-| Gold-standard binding | 915 | 915 |
-| Schema+Binding tests | 915 | 915 |
-| Docs (.md + .mcp.json) | 915 | 915 |
+| Gold-standard binding | 935 | 935 |
+| Schema+Binding tests | 935 | 935 |
+| Docs (.md + .mcp.json) | 935 | 935 |
 
 ## Per-server summary
 
@@ -21,8 +21,8 @@
 | Sequence | Seqeron.Mcp.Sequence | 35 | 35/35 | 35/35 | 35/35 | ✅ done |
 | Parsers | Seqeron.Mcp.Parsers | 62 | 62/62 | 62/62 | 62/62 | ✅ done |
 | Alignment | Seqeron.Mcp.Alignment | 112 | 112/112 | 112/112 | 112/112 | ✅ done |
-| Analysis | Seqeron.Mcp.Analysis | 180 | 180/180 | 180/180 | 180/180 | ✅ done |
-| Annotation | Seqeron.Mcp.Annotation | 216 | 216/216 | 216/216 | 216/216 | ✅ done |
+| Analysis | Seqeron.Mcp.Analysis | 185 | 185/185 | 185/185 | 185/185 | ✅ done |
+| Annotation | Seqeron.Mcp.Annotation | 231 | 231/231 | 231/231 | 231/231 | ✅ done |
 | Chromosome | Seqeron.Mcp.Chromosome | 88 | 88/88 | 88/88 | 88/88 | ✅ done |
 | Metagenomics | Seqeron.Mcp.Metagenomics | 45 | 45/45 | 45/45 | 45/45 | ✅ done |
 | MolTools | Seqeron.Mcp.MolTools | 94 | 94/94 | 94/94 | 94/94 | ✅ done |
@@ -244,7 +244,7 @@
 | 78 | `abyss_contiguity_stats` | ☑ | ☑ | ☑ |
 | 79 | `abyss_distance_est` | ☑ | ☑ | ☑ |
 
-### Analysis (Seqeron.Mcp.Analysis) — 180 tools
+### Analysis (Seqeron.Mcp.Analysis) — 185 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -428,8 +428,13 @@
 | 178 | `assemble_spades_hmm` | ☑ | ☑ | ☑ |
 | 179 | `predict_dynamine` | ☑ | ☑ | ☑ |
 | 180 | `predict_ronn` | ☑ | ☑ | ☑ |
+| 181 | `predict_compositional_bias_flps` | ☑ | ☑ | ☑ |
+| 182 | `predict_disomine` | ☑ | ☑ | ☑ |
+| 183 | `predict_disopred3` | ☑ | ☑ | ☑ |
+| 184 | `predict_efoldmine` | ☑ | ☑ | ☑ |
+| 185 | `predict_psipred_single` | ☑ | ☑ | ☑ |
 
-### Annotation (Seqeron.Mcp.Annotation) — 216 tools
+### Annotation (Seqeron.Mcp.Annotation) — 231 tools
 
 | # | tool | B | T | D |
 |---:|---|:--:|:--:|:--:|
@@ -649,6 +654,21 @@
 | 214 | `bismark_nucleotide_coverage` | ☑ | ☑ | ☑ |
 | 215 | `convert_bismark_genome` | ☑ | ☑ | ☑ |
 | 216 | `bismark_summary_report` | ☑ | ☑ | ☑ |
+| 217 | `nome_filtering` | ☑ | ☑ | ☑ |
+| 218 | `altumage` | ☑ | ☑ | ☑ |
+| 219 | `cluster_methylation_samples` | ☑ | ☑ | ☑ |
+| 220 | `diff_meth_per_chromosome` | ☑ | ☑ | ☑ |
+| 221 | `dunedin_poam38` | ☑ | ☑ | ☑ |
+| 222 | `epitoc2` | ☑ | ☑ | ☑ |
+| 223 | `gp_age` | ☑ | ☑ | ☑ |
+| 224 | `methylation_correlation` | ☑ | ☑ | ☑ |
+| 225 | `methylation_segmentation` | ☑ | ☑ | ☑ |
+| 226 | `methylation_segments_bed` | ☑ | ☑ | ☑ |
+| 227 | `miage` | ☑ | ☑ | ☑ |
+| 228 | `pca_methylation_samples` | ☑ | ☑ | ☑ |
+| 229 | `percent_methylation` | ☑ | ☑ | ☑ |
+| 230 | `published_clock` | ☑ | ☑ | ☑ |
+| 231 | `zhang_blup_age` | ☑ | ☑ | ☑ |
 
 ### Chromosome (Seqeron.Mcp.Chromosome) — 87 tools
 

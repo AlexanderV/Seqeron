@@ -14,23 +14,11 @@ public sealed partial class Plan7ProfileHmm
 
     private SseProfile Sse => _sseProfile ??= new SseProfile(this); // immutable: a race only builds it twice
 
-    // Digital codes of this path: 0..23 as ResidueOf, then O and U. They score as K and C, but Easel computes even a one-member degeneracy as (s * p) / p, which can move the last bit.
-    private const int PyrrolysineCode = 24, SelenocysteineCode = 25;
-
     // dsq[1..n]
-    private static int[] SseDigitize(string sequence)
+    private int[] SseDigitize(string sequence)
     {
         var dsq = new int[sequence.Length + 1];
-        for (int i = 1; i < dsq.Length; i++)
-        {
-            dsq[i] = sequence[i - 1] switch
-            {
-                'O' or 'o' => PyrrolysineCode,
-                'U' or 'u' => SelenocysteineCode,
-                char c => ResidueOf(c),
-            };
-        }
-
+        for (int i = 1; i < dsq.Length; i++) dsq[i] = _abc.SseCode(sequence[i - 1]);
         return dsq;
     }
 
@@ -148,7 +136,8 @@ public sealed partial class Plan7ProfileHmm
         private const int OBM = 0, OMM = 1, OIM = 2, ODM = 3, OMD = 4, OMI = 5, OII = 6;
 
         // residue rows beyond the codes of SseDigitize: '*' (all match odds 0) and unknown letters (odds 1)
-        private const int NonResidueRow = 26, UnknownRow = 27;
+        private readonly int _nonResidueRow, _unknownRow;
+        private readonly HmmerAlphabet _abc;
 
         private readonly int _m, _q;
         private readonly Vector128<float>[] _tfv;
@@ -160,11 +149,14 @@ public sealed partial class Plan7ProfileHmm
         public SseProfile(Plan7ProfileHmm hmm)
         {
             int m = _m = hmm.Length;
+            var abc = _abc = hmm._abc;
+            _nonResidueRow = abc.K + abc.SseDegenMembers.Length;
+            _unknownRow = _nonResidueRow + 1;
             int nq = _q = Math.Max(2, (m - 1) / 4 + 1); // p7O_NQF
 
             // read_asc30hmm: hmm->t, hmm->mat = expf(-atof(field)); p7_ProfileConfig: scores = (float) log(p)
             var p = new float[m + 1][];
-            for (int k = 0; k <= m; k++) p[k] = Array.ConvertAll(hmm._transitionLn[k], v => MathF.Exp((float)v));
+            for (int k = 0; k <= m; k++) p[k] = hmm._transitionProbabilities?[k] ?? Array.ConvertAll(hmm._transitionLn[k], v => MathF.Exp((float)v));
 
             // p7_hmm_CalculateOccupancy and the local entry scores
             var occ = new float[m + 1];
@@ -204,26 +196,26 @@ public sealed partial class Plan7ProfileHmm
             }
 
             // match scores: (float) log(mat / f), degenerate letters by esl_abc_FExpectScore
-            var bg = Array.ConvertAll(HmmerAminoBackground, v => (float)v);
-            var sc = _matchScores = new float[UnknownRow + 1][];
+            var bg = Array.ConvertAll(abc.Background, v => (float)v);
+            var sc = _matchScores = new float[_unknownRow + 1][];
             for (int x = 0; x < sc.Length; x++) sc[x] = new float[m + 1];
             for (int k = 1; k <= m; k++)
             {
-                for (int x = 0; x < DegenerateFirst; x++)
-                    sc[x][k] = (float)Math.Log((double)MathF.Exp((float)hmm._matchEmissionLn[k][x]) / bg[x]);
-                for (int d = 0; d < SseDegenMembers.Length; d++)
+                for (int x = 0; x < abc.K; x++)
+                    sc[x][k] = (float)Math.Log((double)(hmm._matchProbabilities?[k][x] ?? MathF.Exp((float)hmm._matchEmissionLn[k][x])) / bg[x]);
+                for (int d = 0; d < abc.SseDegenMembers.Length; d++)
                 {
                     float result = 0f, denom = 0f;
-                    foreach (int y in SseDegenMembers[d])
+                    foreach (int y in abc.SseDegenMembers[d])
                     {
                         result += sc[y][k] * bg[y];
                         denom += bg[y];
                     }
 
-                    sc[DegenerateFirst + d][k] = result / denom;
+                    sc[abc.K + d][k] = result / denom;
                 }
 
-                sc[NonResidueRow][k] = float.NegativeInfinity;
+                sc[_nonResidueRow][k] = float.NegativeInfinity;
             }
 
             _rfv = new Vector128<float>[sc.Length][];
@@ -238,10 +230,10 @@ public sealed partial class Plan7ProfileHmm
             }
         }
 
-        private static int ResidueRow(int code)
+        private int ResidueRow(int code)
         {
             if (code >= 0) return code;
-            return code == NonResidue ? NonResidueRow : UnknownRow;
+            return code == NonResidue ? _nonResidueRow : _unknownRow;
         }
 
         private Vector128<float>[] Odds(int code) => _rfv[ResidueRow(code)];
@@ -565,8 +557,8 @@ public sealed partial class Plan7ProfileHmm
             for (int v = 0; v < acc.Length; v++) acc[v] *= Vector128.Create(norm);
             n *= norm; c *= norm; j *= norm;
             float xfactor = n + c + j;
-            var null2 = new float[DegenerateFirst + SseDegenMembers.Length];
-            for (int x = 0; x < DegenerateFirst; x++)
+            var null2 = new float[_abc.K + _abc.SseDegenMembers.Length];
+            for (int x = 0; x < _abc.K; x++)
             {
                 var sv = Vector128<float>.Zero;
                 var rp = _rfv[x];
@@ -601,8 +593,8 @@ public sealed partial class Plan7ProfileHmm
 
             var norm = Vector128.Create((float)(1.0 / ld));
             for (int q = 0; q < usage.Length; q++) usage[q] *= norm;
-            var null2 = new float[DegenerateFirst + SseDegenMembers.Length];
-            for (int x = 0; x < DegenerateFirst; x++)
+            var null2 = new float[_abc.K + _abc.SseDegenMembers.Length];
+            for (int x = 0; x < _abc.K; x++)
             {
                 var sv = Vector128<float>.Zero;
                 var rp = _rfv[x];
@@ -614,13 +606,13 @@ public sealed partial class Plan7ProfileHmm
         }
 
         // esl_abc_FAvgScVec
-        private static float[] AverageDegenerate(float[] null2)
+        private float[] AverageDegenerate(float[] null2)
         {
-            for (int d = 0; d < SseDegenMembers.Length; d++)
+            for (int d = 0; d < _abc.SseDegenMembers.Length; d++)
             {
                 float sum = 0f;
-                foreach (int y in SseDegenMembers[d]) sum += null2[y];
-                null2[DegenerateFirst + d] = sum / SseDegenMembers[d].Length;
+                foreach (int y in _abc.SseDegenMembers[d]) sum += null2[y];
+                null2[_abc.K + d] = sum / _abc.SseDegenMembers[d].Length;
             }
 
             return null2;

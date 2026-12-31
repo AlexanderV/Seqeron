@@ -50,7 +50,7 @@ public static partial class DisorderPredictor
         var charge = new int[n];
         for (int i = 0; i < n; i++)
         {
-            char aa = char.ToUpperInvariant(sequence[i]);
+            char aa = SequenceCase.ToUpperAscii(sequence[i]);
             if (!ProteinPhysicochemistry.KyteDoolittle.TryGetValue(aa, out double kd))
                 throw new ArgumentException($"Invalid amino acid detected: {aa}", nameof(sequence));
             double h = (kd + 4.5) / 9.0;

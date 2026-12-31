@@ -114,7 +114,7 @@ public static partial class EpigeneticsAnalyzer
         {
             if (a.Status != BisulfiteAlignmentStatus.Unique || a.Read is not { } read || a.Chromosome is null || a.Strand is not { } strand)
                 continue;
-            var mate = BuildMate(genome.GetChromosome(a.Chromosome), strand, a.Position, a.Cigar!, read);
+            var mate = BuildMate(genome.GetChromosome(a.Chromosome), strand, a.Position, a.Cigar!, read, genome.Slam);
             lines.Add(SingleEndRecord(a, mate, options, readGroupId));
         }
 
@@ -145,12 +145,44 @@ public static partial class EpigeneticsAnalyzer
             if (a.Status != BisulfiteAlignmentStatus.Unique || a.Read1 is not { } read1 || a.Read2 is not { } read2 || a.Chromosome is null || a.Strand is not { } strand)
                 continue;
             string chromosome = genome.GetChromosome(a.Chromosome);
-            var mate1 = BuildMate(chromosome, strand, a.Position1, a.Cigar1!, read1);
-            var mate2 = BuildMate(chromosome, MateTwoStrand(strand), a.Position2, a.Cigar2!, read2);
+            var mate1 = BuildMate(chromosome, strand, a.Position1, a.Cigar1!, read1, genome.Slam);
+            var mate2 = BuildMate(chromosome, MateTwoStrand(strand), a.Position2, a.Cigar2!, read2, genome.Slam);
             AppendPairRecords(lines, a, mate1, mate2, options, readGroupId, dovetail);
         }
 
         return lines;
+    }
+
+    /// <summary>
+    /// The BAM file <c>bismark --bam</c> writes (<c>samtools view -bSh</c> over the SAM of <see cref="FormatBismarkSam(BisulfiteGenome, IReadOnlyList{BisulfiteReadAlignment}, BismarkSamOptions?)"/>):
+    /// the same records and header, binary-encoded by <see cref="BamWriter"/>. The uncompressed content equals what samtools makes of the SAM text; the compressed bytes depend on the deflate implementation.
+    /// </summary>
+    /// <param name="genome">The genome the reads were aligned to.</param>
+    /// <param name="alignments">Alignments from <see cref="AlignBisulfiteReads"/>.</param>
+    /// <param name="options">SAM options; <c>null</c> = defaults. <see cref="BismarkSamOptions.NoHeader"/> is refused: a BAM needs the <c>@SQ</c> lines (samtools fails the same way).</param>
+    /// <param name="level">The deflate level of the BGZF blocks.</param>
+    /// <exception cref="ArgumentException">The options ask for no header.</exception>
+    public static byte[] FormatBismarkBam(
+        BisulfiteGenome genome, IReadOnlyList<BisulfiteReadAlignment> alignments, BismarkSamOptions? options = null,
+        System.IO.Compression.CompressionLevel level = System.IO.Compression.CompressionLevel.Optimal)
+    {
+        RequireBamHeader(options);
+        return BamWriter.FromSamLines(FormatBismarkSam(genome, alignments, options), level);
+    }
+
+    /// <summary>The paired-end form of <see cref="FormatBismarkBam(BisulfiteGenome, IReadOnlyList{BisulfiteReadAlignment}, BismarkSamOptions?, System.IO.Compression.CompressionLevel)"/>.</summary>
+    public static byte[] FormatBismarkBam(
+        BisulfiteGenome genome, IReadOnlyList<BisulfitePairAlignment> alignments, BismarkSamOptions? options = null,
+        System.IO.Compression.CompressionLevel level = System.IO.Compression.CompressionLevel.Optimal)
+    {
+        RequireBamHeader(options);
+        return BamWriter.FromSamLines(FormatBismarkSam(genome, alignments, options), level);
+    }
+
+    private static void RequireBamHeader(BismarkSamOptions? options)
+    {
+        if (options?.NoHeader == true)
+            throw new ArgumentException("A BAM file needs its header: --sam-no-hd cannot be combined with --bam.", nameof(options));
     }
 
     private static (string Id, string Sample) ResolveReadGroup(BismarkSamOptions options)
@@ -304,30 +336,43 @@ public static partial class EpigeneticsAnalyzer
 
     // Genomic string of one aligned read in the form of extract_corresponding_genomic_sequence_*: the reference bases of the M columns, 'X' for inserted / soft-clipped columns, nothing for D;
     // the two flanking bases on either side (the script appends / prepends only the side the strand needs), the reference with deleted bases (for MD) and the deleted-base count.
-    private readonly record struct AlignedGenomic(string Aligned, string Left, string Right, string WithDeletions, int Deleted);
+    // ReferencePositions: the 0-based chromosome position of every aligned (read) column, -1 for an inserted / soft-clipped column.
+    // This is the one read-aligned pseudo-genome of Bismark's methylation_call: the SAM writer (BuildMate) and the extractor (CallsOfGappedRead) both read it.
+    private readonly record struct AlignedGenomic(string Aligned, string Left, string Right, string WithDeletions, int Deleted, int[] ReferencePositions);
+
+    // Reference base of the pseudo-genome: upper case, 'N' beyond the chromosome (Bismark drops such a read; the callers that reach this point with one see N).
+    private static char PseudoGenomeBase(string chromosome, long position) =>
+        position >= 0 && position < chromosome.Length ? SequenceCase.ToUpperAscii(chromosome[(int)position]) : 'N';
 
     private static AlignedGenomic ExtractAlignedGenomic(string chromosome, int position, IReadOnlyList<CigarOperation> operations)
     {
         var aligned = new StringBuilder();
         var withDeletions = new StringBuilder();
+        var referencePositions = new List<int>();
         int pos = position, deleted = 0;
         foreach (var op in operations)
         {
             switch (op.Operation)
             {
                 case 'M':
-                    aligned.Append(chromosome, pos, op.Length);
-                    withDeletions.Append(chromosome, pos, op.Length);
-                    pos += op.Length;
+                    for (int k = 0; k < op.Length; k++, pos++)
+                    {
+                        char b = PseudoGenomeBase(chromosome, pos);
+                        aligned.Append(b);
+                        withDeletions.Append(b);
+                        referencePositions.Add(pos);
+                    }
+
                     break;
                 case 'I':
                 case 'S':
                     aligned.Append('X', op.Length);
                     withDeletions.Append('X', op.Length);
+                    referencePositions.AddRange(Enumerable.Repeat(-1, op.Length));
                     break;
                 case 'D':
-                    withDeletions.Append(chromosome, pos, op.Length);
-                    pos += op.Length;
+                    for (int k = 0; k < op.Length; k++, pos++)
+                        withDeletions.Append(PseudoGenomeBase(chromosome, pos));
                     deleted += op.Length;
                     break;
                 default:
@@ -336,9 +381,9 @@ public static partial class EpigeneticsAnalyzer
         }
 
         // Context bases beyond a chromosome end do not exist; Bismark drops such a read, the callers that reach this point with one see them as N.
-        string left = new string(Enumerable.Range(position - 2, 2).Select(p => p >= 0 && p < chromosome.Length ? chromosome[p] : 'N').ToArray());
-        string right = new string(Enumerable.Range(pos, 2).Select(p => p >= 0 && p < chromosome.Length ? chromosome[p] : 'N').ToArray());
-        return new AlignedGenomic(aligned.ToString(), left, right, withDeletions.ToString(), deleted);
+        string left = new string(Enumerable.Range(position - 2, 2).Select(p => PseudoGenomeBase(chromosome, p)).ToArray());
+        string right = new string(Enumerable.Range(pos, 2).Select(p => PseudoGenomeBase(chromosome, p)).ToArray());
+        return new AlignedGenomic(aligned.ToString(), left, right, withDeletions.ToString(), deleted, [.. referencePositions]);
     }
 
     private static IReadOnlyList<CigarOperation> GappedOperations(string? cigar, int readLength)
@@ -359,7 +404,7 @@ public static partial class EpigeneticsAnalyzer
         return IsCtRead(strand) ? "CT" : "GA";
     }
 
-    private static MateSam BuildMate(string chromosome, BisulfiteStrand strand, int position, string cigar, BisulfiteRead read)
+    private static MateSam BuildMate(string chromosome, BisulfiteStrand strand, int position, string cigar, BisulfiteRead read, bool slam = false)
     {
         string forwardRead = read.Sequence;
         var operations = GappedOperations(cigar, forwardRead.Length);
@@ -376,33 +421,15 @@ public static partial class EpigeneticsAnalyzer
             _ => genomic.Left + genomic.Aligned,
         };
 
-        var (call, counts) = BismarkMethylationCall(sequenced, unmodified, IsCtRead(strand));
-        string xm = minus ? Reversed(call) : call;
+        var (call, counts) = slam ? SlamMethylationCall(sequenced, unmodified, IsCtRead(strand)) : BismarkMethylationCall(sequenced, unmodified, IsCtRead(strand));
+        string xm = minus ? SequenceExtensions.ReverseSequence(call) : call;
         string xr = BismarkConversions(strand, out string xg);
 
         string qualities = read.Qualities ?? new string('I', forwardRead.Length);
-        int nm = HammingDistance(forwardRead, genomic.Aligned) + genomic.Deleted;
+        // the aligned genomic string has one column per M, I and S base, so it is as long as the read (the canonical Hamming distance requires equal lengths)
+        int nm = SequenceExtensions.HammingDistance(forwardRead.AsSpan(), genomic.Aligned.AsSpan()) + genomic.Deleted;
         string md = SamMdString(forwardRead, genomic.Aligned, operations, genomic.WithDeletions);
         return new MateSam(strand, forwardRead, qualities, "NM:i:" + nm.ToString(CultureInfo.InvariantCulture), "MD:Z:" + md, "XM:Z:" + xm, "XR:Z:" + xr, "XG:Z:" + xg, counts);
-    }
-
-    private static string Reversed(string text)
-    {
-        var chars = text.ToCharArray();
-        Array.Reverse(chars);
-        return new string(chars);
-    }
-
-    private static int HammingDistance(string read, string reference)
-    {
-        int mismatches = 0;
-        for (int i = 0; i < read.Length; i++)
-        {
-            if (i >= reference.Length || read[i] != reference[i])
-                mismatches++;
-        }
-
-        return mismatches;
     }
 
     // MD:Z of Bismark's make_mismatch_string: matching columns are counted, a mismatching M column writes the count and the reference base (columns of an inserted or clipped base have no reference and
@@ -482,24 +509,63 @@ public static partial class EpigeneticsAnalyzer
         return (new string(call), counts);
     }
 
+    // Bismark's methylation_call_slam (--slam): not cytosines but the T of the read's strand are counted. A T that stayed T is 'z' ("not newly synthesized", counted as unmethylated CpG), a T read as C is 'Z'
+    // (counted as methylated CpG); every other column is '.'. For a GA read the same on the A of the genomic string (read as G); the two context bases are not used.
+    private static (string Call, int[] Counts) SlamMethylationCall(string read, string genomic, bool ctRead)
+    {
+        var counts = new int[8];
+        var call = new char[read.Length];
+        char reference = ctRead ? 'T' : 'A', changed = ctRead ? 'C' : 'G';
+        for (int i = 0; i < read.Length; i++)
+        {
+            char g = genomic[ctRead ? i : i + 2];
+            if (g != reference)
+            {
+                call[i] = '.';
+            }
+            else if (read[i] == g)
+            {
+                call[i] = 'z';
+                counts[4]++;
+            }
+            else if (read[i] == changed)
+            {
+                call[i] = 'Z';
+                counts[0]++;
+            }
+            else
+            {
+                call[i] = '.';
+            }
+        }
+
+        return (new string(call), counts);
+    }
+
     // The first / second context base after the cytosine on its strand (partner 'G' for a C on the read's strand, 'C' for the G of the opposite strand): CpG when the first is the partner, CHG when the second is,
     // otherwise CHH; an 'N' or 'X' (an inserted or clipped base) in either position makes the context unknown (U / u).
     private static char ClassifyDownstream(char first, char second, char partner, bool methylated, int[] counts)
     {
-        int context;
-        char upper;
-        if (first == partner)
-            (context, upper) = (0, 'Z');
-        else if (first is 'N' or 'X')
-            (context, upper) = (3, 'U');
-        else if (second == partner)
-            (context, upper) = (1, 'X');
-        else if (second is 'N' or 'X')
-            (context, upper) = (3, 'U');
-        else
-            (context, upper) = (2, 'H');
+        int context = (int)BismarkContextOf(first, second, partner);
+        char upper = "ZXHU"[context];
         counts[(methylated ? 0 : 4) + context]++;
         return methylated ? upper : char.ToLowerInvariant(upper);
+    }
+
+    // The context order of the methylation_call counts (CpG, CHG, CHH, unknown).
+    private enum BismarkContext { CpG = 0, CHG = 1, CHH = 2, Unknown = 3 }
+
+    // Bismark's methylation_call context rule, the one classifier of the SAM writer and of the extractor of gapped reads: the partner base next to the cytosine is CpG, an 'N' / 'X' (an inserted or clipped
+    // base) in either position makes the context unknown, the partner in the second position is CHG, anything else CHH.
+    private static BismarkContext BismarkContextOf(char first, char second, char partner)
+    {
+        if (first == partner)
+            return BismarkContext.CpG;
+        if (first is 'N' or 'X')
+            return BismarkContext.Unknown;
+        if (second == partner)
+            return BismarkContext.CHG;
+        return second is 'N' or 'X' ? BismarkContext.Unknown : BismarkContext.CHH;
     }
 
     #endregion

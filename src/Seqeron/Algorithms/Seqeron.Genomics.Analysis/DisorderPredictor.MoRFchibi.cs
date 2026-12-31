@@ -359,7 +359,7 @@ public static partial class DisorderPredictor
         internal sealed record Tensor(int[] Shape, float[] Data);
 
         private sealed record Global(string Module, string Name);
-        private sealed record StorageRef(string Key);
+        private sealed record StorageRef(string Key, bool IsInteger = false);
         private sealed record TensorRef(StorageRef Storage, long Offset, int[] Shape, int[] Stride);
         private static readonly object MarkToken = new();
 
@@ -468,20 +468,42 @@ public static partial class DisorderPredictor
             var result = new Dictionary<string, Tensor>();
             foreach (var (name, r) in refs)
             {
+                if (r.Storage.IsInteger)
+                    continue;
                 var storage = storageOf(r.Storage.Key);
                 long count = r.Shape.Aggregate(1L, (a, b) => a * b);
-                // contiguous row-major layout expected (strides decreasing products of the trailing dimensions)
+                // row-major result; a non-contiguous (e.g. transposed, strides (1, rows)) tensor is gathered through its strides
+                bool contiguous = true;
                 long expected = 1;
                 for (int d = r.Shape.Length - 1; d >= 0; d--)
                 {
                     if (r.Shape[d] != 1 && r.Stride[d] != expected)
-                        throw new FormatException($"Tensor '{name}' is not contiguous.");
+                        contiguous = false;
                     expected *= r.Shape[d];
                 }
-                if (r.Offset + count > storage.Length)
+                long last = r.Offset;
+                for (int d = 0; d < r.Shape.Length; d++)
+                    last += (long)(r.Shape[d] - 1) * r.Stride[d];
+                if (count > 0 && (r.Offset < 0 || last >= storage.Length || r.Offset + (contiguous ? count : 1) > storage.Length))
                     throw new FormatException($"Tensor '{name}' exceeds its storage.");
                 var data = new float[count];
-                Array.Copy(storage, r.Offset, data, 0, count);
+                if (contiguous)
+                {
+                    Array.Copy(storage, r.Offset, data, 0, count);
+                }
+                else
+                {
+                    var index = new int[r.Shape.Length];
+                    for (long i = 0; i < count; i++)
+                    {
+                        long source = r.Offset;
+                        for (int d = 0; d < index.Length; d++)
+                            source += (long)index[d] * r.Stride[d];
+                        data[i] = storage[source];
+                        for (int d = index.Length - 1; d >= 0 && ++index[d] == r.Shape[d]; d--)
+                            index[d] = 0;
+                    }
+                }
                 result[name] = new Tensor(r.Shape, data);
             }
             return result;
@@ -579,9 +601,10 @@ public static partial class DisorderPredictor
                             var pid = (object[])Pop();
                             if (pid.Length < 3 || pid[0] as string != "storage")
                                 throw new FormatException("Unsupported persistent id.");
-                            if (pid[1] is Global { Name: not "FloatStorage" } g)
+                            // int64 storages hold only bookkeeping (BatchNorm num_batches_tracked); such tensors are left out of the result
+                            if (pid[1] is Global { Name: not "FloatStorage" and not "LongStorage" } g)
                                 throw new FormatException($"Unsupported storage type torch.{g.Name} (float32 only).");
-                            stack.Add(new StorageRef((string)pid[2]));
+                            stack.Add(new StorageRef((string)pid[2], pid[1] is Global { Name: "LongStorage" }));
                             break;
                         }
                     case 's':                                                                    // SETITEM

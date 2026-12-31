@@ -6,16 +6,17 @@
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.CallHmmRatac",
   "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.HmmRatac.cs#L315",
-  "description": "MACS3 hmmratac (HMMRATAC, Tarbell & Liu 2019) on paired-end ATAC-seq fragments: EM estimate of the mono-/di-/tri-nucleosomal fragment-length means and stddevs, four digested fragment-size signals, fold-change training regions (lower..upper), a 3-state Gaussian (full covariance) or Poisson HMM trained with Baum-Welch (hmmlearn parity, seeded), posterior decoding of the candidate regions, and the nucleosome-open-nucleosome accessible regions refined on the fold-change signal. Input: BEDPE (chrom left right) or FRAG (chrom left right barcode count) text. Optional: --model JSON of an earlier run (skips training), -t training regions, -e blacklist, --remove-dup (BEDPE only), --pileup-short, --no-fragem, --barcodes / --max-count (FRAG), --cutoff-analysis-only. Reproduces every macs3 3.1.0 output file value for value (narrowPeak, states, likelihoods, model JSON, cutoff analysis); the last accessible region of the file is not reported, as in MACS3. BAM input is not parsed here.",
+  "description": "MACS3 hmmratac (HMMRATAC, Tarbell & Liu 2019) on paired-end ATAC-seq fragments: EM estimate of the mono-/di-/tri-nucleosomal fragment-length means and stddevs, four digested fragment-size signals, fold-change training regions (lower..upper), a 3-state Gaussian (full covariance) or Poisson HMM trained with Baum-Welch (hmmlearn parity, seeded), posterior decoding of the candidate regions, and the nucleosome-open-nucleosome accessible regions refined on the fold-change signal. Input: BEDPE (chrom left right) or FRAG (chrom left right barcode count) text, or a binary BAM file (format BAMPE, bamBase64: the MACS3 BAMPE rule min(POS, PNEXT) .. + |TLEN| for first mates of proper pairs). Optional: --model JSON of an earlier run (skips training), -t training regions, -e blacklist, --remove-dup (BEDPE only), --pileup-short, --no-fragem, --barcodes / --max-count (FRAG), --cutoff-analysis-only. Reproduces every macs3 3.1.0 output file value for value (narrowPeak, states, likelihoods, model JSON, cutoff analysis); the last accessible region of the file is not reported, as in MACS3. Verified against macs3 hmmratac -f BAMPE on a BAM file.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "fragments": {
-        "description": "Fragment file text (BEDPE or FRAG)",
-        "type": "string"
+        "description": "Fragment file text (BEDPE or FRAG); ignored for BAMPE",
+        "type": "string",
+        "default": ""
       },
       "format": {
-        "description": "Format: BEDPE (default) or FRAG",
+        "description": "Format: BEDPE (default), FRAG or BAMPE (binary BAM in bamBase64)",
         "type": "string",
         "default": "BEDPE"
       },
@@ -156,11 +157,12 @@
         "description": "Also return the background state runs in states; default false (MACS3 writes open and nuc only)",
         "type": "boolean",
         "default": false
+      },
+      "bamBase64": {
+        "description": "The BAM file bytes as base64 (format BAMPE)",
+        "type": "string"
       }
-    },
-    "required": [
-      "fragments"
-    ]
+    }
   },
   "outputSchema": {
     "type": "object",

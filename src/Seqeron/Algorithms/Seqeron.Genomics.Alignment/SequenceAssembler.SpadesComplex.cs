@@ -9,7 +9,7 @@ public static partial class SequenceAssembler
     private sealed partial class SpadesGraph
     {
         private IEnumerable<string> ExistingVertices()
-            => _out.Keys.Concat(_in.Keys).Distinct().Where(VertexExists).OrderBy(x => x, StringComparer.Ordinal);
+            => InIdOrder(_out.Keys.Concat(_in.Keys).Distinct().Where(VertexExists));
 
         private static void Verify(bool condition, string what)
         {
@@ -50,7 +50,8 @@ public static partial class SequenceAssembler
             foreach (int e in edges)
                 if (_edges.ContainsKey(e)) DeleteNow(e);
             if (!alterVertices) return;
-            foreach (string v in vertices.Distinct().OrderBy(x => x, StringComparer.Ordinal))
+            // std::set<VertexId>: vertex id order (it decides which compressed edge takes the first free id)
+            foreach (string v in InIdOrder(vertices.Distinct()))
                 RemoveIsolatedOrCompress(v);
         }
 
@@ -217,7 +218,7 @@ public static partial class SequenceAssembler
             {
                 if (relaxed.Contains(start)) continue;
                 // ShortEdgeComponentFinder: the vertices at distance 0 (edges of length <= bound cost 0, unoriented neighbours)
-                var component = new SortedSet<string>(StringComparer.Ordinal) { start };
+                var component = new SortedSet<string>(Comparer<string>.Create(CompareVertices)) { start };
                 var todo = new Stack<string>();
                 todo.Push(start);
                 while (todo.Count > 0)

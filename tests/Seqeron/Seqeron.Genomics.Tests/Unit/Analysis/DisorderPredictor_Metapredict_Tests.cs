@@ -113,6 +113,7 @@ public class DisorderPredictor_Metapredict_Tests
 
     [TestCase("ACDXK")]
     [TestCase("AC*")]
+    [TestCase("ACD\u017fK")]   // R6-A8: U+017F is not 'S' (Python upper() folds it, the library convention does not)
     [TestCase("ACDBK")]
     public void NonStandardResidue_Throws(string seq) =>
         Assert.That(() => DisorderPredictor.PredictMetapredict(seq, Networks[DisorderPredictor.MetapredictVersion.V1]), NUnit.Framework.Throws.InstanceOf<ArgumentException>().With.Message.Contains("Invalid amino acid"));

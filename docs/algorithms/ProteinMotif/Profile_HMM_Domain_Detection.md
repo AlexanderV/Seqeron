@@ -130,7 +130,7 @@ Exponential  P(S ≥ x) = exp(−λ(x − τ))   (= 1 for x < τ)  [esl_exp_surv
 
 Null/empty sequence → empty result (`FindDomainsByHmm`) or `ArgumentNullException`
 (`ScoreDomainHmm`/`Plan7ProfileHmm.Parse`). Unknown accession → `ArgumentException`. A profile
-that `hmmsearch` 3.4 rejects as "bad file format" → `FormatException`: not HMMER3/a-f, not `ALPH amino`,
+that `hmmsearch` 3.4 rejects as "bad file format" → `FormatException`: not HMMER3/a-f, not `ALPH amino` (unless nucleotide profiles are asked for, section 5.5),
 no NAME / LENG, a GA/TC/NC line without two numbers, an incomplete or non-LOCAL `STATS` block,
 more or fewer nodes than LENG. Also rejected, although `hmmsearch` runs such files: λ ≤ 0 (the guide requires
 positive values) and negative or NaN −ln p fields (P > 1). A missing `COMPO` line or final `//` is accepted, as in `hmmsearch`.
@@ -309,6 +309,17 @@ exact-substring search, so the repository suffix tree does not apply.
 | 2 | Multi-domain envelope decomposition is opt-in (`FindDomains`); clustering of overlapping-domain regions is on by default (`clusterOverlapping=true`) | Design | same envelopes, alignments and scores as x86-64 `hmmsearch` 3.4 | accepted | §5.3 "Implemented"/"Not implemented"; §6.2 |
 | 3 | Bias filter of a profile without a `COMPO` line | Deviation from `hmmsearch` 3.4 | bias filter score, only for such files (`hmmbuild` always writes the line) | accepted | here the composition `p7_hmm_SetComposition` would store; `hmmsearch` does not call it on reading and uses the unset placeholder −1 as the probability of every residue |
 | 4 | Glocal scores use the file's insert emissions and B→M1 | Deviation from unmodified HMMER core profile (`p7_ProfileConfig` replaces both) | small score difference against `p7_GViterbi` / `p7_GForward` | accepted | §6; `hmmer_glocal_oracle.c` puts the file values back before comparing |
+
+### 5.5 Single-sequence models and nucleotide profiles (B10 F4521, F4522, F4524)
+
+- `Plan7ProfileHmm.BuildFromSequence(name, sequence, nucleotide, gapOpen, gapExtend)` is HMMER's `p7_SingleBuilder` (`phmmer`, `hmmbuild --singlemx`):
+  BLOSUM62 / DNA1 conditional probabilities, `p7_Seqmodel` transitions, COMPO, and `p7_Calibrate` (lambda from the mean match relative entropy; MSV and
+  Viterbi mu and Forward tau from random sequences drawn with the Easel LCG, seed 42). Defaults are `hmmbuild`'s gap probabilities (0.02 / 0.4,
+  DNA 0.031 / 0.75). The entropy is summed as in the Easel that SPAdes 3.15.5 bundles; lambda can differ from HMMER 3.4 by one or two float ulps.
+- `ParseAll(reader, allowNucleotide: true)` also reads `ALPH DNA` / `RNA` profiles (K = 4, uniform background, a single GA / TC / NC value); `Parse` and
+  the one-argument `ParseAll` stay amino-acid only. `Alphabet` names the alphabet of a profile.
+- `HmmSearch` re-seeds the generator for every multi-domain region (`hmmsearch`). The SPAdes matcher uses one never re-seeded generator per model
+  (`do_reseeding = FALSE`), see [De_Bruijn_Graph_Assembly.md](../Assembly/De_Bruijn_Graph_Assembly.md) section 5.3.4e.
 
 ## 6. Edge Cases and Limitations
 

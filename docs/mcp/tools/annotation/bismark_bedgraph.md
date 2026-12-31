@@ -14,13 +14,13 @@ Bismark bismark2bedGraph: methylation extractor output to bedGraph and coverage.
 
 ## Description
 
-Bismark bismark2bedGraph: aggregate the calls of bismark_methylation_extractor context files (read name, strand + / -, chromosome, 1-based position, call letter Z/z (CpG), X/x (CHG), H/h (CHH); a first 'Bismark methylation extractor version' line is skipped) per position and write the bedGraph (track line + chromosome, start, end, percent methylation), the .bismark.cov coverage (1-based, + methylated and unmethylated counts) and the zero-based coverage. Only positions with at least cutoff calls are kept. Without cxContext only files whose name starts with CpG are read; chromosomes are written in the script's order (the sorted names of its temporary files, so the order of the files matters). The aggregated files of bismark_methylation_extractor_files can be passed as callFiles (appended after files).
+Bismark bismark2bedGraph: aggregate the calls of bismark_methylation_extractor context files (read name, strand + / -, chromosome, 1-based position, call letter Z/z (CpG), X/x (CHG), H/h (CHH); a first 'Bismark methylation extractor version' line is skipped) per position and write the bedGraph (track line + chromosome, start, end, percent methylation), the .bismark.cov coverage (1-based, + methylated and unmethylated counts) and the zero-based coverage. Only positions with at least cutoff calls are kept. Without cxContext only files whose name starts with CpG are read; chromosomes are written in the script's order (the sorted names of its temporary files, so the order of the files matters). The aggregated files of bismark_methylation_extractor_files can be passed as callFiles (appended after files).  Options of the script: ucsc (--ucsc: an additional bedGraph, ucscBedGraph, whose chromosome names get the prefix chr and MT becomes chrM; file name <output>_UCSC.bedGraph.gz), scaffolds (--scaffolds / --gazillion: the chromosomes follow GNU version order, chr2 before chr10, instead of the order of the temporary file names; two names equal under version order, such as chr01 and chr1, are rejected), removeSpaces (--remove_spaces: spaces in read names become underscores before the conversion, the rewritten files are returned in spacesRemovedFiles; without it a read name with a space is rejected because the script's output is garbled). --ample_memory and --buffer_size only change how the script sorts and give the same files.
 
 See also: [bismark_cytosine_report](bismark_cytosine_report.md) (consumes the coverage), [methylation_from_bisulfite_reads](methylation_from_bisulfite_reads.md).
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L560](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L560)
+- Source: [EpigeneticsAnalyzer.BismarkReports.cs#L563](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkReports.cs#L563)
 
 ## Input Schema
 
@@ -45,6 +45,13 @@ See also: [bismark_cytosine_report](bismark_cytosine_report.md) (consumes the co
 | Code | Message |
 |------|---------|
 | 1003 | No CpG context file (name starting with CpG) is given and cxContext is false; cutoff below 1; chromosome names that collide after the script replaces | and / by _ |
+| `ucsc` | boolean | No (default false) | --ucsc: also write the bedGraph with UCSC chromosome names (chr prefix, MT -> chrM) |
+| `scaffolds` | boolean | No (default false) | --scaffolds / --gazillion: sort all calls by GNU version order of the chromosome, then position |
+| `removeSpaces` | boolean | No (default false) | --remove_spaces: replace whitespace in the read names of the input files by underscores (and keep only the first five columns) |
+| `outputName` | string | No (default "x.bedGraph") | The -o/--output name the file names derive from (UcscFileName) |
+| `ucscBedGraph` | string | The UCSC-named bedGraph text (--ucsc; empty without ucsc) |
+| `ucscFileName` | string | File name of the UCSC bedGraph (<output>_UCSC.bedGraph.gz; empty without ucsc) |
+| `spacesRemovedFiles` | array or null | The rewritten input files `<file>.spaces_removed.txt` (--remove_spaces; null without removeSpaces) |
 
 ## Examples
 

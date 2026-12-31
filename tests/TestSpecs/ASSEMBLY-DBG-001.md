@@ -1132,3 +1132,17 @@ Test class `SequenceAssembler_SpadesHmm_F4500_Tests` (+ MCP `AssembleSpadesHmmTe
 | F45-02 | `Translate_IsAaTranslate_StopsAreXAndNonAcgtReadsAsA` | `aa::translate` |
 | F45-03 | `Matcher_ReadsFilesAndDirectoriesAsTheReference_AndRefusesEmptyInput` | file selection of `--custom-hmms`, gzip, refusals |
 | F45-04 | `NoReads_GivesEmptyOutputs_AndBadOptionsAreRefused` | empty outputs, option validation |
+
+## B10 p15: query files, DNA profiles, bgc_in_gfa, unreseeded generator, edge ids (F4520-F4524)
+
+Test class `SequenceAssembler_SpadesHmmQueries_F4521_Tests` (+ MCP `AssembleSpadesHmmTests.QuerySequences_EqualRealSpades`); oracles apt `spades` 3.15.5 `-t 1` and HMMER 3.4 `hmmbuild --singlemx`.
+
+| Id | Test | What it pins |
+|----|------|--------------|
+| F452-01 | `Outputs_EqualRealSpades` (22 rows) | contigs, scaffolds, statistics, gene clusters, DOT and `bgc_in_gfa` of `.aa`, `.fa`/`.fna`, DNA profiles, mixed directories and tandem domains; `rng` rows 21-23 fail under a re-seeding search |
+| F452-02 | `BuildFromSequence_EqualsHmmbuildSingleMx` (150 queries) | emissions, transitions, mu, tau, lambda |
+| F452-03 | `BuildFromSequence_RefusesWhatHmmerCannotBuild` | empty, gap, `*`, non-alphabet letter, gap probabilities |
+| F452-04 | `QueryFasta_IsReadAsEaselReadsIt` | names, blanks, malformed records |
+| F452-05 | `FromPath_ChoosesByExtensionAsDomainMatcher` | `.aa` / `.fa` / `.fna` / `.gz` selection, `.fasta` not listed |
+| F452-06 | `NucleotideProfiles_NeedTheOptIn_AndTakeOneCutoffValue` | DNA profile opt-in, single GA value |
+| F45-01 (extended) | `SequenceAssembler_SpadesHmm_F4500_Tests` rows `corona_132`, `corona_139` | edge ids of the `Edge order` text (F4520) |

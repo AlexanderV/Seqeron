@@ -43,6 +43,9 @@ public static partial class EpigeneticsAnalyzer
         /// <c>minqual</c>, whose default is 20). 0 (default) = no filter, as <c>bismark_methylation_extractor</c>.
         /// </summary>
         public int MinBaseQuality { get; init; }
+
+        // SLAM-seq (BisulfiteGenome.Slam): the calls are those of Bismark's methylation_call_slam (T that stayed T = unmethylated 'z', T read as C = methylated 'Z', always CpG), set by the genome-based entry points.
+        internal bool Slam { get; init; }
     }
 
     /// <summary>One cell of the M-bias table: the calls of one context at one read position.</summary>
@@ -177,12 +180,21 @@ public static partial class EpigeneticsAnalyzer
     }
 
     // Top/bottom context of every reference position (null where the position carries no classifiable cytosine).
-    private static (MethylationType?[] Top, MethylationType?[] Bottom) CytosineContexts(string reference)
+    private static (MethylationType?[] Top, MethylationType?[] Bottom) CytosineContexts(string reference, bool slam = false)
     {
         var top = new MethylationType?[reference.Length];
         var bottom = new MethylationType?[reference.Length];
         for (int i = 0; i < reference.Length; i++)
         {
+            if (slam)
+            {
+                // methylation_call_slam: the call sits on the T of the forward strand / the A of the reverse strand and has no context (reported as CpG)
+                char b = SequenceCase.ToUpperAscii(reference[i]);
+                top[i] = b == 'T' ? MethylationType.CpG : null;
+                bottom[i] = b == 'A' ? MethylationType.CpG : null;
+                continue;
+            }
+
             top[i] = GetMethylationContext(reference, i, reverseStrand: false);
             bottom[i] = GetMethylationContext(reference, i, reverseStrand: true);
         }
@@ -191,7 +203,7 @@ public static partial class EpigeneticsAnalyzer
 
     private static IEnumerable<ReadCall> SingleEndCalls(string reference, IEnumerable<BisulfiteRead> reads, BisulfiteCallingOptions options)
     {
-        var contexts = CytosineContexts(reference);
+        var contexts = CytosineContexts(reference, options.Slam);
         foreach (var read in reads)
         {
             foreach (var call in SingleReadCalls(reference, contexts, read, options))
@@ -211,7 +223,7 @@ public static partial class EpigeneticsAnalyzer
         bool rightToLeft = read.ReverseStrand ^ read.ComplementaryStrand;
         var calls = read.Cigar is null
             ? CallsOfRead(contexts, read, rightToLeft, kept.From, kept.To, 1, options.MinBaseQuality)
-            : CallsOfGappedRead(reference, read, rightToLeft, kept.From, kept.To, 1, options.MinBaseQuality);
+            : CallsOfGappedRead(reference, read, rightToLeft, kept.From, kept.To, 1, options.MinBaseQuality, options.Slam);
         if (!extractorSoftClipShift)
             return calls;
         // single-end: the 3' shift of a '-' read is skipped when 5' bases are ignored as well
@@ -250,7 +262,7 @@ public static partial class EpigeneticsAnalyzer
 
     private static IEnumerable<ReadCall> PairedEndCalls(string reference, IEnumerable<BisulfiteReadPair> pairs, BisulfiteCallingOptions options)
     {
-        var contexts = CytosineContexts(reference);
+        var contexts = CytosineContexts(reference, options.Slam);
         foreach (var pair in pairs)
         {
             foreach (var call in PairCalls(reference, contexts, pair, options))
@@ -277,7 +289,7 @@ public static partial class EpigeneticsAnalyzer
         }
         if (first.Emits)
         {
-            foreach (var call in MateCalls(reference, contexts, read1, rightToLeft, first.From, first.To, 1, options.MinBaseQuality))
+            foreach (var call in MateCalls(reference, contexts, read1, rightToLeft, first.From, first.To, 1, options.MinBaseQuality, options.Slam))
                 yield return call with { Position = call.Position + shift1 };
         }
 
@@ -290,7 +302,7 @@ public static partial class EpigeneticsAnalyzer
         var (low, high) = KeptExtent(read1, rightToLeft, first.From, first.To);
         low += shift1;
         high += shift1;
-        foreach (var call in MateCalls(reference, contexts, read2, !rightToLeft, second.From, second.To, 2, options.MinBaseQuality))
+        foreach (var call in MateCalls(reference, contexts, read2, !rightToLeft, second.From, second.To, 2, options.MinBaseQuality, options.Slam))
         {
             var shifted = call with { Position = call.Position + shift2 };
             if (!options.IncludeOverlap && (rightToLeft ? shifted.Position >= low : shifted.Position <= high))
@@ -300,10 +312,10 @@ public static partial class EpigeneticsAnalyzer
     }
 
     private static IEnumerable<ReadCall> MateCalls(
-        string reference, (MethylationType?[] Top, MethylationType?[] Bottom) contexts, BisulfiteRead read, bool rightToLeft, int from, int to, int readNumber, int minQuality) =>
+        string reference, (MethylationType?[] Top, MethylationType?[] Bottom) contexts, BisulfiteRead read, bool rightToLeft, int from, int to, int readNumber, int minQuality, bool slam) =>
         read.Cigar is null
             ? CallsOfRead(contexts, read, rightToLeft, from, to, readNumber, minQuality)
-            : CallsOfGappedRead(reference, read, rightToLeft, from, to, readNumber, minQuality);
+            : CallsOfGappedRead(reference, read, rightToLeft, from, to, readNumber, minQuality, slam);
 
     // Lowest and highest reference position of the aligned bases (sequencing cycles from..to-1) of a mate; for a trimmed-to-nothing mate (from >= to) the extent of the whole mate.
     private static (long Low, long High) KeptExtent(BisulfiteRead read, bool rightToLeft, int from, int to)
@@ -418,41 +430,14 @@ public static partial class EpigeneticsAnalyzer
     // A gapped read (CIGAR): the call rule of CallsOfRead on the read-aligned pseudo-genome Bismark builds for the context
     // (flank of 2 reference bases, reference bases for M, 'X' for I/S, nothing for D).
     private static IEnumerable<ReadCall> CallsOfGappedRead(
-        string reference, BisulfiteRead read, bool rightToLeft, int from, int to, int readNumber, int minQuality)
+        string reference, BisulfiteRead read, bool rightToLeft, int from, int to, int readNumber, int minQuality, bool slam = false)
     {
         var ops = ParseCigar(read.Cigar!, read.Sequence.Length, nameof(read));
         int length = read.Sequence.Length;
-        var refPos = new int[length];
-        var pseudo = new System.Text.StringBuilder(length + 4);
-        char Flank(long p) => p >= 0 && p < reference.Length ? SequenceExtensions.ToUpperAscii(reference[(int)p]) : 'N';
-        pseudo.Append(Flank((long)read.StartPosition - 2)).Append(Flank((long)read.StartPosition - 1));
-        long r = read.StartPosition;
-        int q = 0;
-        foreach (var (count, op) in ops)
-        {
-            for (int k = 0; k < count; k++)
-            {
-                switch (op)
-                {
-                    case 'M':
-                        refPos[q] = (int)r;
-                        pseudo.Append(Flank(r));
-                        r++; q++;
-                        break;
-                    case 'I':
-                    case 'S':
-                        refPos[q] = -1;
-                        pseudo.Append('X');
-                        q++;
-                        break;
-                    default: // 'D'
-                        r++;
-                        break;
-                }
-            }
-        }
-        pseudo.Append(Flank(r)).Append(Flank(r + 1));
-        string genomic = pseudo.ToString();
+        // the pseudo-genome of the SAM writer (flank of 2, 'X' for I / S, nothing for D), see ExtractAlignedGenomic
+        var pseudo = ExtractAlignedGenomic(reference, read.StartPosition, ops.Select(o => new CigarOperation(o.Count, o.Op)).ToList());
+        var refPos = pseudo.ReferencePositions;
+        string genomic = pseudo.Left + pseudo.Aligned + pseudo.Right;
 
         char methylatedBase = read.ReverseStrand ? 'G' : 'C';
         char convertedBase = read.ReverseStrand ? 'A' : 'T';
@@ -461,7 +446,7 @@ public static partial class EpigeneticsAnalyzer
             int i = rightToLeft ? length - 1 - cycle : cycle;
             if (refPos[i] < 0)
                 continue;
-            if (GetMethylationContext(genomic, i + 2, read.ReverseStrand) is not { } context)
+            if (PseudoGenomeContext(genomic, i + 2, read.ReverseStrand, slam) is not { } context)
                 continue;
             char b = SequenceCase.ToUpperAscii(read.Sequence[i]);
             if (b != methylatedBase && b != convertedBase)
@@ -470,6 +455,31 @@ public static partial class EpigeneticsAnalyzer
                 continue;
             yield return new ReadCall(refPos[i], read.ReverseStrand, context, b == methylatedBase, readNumber, cycle - from + 1);
         }
+    }
+
+    // The context of the cytosine at index p of the read-aligned pseudo-genome (the C of the forward strand, the G of a reverse-strand read), by the classifier of the SAM writer's methylation_call;
+    // an unknown context (N / X next to the cytosine) is not called.
+    private static MethylationType? PseudoGenomeContext(string genomic, int p, bool reverseStrand, bool slam = false)
+    {
+        if (slam)
+        {
+            char slamBase = reverseStrand ? 'A' : 'T'; // methylation_call_slam has no context: every call is reported as CpG
+            return genomic[p] == slamBase ? MethylationType.CpG : null;
+        }
+
+        if (genomic[p] != (reverseStrand ? 'G' : 'C'))
+            return null;
+
+        var context = reverseStrand
+            ? BismarkContextOf(genomic[p - 1], genomic[p - 2], 'C')
+            : BismarkContextOf(genomic[p + 1], genomic[p + 2], 'G');
+        return context switch
+        {
+            BismarkContext.CpG => MethylationType.CpG,
+            BismarkContext.CHG => MethylationType.CHG,
+            BismarkContext.CHH => MethylationType.CHH,
+            _ => null,
+        };
     }
 
     // Bismark's gapped-read subset of the SAMv1 CIGAR: the grammar and length limits are Core.Cigar's; only M, I, D and S, every length positive, an M present and the query-consuming

@@ -14,13 +14,13 @@ Bismark paired-end alignment followed by the paired methylation extractor.
 
 ## Description
 
-The Bismark chain for paired-end reads: align_bisulfite_read_pairs, then the methylation extractor in paired mode on the uniquely aligned pairs (per-cytosine calls per chromosome; the overlap of the mates is counted once unless includeOverlap, as bismark_methylation_extractor -p; gapped mates included, 0 differences from the real extractor on 359 pairs; per-mate 5'/3' trimming and a base-quality filter). The alignment options of align_bisulfite_read_pairs apply.
+The Bismark chain for paired-end reads: align_bisulfite_read_pairs, then the methylation extractor in paired mode on the uniquely aligned pairs (per-cytosine calls per chromosome; the overlap of the mates is counted once unless includeOverlap, as bismark_methylation_extractor -p; gapped mates included, 0 differences from the real extractor on 359 pairs; per-mate 5'/3' trimming and a base-quality filter). The alignment options of align_bisulfite_read_pairs apply.  Options slam (--slam: SLAM-seq T->C / A->G conversion, genome prepared with --slam, calls of methylation_call_slam) and icpc (--icpc: read identifiers cut at the first space or tab) follow bismark.
 
 See also: [align_bisulfite_reads](align_bisulfite_reads.md), [methylation_from_bisulfite_reads](methylation_from_bisulfite_reads.md).
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs#L420](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs#L420)
+- Source: [EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs#L422](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.Paired.cs#L422)
 
 ## Input Schema
 
@@ -66,6 +66,8 @@ See also: [align_bisulfite_reads](align_bisulfite_reads.md), [methylation_from_b
 | 1001 | Give at least one reference chromosome |
 | 1003 | library must be one of: 'Directional', 'NonDirectional', 'Pbat' |
 | 1003 | Invalid chromosome name / sequence, pair name / mate sequence / qualities, score_min, fragment limits or context |
+| `slam` | boolean | No (default false) | Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam |
+| `icpc` | boolean | No (default false) | Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores |
 
 ## Examples
 

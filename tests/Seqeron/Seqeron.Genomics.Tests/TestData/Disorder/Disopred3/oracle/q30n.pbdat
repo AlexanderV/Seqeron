@@ -1,0 +1,35 @@
+#                  ----- DISOPRED version 3.1 -----
+#     Protein binding site prediction within disordered regions
+#   Protein-binding disordered residues are marked with carets (^)
+# Disordered residues not binding proteins are marked with dashes (-)
+#            Ordered amino acids are marked with dots (.)
+    1 G ^ 0.50
+    2 S ^ 0.50
+    3 H ^ 0.50
+    4 M ^ 0.50
+    5 L ^ 0.50
+    6 E .   NA
+    7 D ^ 0.50
+    8 P ^ 0.50
+    9 A ^ 0.50
+   10 K ^ 0.50
+   11 R ^ 0.50
+   12 Q ^ 0.50
+   13 L ^ 0.50
+   14 L ^ 0.50
+   15 K ^ 0.50
+   16 A ^ 0.50
+   17 V ^ 0.50
+   18 G ^ 0.50
+   19 D ^ 0.50
+   20 G ^ 0.50
+   21 S ^ 0.50
+   22 W ^ 0.50
+   23 T ^ 0.50
+   24 E ^ 0.50
+   25 E ^ 0.50
+   26 L ^ 0.50
+   27 Q ^ 0.50
+   28 K ^ 0.50
+   29 H ^ 0.50
+   30 Y ^ 0.50

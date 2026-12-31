@@ -27,8 +27,7 @@ switch (args[0])
         break;
     case "convert": // input-file smem format -> sha256 of our -convert file
     {
-        using var f = File.OpenRead(args[2]);
-        var c = G.ConvertWindowMaskerCounts(G.ReadWindowMaskerCounts(f));
+        var c = Load(args[2]); // the input table is garbage after this call: 31-bit -> 31-bit needs the memory
         Console.WriteLine(Sha(c, fmts[args[4]], int.Parse(args[3]), true));
         break;
     }
@@ -44,4 +43,12 @@ switch (args[0])
         }
         break;
     }
+}
+
+// Not inlined, and run with DOTNET_TieredCompilation=0 for the huge case: unoptimised code would keep the read table alive.
+[System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+static G.WindowMaskerCounts Load(string path)
+{
+    using var f = File.OpenRead(path);
+    return G.ConvertWindowMaskerCounts(G.ReadWindowMaskerCounts(f));
 }

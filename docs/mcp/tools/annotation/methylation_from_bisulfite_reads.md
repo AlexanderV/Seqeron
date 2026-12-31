@@ -14,13 +14,13 @@ Align bisulfite reads (Bismark) and call per-cytosine methylation.
 
 ## Description
 
-The Bismark chain for single-end reads: [align_bisulfite_reads](align_bisulfite_reads.md), then the `methylation_call` and methylation-extractor stages of [methylation_from_bisulfite](methylation_from_bisulfite.md) on the uniquely aligned reads, per chromosome (top and bottom strand, `contexts` default CpG, `ignoreFivePrime` / `ignoreThreePrime` end trimming, `minBaseQuality`). Gapped alignments are called on Bismark's read-aligned context (deleted reference bases omitted, inserted and soft-clipped read bases shown as `X`), so a cytosine whose gapped reads see a different context is reported once per context, as Bismark's context files do. The calls of the chain (5,565 cytosines / 6,623 calls non-directional, 3,942 / 4,400 directional, 2,101 / 2,241 PBAT, over the 714 simulated reads) are identical to `bismark` + `bismark_methylation_extractor` v0.24.2. Scope as for align_bisulfite_reads (single-end, small references).
+The Bismark chain for single-end reads: [align_bisulfite_reads](align_bisulfite_reads.md), then the `methylation_call` and methylation-extractor stages of [methylation_from_bisulfite](methylation_from_bisulfite.md) on the uniquely aligned reads, per chromosome (top and bottom strand, `contexts` default CpG, `ignoreFivePrime` / `ignoreThreePrime` end trimming, `minBaseQuality`). Gapped alignments are called on Bismark's read-aligned context (deleted reference bases omitted, inserted and soft-clipped read bases shown as `X`), so a cytosine whose gapped reads see a different context is reported once per context, as Bismark's context files do. The calls of the chain (5,565 cytosines / 6,623 calls non-directional, 3,942 / 4,400 directional, 2,101 / 2,241 PBAT, over the 714 simulated reads) are identical to `bismark` + `bismark_methylation_extractor` v0.24.2. Scope as for align_bisulfite_reads (single-end, small references).  Options slam (--slam: SLAM-seq T->C / A->G conversion, genome prepared with --slam, calls of methylation_call_slam) and icpc (--icpc: read identifiers cut at the first space or tab) follow bismark.
 
 See also: [align_bisulfite_reads](align_bisulfite_reads.md), [methylation_from_bisulfite](methylation_from_bisulfite.md), [bisulfite_mbias](bisulfite_mbias.md).
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BisulfiteAlignment.cs#L765](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L765)
+- Source: [EpigeneticsAnalyzer.BisulfiteAlignment.cs#L792](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteAlignment.cs#L792)
 
 ## Input Schema
 
@@ -60,6 +60,8 @@ See also: [align_bisulfite_reads](align_bisulfite_reads.md), [methylation_from_b
 | 1001 | Give at least one reference chromosome |
 | 1003 | library must be one of: 'Directional', 'NonDirectional', 'Pbat' |
 | 1003 | Invalid chromosome name / sequence, read name / sequence / qualities or score_min |
+| `slam` | boolean | No (default false) | Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam |
+| `icpc` | boolean | No (default false) | Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores |
 
 ## Examples
 

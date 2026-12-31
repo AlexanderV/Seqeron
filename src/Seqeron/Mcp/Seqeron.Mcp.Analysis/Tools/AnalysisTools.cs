@@ -3985,6 +3985,54 @@ public partial class AnalysisTools
             result.Unfolded.Select(d => new DisorderSpanItem(d.Start, d.End)).ToArray());
     }
 
+    [McpServerTool(Name = "predict_compositional_bias_flps", Title = "Compositional bias — fLPS (Harrison 2017)", ReadOnly = true)]
+    [Description("fLPS (Harrison 2017, BMC Bioinformatics 18:476; port of fLPS.c, BSD-3): low-probability subsequences of single-residue (SINGLE), multiple-residue (MULTIPLE, merged) and whole-sequence (WHOLE) compositional bias with binomial P-values against a background composition (SCOP domains, equal 0.05 or a user composition), windows 15-500 by default (-m, -M), P-value threshold 1e-3 (-t). Accepts one sequence or FASTA text (several records); only the letters ACDEFGHIKLMNPQRSTVWXY count, other characters are dropped as in fLPS; input is curtailed to 20,000 characters. output: short (default), long or masked reproduces the program's text. Out-of-range windows / thresholds are replaced by the defaults as fLPS does.")]
+    public static CompositionalBiasToolResult PredictCompositionalBiasFlps(
+        [Description("Protein sequence or FASTA text (several records allowed).")] string sequence,
+        [Description("Output format of 'output': short (default), long or masked.")] string outputFormat = "short",
+        [Description("Minimum window (fLPS -m, 5-1000, default 15).")] int minWindow = 15,
+        [Description("Maximum window (fLPS -M, 5-1000, default 500).")] int maxWindow = 500,
+        [Description("Binomial P-value threshold (fLPS -t, > 0, at most 0.001; default 0.001).")] double pValueThreshold = 1e-3,
+        [Description("Background composition: domains (default), equal, or user (then userComposition is required).")] string background = "domains",
+        [Description("For background=user: composition file text, one 'residue frequency' per line (as the COMPOSITION.awk output); residues not listed keep the domain frequency.")] string? userComposition = null,
+        [Description("Only SINGLE biases (fLPS -s): no merging, no WHOLE (default false).")] bool singleResidueOnly = false,
+        [Description("Header and footer lines in 'output' (fLPS -d, default false).")] bool headerFooter = false)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+        var format = outputFormat?.Trim().ToLowerInvariant() switch
+        {
+            "short" => DisorderPredictor.CompositionalBiasFormat.Short,
+            "long" => DisorderPredictor.CompositionalBiasFormat.Long,
+            "masked" => DisorderPredictor.CompositionalBiasFormat.Masked,
+            _ => throw new ArgumentException($"Unknown output format '{outputFormat}': use short, long or masked.", nameof(outputFormat)),
+        };
+        var bg = background?.Trim().ToLowerInvariant() switch
+        {
+            "domains" => DisorderPredictor.CompositionalBiasBackground.Domains,
+            "equal" => DisorderPredictor.CompositionalBiasBackground.Equal,
+            "user" => DisorderPredictor.CompositionalBiasBackground.User,
+            _ => throw new ArgumentException($"Unknown background '{background}': use domains, equal or user.", nameof(background)),
+        };
+        if (bg == DisorderPredictor.CompositionalBiasBackground.User && string.IsNullOrWhiteSpace(userComposition))
+            throw new ArgumentException("background=user requires userComposition.", nameof(userComposition));
+        if (!(pValueThreshold > 0))
+            throw new ArgumentOutOfRangeException(nameof(pValueThreshold), "The P-value threshold must be above 0.");
+
+        var options = new DisorderPredictor.FlpsOptions(minWindow, maxWindow, pValueThreshold, bg,
+            bg == DisorderPredictor.CompositionalBiasBackground.User ? DisorderPredictor.ParseCompositionalBiasComposition(userComposition!) : null,
+            singleResidueOnly);
+        var results = DisorderPredictor.DetectCompositionalBiasFasta(sequence, options);
+
+        static CompositionalBiasRegionItem[] Items(IEnumerable<DisorderPredictor.CompositionalBiasRegion> regions) => regions
+            .Select(r => new CompositionalBiasRegionItem(r.Start, r.End, r.ResidueCount, r.Log10PValue, r.PValue, r.Signature, r.SumLog10PValue,
+                r.CoreStart, r.CoreEnd, r.Core, r.NTermContext, r.Sequence, r.CTermContext))
+            .ToArray();
+        return new CompositionalBiasToolResult(
+            results.Select(r => new CompositionalBiasSequenceItem(r.Name, r.Length, Items(r.Single), Items(r.Multiple), Items(r.Whole))).ToArray(),
+            DisorderPredictor.FormatCompositionalBias(results, format, headerFooter));
+    }
+
     [McpServerTool(Name = "predict_isunstruct", Title = "Disorder — IsUnstruct (Ising model)", ReadOnly = true)]
     [Description("IsUnstruct 2.02 (Lobanov & Galzitskaya 2011): probability that each residue is unstructured from an exact one-dimensional Ising-chain partition function (residue-specific energies, state-change coupling, terminus terms, 171 expression-tag / linker patterns scored as structured-to-be-excluded). 'unstructured' is probability > 0.5 as the program's 'U'. patterns: all (default), hisTagOnly, none (program option -use_pattern 2 / 1 / 0).")]
     public static IsUnstructToolResult PredictIsUnstruct(
@@ -4164,6 +4212,90 @@ public partial class AnalysisTools
             d => DisorderPredictor.EspritzEnsemble.LoadFromDirectory(d, f));
         return new EspritzResult(f.ToString(), DisorderPredictor.PredictEspritz(sequence, ensemble),
             DisorderPredictor.EspritzThreshold(f), DisorderPredictor.PredictEspritzStates(sequence, f, ensemble));
+    }
+
+    private const string PsipredDataVariable = "SEQERON_PSIPRED_DATA";
+    private const string DisopredDataVariable = "SEQERON_DISOPRED_DATA";
+    private const string DisopredLibraryVariable = "SEQERON_DISOPRED_LIB";
+
+    [McpServerTool(Name = "predict_efoldmine", Title = "Folding — EFoldMine early-folding residues", ReadOnly = true)]
+    [Description("EFoldMine (Raimondi 2017) per-residue early-folding probability from the sequence alone: DynaMine backbone / helix / sheet / coil / side-chain predictions, windowed over +-2 residues, through the RBF support-vector classifier of the b2bTools wheel (sklearn SVC, Platt probabilities from the LIBSVM pairwise coupling); calls at the reference threshold 0.169. Needs at least 7 residues. The tables are bundled (GPL-3, see Resources/DisoMine/NOTICE.md).")]
+    public static EFoldMineToolResult PredictEFoldMine(
+        [Description("Protein sequence of at least 7 residues (case-insensitive; letters other than the 20 amino acids read as X in DynaMine).")] string sequence)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var scores = DisorderPredictor.PredictEFoldMine(sequence);
+        double threshold = DisorderPredictor.EFoldMineThreshold;
+        return new EFoldMineToolResult(scores, threshold, scores.Select(v => v >= threshold).ToArray());
+    }
+
+    [McpServerTool(Name = "predict_psipred_single", Title = "Secondary structure — PSIPRED 4.1 (single sequence)", ReadOnly = true)]
+    [Description("PSIPRED 4.1 secondary structure (Jones 1999) of one sequence as runpsipred_single runs it: seq2mtx pseudo-profile (BLOSUM62 x 100), the three first-pass networks averaged by confidence, then psipass2: states C / H / E and the three probabilities (three decimals) per residue. 5 to 9999 letters. Needs the caller's copy of the PSIPRED data/ directory (weights.dat, weights.dat2, weights.dat3, weights_p2.dat; GPL-3, 18 MB, not bundled).")]
+    public static PsipredToolResult PredictPsipredSingle(
+        [Description("Protein sequence of 5 to 9999 letters (case-insensitive).")] string sequence,
+        [Description("Server-side PSIPRED data directory; default: environment variable " + PsipredDataVariable + ".")] string? psipredDirectory = null,
+        [Description("psipass2 iteration count (default 1, as runpsipred_single).")] int iterations = 1)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var networks = LoadWithDirectory(psipredDirectory, PsipredDataVariable, "PSIPRED weight files", nameof(psipredDirectory),
+            DisorderPredictor.PsipredNetworks.LoadFromDirectory);
+        var r = DisorderPredictor.PredictPsipred(sequence, networks, iterations);
+        return new PsipredToolResult(r.Sequence, r.States, r.Coil, r.Helix, r.Strand);
+    }
+
+    [McpServerTool(Name = "predict_disomine", Title = "Disorder — DisoMine (b2bTools)", ReadOnly = true)]
+    [Description("DisoMine (Orlando 2022) per-residue disorder probability: for every residue the 54 values of a +-4 window of DynaMine backbone and side-chain, EFoldMine and PSIPRED (single sequence) features through the bidirectional GRU of the b2bTools wheel, clipped to [0,1] (higher = more disordered). At least 20 letters A-Z. The network and EFoldMine tables are bundled (GPL-3); PSIPRED needs the caller's data/ directory (weights.dat, .dat2, .dat3, weights_p2.dat).")]
+    public static ResidueScoresResult PredictDisoMine(
+        [Description("Protein sequence of at least 20 letters A-Z (case-insensitive).")] string sequence,
+        [Description("Server-side PSIPRED data directory; default: environment variable " + PsipredDataVariable + ".")] string? psipredDirectory = null)
+    {
+        if (string.IsNullOrEmpty(sequence))
+            throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
+
+        var networks = LoadWithDirectory(psipredDirectory, PsipredDataVariable, "PSIPRED weight files", nameof(psipredDirectory),
+            DisorderPredictor.PsipredNetworks.LoadFromDirectory);
+        return new ResidueScoresResult(DisorderPredictor.PredictDisoMine(sequence, networks));
+    }
+
+    [McpServerTool(Name = "predict_disopred3", Title = "Disorder — DISOPRED 3.1 (disorder + protein binding)", ReadOnly = true)]
+    [Description("DISOPRED 3.1 (Jones & Cozzetto 2015): DISOPRED2 linear classifiers, window neural network and nearest-neighbour library combined by a second network (disorder score, call), and the LIBSVM protein-binding model within the disordered regions. Input is a PSI-BLAST makemat profile (profile) or, when none is given, the single-sequence seq2mtx profile of the sequence (at least 14 residues; a degraded input, the programs were trained on three-iteration profiles). Needs the caller's DISOPRED distribution (data/ directory and dso_lib library; restricted licence, not bundled).")]
+    public static Disopred3ToolResult PredictDisopred3(
+        [Description("Protein sequence (at least 14 letters); ignored when profile is given.")] string? sequence = null,
+        [Description("Optional PSI-BLAST profile text (makemat -P layout: length, sequence, 12 header lines, one 26-column row per residue).")] string? profile = null,
+        [Description("Server-side DISOPRED data/ directory; default: environment variable " + DisopredDataVariable + ".")] string? dataDirectory = null,
+        [Description("Server-side dso_lib directory; default: environment variable " + DisopredLibraryVariable + ".")] string? libraryDirectory = null,
+        [Description("False-positive rate 1-10 (%) of the DISOPRED2 call (default 5); the combined score does not depend on it.")] int falsePositiveRate = 5,
+        [Description("Run the protein-binding step (default true).")] bool proteinBinding = true)
+    {
+        if (string.IsNullOrWhiteSpace(profile) && string.IsNullOrWhiteSpace(sequence))
+            throw new ArgumentException("Give a sequence or a PSI-BLAST profile", nameof(sequence));
+        if (falsePositiveRate is < 1 or > 10)
+            throw new ArgumentOutOfRangeException(nameof(falsePositiveRate), "falsePositiveRate must be 1 to 10");
+
+        DisorderPredictor.Disopred3Profile parsed;
+        try
+        {
+            parsed = string.IsNullOrWhiteSpace(profile)
+                ? DisorderPredictor.Disopred3Profile.FromSequence(sequence!)
+                : DisorderPredictor.Disopred3Profile.Parse(profile);
+        }
+        catch (FormatException e)
+        {
+            throw new ArgumentException(e.Message, nameof(profile), e);
+        }
+
+        string? library = ResolveDirectory(libraryDirectory, DisopredLibraryVariable);
+        if (string.IsNullOrWhiteSpace(library))
+            throw new ArgumentException($"The DISOPRED nearest-neighbour library (dso_lib) is third-party licensed and not bundled: give libraryDirectory or set {DisopredLibraryVariable} on the server.", nameof(libraryDirectory));
+        var data = LoadWithDirectory(dataDirectory, DisopredDataVariable, "DISOPRED data files", nameof(dataDirectory),
+            d => DisorderPredictor.Disopred3Data.Load(d, library));
+        var r = DisorderPredictor.PredictDisopred3(parsed, data, falsePositiveRate, proteinBinding);
+        return new Disopred3ToolResult(r.Sequence, r.Disopred2Score, r.Disopred2SmoothedScore, r.Disopred2Disordered, r.NeuralNetworkScore, r.NearestNeighbourScore,
+            r.DisorderScore, r.Disordered, r.ProteinBindingScore, r.ProteinBindingStates);
     }
 
     [McpServerTool(Name = "predict_globplot", Title = "Disorder — GlobPlot", ReadOnly = true)]

@@ -2,7 +2,7 @@
 
 MCP server — **K-mer, motif, repeat, complexity, RNA-structure and comparative-genomics analysis.**
 
-Exposes **180 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **185 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/analysis/`](../../../../docs/mcp/tools/analysis). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -15,7 +15,7 @@ dotnet run --project Seqeron.Mcp.Analysis
 
 Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run","--project","Seqeron.Mcp.Analysis"]`). New to MCP? The [hub guide](../../../../docs/mcp/README.md) lists all 11 servers and how to wire them up.
 
-## Tools (177)
+## Tools (181)
 
 | Tool | Description |
 |------|-------------|
@@ -23,6 +23,7 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `alphabet_pwm_score_thresholds` | Score thresholds (FPR / FNR / balanced / patser) of an any-alphabet PWM from its discretised score distribution — Biopython pssm.distribution… |
 | `analyze_gc_content` | Comprehensive GC report: overall GC content, GC/AT skew, content/skew variances, and windowed GC profiles (`fraction=true` for [0,1]; `ambiguity=remove\|ignore\|weighted` for Biopython `gc_fraction` IUPAC handling). |
 | `analyze_kmers` | Aggregate k-mer statistics (Jellyfish stats fields): total, distinct (uniqueKmers/distinctKmers), singleton (count-1) k-mers, min/max/mean count, and Shannon entropy; optional Jellyfish -L/-U count filters and canonical (count -C) / acgtOnly modes. |
+| `assemble_spades_hmm` | SPAdes assembly followed by the HMM-guided gene-cluster stage (spades.py --custom-hmms / --corona / --bio). |
 | `at_skew` | Whole-sequence AT skew = (A - T) / (A + T). |
 | `base_pair_type` | Classification of an RNA base-pair candidate: WatsonCrick, Wobble, or null if bases cannot pair. |
 | `bulge_loop_energy` | Free energy of an RNA bulge loop (special-C bonus, n=1 stacking, degeneracy entropy from numStates). |
@@ -191,9 +192,14 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `predict_mobidb_lite_consensus` | MobiDB-lite long-disorder consensus: >= 5 of 8 predictors (DisEMBL hot loops and REM465, ESpritz-D/-N/-X, GlobPlot, IUPred long/short) agree, morphology (3), merge of long IDRs, regions >= 20, flavor sub-regions. GlobPlot is always computed; IUPred 1.0 and DisEMBL when their directories are given or the server variables are set; every score vector can be supplied (ESpritz scores must be: closed-source program). Without all eight, force = true is required. |
 | `predict_plddt` | metapredict predict_pLDDT: per-residue predicted AlphaFold2 pLDDT (0-100, 0-1 fraction, or rescaled disorder score) from the caller's V1 / V2 network file (networkPath / SEQERON_METAPREDICT_DATA). |
 | `predict_foldindex` | FoldIndex (Uversky charge-hydropathy) per-residue unfolded-region score, window 51; reproduces sherlocc.pl with sherloccRounding. |
+| `predict_compositional_bias_flps` | fLPS (Harrison 2017) single-, multiple-residue and whole-sequence compositional bias with binomial P-values; reproduces fLPS.c output (short / long / masked). |
 | `predict_isunstruct` | IsUnstruct 2.02 Ising-model probability that each residue is unstructured (pattern option all / hisTagOnly / none). |
 | `predict_dynamine` | DynaMine backbone / side-chain S2 order parameters and PPII, coil, sheet, helix propensities from the sequence alone (b2bTools 3.0.9 additive window models; type all / one). |
 | `predict_ronn` | RONN (BioJava JRONN numerics, ten bio-basis-function networks): per-residue probability of disorder, call and regions; prior default 0.53. |
+| `predict_efoldmine` | EFoldMine (Raimondi 2017) per-residue early-folding probability from the sequence alone (DynaMine tracks through the b2bTools SVC) with the 0.169 threshold calls; bundled GPL-3 tables. |
+| `predict_psipred_single` | PSIPRED 4.1 secondary structure of one sequence (seq2mtx + psipred + psipass2): states C / H / E and probabilities; needs the caller's PSIPRED data/ directory (`psipredDirectory` or `SEQERON_PSIPRED_DATA`). |
+| `predict_disomine` | DisoMine (Orlando 2022) per-residue disorder probability: DynaMine + EFoldMine + PSIPRED features through the b2bTools GRU; needs the PSIPRED data/ directory. |
+| `predict_disopred3` | DISOPRED 3.1 disorder score / call and protein-binding residues from a PSI-BLAST profile or a single-sequence profile; needs the caller's DISOPRED data/ and dso_lib (`dataDirectory` / `SEQERON_DISOPRED_DATA`, `libraryDirectory` / `SEQERON_DISOPRED_LIB`). |
 | `predict_metapredict_all` | metapredict predict_all: disorder V1-V3 and pLDDT V1-V2 of one sequence from the caller's metapredict install (SEQERON_METAPREDICT_DATA). |
 | `percent_disorder` | metapredict percent_disorder: percentage of disordered residues by threshold or by the IDRs of the domain decomposition. |
 | `predict_disorder_metapredict_fasta` | metapredict predict_disorder_fasta: per-residue disorder of every FASTA record (protfasta invalid-sequence handling). |

@@ -1687,7 +1687,7 @@ def delete_component(g, edges, alter=True):
         if e in g.E:
             g.delete_now(e)
     if alter:
-        for x in sorted(set(vs)):
+        for x in sorted(set(vs), key=g.vkey):      # std::set<VertexId>
             g.remove_isolated_or_compress(x)
 
 
@@ -1697,7 +1697,7 @@ class CtcAlgo:
 
     def run(self, primary=False, progress=1.0):
         g = self.g
-        verts = sorted(set(list(g.out) + list(g.inc)))
+        verts = sorted(set(list(g.out) + list(g.inc)), key=g.vkey)      # queue of VertexId
         cand = [v for v in verts if (g.outs(v) or g.ins(v)) and complex_tip(g, v, self.rel, self.max_edge, self.max_path)]
         n = 0
         for v in cand:
@@ -1874,10 +1874,10 @@ def max_flow_ec_remove(g, max_length, uniq, plaus):
 
     def unique(e): return g.length(e) >= uniq
     relaxed = set()
-    for start in sorted(set(list(g.out) + list(g.inc))):
+    for start in sorted(set(list(g.out) + list(g.inc)), key=g.vkey):
         if not g.vertex_exists(start) or start in relaxed:
             continue
-        component = sorted(short_edge_component(g, start, uniq))
+        component = sorted(short_edge_component(g, start, uniq), key=g.vkey)      # std::set<VertexId>
         for v in component:
             relaxed.add(v)
         cset = set(component)

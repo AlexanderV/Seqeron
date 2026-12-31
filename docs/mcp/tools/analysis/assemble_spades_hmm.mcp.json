@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.AssembleDeBruijnSpadesHmm",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDomains.cs",
-  "description": "SPAdes assembly followed by the HMM-guided gene-cluster stage (spades.py --custom-hmms / --corona / --bio): gene_clusters, hmm_statistics and domain graph from the profiles you supply.",
+  "description": "SPAdes assembly followed by the HMM-guided gene-cluster stage (spades.py --custom-hmms / --corona / --bio): gene_clusters, hmm_statistics and domain graph from the profiles or query sequences you supply.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -19,9 +19,12 @@
         "description": "Reads of one library: consecutive mates when insertSize is given, unpaired otherwise"
       },
       "hmmText": {
-        "type": "string",
-        "description": "HMMER3 ASCII profiles (amino acids, calibrated), each ending with //",
-        "minLength": 1
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "HMMER3 ASCII profiles (amino acids or DNA, calibrated), each ending with //; needed unless queries are given",
+        "default": null
       },
       "insertSize": {
         "type": [
@@ -65,11 +68,26 @@
         "type": "boolean",
         "description": "spades.py --careful",
         "default": false
+      },
+      "proteinQueries": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Protein query sequences in FASTA (.aa file of --custom-hmms)",
+        "default": null
+      },
+      "dnaQueries": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "DNA query sequences in FASTA (.fa / .fna file of --custom-hmms)",
+        "default": null
       }
     },
     "required": [
-      "reads",
-      "hmmText"
+      "reads"
     ]
   },
   "outputSchema": {
@@ -106,6 +124,9 @@
             },
             "domains": {
               "type": "integer"
+            },
+            "gfa": {
+              "type": "string"
             }
           },
           "required": [
@@ -113,7 +134,8 @@
             "sequence",
             "cluster",
             "candidate",
-            "domains"
+            "domains",
+            "gfa"
           ]
         }
       },
@@ -186,7 +208,7 @@
     },
     {
       "code": 1007,
-      "message": "The text is not a valid HMMER3 amino-acid profile, or a refusal of the assembly (as spades.py)"
+      "message": "Not a valid HMMER3 profile or query FASTA, or a refusal of the assembly (as spades.py)"
     }
   ],
   "examples": [
@@ -210,7 +232,8 @@
             "sequence": "ACGT...",
             "cluster": 1,
             "candidate": 1,
-            "domains": 3
+            "domains": 3,
+            "gfa": "S\t4\tACGT...\tDP:f:25.5\tKC:i:30000\n"
           }
         ],
         "hmmStatistics": "domX - \n...",
