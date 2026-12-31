@@ -150,6 +150,21 @@ by the reference calibration (the audit's A12.1 premise), so none is embedded.
 | 28 | preprocessCore 1.68.0 `normalize.quantiles.use.target` (Bioconductor source, built locally) | `QuantileNormalization.NormalizeToTarget` values |
 | 29 | Bocklandt et al. 2011 PLoS ONE 6:e14821; US patent 10435743 B2 | model form only (EDARADD, EDARADD^2, NPTX2 on pyrosequencing %); no coefficients: BLOCKED |
 | 30 | biolearn 0.10.1 (BSD-3) and pyaging 0.6.6 (PyPI); Sesame data v1.17.1 (Artistic-2.0) | oracles and imputation medians |
+### R6-A5 sources (remaining biolearn / pyaging clocks; opened 2026-12-30)
+
+| # | Source | Used for |
+|---|--------|----------|
+| 31 | Zhang Y et al. 2017 Nat Commun 8:14617, Supplementary Information PDF (static-content.springer.com) | mortality score: 10 CpGs, formula; equal to biolearn `Zhang_10` and pyaging |
+| 32 | Knight AK et al. 2016 Genome Biol 17:206, Additional file 3 | 148 CpGs, intercept 41.72579759 (biolearn rounds to 41.7) |
+| 33 | `danbelsky/DunedinPoAm38` (sysdata.rda `mPOA_Models`, `PoAmProjector.R`; GPL-2, research use) | 46 weights, intercept -0.0692980470852994, model means; quantile normalisation |
+| 34 | Shireby G et al. 2020 Brain 143:3763; `gemmashireby/CorticalClock` | 347 CpG coefficients, `Ref_DNAm_brain_values` |
+| 35 | Teschendorff AE 2020 Genome Med 12:56; `aet21/EpiMitClocks` (`dataETOC3.rda`, `R/epiTOC1.R`, `R/epiTOC2.R`) | EpiTOC1 385 CpGs; EpiTOC2 163 x (delta, beta0) |
+| 36 | Youn A, Wang S 2018 Oncotarget 9:3; `perishky/meffonym` (`inst/miage/coefs.csv`, `R/miage.r`) | MiAge 268 x (b, c, d) and the optimiser |
+| 37 | Zhang Q et al. 2019 Genome Med 11:54; `qzhang314/DNAm-based-age-predictor` `blup.coef`, `pred.R` (CC BY 4.0) | BLUP: 319,607 CpGs, intercept 91.15396 |
+| 38 | biolearn 0.10.1 (BSD-3) `model_gallery.py` and `data/*.csv`; pyaging 0.6.6 (MIT) weights | Bohlin 251, Lee control 546 / robust 558 / refined robust 395, Mayne 62, HRSInCHPhenoAge 959, Ying 999 / 585 / 1089, StocH / P / Z 353 / 513 / 514; primary files unreachable (aging-us.com and tandfonline.com HTTP 403); the two re-implementations agree to 3.6e-6 |
+| 39 | de Lima Camillo LP et al. 2022 npj Aging 8:1; `rsinghlab/AltumAge` (MIT); `AltumAge.pt` and `AltumAge.csv` of biolearn 0.10.1 | AltumAge: 20,318 CpGs, centre / scale, network weights; preprocessing `(x - center) / (scale + 1e-8)`, BatchNorm eps 0.001 (inference), SELU; unmodified biolearn `AltumAgeModel` as oracle |
+| 40 | Varshavsky M et al. 2023 Cell Rep Methods 3:100638 (cell.com HTTP 403); six trained models of biolearn 0.10.1 (`GP-age_model_*.json.zip`); GPy 1.13.2 sources (`GPRegression`, `RBF`, `ExactGaussianInference`) | GP-age posterior mean = variance exp(-r^2 / 2 l^2) . (K + (noise + 1e-8) I)^-1 Y |
+| 41 | Oh HS et al. (OrganAge, medRxiv; HTTP 403); biolearn `OrganAge` models | BLOCKED: Olink plasma-protein input, not CpGs; licence not verifiable |
 
 ## Documented Corner Cases and Failure Modes
 
@@ -240,3 +255,4 @@ to 1e-12 (matrices) and 1e-6 (ages with BMIQ; 1e-9 without). The first oracle ru
 - **2026-12-30 (B15 audit R4-A8)**: embedded the EPIC sibling (source #13, `EPIC.imputationDefault.rda` v1.17.1, 22,179,442 B, sha256 `2013fa19…a851d4`; `Blood` 866,553 rows, cnt 2000/1999): `Data/sesame_epic_clock_medians.csv` = `round(Blood$median, 3)` for the 1,100 clock CpGs on the EPIC array (1,100 / 1,100 equal; the 19 450K-only CpGs are absent from the EPIC table and are completed with the 450K median); licence Artistic-2.0 (modified reduced copy, stated in `.LICENSE.md`). Oracles: R (`tools/review/oracles/B15/sesame_epic_median_origin.R`) and biolearn 0.9.1 `hybrid_impute` with the EPIC vector (`sesame_epic_clock_ages_oracle.py`).
 - **2026-12-25 (B15 audit R2-A10)**: cohort `impute.knn` (`ImputeKnn`) and the multi-sample `StepwiseAnalysis.R` path (`CalculateEpigeneticAgeCohort`); sources #17-#19, tests K1-K6, MCP `impute_knn` / `epigenetic_age_cohort`.
 - **2026-12-30 (B15 audit R5-A7)**: embedded Hannum, Weidner, Vidal-Bralo, Lin, PedBE, DNAmTL, Zhang EN, GrimAge V1/V2 and DunedinPACE (sources #20-#30) with oracle-locked tests; Bocklandt 2011 BLOCKED (no coefficients in paper or patent).
+- **2026-12-30 (B15 audit R6-A5)**: embedded Bohlin, Knight, Lee x3, Mayne, Zhang 2017 mortality, DunedinPoAm38, HRSInCHPhenoAge, Ying x3, EpiTOC1 / 2, MiAge, StocH / P / Z, DNAmClockCortical, Zhang 2019 BLUP, AltumAge and GP-age (sources #31-#40) with oracle-locked tests; OrganAge BLOCKED (source #41); the R5-A7 statement "Zhang 2019 BLUP / Zhang 2017 not embedded" is removed. Reference medians: `published_clock_r6*_medians.csv` (Sesame 450K / EPIC, 3 decimals).

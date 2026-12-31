@@ -119,6 +119,24 @@ public class EpigeneticsAnalyzer_ChromHmmPrep_Tests
             AssertFiles(chromosomes.SelectMany(c => c.ToControlFiles(rows)), control, name + " control");
     }
 
+    // R6-A1: the same jar scenarios with every SAM input file written as a binary BAM (BamWriter, whose bytes equal samtools') and read back by BinarizeBam.
+    public static IEnumerable<TestCaseData> BamCases() => BinarizeCases().Where(c => (bool)c.Arguments[3]! && (string)c.Arguments[0]! != "m6_addchr");  // m6_addchr: the jar reads reads of a chromosome without @SQ line, which BAM (and samtools) cannot encode
+
+    [TestCaseSource(nameof(BamCases))]
+    public void BinarizeBam_FromBinaryBamFiles_IsByteEqualToTheJar(string name, string table, ReadOptions options, bool sam, int rows)
+    {
+        var bam = ReadFiles(table).ToDictionary(f => f.Key, f => Seqeron.Genomics.IO.BamWriter.FromSamText(f.Value), StringComparer.Ordinal);
+        var chromosomes = Analyzer.BinarizeBam(Lengths(), Input(table), bam, options);
+
+        AssertFiles(chromosomes.SelectMany(c => c.ToBinaryFiles(rows)), Under($"binarize/{name}/bin"), name + " binary");
+        var signal = Under($"binarize/{name}/sig");
+        if (signal.Count > 0)
+            AssertFiles(chromosomes.SelectMany(c => c.ToSignalFiles(rows)), signal, name + " signal");
+        var control = Under($"binarize/{name}/ctl");
+        if (control.Count > 0)
+            AssertFiles(chromosomes.SelectMany(c => c.ToControlFiles(rows)), control, name + " control");
+    }
+
     private static void AssertFiles(IEnumerable<Analyzer.ChromHmmTextFile> actual, Dictionary<string, string> expected, string what)
     {
         // ChromHMM writes the column sets of -splitcols into SET<k>/.

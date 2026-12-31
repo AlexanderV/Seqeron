@@ -1,0 +1,110 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "gp_age",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CalculateGpAge",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.AltumAgeGpAge.cs#L221",
+  "description": "GP-age blood epigenetic age in years (Varshavsky et al. 2023, Cell Rep Methods 3:100638): the posterior mean of the published Gaussian-process regression (RBF kernel over 8,085-8,337 training profiles) of 10, 30, 71 CpGs or the variants a, b, c (18, 32, 21 CpGs). Missing CpGs are imputed by default with the Sesame blood medians as biolearn; 'Skip' uses the training mean of the CpG. Equals the GPy posterior mean of the published models (numpy reproduction of GPy's prediction) to 1e-8 for all six models.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "model": {
+        "description": "Model: '10', '30', '71', 'a', 'b' or 'c'",
+        "type": "string"
+      },
+      "methylationAtClockCpGs": {
+        "description": "Methylation values (CpG ID → β 0..1)",
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        }
+      },
+      "missingCpGHandling": {
+        "description": "Missing CpGs: 'ImputeReferenceMeans' (default), 'Throw' or 'Skip' (= training mean)",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "referenceMeans": {
+        "description": "Reference mean β per CpG for imputation (overrides referenceSet)",
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": {
+          "type": "number"
+        }
+      },
+      "referenceSet": {
+        "description": "Built-in imputation reference: 'sesame450k' (default) or 'sesame_epic'",
+        "type": "string"
+      }
+    },
+    "required": [
+      "model",
+      "methylationAtClockCpGs"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "clock": {
+        "type": "string"
+      },
+      "value": {
+        "type": "number"
+      },
+      "clockCpGs": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "clock",
+      "value",
+      "clockCpGs"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Methylation map cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "model must be one of: '10', '30', '71', 'a', 'b', 'c'"
+    },
+    {
+      "code": 1001,
+      "message": "N clock CpGs have no methylation value, e.g. cg00000029, ... (Throw; with ImputeReferenceMeans: and no reference mean)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Model 10 with its ten CpGs, none missing",
+      "input": {
+        "model": "10",
+        "methylationAtClockCpGs": {
+          "cg16867657": 0.705,
+          "cg06639320": 0.057,
+          "cg04875128": 0.975,
+          "cg19283806": 0.023,
+          "cg07553761": 0.75,
+          "cg08128734": 0.845,
+          "cg12934382": 0.018,
+          "cg00573770": 0.788,
+          "cg23479922": 0.366,
+          "cg10501210": 0.579
+        },
+        "missingCpGHandling": "Throw"
+      },
+      "output": {
+        "clock": "gpage_10",
+        "value": 17.6789534770183,
+        "clockCpGs": 10
+      }
+    }
+  ]
+}

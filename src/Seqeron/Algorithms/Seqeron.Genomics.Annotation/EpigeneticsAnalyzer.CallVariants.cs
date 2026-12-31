@@ -303,6 +303,24 @@ public static partial class EpigeneticsAnalyzer
         return CallVariantsInPeaks(ParseCallVariantPeaks(peaksBed), treatmentSam.Split('\n'), controlSam?.Split('\n'), options, referenceSequences);
     }
 
+    /// <summary>
+    /// <see cref="CallVariantsInPeaks(IEnumerable{PeakRegion},IEnumerable{string},IEnumerable{string},CallVariantsOptions,IReadOnlyDictionary{string,string})"/> over binary BAM files (<c>macs3 callvar -t x.bam -c y.bam</c>):
+    /// each file is decoded by <see cref="BamReader"/> and processed as the SAM lines <c>samtools view -h</c> prints for it (<see cref="BamFile.ToSamLines"/>).
+    /// </summary>
+    /// <param name="peaksBed">The peak file text.</param>
+    /// <param name="treatmentBam">The treatment BAM bytes (coordinate sorted; MD tags unless <paramref name="referenceSequences"/> is given).</param>
+    /// <param name="controlBam">The control BAM bytes, or null.</param>
+    /// <param name="options">Options; null = MACS3 defaults.</param>
+    /// <param name="referenceSequences">Reference sequences by name: when given the MD tags are computed from them (<c>samtools calmd</c>).</param>
+    /// <exception cref="InvalidDataException">An input is not a BAM file.</exception>
+    public static IReadOnlyList<PeakVariant> CallVariantsInPeaks(
+        string peaksBed, byte[] treatmentBam, byte[]? controlBam, CallVariantsOptions? options = null, IReadOnlyDictionary<string, string>? referenceSequences = null)
+    {
+        ArgumentNullException.ThrowIfNull(peaksBed);
+        ArgumentNullException.ThrowIfNull(treatmentBam);
+        return CallVariantsInPeaks(ParseCallVariantPeaks(peaksBed), BamReader.Read(treatmentBam).ToSamLines(), controlBam is null ? null : BamReader.Read(controlBam).ToSamLines(), options, referenceSequences);
+    }
+
     /// <summary>The peak file of <c>macs3 callvar -b</c>: whitespace-separated <c>chrom start end</c> per line (further columns ignored, no header lines).</summary>
     /// <exception cref="FormatException">A row with fewer than 3 fields or a non-integer coordinate.</exception>
     public static IReadOnlyList<PeakRegion> ParseCallVariantPeaks(string text)

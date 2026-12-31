@@ -24,6 +24,12 @@
   <ItemGroup>
     <!-- ChromHMM.jar oracle files of the library tests, reused by EpigeneticsModelToolsTests. -->
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\published_clocks_oracle.tsv" Link="TestData\published_clocks_oracle.tsv" LogicalName="published_clocks_oracle.tsv" />
+    <!-- Oracle files of the R6-A5 / R6-A6 library tests (further published clocks, AltumAge / GP-age, methylKit QC functions, methSeg), reused by the MCP tool tests. -->
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\published_clocks_r6_oracle.tsv" Link="TestData\published_clocks_r6_oracle.tsv" LogicalName="published_clocks_r6_oracle.tsv" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\altumage_gpage_oracle.tsv" Link="TestData\altumage_gpage_oracle.tsv" LogicalName="altumage_gpage_oracle.tsv" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\methylkit_qc_oracle.tsv" Link="TestData\methylkit_qc_oracle.tsv" LogicalName="methylkit_qc_oracle.tsv" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\methseg_oracle.tsv" Link="TestData\methseg_oracle.tsv" LogicalName="methseg_oracle.tsv" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\methseg_A.bed" Link="TestData\methseg_A.bed" LogicalName="methseg_A.bed" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\chromhmm_decode_oracle.tsv" Link="TestData\chromhmm_decode_oracle.tsv" LogicalName="chromhmm_decode_oracle.tsv" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\chromhmm_binarize_oracle.tsv" Link="TestData\chromhmm_binarize_oracle.tsv" LogicalName="chromhmm_binarize_oracle.tsv" />
   </ItemGroup>
@@ -32,6 +38,7 @@
     <!-- Bismark v0.24.2 / samtools calmd oracle files of the library tests, reused by BismarkCallsToolsTests. -->
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\bismark_aligner_genome.fa" Link="TestData\bismark_aligner_genome.fa" LogicalName="bismark_aligner_genome.fa" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\bismark_postalign_reads.fq" Link="TestData\bismark_postalign_reads.fq" LogicalName="bismark_postalign_reads.fq" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\bismark_slam_reads.fq" Link="TestData\bismark_slam_reads.fq" LogicalName="bismark_slam_reads.fq" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\bismark_postalign_reads_1.fq" Link="TestData\bismark_postalign_reads_1.fq" LogicalName="bismark_postalign_reads_1.fq" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\bismark_postalign_reads_2.fq" Link="TestData\bismark_postalign_reads_2.fq" LogicalName="bismark_postalign_reads_2.fq" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Epigenetics\bismark_postalign_xm_oracle.tsv" Link="TestData\bismark_postalign_xm_oracle.tsv" LogicalName="bismark_postalign_xm_oracle.tsv" />

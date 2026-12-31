@@ -1,0 +1,263 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "percent_methylation",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.PercentMethylation",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MethylationQc.cs#L114",
+  "description": "methylKit percMethylation: 100 · numCs / (numCs + numTs) of every united site and sample. Null = coverage 0 (R's NaN). Row ids 'chr.start.end' on request. Equals methylKit 1.28.0 percMethylation (R 4.3.3) on the oracle sites of six samples (coverage 0 gives NaN).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sampleIds": {
+        "description": "Sample ids (column names)",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "sites": {
+        "description": "United sites with the counts of every sample",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "numCs": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "numTs": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              }
+            },
+            "strand": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "numCs",
+            "numTs"
+          ]
+        }
+      },
+      "rowIds": {
+        "description": "Return the row ids chr.start.end",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "sampleIds",
+      "sites"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "sampleIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "rowIds": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "percent": {
+        "type": "array",
+        "items": {
+          "type": "array",
+          "items": {
+            "type": "integer"
+          }
+        }
+      }
+    },
+    "required": [
+      "sampleIds",
+      "rowIds",
+      "percent"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "every site needs numCs and numTs."
+    },
+    {
+      "code": 1001,
+      "message": "Every site needs one numCs and one numTs per sample."
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three samples, six sites, with row ids",
+      "input": {
+        "sampleIds": [
+          "S1",
+          "S2",
+          "S3"
+        ],
+        "sites": [
+          {
+            "chromosome": "chr1",
+            "start": 1000,
+            "end": 1000,
+            "numCs": [
+              2,
+              10,
+              18
+            ],
+            "numTs": [
+              18,
+              10,
+              2
+            ]
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1010,
+            "end": 1010,
+            "numCs": [
+              5,
+              12,
+              15
+            ],
+            "numTs": [
+              15,
+              8,
+              5
+            ]
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1020,
+            "end": 1020,
+            "numCs": [
+              0,
+              0,
+              20
+            ],
+            "numTs": [
+              20,
+              20,
+              0
+            ]
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1030,
+            "end": 1030,
+            "numCs": [
+              8,
+              9,
+              10
+            ],
+            "numTs": [
+              12,
+              11,
+              10
+            ]
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1040,
+            "end": 1040,
+            "numCs": [
+              15,
+              5,
+              3
+            ],
+            "numTs": [
+              5,
+              15,
+              17
+            ]
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1050,
+            "end": 1050,
+            "numCs": [
+              19,
+              2,
+              1
+            ],
+            "numTs": [
+              1,
+              18,
+              19
+            ]
+          }
+        ],
+        "rowIds": true
+      },
+      "output": {
+        "sampleIds": [
+          "S1",
+          "S2",
+          "S3"
+        ],
+        "rowIds": [
+          "chr1.1000.1000",
+          "chr1.1010.1010",
+          "chr1.1020.1020",
+          "chr1.1030.1030",
+          "chr1.1040.1040",
+          "chr1.1050.1050"
+        ],
+        "percent": [
+          [
+            10,
+            50,
+            90
+          ],
+          [
+            25,
+            60,
+            75
+          ],
+          [
+            0,
+            0,
+            100
+          ],
+          [
+            40,
+            45,
+            50
+          ],
+          [
+            75,
+            25,
+            15
+          ],
+          [
+            95,
+            10,
+            5
+          ]
+        ]
+      }
+    }
+  ]
+}

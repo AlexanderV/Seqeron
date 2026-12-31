@@ -272,4 +272,62 @@ public class SequencingReadToolsTests
             Assert.Throws<ArgumentException>(() => AnnotationTools.CallHmmRatac(frag, "FRAG", removeDuplicates: true));
         });
     }
+
+    // ---- R6-A1: binary BAM input of parse_alignment_reads (decoded by IO/BamReader; the rules of macs3 callpeak -f BAM / BAMPE)
+
+    private static string BamBase64(string sam) => Convert.ToBase64String(Seqeron.Genomics.IO.BamWriter.FromSamText(sam));
+
+    [Test]
+    public void ParseAlignmentReads_Bam_ReadsTheBinaryFileWithTheMacs3BamRules()
+    {
+        // 10 records of 20 bases come first (an unmapped one counts for the tag size), then a reverse read 5S10M2D6M (reference span 18) at POS 101,
+        // a forward read, a secondary alignment (dropped) and a reference name ending in .fa (kept as it is in BAM).
+        string seq = new('A', 20), qual = new('I', 20);
+        string sam = "@SQ\tSN:chr1.fa\tLN:1000\nu\t4\t*\t0\t0\t*\t*\t0\t0\t" + seq + "\t" + qual + "\n"
+            + string.Concat(Enumerable.Range(0, 8).Select(i => $"p{i}\t0\tchr1.fa\t{10 + i}\t60\t20M\t*\t0\t0\t{seq}\t{qual}\n"))
+            + $"rev\t16\tchr1.fa\t101\t60\t5S10M2D6M\t*\t0\t0\t{new string('C', 21)}\t{new string('I', 21)}\n"
+            + $"sec\t256\tchr1.fa\t50\t60\t20M\t*\t0\t0\t{seq}\t{qual}\n";
+        var result = AnnotationTools.ParseAlignmentReads("", "BAM", BamBase64(sam));
+        Assert.Multiple(() =>
+        {
+            Assert.That(result.TagSize, Is.EqualTo(20));   // mean l_seq of the first 10 records: nine of 20 and the unmapped 20
+            Assert.That(result.PairedEnd, Is.False);
+            Assert.That(result.Count, Is.EqualTo(9));
+            Assert.That(result.Reads[0], Is.EqualTo(new ReadIntervalDto("chr1.fa", 9, 29)));
+            // 5' end = 0-based POS 100 + 10 + 2 + 6 = 118; interval [118 - 21, 118)
+            Assert.That(result.Reads[^1], Is.EqualTo(new ReadIntervalDto("chr1.fa", 97, 118, true)));
+        });
+        Assert.Throws<ArgumentException>(() => AnnotationTools.ParseAlignmentReads("", "BAM"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.ParseAlignmentReads("", "BED", BamBase64(sam)));
+    }
+
+    [Test]
+    public void CallHmmRatac_Bampe_BinaryFileGivesTheSameFragmentsAsBedpe()
+    {
+        // every BEDPE fragment as the first mate of a proper pair (flag 99, POS = left + 1, TLEN = length): the MACS3 BAMPE rule gives back [left, right)
+        string bedpe = SimulatedBedpe();
+        var sam = new System.Text.StringBuilder("@SQ\tSN:chr1\tLN:100000\n");
+        int i = 0;
+        foreach (var f in bedpe.Split('\n').Select(l => l.Split('\t')))
+            sam.Append($"f{i++}\t99\tchr1\t{int.Parse(f[1]) + 1}\t60\t4M\t=\t{int.Parse(f[1]) + 1}\t{int.Parse(f[2]) - int.Parse(f[1])}\tACGT\tIIII\n");
+        string bam = BamBase64(sam.ToString());
+        var binary = AnnotationTools.CallHmmRatac(format: "BAMPE", bamBase64: bam, cutoffAnalysisOnly: true, cutoffAnalysisSteps: 20);
+        var text = AnnotationTools.CallHmmRatac(bedpe, cutoffAnalysisOnly: true, cutoffAnalysisSteps: 20);
+        Assert.That(binary.CutoffAnalysis, Is.EqualTo(text.CutoffAnalysis));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CallHmmRatac(format: "BAMPE"));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CallHmmRatac(bedpe, "BEDPE", bamBase64: bam));
+    }
+
+    [Test]
+    public void ParseAlignmentReads_Bampe_BinaryAndSamTextGiveTheSameFragments()
+    {
+        const string sam = "@SQ\tSN:chr1\tLN:1000\n"
+            + "q1\t99\tchr1\t101\t60\t4M\t=\t301\t204\tACGT\tIIII\nq1\t147\tchr1\t301\t60\t4M\t=\t101\t-204\tACGT\tIIII\n"
+            + "q2\t83\tchr1\t501\t60\t4M\t=\t401\t-104\tACGT\tIIII\nq2\t163\tchr1\t401\t60\t4M\t=\t501\t104\tACGT\tIIII\n";
+        var binary = AnnotationTools.ParseAlignmentReads("", "BAMPE", BamBase64(sam));
+        var text = AnnotationTools.ParseAlignmentReads(sam, "BAMPE");
+        Assert.That(binary.Reads, Is.EqualTo(text.Reads));
+        Assert.That(binary.Reads, Is.EqualTo(new[] { new ReadIntervalDto("chr1", 100, 304), new ReadIntervalDto("chr1", 400, 504) }));
+        Assert.That((binary.PairedEnd, binary.TagSize), Is.EqualTo((true, 154)));
+    }
 }

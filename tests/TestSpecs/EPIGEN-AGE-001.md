@@ -281,3 +281,45 @@ Reference-locked tests (file `EpigeneticsAnalyzer_ClockReference_Tests.cs`, orac
 0. **Decision (B15 review 2026-10-24):** all three Horvath-lab clocks and, since R5-A7 (2026-12-30), the Hannum, Weidner, Vidal-Bralo, Lin, PedBE, DNAmTL, Zhang elastic-net, GrimAge / GrimAge2 and DunedinPACE tables are embedded (Evidence sources #20-#30; oracle `TestData/Epigenetics/published_clocks_oracle.tsv`, tests `EpigeneticsAnalyzer_PublishedClocks_Tests`); Bocklandt 2011 is BLOCKED (no coefficients published) and stays a caller-coefficients case; missing clock CpGs are handled per the reference (`StepwiseAnalysis.R`: NA → `goldstandard2`, stop on absent probes) through `ClockMissingCpGHandling` — Horvath 2013 imputes by default, skin & blood / PhenoAge also impute by default, from the Sesame 450K medians that biolearn uses (A13, 2026-12-23; the earlier "no published reference means, throw by default" was too narrow — the reference tool ships them; `Throw` stays available), caller-table overloads keep sparse `Skip`. The clinical Phenotypic Age is implemented with Levine's unrounded parameters (BioAge `orig`). BMIQ array normalisation is a separate preprocessing algorithm (not implemented).
 1. **Decision (updated 2026-06-22):** the published Horvath 353-CpG multi-tissue table (intercept 0.695507258 + 353 weights) is now embedded verbatim from Additional file 3 (source #5), cross-verified byte-identical against an independent mirror (source #6). A parameterless `CalculateEpigeneticAge(methylation)` overload computes age from the built-in clock; the caller-supplied-coefficients overload is retained unchanged for other clocks. The earlier framework-only decision (no bundled table) is superseded. The prior repo code's hard-coded 5-CpG "example coefficients" and single-branch `exp(x)−1` transform were defects and remain removed.
 2. **Decision (superseded by F36 / R2-A7.2):** `PredictImprintedGenes` is listed under this unit in the Registry but is unrelated to the epigenetic-age clock; it stays out of scope for EPIGEN-AGE-001 and is neither modified nor tested here. Its former ad-hoc `ImprintingScore = diff/(maternal+paternal+0.01)` / `HasDMR = diff > 0.5` formulas are gone: the default is now the sourced criteria (Court 2014 intermediate-methylation screen, Akbari 2022 |Δ| > 0.20), validated under EPIGEN-CHROM-001.
+
+---
+
+## 8. Further Published Clocks, Mitotic Clocks, AltumAge and GP-age (R6-A5, F233-F237)
+
+Test classes: `EpigeneticsAnalyzer_PublishedClocksR6_Tests` (clocks, mitotic clocks, BLUP, DunedinPoAm38), `EpigeneticsAnalyzer_AltumAgeGpAge_Tests`,
+MCP `PublishedClocksR6ToolsTests`. Oracles (never the code under test): `TestData/Epigenetics/published_clocks_r6_oracle.tsv` (the **unmodified** biolearn 0.10.1
+`ModelGallery` on three complete and two incomplete deterministic FNV-1a profiles per clock; for the Knight and DunedinPoAm38 intercepts the biolearn value is
+replaced by the primary one: biolearn rounds Knight to 41.7 and DunedinPoAm38 to 8 digits; the authors' R code for EpiTOC1 / EpiTOC2 / MiAge (`aet21/EpiMitClocks`,
+`perishky/meffonym`), Zhang's `pred.R` with `blup.coef` (cohort of 3) and `danbelsky/DunedinPoAm38` `PoAmProjector` (cohort of 6)), and
+`TestData/Epigenetics/altumage_gpage_oracle.tsv` (biolearn `AltumAge` with torch 2.16 in float32; the GPy formula for GP-age).
+Generators: `tools/review/oracles/B15/otherclocks_r6/` (`gen_published_clocks_r6_oracle.py`, `gen_altumage_gpage_oracle.py`).
+
+| Case | Clocks | Expected (source) |
+|------|--------|-------------------|
+| Table sizes | Bohlin 251, Knight 148 (+ intercept 41.72579759), Lee control 546 / robust 558 / refined robust 395, Mayne 62, Zhang 2017 10, DunedinPoAm38 46, HRSInCHPhenoAge 959, Ying 999 / 585 / 1089, EpiTOC1 385, StocH 353 / P 513 / Z 514, Cortical 347, EpiTOC2 163, MiAge 268, BLUP 319,607 | counts of the primary files / biolearn CSV |
+| Complete profiles | 17 catalogue clocks, 3 profiles each | biolearn 0.10.1 equals to 1e-9 relative |
+| Missing CpGs | every clock, 450K and EPIC reference (`ClockMissingCpGHandling.ImputeReferenceMeans`), `Throw` | biolearn `sesame_450k` hybrid imputation on the same profile; `Throw` raises `ArgumentException` |
+| EpiTOC1 | `Skip` | mean over the present CpGs as `epiTOC1.R` |
+| EpiTOC2 / MiAge | complete, skip, missing | authors' R functions (`epiTOC2` with its `delta` / `beta0` table, `miage` with the optimiser of `meffonym`) and biolearn |
+| Zhang BLUP | cohorts of 3 with NaN | `pred.R` (per-probe cohort mean, per-sample standardisation over all CpGs) |
+| DunedinPoAm38 | cohort of 6 | `PoAmProjector` (quantile normalisation to the model means); fewer probes than the model requires gives null |
+| DNAmClockCortical | default reference | `Ref_DNAm_brain_values` of the authors' repository |
+| AltumAge | 3 complete, 450K / EPIC medians, `altumage_center`, `none` (NaN and absent CpGs) | biolearn `AltumAgeModel`, tolerance 2e-3 years (float32) |
+| GP-age | models 10, 30, 71, a, b, c: 3 complete, 450K / EPIC medians, training mean (`Skip`) | GPy posterior mean (1e-8) |
+| MCP | `published_clock`, `epitoc2`, `miage`, `zhang_blup_age`, `dunedin_poam38`, `altumage`, `gp_age` | the same oracle rows through the tool layer |
+
+Reader extension tested through AltumAge: `TorchCheckpoint` (Analysis, used by MoRFchibi) now skips integer (`LongStorage`) tensors and gathers non-contiguous
+(transposed) tensors through their strides; `AltumAge.pt` stores its weights with strides (1, 32).
+
+## 9. Change History (R6-A5)
+
+- 2026-12-30 R6-A5: embedded the clocks of the biolearn / pyaging catalogues that were missing (A5.1 to A5.3), AltumAge and GP-age (A5.4); OrganAge is BLOCKED
+  (Olink plasma-protein input, preprint licence not verifiable: B15.md F237). The R5-A7 statement "Zhang 2019 BLUP and Zhang 2017 are not embedded" is removed.
+  Bocklandt and Garagnani stay BLOCKED (1-CpG placeholders in biolearn; primary data not available).
+
+## 10. Open Questions (R6-A5)
+
+1. The primary coefficient files of Bohlin, Lee x3, Mayne, HRSInCHPhenoAge, Ying x3 and StocH / P / Z were not reachable (HTTP 403 for aging-us.com and tandfonline.com;
+   no machine-readable supplement); the tables are the biolearn CSVs, cross-checked equal to the pyaging weights (max difference 3.6e-6, float32 storage).
+2. GP-age is verified against the published GPy formula reproduced in numpy (GPy 1.13 does not import under numpy 2.5), not against GPy itself.
+3. No real methylation profile is available offline: the oracle uses synthetic deterministic profiles only.

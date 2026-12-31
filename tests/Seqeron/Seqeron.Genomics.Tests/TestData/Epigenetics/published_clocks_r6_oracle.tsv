@@ -1,0 +1,117 @@
+clock	case	value	reference
+bohlin	full0	276.0413143083822	biolearn 0.10.1
+bohlin	full1	225.05414134192324	biolearn 0.10.1
+bohlin	full2	220.348887079747	biolearn 0.10.1
+bohlin	miss450	277.9821554480221	biolearn 0.10.1 (sesame_450k hybrid_impute)
+bohlin	missepic	277.89353117404556	biolearn 0.10.1 on the profile completed with the EPIC medians
+knight	full0	20.139726988281218	biolearn 0.10.1
+knight	full1	14.129361294377437	biolearn 0.10.1
+knight	full2	-11.222401456484674	biolearn 0.10.1
+knight	miss450	17.9950332617818	biolearn 0.10.1 (sesame_450k hybrid_impute)
+knight	missepic	17.2572572314728	biolearn 0.10.1 on the profile completed with the EPIC medians
+lee_control	full0	19.89345017457444	biolearn 0.10.1
+lee_control	full1	21.582971644996704	biolearn 0.10.1
+lee_control	full2	29.19127785511548	biolearn 0.10.1
+lee_control	miss450	30.89587097680591	biolearn 0.10.1 (sesame_450k hybrid_impute)
+lee_control	missepic	30.055230903209903	biolearn 0.10.1 on the profile completed with the EPIC medians
+lee_robust	full0	24.107609389173447	biolearn 0.10.1
+lee_robust	full1	29.875994161987347	biolearn 0.10.1
+lee_robust	full2	27.67221386152211	biolearn 0.10.1
+lee_robust	miss450	20.79224078949007	biolearn 0.10.1 (sesame_450k hybrid_impute)
+lee_robust	missepic	19.726810664085065	biolearn 0.10.1 on the profile completed with the EPIC medians
+lee_refined_robust	full0	47.01773354277846	biolearn 0.10.1
+lee_refined_robust	full1	40.39810411826403	biolearn 0.10.1
+lee_refined_robust	full2	32.83576651014443	biolearn 0.10.1
+lee_refined_robust	miss450	35.93629543247948	biolearn 0.10.1 (sesame_450k hybrid_impute)
+lee_refined_robust	missepic	35.42799305239548	biolearn 0.10.1 on the profile completed with the EPIC medians
+mayne	full0	-14.821647822577972	biolearn 0.10.1
+mayne	full1	-34.809562673570845	biolearn 0.10.1
+mayne	full2	16.557772788245096	biolearn 0.10.1
+mayne	miss450	41.184100578545255	biolearn 0.10.1 (sesame_450k hybrid_impute)
+mayne	missepic	39.85668750573126	biolearn 0.10.1 on the profile completed with the EPIC medians
+zhang_mortality	full0	-1.1157898864704001	biolearn 0.10.1
+zhang_mortality	full1	-1.9275312771440551	biolearn 0.10.1
+zhang_mortality	full2	-3.7131994621115405	biolearn 0.10.1
+zhang_mortality	miss450	-4.259725956369159	biolearn 0.10.1 (sesame_450k hybrid_impute)
+zhang_mortality	missepic	-4.40364801636916	biolearn 0.10.1 on the profile completed with the EPIC medians
+dunedinpoam38	full0	-0.2617973559427927	biolearn 0.10.1
+dunedinpoam38	full1	0.19974474621137311	biolearn 0.10.1
+dunedinpoam38	full2	-0.5839329969256866	biolearn 0.10.1
+dunedinpoam38	miss450	0.5062946777212349	biolearn 0.10.1 (sesame_450k hybrid_impute)
+dunedinpoam38	missepic	0.4774207719672855	biolearn 0.10.1 on the profile completed with the EPIC medians
+hrsinch_phenoage	full0	76.44187164046153	biolearn 0.10.1
+hrsinch_phenoage	full1	62.56443335774376	biolearn 0.10.1
+hrsinch_phenoage	full2	37.201254067029055	biolearn 0.10.1
+hrsinch_phenoage	miss450	96.79968941806212	biolearn 0.10.1 (sesame_450k hybrid_impute)
+hrsinch_phenoage	missepic	96.79301903983583	biolearn 0.10.1 on the profile completed with the EPIC medians
+ying_adaptage	full0	130.6155290030527	biolearn 0.10.1
+ying_adaptage	full1	98.35598998097277	biolearn 0.10.1
+ying_adaptage	full2	143.40778757033127	biolearn 0.10.1
+ying_adaptage	miss450	180.23768673460424	biolearn 0.10.1 (sesame_450k hybrid_impute)
+ying_adaptage	missepic	179.86875688616198	biolearn 0.10.1 on the profile completed with the EPIC medians
+ying_causage	full0	146.1951020053904	biolearn 0.10.1
+ying_causage	full1	143.0713888163265	biolearn 0.10.1
+ying_causage	full2	166.4800419874501	biolearn 0.10.1
+ying_causage	miss450	134.81519487754173	biolearn 0.10.1 (sesame_450k hybrid_impute)
+ying_causage	missepic	135.2168874368267	biolearn 0.10.1 on the profile completed with the EPIC medians
+ying_damage	full0	37.834764455908044	biolearn 0.10.1
+ying_damage	full1	21.897723937665035	biolearn 0.10.1
+ying_damage	full2	75.19453718595781	biolearn 0.10.1
+ying_damage	miss450	-32.15260098009276	biolearn 0.10.1 (sesame_450k hybrid_impute)
+ying_damage	missepic	-36.39395695319479	biolearn 0.10.1 on the profile completed with the EPIC medians
+epitoc1	full0	0.47747453207500906	biolearn 0.10.1
+epitoc1	full1	0.5217832040307783	biolearn 0.10.1
+epitoc1	full2	0.5209902740222734	biolearn 0.10.1
+epitoc1	miss450	0.29537771112855987	biolearn 0.10.1 (sesame_450k hybrid_impute)
+epitoc1	missepic	0.3015881007389495	biolearn 0.10.1 on the profile completed with the EPIC medians
+stoch	full0	70.56032686040786	biolearn 0.10.1
+stoch	full1	91.20989793810003	biolearn 0.10.1
+stoch	full2	-43.21477073113865	biolearn 0.10.1
+stoch	miss450	27.432252677525433	biolearn 0.10.1 (sesame_450k hybrid_impute)
+stoch	missepic	26.83051498167091	biolearn 0.10.1 on the profile completed with the EPIC medians
+stocp	full0	98.68390642826849	biolearn 0.10.1
+stocp	full1	70.91418219710874	biolearn 0.10.1
+stocp	full2	-12.15465594934507	biolearn 0.10.1
+stocp	miss450	21.190635501538566	biolearn 0.10.1 (sesame_450k hybrid_impute)
+stocp	missepic	19.996594740273437	biolearn 0.10.1 on the profile completed with the EPIC medians
+stocz	full0	96.7443145758683	biolearn 0.10.1
+stocz	full1	70.92981150244633	biolearn 0.10.1
+stocz	full2	-2.9716482516154628	biolearn 0.10.1
+stocz	miss450	33.792340642382044	biolearn 0.10.1 (sesame_450k hybrid_impute)
+stocz	missepic	33.148404984035274	biolearn 0.10.1 on the profile completed with the EPIC medians
+dnamclockcortical	full0	198.78070920531943	biolearn 0.10.1
+dnamclockcortical	full1	147.94615191878722	biolearn 0.10.1
+dnamclockcortical	full2	120.24006738965394	biolearn 0.10.1
+dnamclockcortical	miss450	79.42792617705426	biolearn 0.10.1 (sesame_450k hybrid_impute)
+dnamclockcortical	missepic	81.20816063395071	biolearn 0.10.1 on the profile completed with the EPIC medians
+epitoc2	full0	19993.542514479588	biolearn 0.10.1
+epitoc2	full1	23464.26772274001	biolearn 0.10.1
+epitoc2	full2	21025.896500060393	biolearn 0.10.1
+epitoc2	miss450	10929.006247694047	biolearn 0.10.1 (sesame_450k hybrid_impute)
+epitoc2	missepic	11300.484311105018	biolearn 0.10.1 on the profile completed with the EPIC medians
+miage	full0	3626.7525083975306	biolearn 0.10.1
+miage	full1	3414.927435861597	biolearn 0.10.1
+miage	full2	2398.0689030997755	biolearn 0.10.1
+miage	miss450	1233.459577140248	biolearn 0.10.1 (sesame_450k hybrid_impute)
+miage	missepic	1254.1630135564048	biolearn 0.10.1 on the profile completed with the EPIC medians
+epitoc1	full0	0.4774745320750086	authors' R code (EpiMitClocks / meffonym), missing CpGs left out
+epitoc1	full1	0.5217832040307777	authors' R code (EpiMitClocks / meffonym), missing CpGs left out
+epitoc1	full2	0.5209902740222728	authors' R code (EpiMitClocks / meffonym), missing CpGs left out
+epitoc1	skip	0.5181877256932754	authors' R code (EpiMitClocks / meffonym), missing CpGs left out
+epitoc2	full0	19993.542514479595	authors' R code (EpiMitClocks / meffonym), missing CpGs left out
+epitoc2	full1	23464.267722739998	authors' R code (EpiMitClocks / meffonym), missing CpGs left out
+epitoc2	full2	21025.896500060397	authors' R code (EpiMitClocks / meffonym), missing CpGs left out
+epitoc2	skip	nan	authors' R code (EpiMitClocks / meffonym), missing CpGs left out
+miage	full0	3626.752521728771	authors' R code (EpiMitClocks / meffonym), missing CpGs left out
+miage	full1	3414.9273855392867	authors' R code (EpiMitClocks / meffonym), missing CpGs left out
+miage	full2	2398.068937272669	authors' R code (EpiMitClocks / meffonym), missing CpGs left out
+miage	skip	2390.9028624668363	authors' R code (EpiMitClocks / meffonym), missing CpGs left out
+zhang_blup	cohort_S0	92.809411546434	pred.R (qzhang314) BLUP column
+zhang_blup	cohort_S1	92.5841194096149	pred.R (qzhang314) BLUP column
+zhang_blup	cohort_S2	90.0559801302002	pred.R (qzhang314) BLUP column
+dunedinpoam38_cohort	S0	-0.2617973559427925	PoAmProjector (danbelsky/DunedinPoAm38)
+dunedinpoam38_cohort	S1	0.19974474621137317	PoAmProjector (danbelsky/DunedinPoAm38)
+dunedinpoam38_cohort	S2	-0.46902436125648417	PoAmProjector (danbelsky/DunedinPoAm38)
+dunedinpoam38_cohort	S3	-0.23073836909415296	PoAmProjector (danbelsky/DunedinPoAm38)
+dunedinpoam38_cohort	S4	0.0949160864720243	PoAmProjector (danbelsky/DunedinPoAm38)
+dunedinpoam38_cohort	S5	nan	PoAmProjector (danbelsky/DunedinPoAm38)

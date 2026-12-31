@@ -118,7 +118,7 @@ public class CallVariantsInPeaksToolTests
     public void CallVariantsInPeaks_InvalidArguments_Throw()
     {
         Assert.Throws<ArgumentNullException>(() => AnnotationTools.CallVariantsInPeaks(null!, Sam("t", true)));
-        Assert.Throws<ArgumentNullException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", null!));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", null!));
         Assert.Throws<ArgumentException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", Sam("t", true), fermi: "maybe"));
         Assert.Throws<ArgumentNullException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", Sam("t", true), fermi: null!));
         Assert.Throws<FormatException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\n", Sam("t", true)));
@@ -126,5 +126,23 @@ public class CallVariantsInPeaksToolTests
         Assert.Throws<ArgumentException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", Sam("t", true), null, [new("", Reference)]));
         Assert.Throws<ArgumentException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", Sam("t", true), null, [new("chrX", Reference)]));
         Assert.Throws<ArgumentOutOfRangeException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", Sam("t", true), null, References, minAlternativeAlleleCount: -1));
+    }
+
+    [Test]
+    public void CallVariantsInPeaks_BinaryBamInput_GivesTheSameRowsAsSamText()
+    {
+        string t = Sam("t", true), c = Sam("c", false);
+        var fromText = AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", t, c, References, fileDate: "20261226");
+        var fromBam = AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", references: References, fileDate: "20261226",
+            treatmentBamBase64: Convert.ToBase64String(Seqeron.Genomics.IO.BamWriter.FromSamText(t)),
+            controlBamBase64: Convert.ToBase64String(Seqeron.Genomics.IO.BamWriter.FromSamText(c)));
+        Assert.That(fromBam.Variants, Is.EqualTo(fromText.Variants));
+        Assert.That(fromBam.Vcf, Is.EqualTo(fromText.Vcf));
+        Assert.That(fromBam.Variants, Is.Not.Empty);
+
+        string bam = Convert.ToBase64String(Seqeron.Genomics.IO.BamWriter.FromSamText(t));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", references: References));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", t, references: References, treatmentBamBase64: bam));
+        Assert.Throws<ArgumentException>(() => AnnotationTools.CallVariantsInPeaks("chr1\t5\t75\n", references: References, treatmentBamBase64: bam, controlSam: c, controlBamBase64: bam));
     }
 }

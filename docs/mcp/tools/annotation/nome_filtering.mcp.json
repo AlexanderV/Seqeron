@@ -1,0 +1,151 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "nome_filtering",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.FilterNomeSeq",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BismarkNome.cs#L36",
+  "description": "Bismark NOMe_filtering (v0.24.2): reads the any_C_context_* file of bismark_methylation_extractor_files with yacht = true (read name, +/-, chromosome, position, call, read start, read end, orientation) and the genome, groups the calls of consecutive identical read names into reads and counts per read the calls at NOMe-seq positions: CpGs only in A-CG or T-CG context (methylated / unmethylated), and cytosines of GC context (G-C-A, G-C-C, G-C-T; not CpG) as the nucleosome-accessibility signal; a call counts only when its context letter agrees with the genome context. A read is suitable when it has two more bases on both sides on the chromosome, judged as the script does (start - 2 > 1 and chromosome length >= start - 2 + read length + 4, with start the first column, the right end of a reverse read); unsuitable reads and reads of unknown chromosomes give no row. Returns the reads and the text of the script's output file (header ReadID Chr Start End meth_CG unmeth_CG meth_GC unmeth_GC; <input>.manOwar.txt.gz on disk, always gzip compressed).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "chromosomes": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "name": {
+              "type": "string"
+            },
+            "sequence": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "name",
+            "sequence"
+          ]
+        },
+        "description": "Reference chromosomes (unique names; the names are the first word of the FastA headers)"
+      },
+      "extractorLines": {
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "description": "Lines of the any_C_context_* file written with --yacht (the version header line is skipped)"
+      },
+      "inputName": {
+        "type": "string",
+        "description": "Name of the extractor file given to the script; the output name derives from it",
+        "default": "any_C_context_reads_bismark_bt2.txt"
+      }
+    },
+    "required": [
+      "chromosomes",
+      "extractorLines"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "readId": {
+              "type": "string"
+            },
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "methylatedCpG": {
+              "type": "integer"
+            },
+            "unmethylatedCpG": {
+              "type": "integer"
+            },
+            "methylatedGpC": {
+              "type": "integer"
+            },
+            "unmethylatedGpC": {
+              "type": "integer"
+            }
+          },
+          "required": [
+            "readId",
+            "chromosome",
+            "start",
+            "end",
+            "methylatedCpG",
+            "unmethylatedCpG",
+            "methylatedGpC",
+            "unmethylatedGpC"
+          ]
+        }
+      },
+      "fileName": {
+        "type": "string"
+      },
+      "text": {
+        "type": "string"
+      }
+    },
+    "required": [
+      "reads",
+      "fileName",
+      "text"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1003,
+      "message": "No read in the file (the script stops: no last read was defined); a line with fewer than 8 columns (a file written without --yacht), a bad strand sign or a non-integer position; no chromosome given"
+    }
+  ],
+  "examples": [
+    {
+      "name": "One read of 5..40 over ACG, GCG, GCA, CCG and GCC",
+      "input": {
+        "chromosomes": [
+          {
+            "name": "c",
+            "sequence": "TTTTACGTTTTGCGTTTTGCATTTTCCGTTTTGCCTTTTTTTTTTTTTTTTTTTTTTTTTTTTTT"
+          }
+        ],
+        "extractorLines": [
+          "Bismark methylation extractor version v0.24.2",
+          "r1\t+\tc\t6\tZ\t5\t40\t+",
+          "r1\t-\tc\t13\tz\t5\t40\t+",
+          "r1\t-\tc\t20\th\t5\t40\t+",
+          "r1\t+\tc\t27\tZ\t5\t40\t+",
+          "r1\t+\tc\t34\tH\t5\t40\t+"
+        ]
+      },
+      "output": {
+        "reads": [
+          {
+            "readId": "r1",
+            "chromosome": "c",
+            "start": 5,
+            "end": 40,
+            "methylatedCpG": 1,
+            "unmethylatedCpG": 0,
+            "methylatedGpC": 1,
+            "unmethylatedGpC": 1
+          }
+        ],
+        "fileName": "any_C_context_reads_bismark_bt2.manOwar.txt.gz",
+        "text": "ReadID\tChr\tStart\tEnd\tmeth_CG\tunmeth_CG\tmeth_GC\tunmeth_GC\nr1\tc\t5\t40\t1\t0\t1\t1\n"
+      }
+    }
+  ]
+}

@@ -194,6 +194,7 @@
 | `align_bisulfite_read_pairs` | Annotation | `EpigeneticsAnalyzer.AlignBisulfiteReadPairs` | [doc](../../../../docs/mcp/tools/annotation/align_bisulfite_read_pairs.md) |
 | `align_bisulfite_reads` | Annotation | `EpigeneticsAnalyzer.AlignBisulfiteReads` | [doc](../../../../docs/mcp/tools/annotation/align_bisulfite_reads.md) |
 | `align_mirna_to_target` | Annotation | `MiRnaAnalyzer.AlignMiRnaToTarget` | [doc](../../../../docs/mcp/tools/annotation/align_mirna_to_target.md) |
+| `altumage` | Annotation | `EpigeneticsAnalyzer.CalculateAltumAge` | [doc](../../../../docs/mcp/tools/annotation/altumage.md) |
 | `analyze_hairpindex` | Annotation | `MiRnaAnalyzer.AnalyzeHairpIndex` | [doc](../../../../docs/mcp/tools/annotation/analyze_hairpindex.md) |
 | `analyze_target_context` | Annotation | `MiRnaAnalyzer.AnalyzeTargetContext` | [doc](../../../../docs/mcp/tools/annotation/analyze_target_context.md) |
 | `annotate_dmrs` | Annotation | `EpigeneticsAnalyzer.AnnotateDMRs` | [doc](../../../../docs/mcp/tools/annotation/annotate_dmrs.md) |
@@ -245,6 +246,7 @@
 | `classify_variant` | Annotation | `VariantAnnotator.ClassifyVariant` | [doc](../../../../docs/mcp/tools/annotation/classify_variant.md) |
 | `cluster_discordant_pairs` | Annotation | `StructuralVariantAnalyzer.ClusterDiscordantPairs` | [doc](../../../../docs/mcp/tools/annotation/cluster_discordant_pairs.md) |
 | `cluster_genes_by_expression` | Annotation | `TranscriptomeAnalyzer.ClusterGenesByExpression` | [doc](../../../../docs/mcp/tools/annotation/cluster_genes_by_expression.md) |
+| `cluster_methylation_samples` | Annotation | `EpigeneticsAnalyzer.ClusterSamples` | [doc](../../../../docs/mcp/tools/annotation/cluster_methylation_samples.md) |
 | `cluster_split_reads` | Annotation | `StructuralVariantAnalyzer.ClusterSplitReads` | [doc](../../../../docs/mcp/tools/annotation/cluster_split_reads.md) |
 | `coding_potential` | Annotation | `GenomeAnnotator.CalculateCodingPotential` | [doc](../../../../docs/mcp/tools/annotation/coding_potential.md) |
 | `codon_usage` | Annotation | `GenomeAnnotator.GetCodonUsage` | [doc](../../../../docs/mcp/tools/annotation/codon_usage.md) |
@@ -271,14 +273,17 @@
 | `detect_differential_splicing` | Annotation | `TranscriptomeAnalyzer.DetectDifferentialSplicing` | [doc](../../../../docs/mcp/tools/annotation/detect_differential_splicing.md) |
 | `detect_isoform_switching` | Annotation | `TranscriptomeAnalyzer.DetectIsoformSwitching` | [doc](../../../../docs/mcp/tools/annotation/detect_isoform_switching.md) |
 | `detect_svs` | Annotation | `StructuralVariantAnalyzer.DetectSVs` | [doc](../../../../docs/mcp/tools/annotation/detect_svs.md) |
+| `diff_meth_per_chromosome` | Annotation | `EpigeneticsAnalyzer.DiffMethPerChromosome` | [doc](../../../../docs/mcp/tools/annotation/diff_meth_per_chromosome.md) |
 | `differential_expression` | Annotation | `TranscriptomeAnalyzer.AnalyzeDifferentialExpression` | [doc](../../../../docs/mcp/tools/annotation/differential_expression.md) |
 | `differential_peaks` | Annotation | `EpigeneticsAnalyzer.CallDifferentialPeaks` | [doc](../../../../docs/mcp/tools/annotation/differential_peaks.md) |
 | `dinucleotide_shuffle` | Annotation | `MiRnaAnalyzer.DinucleotideShuffle` | [doc](../../../../docs/mcp/tools/annotation/dinucleotide_shuffle.md) |
 | `dnam_telomere_length` | Annotation | `EpigeneticsAnalyzer.CalculateDnamTelomereLength` | [doc](../../../../docs/mcp/tools/annotation/dnam_telomere_length.md) |
 | `dunedin_pace` | Annotation | `EpigeneticsAnalyzer.CalculateDunedinPace` | [doc](../../../../docs/mcp/tools/annotation/dunedin_pace.md) |
+| `dunedin_poam38` | Annotation | `EpigeneticsAnalyzer.CalculateDunedinPoAm38` | [doc](../../../../docs/mcp/tools/annotation/dunedin_poam38.md) |
 | `enrichment_score` | Annotation | `TranscriptomeAnalyzer.CalculateEnrichmentScore` | [doc](../../../../docs/mcp/tools/annotation/enrichment_score.md) |
 | `epigenetic_age` | Annotation | `EpigeneticsAnalyzer.CalculateEpigeneticAge` | [doc](../../../../docs/mcp/tools/annotation/epigenetic_age.md) |
 | `epigenetic_age_cohort` | Annotation | `EpigeneticsAnalyzer.CalculateEpigeneticAgeCohort` | [doc](../../../../docs/mcp/tools/annotation/epigenetic_age_cohort.md) |
+| `epitoc2` | Annotation | `EpigeneticsAnalyzer.CalculateEpiToc2` | [doc](../../../../docs/mcp/tools/annotation/epitoc2.md) |
 | `eval_chromatin_subset` | Annotation | `EpigeneticsAnalyzer.EvalSubset` | [doc](../../../../docs/mcp/tools/annotation/eval_chromatin_subset.md) |
 | `fickett_scan` | Annotation | `GenomeAnnotator.ScanFickettScore` | [doc](../../../../docs/mcp/tools/annotation/fickett_scan.md) |
 | `fickett_score` | Annotation | `GenomeAnnotator.CalculateFickettScore` | [doc](../../../../docs/mcp/tools/annotation/fickett_score.md) |
@@ -329,6 +334,7 @@
 | `genotype_sv` | Annotation | `StructuralVariantAnalyzer.GenotypeSV` | [doc](../../../../docs/mcp/tools/annotation/genotype_sv.md) |
 | `get_methylation_context` | Annotation | `EpigeneticsAnalyzer.GetMethylationContext` | [doc](../../../../docs/mcp/tools/annotation/get_methylation_context.md) |
 | `get_targetscan_parameters` | Annotation | `MiRnaAnalyzer.TryGetTargetScanPctParameters` | [doc](../../../../docs/mcp/tools/annotation/get_targetscan_parameters.md) |
+| `gp_age` | Annotation | `EpigeneticsAnalyzer.CalculateGpAge` | [doc](../../../../docs/mcp/tools/annotation/gp_age.md) |
 | `grimage` | Annotation | `EpigeneticsAnalyzer.CalculateGrimAge` | [doc](../../../../docs/mcp/tools/annotation/grimage.md) |
 | `grimage_acceleration` | Annotation | `EpigeneticsAnalyzer.CalculateGrimAgeAcceleration` | [doc](../../../../docs/mcp/tools/annotation/grimage_acceleration.md) |
 | `group_by_seed_family` | Annotation | `MiRnaAnalyzer.GroupBySeedFamily` | [doc](../../../../docs/mcp/tools/annotation/group_by_seed_family.md) |
@@ -348,19 +354,26 @@
 | `merge_chromatin_binary` | Annotation | `EpigeneticsAnalyzer.MergeBinary` | [doc](../../../../docs/mcp/tools/annotation/merge_chromatin_binary.md) |
 | `merge_methylation_strands` | Annotation | `EpigeneticsAnalyzer.MergeStrands` | [doc](../../../../docs/mcp/tools/annotation/merge_methylation_strands.md) |
 | `merge_overlapping_svs` | Annotation | `StructuralVariantAnalyzer.MergeOverlappingSVs` | [doc](../../../../docs/mcp/tools/annotation/merge_overlapping_svs.md) |
+| `methylation_correlation` | Annotation | `EpigeneticsAnalyzer.GetCorrelation` | [doc](../../../../docs/mcp/tools/annotation/methylation_correlation.md) |
 | `methylation_from_bisulfite` | Annotation | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfite` | [doc](../../../../docs/mcp/tools/annotation/methylation_from_bisulfite.md) |
 | `methylation_from_bisulfite_read_pairs` | Annotation | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReadPairs` | [doc](../../../../docs/mcp/tools/annotation/methylation_from_bisulfite_read_pairs.md) |
 | `methylation_from_bisulfite_reads` | Annotation | `EpigeneticsAnalyzer.CalculateMethylationFromBisulfiteReads` | [doc](../../../../docs/mcp/tools/annotation/methylation_from_bisulfite_reads.md) |
 | `methylation_profile` | Annotation | `EpigeneticsAnalyzer.GenerateMethylationProfile` | [doc](../../../../docs/mcp/tools/annotation/methylation_profile.md) |
+| `methylation_segmentation` | Annotation | `EpigeneticsAnalyzer.MethSeg` | [doc](../../../../docs/mcp/tools/annotation/methylation_segmentation.md) |
+| `methylation_segments_bed` | Annotation | `EpigeneticsAnalyzer.MethSegToBed` | [doc](../../../../docs/mcp/tools/annotation/methylation_segments_bed.md) |
+| `miage` | Annotation | `EpigeneticsAnalyzer.CalculateMiAge` | [doc](../../../../docs/mcp/tools/annotation/miage.md) |
 | `mirna_seed_sequence` | Annotation | `MiRnaAnalyzer.GetSeedSequence` | [doc](../../../../docs/mcp/tools/annotation/mirna_seed_sequence.md) |
+| `nome_filtering` | Annotation | `EpigeneticsAnalyzer.FilterNomeSeq` | [doc](../../../../docs/mcp/tools/annotation/nome_filtering.md) |
 | `normalize_methylation_coverage` | Annotation | `EpigeneticsAnalyzer.NormalizeCoverage` | [doc](../../../../docs/mcp/tools/annotation/normalize_methylation_coverage.md) |
 | `normalize_variant` | Annotation | `VariantAnnotator.NormalizeVariant` | [doc](../../../../docs/mcp/tools/annotation/normalize_variant.md) |
 | `over_representation_analysis` | Annotation | `TranscriptomeAnalyzer.PerformOverRepresentationAnalysis` | [doc](../../../../docs/mcp/tools/annotation/over_representation_analysis.md) |
 | `parse_alignment_reads` | Annotation | `EpigeneticsAnalyzer.ParseBedReads` | [doc](../../../../docs/mcp/tools/annotation/parse_alignment_reads.md) |
 | `parse_gff3` | Annotation | `GenomeAnnotator.ParseGff3` | [doc](../../../../docs/mcp/tools/annotation/parse_gff3.md) |
 | `parse_vcf_variant` | Annotation | `VariantAnnotator.ParseVcfVariant` | [doc](../../../../docs/mcp/tools/annotation/parse_vcf_variant.md) |
+| `pca_methylation_samples` | Annotation | `EpigeneticsAnalyzer.PcaSamples` | [doc](../../../../docs/mcp/tools/annotation/pca_methylation_samples.md) |
 | `pct_from_branch_length` | Annotation | `MiRnaAnalyzer.PctFromBranchLength` | [doc](../../../../docs/mcp/tools/annotation/pct_from_branch_length.md) |
 | `pearson_correlation` | Annotation | `TranscriptomeAnalyzer.CalculatePearsonCorrelation` | [doc](../../../../docs/mcp/tools/annotation/pearson_correlation.md) |
+| `percent_methylation` | Annotation | `EpigeneticsAnalyzer.PercentMethylation` | [doc](../../../../docs/mcp/tools/annotation/percent_methylation.md) |
 | `perform_pca` | Annotation | `TranscriptomeAnalyzer.PerformPCA` | [doc](../../../../docs/mcp/tools/annotation/perform_pca.md) |
 | `phenotypic_age` | Annotation | `EpigeneticsAnalyzer.CalculatePhenotypicAge` | [doc](../../../../docs/mcp/tools/annotation/phenotypic_age.md) |
 | `pileup_reads` | Annotation | `EpigeneticsAnalyzer.PileupReads` | [doc](../../../../docs/mcp/tools/annotation/pileup_reads.md) |
@@ -379,6 +392,7 @@
 | `predict_tf_binding_change` | Annotation | `VariantAnnotator.PredictTfBindingChange` | [doc](../../../../docs/mcp/tools/annotation/predict_tf_binding_change.md) |
 | `predict_variant_effect` | Annotation | `VariantCaller.PredictEffect` | [doc](../../../../docs/mcp/tools/annotation/predict_variant_effect.md) |
 | `prune_chromatin_states` | Annotation | `EpigeneticsAnalyzer.StatePruning` | [doc](../../../../docs/mcp/tools/annotation/prune_chromatin_states.md) |
+| `published_clock` | Annotation | `EpigeneticsAnalyzer.CalculateFurtherClock` | [doc](../../../../docs/mcp/tools/annotation/published_clock.md) |
 | `quantile_normalize` | Annotation | `TranscriptomeAnalyzer.QuantileNormalize` | [doc](../../../../docs/mcp/tools/annotation/quantile_normalize.md) |
 | `random_sample_reads` | Annotation | `EpigeneticsAnalyzer.RandomSampleReads` | [doc](../../../../docs/mcp/tools/annotation/random_sample_reads.md) |
 | `refine_peak_summits` | Annotation | `EpigeneticsAnalyzer.RefinePeakSummits` | [doc](../../../../docs/mcp/tools/annotation/refine_peak_summits.md) |
@@ -402,6 +416,7 @@
 | `triplet_svm_decision_value` | Annotation | `MiRnaAnalyzer.TripletSvmDecisionValue` | [doc](../../../../docs/mcp/tools/annotation/triplet_svm_decision_value.md) |
 | `variant_statistics` | Annotation | `VariantCaller.CalculateStatistics` | [doc](../../../../docs/mcp/tools/annotation/variant_statistics.md) |
 | `variants_to_vcf` | Annotation | `VariantCaller.ToVcfLines` | [doc](../../../../docs/mcp/tools/annotation/variants_to_vcf.md) |
+| `zhang_blup_age` | Annotation | `EpigeneticsAnalyzer.CalculateZhangBlupAges` | [doc](../../../../docs/mcp/tools/annotation/zhang_blup_age.md) |
 | `zhang_epigenetic_age` | Annotation | `EpigeneticsAnalyzer.CalculateZhangElasticNetAges` | [doc](../../../../docs/mcp/tools/annotation/zhang_epigenetic_age.md) |
 
 <!-- END generated -->

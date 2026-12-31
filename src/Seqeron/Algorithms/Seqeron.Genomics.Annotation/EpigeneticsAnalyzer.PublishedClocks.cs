@@ -27,7 +27,7 @@ public static partial class EpigeneticsAnalyzer
     private sealed record PublishedLinearClock(double Intercept, IReadOnlyDictionary<string, double> Coefficients);
 
     private static readonly Lazy<IReadOnlyDictionary<string, PublishedLinearClock>> PublishedClockTables =
-        new(LoadPublishedClockTables);
+        new(() => LoadPublishedClockTables(PublishedClockCoefficientsResource));
 
     private static readonly Lazy<IReadOnlyDictionary<string, double>> PublishedClock450kMediansTable =
         new(() => LoadClockMedians(PublishedClock450kMediansResource));
@@ -41,10 +41,10 @@ public static partial class EpigeneticsAnalyzer
             return table;
         });
 
-    private static IReadOnlyDictionary<string, PublishedLinearClock> LoadPublishedClockTables()
+    private static IReadOnlyDictionary<string, PublishedLinearClock> LoadPublishedClockTables(string resource)
     {
         var tables = new Dictionary<string, (double Intercept, Dictionary<string, double> Coefficients)>(StringComparer.Ordinal);
-        foreach (string line in ReadEmbeddedLines(PublishedClockCoefficientsResource))
+        foreach (string line in ReadEmbeddedLines(resource))
         {
             if (line.Length == 0 || line[0] == '#' || line.StartsWith("clock,", StringComparison.Ordinal))
                 continue;
@@ -276,7 +276,14 @@ public static partial class EpigeneticsAnalyzer
     /// <paramref name="missingHandling"/> is ImputeReferenceMeans, or Throw is requested and a clock CpG is missing.</exception>
     public static IReadOnlyList<double> CalculateZhangElasticNetAges(
         IReadOnlyList<IReadOnlyDictionary<string, double>> samples,
-        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.Skip)
+        ClockMissingCpGHandling missingHandling = ClockMissingCpGHandling.Skip) =>
+        ZhangCohortPredictor(PublishedClockTables.Value["zhang_en"], samples, missingHandling);
+
+    // pred.R of Zhang 2019 for a coefficient table (elastic net: 514 CpGs; BLUP: 319,607 CpGs).
+    private static IReadOnlyList<double> ZhangCohortPredictor(
+        PublishedLinearClock table,
+        IReadOnlyList<IReadOnlyDictionary<string, double>> samples,
+        ClockMissingCpGHandling missingHandling)
     {
         ArgumentNullException.ThrowIfNull(samples);
         if (samples.Count == 0)
@@ -327,7 +334,6 @@ public static partial class EpigeneticsAnalyzer
         if (kept.Count < 2)
             throw new ArgumentException("At least two CpGs with a value are required to standardise a profile.", nameof(samples));
 
-        var table = PublishedClockTables.Value["zhang_en"];
         var clockColumns = new List<(int Position, double Coefficient)>(table.Coefficients.Count);
         var keptPosition = new Dictionary<string, int>(kept.Count, StringComparer.Ordinal);
         for (int k = 0; k < kept.Count; k++)

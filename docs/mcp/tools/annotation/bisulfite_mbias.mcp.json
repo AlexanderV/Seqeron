@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.ComputeMBias",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteExtraction.cs#L135",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteExtraction.cs#L138",
   "description": "M-bias table of aligned bisulfite reads (Bismark methylation extractor M-bias.txt; Hansen 2012): methylated and unmethylated call counts per read number, context (CpG/CHG/CHH) and 1-based read position in sequencing orientation, used to choose the ignore* end trimming of methylation_from_bisulfite. Give bisulfiteReads (single-end) or readPairs (paired-end).",
   "inputSchema": {
     "type": "object",

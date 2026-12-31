@@ -114,7 +114,7 @@ public static partial class EpigeneticsAnalyzer
         {
             if (a.Status != BisulfiteAlignmentStatus.Unique || a.Read is not { } read || a.Chromosome is null || a.Strand is not { } strand)
                 continue;
-            var mate = BuildMate(genome.GetChromosome(a.Chromosome), strand, a.Position, a.Cigar!, read);
+            var mate = BuildMate(genome.GetChromosome(a.Chromosome), strand, a.Position, a.Cigar!, read, genome.Slam);
             lines.Add(SingleEndRecord(a, mate, options, readGroupId));
         }
 
@@ -145,12 +145,44 @@ public static partial class EpigeneticsAnalyzer
             if (a.Status != BisulfiteAlignmentStatus.Unique || a.Read1 is not { } read1 || a.Read2 is not { } read2 || a.Chromosome is null || a.Strand is not { } strand)
                 continue;
             string chromosome = genome.GetChromosome(a.Chromosome);
-            var mate1 = BuildMate(chromosome, strand, a.Position1, a.Cigar1!, read1);
-            var mate2 = BuildMate(chromosome, MateTwoStrand(strand), a.Position2, a.Cigar2!, read2);
+            var mate1 = BuildMate(chromosome, strand, a.Position1, a.Cigar1!, read1, genome.Slam);
+            var mate2 = BuildMate(chromosome, MateTwoStrand(strand), a.Position2, a.Cigar2!, read2, genome.Slam);
             AppendPairRecords(lines, a, mate1, mate2, options, readGroupId, dovetail);
         }
 
         return lines;
+    }
+
+    /// <summary>
+    /// The BAM file <c>bismark --bam</c> writes (<c>samtools view -bSh</c> over the SAM of <see cref="FormatBismarkSam(BisulfiteGenome, IReadOnlyList{BisulfiteReadAlignment}, BismarkSamOptions?)"/>):
+    /// the same records and header, binary-encoded by <see cref="BamWriter"/>. The uncompressed content equals what samtools makes of the SAM text; the compressed bytes depend on the deflate implementation.
+    /// </summary>
+    /// <param name="genome">The genome the reads were aligned to.</param>
+    /// <param name="alignments">Alignments from <see cref="AlignBisulfiteReads"/>.</param>
+    /// <param name="options">SAM options; <c>null</c> = defaults. <see cref="BismarkSamOptions.NoHeader"/> is refused: a BAM needs the <c>@SQ</c> lines (samtools fails the same way).</param>
+    /// <param name="level">The deflate level of the BGZF blocks.</param>
+    /// <exception cref="ArgumentException">The options ask for no header.</exception>
+    public static byte[] FormatBismarkBam(
+        BisulfiteGenome genome, IReadOnlyList<BisulfiteReadAlignment> alignments, BismarkSamOptions? options = null,
+        System.IO.Compression.CompressionLevel level = System.IO.Compression.CompressionLevel.Optimal)
+    {
+        RequireBamHeader(options);
+        return BamWriter.FromSamLines(FormatBismarkSam(genome, alignments, options), level);
+    }
+
+    /// <summary>The paired-end form of <see cref="FormatBismarkBam(BisulfiteGenome, IReadOnlyList{BisulfiteReadAlignment}, BismarkSamOptions?, System.IO.Compression.CompressionLevel)"/>.</summary>
+    public static byte[] FormatBismarkBam(
+        BisulfiteGenome genome, IReadOnlyList<BisulfitePairAlignment> alignments, BismarkSamOptions? options = null,
+        System.IO.Compression.CompressionLevel level = System.IO.Compression.CompressionLevel.Optimal)
+    {
+        RequireBamHeader(options);
+        return BamWriter.FromSamLines(FormatBismarkSam(genome, alignments, options), level);
+    }
+
+    private static void RequireBamHeader(BismarkSamOptions? options)
+    {
+        if (options?.NoHeader == true)
+            throw new ArgumentException("A BAM file needs its header: --sam-no-hd cannot be combined with --bam.", nameof(options));
     }
 
     private static (string Id, string Sample) ResolveReadGroup(BismarkSamOptions options)
@@ -372,7 +404,7 @@ public static partial class EpigeneticsAnalyzer
         return IsCtRead(strand) ? "CT" : "GA";
     }
 
-    private static MateSam BuildMate(string chromosome, BisulfiteStrand strand, int position, string cigar, BisulfiteRead read)
+    private static MateSam BuildMate(string chromosome, BisulfiteStrand strand, int position, string cigar, BisulfiteRead read, bool slam = false)
     {
         string forwardRead = read.Sequence;
         var operations = GappedOperations(cigar, forwardRead.Length);
@@ -389,7 +421,7 @@ public static partial class EpigeneticsAnalyzer
             _ => genomic.Left + genomic.Aligned,
         };
 
-        var (call, counts) = BismarkMethylationCall(sequenced, unmodified, IsCtRead(strand));
+        var (call, counts) = slam ? SlamMethylationCall(sequenced, unmodified, IsCtRead(strand)) : BismarkMethylationCall(sequenced, unmodified, IsCtRead(strand));
         string xm = minus ? SequenceExtensions.ReverseSequence(call) : call;
         string xr = BismarkConversions(strand, out string xg);
 
@@ -471,6 +503,39 @@ public static partial class EpigeneticsAnalyzer
                 }
 
                 call[i] = ClassifyDownstream(genomic[i + 1], genomic[i], 'C', methylated, counts);
+            }
+        }
+
+        return (new string(call), counts);
+    }
+
+    // Bismark's methylation_call_slam (--slam): not cytosines but the T of the read's strand are counted. A T that stayed T is 'z' ("not newly synthesized", counted as unmethylated CpG), a T read as C is 'Z'
+    // (counted as methylated CpG); every other column is '.'. For a GA read the same on the A of the genomic string (read as G); the two context bases are not used.
+    private static (string Call, int[] Counts) SlamMethylationCall(string read, string genomic, bool ctRead)
+    {
+        var counts = new int[8];
+        var call = new char[read.Length];
+        char reference = ctRead ? 'T' : 'A', changed = ctRead ? 'C' : 'G';
+        for (int i = 0; i < read.Length; i++)
+        {
+            char g = genomic[ctRead ? i : i + 2];
+            if (g != reference)
+            {
+                call[i] = '.';
+            }
+            else if (read[i] == g)
+            {
+                call[i] = 'z';
+                counts[4]++;
+            }
+            else if (read[i] == changed)
+            {
+                call[i] = 'Z';
+                counts[0]++;
+            }
+            else
+            {
+                call[i] = '.';
             }
         }
 

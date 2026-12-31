@@ -1,0 +1,96 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "epitoc2",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.CalculateEpiToc2",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.PublishedClocksR6.cs#L274",
+  "description": "EpiTOC2 total number of stem-cell divisions per stem cell (Teschendorff 2020, Genome Med 12:56) over 163 CpGs: 2 · mean((β − β0) / (δ · (1 − β0))). Missing CpGs are imputed with the Sesame blood medians as biolearn; 'Skip' averages the present CpGs (na.rm). Equals the authors' epiTOC2 (aet21/EpiMitClocks) and biolearn EpiTOC2Model.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "methylationAtClockCpGs": {
+        "description": "Methylation values (CpG ID → β 0..1)",
+        "type": "object",
+        "additionalProperties": {
+          "type": "number"
+        }
+      },
+      "missingCpGHandling": {
+        "description": "Missing CpGs: 'ImputeReferenceMeans' (default), 'Throw' or 'Skip'",
+        "type": [
+          "string",
+          "null"
+        ]
+      },
+      "referenceMeans": {
+        "description": "Reference mean β per CpG for imputation (overrides referenceSet)",
+        "type": [
+          "object",
+          "null"
+        ],
+        "additionalProperties": {
+          "type": "number"
+        }
+      },
+      "referenceSet": {
+        "description": "Built-in imputation reference: 'sesame450k' (default) or 'sesame_epic'",
+        "type": "string"
+      }
+    },
+    "required": [
+      "methylationAtClockCpGs"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "clock": {
+        "type": "string"
+      },
+      "value": {
+        "type": "number"
+      },
+      "clockCpGs": {
+        "type": "integer"
+      }
+    },
+    "required": [
+      "clock",
+      "value",
+      "clockCpGs"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Methylation map cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "missingCpGHandling must be one of: 'ImputeReferenceMeans', 'Throw', 'Skip'"
+    },
+    {
+      "code": 1001,
+      "message": "N clock CpGs have no methylation value, e.g. cg00000029, ... (Throw; with ImputeReferenceMeans: and no reference mean)"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Three of the 163 CpGs given, the rest imputed with the Sesame blood medians",
+      "input": {
+        "methylationAtClockCpGs": {
+          "cg00001209": 0.1,
+          "cg00002719": 0.2,
+          "cg00003914": 0.3
+        }
+      },
+      "output": {
+        "clock": "epitoc2",
+        "value": 1703.506267418451,
+        "clockCpGs": 163
+      }
+    }
+  ]
+}

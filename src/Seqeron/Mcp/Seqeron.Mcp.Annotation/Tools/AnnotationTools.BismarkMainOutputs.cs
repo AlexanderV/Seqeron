@@ -4,8 +4,8 @@ using Seqeron.Genomics.Annotation;
 
 namespace Seqeron.Mcp.Annotation.Tools;
 
-/// <summary>Result of format_bismark_sam: the SAM lines (header first) of the unique alignments.</summary>
-public record FormatBismarkSamResult(IReadOnlyList<string> Lines);
+/// <summary>Result of format_bismark_sam: the SAM lines (header first) of the unique alignments and, with <c>bam</c>, the BAM file <c>bismark --bam</c> writes as base64.</summary>
+public record FormatBismarkSamResult(IReadOnlyList<string> Lines, string? BamBase64 = null);
 
 /// <summary>Result of bismark_alignment_report: the text of the _SE_report.txt / _PE_report.txt file.</summary>
 public record BismarkAlignmentReportResult(string Text);
@@ -45,7 +45,7 @@ public partial class AnnotationTools
 
     /// <summary>The SAM output of bismark.</summary>
     [McpServerTool(Name = "format_bismark_sam", Title = "Epigenetics — Bismark SAM output (NM/MD/XM/XR/XG tags)", ReadOnly = true)]
-    [Description("The SAM text bismark --bowtie2 --sam (v0.24.2) writes: the reads (or pairs) are aligned like align_bisulfite_reads / align_bisulfite_read_pairs and every uniquely aligned one becomes a record — FLAG 0/16 (single-end) or 99/147, 163/83, 147/99, 83/163 for OT, CTOB, CTOT, OB pairs (67/131, 115/179 with oldFlag, which needs no dovetail), the bismark MAPQ, CIGAR, RNEXT '=', PNEXT, TLEN, the read in forward orientation with its qualities (I for FASTA), and the tags NM:i (Hamming distance plus deleted bases), MD:Z, XM:Z (methylation calls with U/u for an unknown context), XR:Z, XG:Z, then XA:Z/XB:Z (nonBisulfiteMismatchTags, --non_bs_mm), RG:Z (readGroup, --rg_tag), YS:Z (strandId, --strandID). Header: @HD VN:1.0 SO:unsorted, @SQ per chromosome, optional @RG, @PG ID:Bismark VN:v0.24.2 CL with the caller-supplied commandLine (noHeader = --sam-no-hd). Give exactly one of reads or pairs.")]
+    [Description("The SAM text bismark --bowtie2 --sam (v0.24.2) writes: the reads (or pairs) are aligned like align_bisulfite_reads / align_bisulfite_read_pairs and every uniquely aligned one becomes a record — FLAG 0/16 (single-end) or 99/147, 163/83, 147/99, 83/163 for OT, CTOB, CTOT, OB pairs (67/131, 115/179 with oldFlag, which needs no dovetail), the bismark MAPQ, CIGAR, RNEXT '=', PNEXT, TLEN, the read in forward orientation with its qualities (I for FASTA), and the tags NM:i (Hamming distance plus deleted bases), MD:Z, XM:Z (methylation calls with U/u for an unknown context), XR:Z, XG:Z, then XA:Z/XB:Z (nonBisulfiteMismatchTags, --non_bs_mm), RG:Z (readGroup, --rg_tag), YS:Z (strandId, --strandID). Header: @HD VN:1.0 SO:unsorted, @SQ per chromosome, optional @RG, @PG ID:Bismark VN:v0.24.2 CL with the caller-supplied commandLine (noHeader = --sam-no-hd). With bam (bismark --bam, which pipes the SAM through samtools view -bSh) the same records are also returned as a binary BAM file in bamBase64; its uncompressed content equals samtools view -b of the SAM text (the compressed bytes depend on the deflate level), and it needs the header (noHeader is refused). Give exactly one of reads or pairs.")]
     public static FormatBismarkSamResult FormatBismarkSam(
         [Description("Reference chromosomes (unique names)")] IReadOnlyList<BisulfiteChromosomeDto> chromosomes,
         [Description("Unaligned single-end reads (name, sequence, optional Phred+33 qualities)")] IReadOnlyList<BisulfiteReadInputDto>? reads = null,
@@ -73,12 +73,15 @@ public partial class AnnotationTools
         [Description("Bismark --rg_id")] string? readGroupId = null,
         [Description("Bismark --rg_sample")] string? readGroupSample = null,
         [Description("Bismark --strandID: YS:Z strand tag on pairs")] bool strandId = false,
-        [Description("Bismark --old_flag: FLAG 67/131/115/179 and /1 /2 name suffixes (pairs, needs dovetail off)")] bool oldFlag = false)
+        [Description("Bismark --old_flag: FLAG 67/131/115/179 and /1 /2 name suffixes (pairs, needs dovetail off)")] bool oldFlag = false,
+        [Description("Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam")] bool slam = false,
+        [Description("Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores")] bool icpc = false,
+        [Description("Bismark --bam: also return the alignments as a binary BAM file (bamBase64); not with noHeader")] bool bam = false)
     {
         RequireOneOf(reads, pairs);
-        var genome = ToGenome(chromosomes);
+        var genome = ToGenome(chromosomes, slam);
         var options = ToAlignmentOptions(library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds,
-            readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend, minFragmentLength, maxFragmentLength, dovetail);
+            readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend, minFragmentLength, maxFragmentLength, dovetail, icpc: icpc);
         var sam = new EpigeneticsAnalyzer.BismarkSamOptions
         {
             CommandLine = commandLine,
@@ -91,9 +94,16 @@ public partial class AnnotationTools
             OldFlag = oldFlag,
             Alignment = options,
         };
-        return new FormatBismarkSamResult(reads is not null
-            ? EpigeneticsAnalyzer.FormatBismarkSam(genome, EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), options), sam)
-            : EpigeneticsAnalyzer.FormatBismarkSam(genome, EpigeneticsAnalyzer.AlignBisulfiteReadPairs(genome, ToPairInputs(pairs!), options), sam));
+        if (reads is not null)
+        {
+            var alignments = EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), options);
+            return new FormatBismarkSamResult(EpigeneticsAnalyzer.FormatBismarkSam(genome, alignments, sam),
+                bam ? Convert.ToBase64String(EpigeneticsAnalyzer.FormatBismarkBam(genome, alignments, sam)) : null);
+        }
+
+        var pairAlignments = EpigeneticsAnalyzer.AlignBisulfiteReadPairs(genome, ToPairInputs(pairs!), options);
+        return new FormatBismarkSamResult(EpigeneticsAnalyzer.FormatBismarkSam(genome, pairAlignments, sam),
+            bam ? Convert.ToBase64String(EpigeneticsAnalyzer.FormatBismarkBam(genome, pairAlignments, sam)) : null);
     }
 
     /// <summary>The alignment report of bismark.</summary>
@@ -124,12 +134,14 @@ public partial class AnnotationTools
         [Description("Genome folder in the 'against the bisulfite genome of' line")] string genomeFolder = "genome/",
         [Description("The reads are FASTA (-f instead of -q in the option string)")] bool fastA = false,
         [Description("Print this aligner option string instead of the derived one")] string? alignerOptions = null,
-        [Description("Run time in seconds for the 'Bismark completed in' line")] long elapsedSeconds = 0)
+        [Description("Run time in seconds for the 'Bismark completed in' line")] long elapsedSeconds = 0,
+        [Description("Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam")] bool slam = false,
+        [Description("Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores")] bool icpc = false)
     {
         RequireOneOf(reads, pairs);
-        var genome = ToGenome(chromosomes);
+        var genome = ToGenome(chromosomes, slam);
         var options = ToAlignmentOptions(library, scoreMinIntercept, scoreMinSlope, local, phred64, seedLength, seedMismatches, maxDpFailures, reseeds,
-            readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend, minFragmentLength, maxFragmentLength, dovetail);
+            readGapOpen, readGapExtend, referenceGapOpen, referenceGapExtend, minFragmentLength, maxFragmentLength, dovetail, icpc: icpc);
         var report = new EpigeneticsAnalyzer.BismarkReportOptions
         {
             InputFile = inputFile,
@@ -156,11 +168,13 @@ public partial class AnnotationTools
         [Description("Bismark --score_min intercept; default 0 end-to-end, 20 local")] double? scoreMinIntercept = null,
         [Description("Bismark --score_min slope; default -0.2 end-to-end, 8 local")] double? scoreMinSlope = null,
         [Description("Bismark --local")] bool local = false,
-        [Description("Bismark --phred64-quals")] bool phred64 = false)
+        [Description("Bismark --phred64-quals")] bool phred64 = false,
+        [Description("Bismark --slam (SLAM-seq): the reference and reads are converted T->C / A->G instead of C->T / G->A and the methylation call counts T that stayed T (z) and T read as C (Z); the genome must be one prepared with --slam")] bool slam = false,
+        [Description("Bismark --icpc: truncate read identifiers at the first space or tab instead of replacing spaces and tabs by underscores")] bool icpc = false)
     {
         RequireOneOf(reads, pairs);
-        var genome = ToGenome(chromosomes);
-        var options = ToAlignmentOptions(library, scoreMinIntercept, scoreMinSlope, local, phred64, null, 0, 15, 2, 5, 3, 5, 3);
+        var genome = ToGenome(chromosomes, slam);
+        var options = ToAlignmentOptions(library, scoreMinIntercept, scoreMinSlope, local, phred64, null, 0, 15, 2, 5, 3, 5, 3, icpc: icpc);
         var rows = reads is not null
             ? EpigeneticsAnalyzer.NucleotideCoverage(genome, EpigeneticsAnalyzer.AlignBisulfiteReads(genome, ToReadInputs(reads), options))
             : EpigeneticsAnalyzer.NucleotideCoverage(genome, EpigeneticsAnalyzer.AlignBisulfiteReadPairs(genome, ToPairInputs(pairs!), options));

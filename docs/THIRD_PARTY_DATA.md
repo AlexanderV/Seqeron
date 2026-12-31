@@ -158,6 +158,17 @@ below are those recorded in the per-file notes; checksums are of the files as em
 | What Seqeron added | Loaders, evaluators, validation against biolearn / pyaging (F182-F184). |
 | Removal path | Delete the files and the clocks that use them (`EpigeneticsAnalyzer.PublishedClocks.cs`, the PhenoAge table); the other clocks are independent. |
 
+### 10b. Further published clock tables (R6-A5) - `Data/published_clock_coefficients_r6.csv`, `published_clock_reference_means_r6.csv`, `published_mitotic_clock_parameters.csv`, `zhang_blup_coefficients.csv.gz`, `published_clock_r6_450k_medians.csv`, `published_clock_r6_epic_medians.csv`, `published_clock_r6b_450k_medians.csv`, `published_clock_r6b_epic_medians.csv`, `altumage_model.pt`, `altumage_scaling.csv`, `gpage_model_{10,30,71,a,b,c}.json.gz`, `gpage_sites.csv`, `gpage_alpha.csv.gz`
+
+| | |
+|---|---|
+| What | Coefficients of Bohlin, Knight, Lee (3), Mayne, Zhang 2017 mortality score, DunedinPoAm38, HRSInCHPhenoAge, Ying (3), EpiTOC1, StocH/P/Z, DNAmClockCortical; EpiTOC2 and MiAge parameters; Zhang 2019 BLUP (319,607 CpGs); AltumAge network (20,318 CpGs; PyTorch state dict and centre / scale); GP-age (six trained Gaussian-process models of 8,085-8,337 profiles, precomputed alpha); Sesame blood medians of their CpGs. |
+| Authors, citation | See `Data/published_clock_coefficients_r6.LICENSE.md` (per-table source, sha256, cross-check). |
+| Origin | Authors' repositories / supplements where opened (Zhang 2017, Knight, PoAm38, cortical, EpiMitClocks, meffonym, qzhang314); otherwise biolearn 0.10.1 (BSD-3) cross-checked with pyaging 0.6.6 (MIT). |
+| Licence status as found | Published results of the cited papers; CC BY 4.0 (qzhang314); GPL-2 research-use-only notice (DunedinPoAm38, data only); BSD-3 / MIT for the re-implementation tables; Artistic-2.0 (sesameData); MIT (AltumAge repository); BSD-3 (biolearn redistribution of the AltumAge and GP-age files, GPy formulas). OrganAge not embedded (BLOCKED: plasma-protein input, preprint licence not verifiable). |
+| What Seqeron added | Loaders, evaluators, MiAge optimiser, cohort-level PoAm38 / BLUP, AltumAge forward pass, GP-age posterior mean, validation against biolearn, pyaging and the authors' R code (F233-F237; GP-age / AltumAge: F236-F237). |
+| Removal path | Delete the files and `EpigeneticsAnalyzer.PublishedClocksR6.cs` / `EpigeneticsAnalyzer.AltumAgeGpAge.cs`. |
+
 ### 11. DunedinPACE tables — `Data/dunedinpace_model.csv`, `Data/dunedinpace_gold_standard_means.csv.gz`
 
 | | |

@@ -1,0 +1,219 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "diff_meth_per_chromosome",
+  "serverName": "Annotation",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "EpigeneticsAnalyzer.DiffMethPerChromosome",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.MethylationQc.cs#L184",
+  "description": "methylKit diffMethPerChr: per chromosome the number and percentage of hyper-methylated (q < cutoff and meth.diff >= methCutoff) and hypo-methylated (q < cutoff and meth.diff <= -methCutoff) sites, plus the totals over all sites; chromosomes ordered by their numeric part, others last. Equals methylKit diffMethPerChr numbers and percentages for five cut-off sets.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sites": {
+        "description": "Sites of a calculateDiffMeth result",
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "start": {
+              "type": "integer"
+            },
+            "end": {
+              "type": "integer"
+            },
+            "qValue": {
+              "type": "number"
+            },
+            "methDiff": {
+              "type": "number"
+            },
+            "pValue": {
+              "type": [
+                "number",
+                "null"
+              ]
+            },
+            "strand": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "chromosome",
+            "start",
+            "end",
+            "qValue",
+            "methDiff"
+          ]
+        }
+      },
+      "qvalueCutoff": {
+        "description": "q-value cut-off (strict)",
+        "type": "number"
+      },
+      "methCutoff": {
+        "description": "Methylation difference cut-off in percent points (inclusive)",
+        "type": "number"
+      },
+      "keepEmptyChromosomes": {
+        "description": "List chromosomes without hyper / hypo sites",
+        "type": "boolean"
+      }
+    },
+    "required": [
+      "sites"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "perChromosome": {
+        "type": "array",
+        "items": {
+          "type": "object",
+          "properties": {
+            "chromosome": {
+              "type": "string"
+            },
+            "numberHyper": {
+              "type": "integer"
+            },
+            "percentHyper": {
+              "type": "number"
+            },
+            "numberHypo": {
+              "type": "integer"
+            },
+            "percentHypo": {
+              "type": "number"
+            }
+          },
+          "required": [
+            "chromosome",
+            "numberHyper",
+            "percentHyper",
+            "numberHypo",
+            "percentHypo"
+          ]
+        }
+      },
+      "numberHyper": {
+        "type": "integer"
+      },
+      "percentHyper": {
+        "type": "number"
+      },
+      "numberHypo": {
+        "type": "integer"
+      },
+      "percentHypo": {
+        "type": "number"
+      }
+    },
+    "required": [
+      "perChromosome",
+      "numberHyper",
+      "percentHyper",
+      "numberHypo",
+      "percentHypo"
+    ]
+  },
+  "errors": [],
+  "examples": [
+    {
+      "name": "Six sites on three chromosomes, q < 0.01 and difference >= 25",
+      "input": {
+        "sites": [
+          {
+            "chromosome": "chr1",
+            "start": 10,
+            "end": 10,
+            "qvalue": 0.001,
+            "methDiff": 40,
+            "pValue": 0.0005,
+            "strand": "+"
+          },
+          {
+            "chromosome": "chr1",
+            "start": 20,
+            "end": 20,
+            "qvalue": 0.005,
+            "methDiff": -30,
+            "pValue": 0.0025,
+            "strand": "+"
+          },
+          {
+            "chromosome": "chr1",
+            "start": 30,
+            "end": 30,
+            "qvalue": 0.5,
+            "methDiff": 60,
+            "pValue": 0.25,
+            "strand": "+"
+          },
+          {
+            "chromosome": "chr2",
+            "start": 10,
+            "end": 10,
+            "qvalue": 0.002,
+            "methDiff": 26,
+            "pValue": 0.001,
+            "strand": "+"
+          },
+          {
+            "chromosome": "chr2",
+            "start": 20,
+            "end": 20,
+            "qvalue": 0.003,
+            "methDiff": -10,
+            "pValue": 0.0015,
+            "strand": "+"
+          },
+          {
+            "chromosome": "chr10",
+            "start": 5,
+            "end": 5,
+            "qvalue": 0.0001,
+            "methDiff": -90,
+            "pValue": 5e-05,
+            "strand": "+"
+          }
+        ],
+        "qvalueCutoff": 0.01,
+        "methCutoff": 25
+      },
+      "output": {
+        "perChromosome": [
+          {
+            "chromosome": "chr1",
+            "numberHyper": 1,
+            "percentHyper": 33.333333333333336,
+            "numberHypo": 1,
+            "percentHypo": 33.333333333333336
+          },
+          {
+            "chromosome": "chr2",
+            "numberHyper": 1,
+            "percentHyper": 50,
+            "numberHypo": 0,
+            "percentHypo": 0
+          },
+          {
+            "chromosome": "chr10",
+            "numberHyper": 0,
+            "percentHyper": 0,
+            "numberHypo": 1,
+            "percentHypo": 100
+          }
+        ],
+        "numberHyper": 2,
+        "percentHyper": 33.333333333333336,
+        "numberHypo": 2,
+        "percentHypo": 33.333333333333336
+      }
+    }
+  ]
+}

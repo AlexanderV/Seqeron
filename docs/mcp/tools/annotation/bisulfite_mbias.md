@@ -22,7 +22,7 @@ read position indicates end-repair or conversion artefacts (Hansen 2012); trim t
 
 ## Core Documentation Reference
 
-- Source: [EpigeneticsAnalyzer.BisulfiteExtraction.cs#L135](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteExtraction.cs#L135)
+- Source: [EpigeneticsAnalyzer.BisulfiteExtraction.cs#L138](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.BisulfiteExtraction.cs#L138)
 
 ## Input Schema
 
