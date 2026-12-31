@@ -226,12 +226,12 @@ public static partial class SequenceAssembler
             return new string(chars);
         }
 
-        private IEnumerable<string> VertexStrings() => _out.Keys.Concat(_in.Keys).Where(v => OutCount(v) > 0 || InCount(v) > 0).Distinct(StringComparer.Ordinal);
+        private IEnumerable<SpadesVertex> Vertices() => _withOut.Concat(_withIn).Where(v => OutCount(v) > 0 || InCount(v) > 0).Distinct();
 
         /// <summary>Canonical k-mers in the order of the k-mer index: segment, then the position in the segment's minimal perfect hash over all k-mers of the extension index.</summary>
-        private List<string> KmerIndexSorted(IReadOnlyList<string> vertices)
+        private List<SpadesVertex> KmerIndexSorted(IReadOnlyList<SpadesVertex> vertices)
         {
-            if (_kmerIndexSegments == 0) return vertices.OrderBy(v => v, StringComparer.Ordinal).ToList();
+            if (_kmerIndexSegments == 0) return vertices.OrderBy(v => v.Name, StringComparer.Ordinal).ToList();
             // the minimal perfect hash of every segment over its k-mers; the k-mers are distinct and their order does not change the positions
             var indexed = _indexedKmerWords;
             int indexedCount = _indexedKmerCount, width = (_k + 31) / 32;
@@ -269,14 +269,14 @@ public static partial class SequenceAssembler
             // only the positions of the vertices are looked up
             (ulong, ulong, ulong, ulong) Packed(ReadOnlySpan<ulong> w)
                 => (w[0], w.Length > 1 ? w[1] : 0, w.Length > 2 ? w[2] : 0, w.Length > 3 ? w[3] : 0);
-            var wanted = new Dictionary<(ulong, ulong, ulong, ulong), string>();
-            foreach (string v in vertices)
-                if (v.Length == _k) wanted[Packed(SpadesKmerIndexOrder.Words(v))] = v;
-            var positions = new Dictionary<string, (int Segment, int Level, ulong Bit)>(wanted.Count, StringComparer.Ordinal);
+            var wanted = new Dictionary<(ulong, ulong, ulong, ulong), SpadesVertex>();
+            foreach (var v in vertices)
+                if (v.Name.Length == _k) wanted[Packed(SpadesKmerIndexOrder.Words(v.Name))] = v;
+            var positions = new Dictionary<SpadesVertex, (int Segment, int Level, ulong Bit)>(wanted.Count);
             for (int x = 0; x < indexedCount; x++)
-                if (wanted.TryGetValue(Packed(indexed.AsSpan(x * width, width)), out string? name)) positions[name] = (placement[x].Segment, placed[x].Level, placed[x].Bit);
+                if (wanted.TryGetValue(Packed(indexed.AsSpan(x * width, width)), out var name)) positions[name] = (placement[x].Segment, placed[x].Level, placed[x].Bit);
 
-            return vertices.OrderBy(v => positions.GetValueOrDefault(v, (int.MaxValue, 0, 0UL))).ThenBy(v => v, StringComparer.Ordinal).ToList();
+            return vertices.OrderBy(v => positions.GetValueOrDefault(v, (int.MaxValue, 0, 0UL))).ThenBy(v => v.Name, StringComparer.Ordinal).ToList();
         }
 
         /// <summary><c>HybridGapCloser::operator()</c>: a consensus per edge with a unique extension, <c>MultiGapJoiner</c>, <c>CompressAllVertices</c>; returns <c>EdgeFateTracker::Old2NewMapping</c>.</summary>
@@ -448,8 +448,8 @@ public static partial class SequenceAssembler
                 var gap = gaps[i];
                 int start = ClipEnd(gap.Left, gap.LeftTrim);
                 int end = Conj(ClipEnd(Conj(gap.Right), gap.RightTrim));
-                string v1 = En(start), v2 = St(end);
-                int added = AddPair(v1, v2, v1 + gap.Filling + v2, 0);
+                SpadesVertex v1 = En(start), v2 = St(end);
+                int added = AddPair(v1, v2, v1.Name + gap.Filling + v2.Name, 0);
                 replace(Array.Empty<int>(), added);
                 replace(Array.Empty<int>(), Conj(added));
             }

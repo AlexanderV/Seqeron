@@ -49,10 +49,10 @@ public static partial class SequenceAssembler
     private sealed partial class SpadesGraph
     {
         // ------------------------------------------------------------ directions / path finders (directions.hpp, path_finders.hpp)
-        private IReadOnlyList<int> DirOut(string v, bool forward) => forward ? Outs(v) : Ins(v);
-        private IReadOnlyList<int> DirIn(string v, bool forward) => forward ? Ins(v) : Outs(v);
-        private string DirStart(int e, bool forward) => forward ? St(e) : En(e);
-        private string DirEnd(int e, bool forward) => forward ? En(e) : St(e);
+        private IReadOnlyList<int> DirOut(SpadesVertex v, bool forward) => forward ? Outs(v) : Ins(v);
+        private IReadOnlyList<int> DirIn(SpadesVertex v, bool forward) => forward ? Ins(v) : Outs(v);
+        private SpadesVertex DirStart(int e, bool forward) => forward ? St(e) : En(e);
+        private SpadesVertex DirEnd(int e, bool forward) => forward ? En(e) : St(e);
 
         /// <summary><c>CumulativeLength(UniquePathFinder(e, direction))</c>.</summary>
         private long UniquePathLength(int e, bool forward)
@@ -81,7 +81,7 @@ public static partial class SequenceAssembler
             {
                 length += Length(edge);
                 var result = (length, edge);
-                string cross = DirEnd(edge, forward);
+                SpadesVertex cross = DirEnd(edge, forward);
                 if (length < bound && DirIn(cross, forward).Count == 1)
                     foreach (int next in DirOut(cross, forward))
                     {
@@ -124,7 +124,7 @@ public static partial class SequenceAssembler
         /// <summary><c>AdditionalMDAThornCondition::Check</c>.</summary>
         private bool MdaThornCondition(int e, int uniquenessLength)
         {
-            bool CheckUnique(string v) => InCount(v) == 1 && Length(_in[v].First()) >= uniquenessLength;
+            bool CheckUnique(SpadesVertex v) => InCount(v) == 1 && Length(v.In!.First()) >= uniquenessLength;
             bool Alternatives(IEnumerable<int> edges)
             {
                 foreach (int x in edges)
@@ -132,24 +132,25 @@ public static partial class SequenceAssembler
                 return true;
             }
 
-            string s = St(e), t = En(e);
-            return CheckUnique(s) || CheckUnique(ReverseComplement(t))
+            SpadesVertex s = St(e), t = En(e);
+            return CheckUnique(s) || CheckUnique(t.Conj)
                 || (Alternatives(Outs(s).Concat(Ins(s))) && Alternatives(Outs(t).Concat(Ins(t))));
         }
 
         /// <summary><c>TopologicalThornCondition::Check</c> (<c>max_edge_cnt</c> unbounded): a path of at most <paramref name="span"/> from the start of the edge to the conjugate of its end.</summary>
         private bool ThornCondition(int e, int span)
         {
-            string s = St(e), t = En(e);
+            SpadesVertex s = St(e), t = En(e);
             if (s == t || OutCount(s) != 2 || InCount(s) != 1 || OutCount(t) != 1 || InCount(t) != 2) return false;
-            string target = ReverseComplement(t);
+            SpadesVertex target = t.Conj;
             if (target == s) return true;
             // PathProcessor: bounded Dijkstra from the start (3000 settled vertices); the reverse DFS then finds a path iff the target was reached within the bound
-            var best = new Dictionary<string, int>(StringComparer.Ordinal);
-            var settled = new Dictionary<string, int>(StringComparer.Ordinal);
-            var heap = new PriorityQueue<string, (int, string)>();
+            var best = new Dictionary<SpadesVertex, int>();
+            var settled = new Dictionary<SpadesVertex, int>();
+            var heap = new PriorityQueue<SpadesVertex, (int, SpadesVertex)>(Comparer<(int Distance, SpadesVertex Vertex)>.Create(
+                (a, b) => a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : Comparer<string>.Default.Compare(a.Vertex.Name, b.Vertex.Name)));
             heap.Enqueue(s, (0, s));
-            while (heap.TryDequeue(out string? v, out var pr))
+            while (heap.TryDequeue(out SpadesVertex? v, out var pr))
             {
                 if (settled.ContainsKey(v)) continue;
                 if (settled.Count >= 3000) break;
@@ -158,7 +159,7 @@ public static partial class SequenceAssembler
                 {
                     int nd = pr.Item1 + Length(x);
                     if (nd > span) continue;
-                    string w = En(x);
+                    SpadesVertex w = En(x);
                     if (!best.TryGetValue(w, out int old) || nd < old)
                     {
                         best[w] = nd;
@@ -283,7 +284,7 @@ public static partial class SequenceAssembler
 
         // ------------------------------------------------------------ red (relative_coverage_remover.hpp)
         /// <summary><c>HighCoverageComponentFinder::CumulativeEdgeLength</c> (<c>CoverageBoundedDFS::Fill</c>, edge limit 500): total length of the edges of coverage &gt;= bound reachable from <paramref name="v"/> through incident edges.</summary>
-        private long HighCoverageNeighbourhoodLength(string v, double bound, long lengthLimit)
+        private long HighCoverageNeighbourhoodLength(SpadesVertex v, double bound, long lengthLimit)
         {
             long total = 0;
             var processed = new HashSet<int>();
@@ -296,9 +297,9 @@ public static partial class SequenceAssembler
                 total += Length(edge);
                 processed.Add(edge);
                 processed.Add(Conj(edge));
-                string end = En(edge);
+                SpadesVertex end = En(edge);
                 foreach (int x in Ins(end).Concat(Outs(end))) Fill(x);
-                string start = St(edge);
+                SpadesVertex start = St(edge);
                 foreach (int x in Ins(start).Concat(Outs(start))) Fill(x);
             }
 
@@ -310,7 +311,7 @@ public static partial class SequenceAssembler
         /// <summary><c>RelativeCovDisconnectionCondition::Check</c> with <c>RelativeAvgCovHelper::AnyHighlyCoveredOnBothSides</c>.</summary>
         private bool RelativeDisconnectionCondition(int e, double diffMultiplier, long minNeighbourhood)
         {
-            string v = St(e);
+            SpadesVertex v = St(e);
             double bound = Cov(e) * diffMultiplier;
             double maxIn = Ins(v).Select(Cov).DefaultIfEmpty(0.0).Max();
             double maxOut = Outs(v).Select(Cov).DefaultIfEmpty(0.0).Max();
@@ -349,20 +350,20 @@ public static partial class SequenceAssembler
         }
 
         // ------------------------------------------------------------ complex tip clipper (complex_tip_clipper.hpp, dominated_set_finder.hpp)
-        private bool VertexExists(string v) => OutCount(v) + InCount(v) > 0;
+        private static bool VertexExists(SpadesVertex v) => OutCount(v) + InCount(v) > 0;
 
         /// <summary><c>ComplexTipFinder::operator()</c>: the edges of the complex tip that starts at the source vertex <paramref name="v"/>, empty when there is none.</summary>
-        private List<int> FindComplexTip(string v, double relativeCoverage, int maxEdgeLength, long maxPathLength)
+        private List<int> FindComplexTip(SpadesVertex v, double relativeCoverage, int maxEdgeLength, long maxPathLength)
         {
             var none = new List<int>();
             if (InCount(v) != 0) return none;
             double relThreshold = SpadesGe(relativeCoverage, 0.0) ? relativeCoverage : double.MaxValue;
 
             // DominatedSetFinder::FillDominated
-            var dominated = new Dictionary<string, (long start, long end)>(StringComparer.Ordinal) { [v] = (0, 0) };
-            var queue = new Queue<string>();
-            bool CanBeProcessed(string w) => Ins(w).All(e => dominated.ContainsKey(St(e)));
-            void Update(string w)
+            var dominated = new Dictionary<SpadesVertex, (long start, long end)>() { [v] = (0, 0) };
+            var queue = new Queue<SpadesVertex>();
+            bool CanBeProcessed(SpadesVertex w) => Ins(w).All(e => dominated.ContainsKey(St(e)));
+            void Update(SpadesVertex w)
             {
                 foreach (int e in Outs(w))
                     if (CanBeProcessed(En(e))) queue.Enqueue(En(e));
@@ -371,7 +372,7 @@ public static partial class SequenceAssembler
             Update(v);
             while (queue.Count > 0)
             {
-                string w = queue.Dequeue();
+                SpadesVertex w = queue.Dequeue();
                 long min = long.MaxValue, max = 0;
                 foreach (int e in Ins(w))
                 {
@@ -388,10 +389,10 @@ public static partial class SequenceAssembler
 
             // induced component, exits, extension by the outgoing edges of the exits
             var edges = new SortedSet<int>();
-            foreach (string w in dominated.Keys)
+            foreach (SpadesVertex w in dominated.Keys)
                 foreach (int e in Outs(w))
                     if (dominated.ContainsKey(En(e))) edges.Add(e);
-            foreach (string w in dominated.Keys.OrderBy(x => x, StringComparer.Ordinal))
+            foreach (SpadesVertex w in dominated.Keys.OrderBy(x => x.Name, StringComparer.Ordinal))
             {
                 if (!Outs(w).Any(e => !edges.Contains(e))) continue;          // not an exit
                 foreach (int e in Outs(w))
@@ -403,13 +404,13 @@ public static partial class SequenceAssembler
 
             // ComponentCheck on FromEdges(edges)
             if (edges.Count == 0) return none;
-            var vertices = new HashSet<string>(StringComparer.Ordinal);
+            var vertices = new HashSet<SpadesVertex>();
             foreach (int e in edges) { vertices.Add(St(e)); vertices.Add(En(e)); }
             if (vertices.Count == 2) return none;
             if (edges.Any(e => Length(e) > maxEdgeLength)) return none;
             double tipCoverage = edges.Min(Cov);
             double outward = 0.0;
-            foreach (string w in vertices)
+            foreach (SpadesVertex w in vertices)
                 foreach (int e in Ins(w).Concat(Outs(w)))
                     if (!edges.Contains(e)) outward = Math.Max(outward, Cov(e));
             double ratio = tipCoverage / outward;
@@ -432,12 +433,12 @@ public static partial class SequenceAssembler
 
             public int Run(bool primary, double progress)
             {
-                var candidates = _g.InIdOrder(_g._out.Keys.Concat(_g._in.Keys).Distinct().Where(_g.VertexExists)
+                var candidates = InIdOrder(_g._withOut.Concat(_g._withIn).Distinct().Where(VertexExists)
                     .Where(v => _g.FindComplexTip(v, _relativeCoverage, _maxEdgeLength, _maxPathLength).Count > 0));
                 int triggered = 0;
-                foreach (string v in candidates)
+                foreach (SpadesVertex v in candidates)
                 {
-                    if (!_g.VertexExists(v)) continue;
+                    if (!VertexExists(v)) continue;
                     var component = _g.FindComplexTip(v, _relativeCoverage, _maxEdgeLength, _maxPathLength);
                     if (component.Count == 0) continue;
                     _g.DeleteComponent(component);
@@ -600,7 +601,7 @@ public static partial class SequenceAssembler
         {
             if (string.IsNullOrWhiteSpace(condition)) return null;
             var (cond, _, _) = ParseCondition(condition, readLength, ecBound);
-            bool DeadEnd(string v) => InCount(v) * OutCount(v) == 0;
+            bool DeadEnd(SpadesVertex v) => InCount(v) * OutCount(v) == 0;
             var algo = new PredicateClipper(this,
                 e => (DeadEnd(En(e)) || DeadEnd(St(e))) && OutCount(En(e)) + InCount(St(e)) >= 1 && cond(e), true);
             _algos.Add(algo);
