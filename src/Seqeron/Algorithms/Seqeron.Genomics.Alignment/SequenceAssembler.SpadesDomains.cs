@@ -30,12 +30,13 @@ public static partial class SequenceAssembler
     /// The domain search runs before it (<c>spades-core</c>), so <see cref="SpadesHmmAssembly.Domains"/> (gene clusters, matches, statistics, graph) is that of the uncorrected assembly, as in <c>spades.py</c>.</param>
     /// <param name="outputFiles">Also return the files of the output directory (<see cref="SpadesHmmAssembly.Files"/>).</param>
     /// <param name="assemblyGraph"><c>--assembly-graph</c>: the text of a GFA file (see <see cref="AssembleDeBruijnSpadesMetaPlasmid"/>).</param>
+    /// <param name="options">Construction and simplification options; <c>null</c> = the values of the mode (start from <see cref="SpadesSimplificationOptions.ForMode"/>).</param>
     /// <exception cref="ArgumentException"><c>--careful</c> / <c>--mismatch-correction</c> in a mode that <c>spades.py</c> refuses them in (isolate, metagenomic, RNA).</exception>
     public static SpadesHmmAssembly AssembleDeBruijnSpadesHmm(
         IReadOnlyList<string> reads, IReadOnlyList<SpadesPairedLibrary> libraries, ISpadesDomainMatcher matcher, IReadOnlyList<int>? kSizes = null,
         SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesDomainOptions? domainOptions = null, bool careful = false,
         SpadesCoverageCutoff? coverageCutoff = null, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool? mismatchCorrection = null, bool outputFiles = false,
-        string? assemblyGraph = null)
+        string? assemblyGraph = null, SpadesSimplificationOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(libraries);
@@ -43,7 +44,7 @@ public static partial class SequenceAssembler
         bool correct = mismatchCorrection ?? careful;
         if (correct && mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Meta or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral or SpadesAssemblyMode.RnaViral or SpadesAssemblyMode.Rna)
             throw new ArgumentException("spades.py: you cannot specify --careful or --mismatch-correction in isolate, metagenomic or RNA mode.", nameof(mismatchCorrection));
-        var assembly = SpadesPathExtendAssembly(reads, kSizes, libraries, null, null, careful, null, null, null, null, mode, coverageCutoff, false, contigLibraries, assemblyGraph);
+        var assembly = SpadesPathExtendAssembly(reads, kSizes, libraries, null, null, careful, options, null, null, null, mode, coverageCutoff, false, contigLibraries, assemblyGraph);
         var domains = AnalyzeSpadesDomains(assembly, matcher, domainOptions);       // spades-core: before the corrector of spades.py
         // no k stage ran (every k >= the read length): no files; a graph emptied by ChromosomeRemoval still has its (empty) files
         var files = outputFiles && !assembly.Distances.PairInfo.NoStageRan

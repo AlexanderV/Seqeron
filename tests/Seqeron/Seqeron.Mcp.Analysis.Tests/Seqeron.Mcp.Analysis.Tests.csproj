@@ -68,4 +68,8 @@
     <ProjectReference Include="..\Seqeron.Mcp.Tests.Contracts\Seqeron.Mcp.Tests.Contracts.csproj" />
   </ItemGroup>
 
+  <ItemGroup>
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\spades_f5300_real.jsonl.gz" Link="TestData\spades_f5300_real.jsonl.gz" LogicalName="spades_f5300_real.jsonl.gz" />
+  </ItemGroup>
+
 </Project>

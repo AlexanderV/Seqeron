@@ -212,6 +212,11 @@
         "type": "number",
         "description": "amb_de.haplom_threshold (default 500): an edge belongs to one haplotype when its coverage is below 1.5 times this; only with ambiguousPairInfoFilter.",
         "default": 500
+      },
+      "readCovThreshold": {
+        "type": "integer",
+        "description": "spades.py --read-cov-threshold (default 0 = off): the graph of every k is built only from the reads whose median (k+1)-mer multiplicity (counting quotient filter over reads and reverse complements) is at least this; each mate is judged on its own.",
+        "default": 0
       }
     },
     "required": [

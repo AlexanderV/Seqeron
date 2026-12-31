@@ -1,0 +1,199 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "analyze_spades_series",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AnalyzeSpadesSeries",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesSeriesAnalysis.cs",
+  "description": "Per-edge abundance profiles across a series of samples, as the SeriesAnalysis stage of SPAdes 3.15.5 (`spades.py --meta --series-analysis <yaml>`): the reads are assembled up to the graph on which pair information is counted and every canonical edge (and every fragmentSize piece) gets, per sample, the winsorised mean of the multiplicities of its k-mers (none when fewer than 70 % of its k-mers have a profile). Returns edges_sqn (FASTA), edges_mpl and edge_fragments_mpl (lines 'id length a1 ... an '). The profiles are either the .kmm / .bpr files of SPAdes' kmer_multiplicity_counter (base64) or per-sample k-mer counts combined by its rules. Verified file for file against spades-core. In memory and single-threaded.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "reads": {
+        "description": "Reads of the assembled sample: consecutive mates (read 2i, read 2i + 1) of one paired library unless libraries gives readIndices.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "profileK": {
+        "description": "k of the multiplicity index (2..128; independent of the assembly k).",
+        "type": "integer"
+      },
+      "minLength": {
+        "description": "min_len of the config: shorter edges and trailing pieces are skipped.",
+        "type": "integer"
+      },
+      "fragmentSize": {
+        "description": "frag_size of the config (> 0).",
+        "type": "integer"
+      },
+      "sampleKmerCounts": {
+        "description": "One object per sample {kmer: count} (both strands are added up). Give this or kmmBase64 + bprBase64.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "additionalProperties": {
+            "type": "integer"
+          }
+        },
+        "default": null
+      },
+      "kmmBase64": {
+        "description": "<kmer_mult>.kmm, base64.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "bprBase64": {
+        "description": "<kmer_mult>.bpr, base64.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null
+      },
+      "sampleCount": {
+        "description": "sample_cnt of the config; required with kmmBase64.",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "minSamples": {
+        "description": "kmer_multiplicity_counter -s with sampleKmerCounts (default 1): samples that must hold a k-mer.",
+        "type": "integer",
+        "default": 1
+      },
+      "minMultiplicity": {
+        "description": "kmer_multiplicity_counter -m with sampleKmerCounts (default 5): a k-mer of a single sample needs a larger count.",
+        "type": "integer",
+        "default": 5
+      },
+      "libraries": {
+        "description": "Paired-end libraries {insertSize, insertSizeDeviation?, orientation?, readIndices?, type?}; omitted = one FR library of consecutive mates.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "insertSize": {
+              "type": "number",
+              "default": 0
+            },
+            "insertSizeDeviation": {
+              "type": "number",
+              "default": 0
+            },
+            "orientation": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": "fr"
+            },
+            "readIndices": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "integer"
+              },
+              "default": null
+            },
+            "type": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "default": "paired-end"
+            },
+            "separateSingleReads": {
+              "type": "boolean",
+              "default": false
+            },
+            "mergedReadIndices": {
+              "type": [
+                "array",
+                "null"
+              ],
+              "items": {
+                "type": "integer"
+              },
+              "default": null
+            }
+          }
+        },
+        "default": null
+      },
+      "kSizes": {
+        "description": "Strictly increasing odd k sizes of the assembly; omitted = the choice of spades.py for the mode.",
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "integer"
+        },
+        "default": null
+      },
+      "mode": {
+        "description": "spades.py assembly mode: meta (default), default, sc, isolate, plasmid or rnaviral.",
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": "meta"
+      }
+    },
+    "required": [
+      "reads",
+      "profileK",
+      "minLength",
+      "fragmentSize"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "edgesFasta": {
+        "type": "string",
+        "description": "edges_sqn"
+      },
+      "edgeProfiles": {
+        "type": "string",
+        "description": "edges_mpl"
+      },
+      "edgeFragmentProfiles": {
+        "type": "string",
+        "description": "edge_fragments_mpl"
+      },
+      "profiledKmers": {
+        "type": "integer",
+        "description": "k-mers with a profile"
+      }
+    },
+    "required": [
+      "edgesFasta",
+      "edgeProfiles",
+      "edgeFragmentProfiles",
+      "profiledKmers"
+    ]
+  }
+}

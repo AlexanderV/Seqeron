@@ -30,6 +30,7 @@ public sealed class ToolRegistrationContractTests : ToolRegistrationContractTest
         "estimate_spades_distances",
         "estimate_spades_paths",
         "assemble_spades_rna",
+        "analyze_spades_series",
         "correct_spades_contigs",
         "assemble_olc",
         "assemble_string_graph",

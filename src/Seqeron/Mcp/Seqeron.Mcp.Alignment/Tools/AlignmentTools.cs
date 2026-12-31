@@ -1766,7 +1766,9 @@ public partial class AlignmentTools
         [Description("spades.py --mismatch-correction: the mismatch corrector without the careful configuration (true), or --careful's configuration without the corrector (false); omitted = as careful. Not in isolate, meta, metaplasmid, metaviral or rnaviral modes.")] bool? mismatchCorrection = null,
         [Description("Contig and long-read libraries {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger, fl-rna in mode rna)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger / --fl-rna (contigs = the sequences, also for long reads). Trusted contigs join the graph of every k and drive their own extenders; the other kinds are aligned to the final graph (GAligner), close its gaps (also with disableRepeatResolution) and drive long-read extenders. The mismatch corrector does not use them. Not accepted without reads.")] SpadesContigLibraryInput[]? contigLibraries = null,
         [Description("Also return what spades.py writes (default false): 'scaffolds' (the records of scaffolds.fasta) and 'files' [{name, content}]: contigs.fasta and scaffolds.fasta (both corrected when the mismatch corrector runs: careful / mismatchCorrection), before_rr.fasta, assembly_graph.fastg, assembly_graph_with_scaffolds.gfa, assembly_graph_after_simplification.gfa, contigs.paths, scaffolds.paths (mode meta also first_pe_contigs.fasta and strain_graph.gfa; mode rna: transcripts.fasta / .paths and the soft / hard filtered transcripts; metaplasmid / metaviral: the record files and before_rr.fasta). A file spades.py does not write is absent. 'contigs' and the statistics do not change. Real spades 3.15.5 files are equal byte for byte on the oracle corpus.")] bool outputFiles = false,
-        [Description("spades.py --merged / --pe1-m: indices into reads of the merged reads (pairs already merged into one read) of the first library; needs pairedInsertSize and pairedReadIndices (the mate pairs of that library, possibly empty). They build the graph and give pair information (first and last unmerged-read-length bases), but do not count in the read length that chooses -k; the gap closer and the mismatch corrector do not read them. Further libraries take mergedReadIndices in additionalLibraries.")] int[]? mergedReadIndices = null)
+        [Description("spades.py --merged / --pe1-m: indices into reads of the merged reads (pairs already merged into one read) of the first library; needs pairedInsertSize and pairedReadIndices (the mate pairs of that library, possibly empty). They build the graph and give pair information (first and last unmerged-read-length bases), but do not count in the read length that chooses -k; the gap closer and the mismatch corrector do not read them. Further libraries take mergedReadIndices in additionalLibraries.")] int[]? mergedReadIndices = null,
+        [Description("spades.py --read-cov-threshold (default 0 = off): the graph of every k is built only from the reads whose median (k+1)-mer multiplicity (counting quotient filter over reads and reverse complements) is at least this; each mate is judged on its own.")] int readCovThreshold = 0,
+        [Description("spades.py --assembly-graph: the text of a GFA 1 file, only for mode metaplasmid / metaviral (the HMM modes: assemble_spades_hmm). The graph is loaded instead of constructed and simplified from the reads, which only give pair information: segments need sequences (raw coverage KC:i), links one common odd overlap k such as 55M; kSizes omitted = that k. The result holds no before_rr.fasta.")] string? assemblyGraph = null)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -1782,6 +1784,7 @@ public partial class AlignmentTools
 
         var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
         {
+            ReadCoverageThreshold = readCovThreshold,
             GapCloser = new global::Seqeron.Genomics.Alignment.SpadesGapCloserOptions
             {
                 Enabled = gapCloserEnabled,
@@ -1869,7 +1872,7 @@ public partial class AlignmentTools
             var hammerOptions = new global::Seqeron.Genomics.Alignment.BayesHammerOptions { QualityOffset = qualityOffset };
             if (library is null && extraLibraries is not { Count: > 0 })
                 return SpadesAssembly(() => global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesCorrected(
-                    reads ?? Array.Empty<string>(), qualities, kSizes, hammerOptions, coverageBound, meanCoverage, careful, minContigLength, options, assemblyMode, cutoff, disableRepeatResolution, contigs, mismatchCorrection, outputFiles), nameof(reads));
+                    reads ?? Array.Empty<string>(), qualities, kSizes, hammerOptions, coverageBound, meanCoverage, careful, minContigLength, options, assemblyMode, cutoff, disableRepeatResolution, contigs, mismatchCorrection, outputFiles, assemblyGraph), nameof(reads));
             // BayesHammer over ALL libraries at once (one global k-mer index, as spades-hammer): every paired library = its left/right mates, the reads of no pair = one single-end library;
             // the corrected pairs of every library are forwarded to the assembly
             var all = reads ?? Array.Empty<string>();
@@ -1917,11 +1920,11 @@ public partial class AlignmentTools
                 hammerLibraries.Add(new global::Seqeron.Genomics.Alignment.SpadesHammerLibrary(new global::Seqeron.Genomics.Alignment.BayesHammerLibrary(
                     Array.Empty<string>(), null, Array.Empty<string>(), null, singleIdx.Select(i => all[i]).ToArray(), Quality(singleIdx))));
             return SpadesAssembly(() => global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpadesCorrectedLibraries(
-                hammerLibraries, kSizes, hammerOptions, coverageBound, meanCoverage, careful, minContigLength, options, assemblyMode, cutoff, disableRepeatResolution, contigs, mismatchCorrection, outputFiles), nameof(reads));
+                hammerLibraries, kSizes, hammerOptions, coverageBound, meanCoverage, careful, minContigLength, options, assemblyMode, cutoff, disableRepeatResolution, contigs, mismatchCorrection, outputFiles, assemblyGraph), nameof(reads));
         }
 
         return SpadesAssembly(() => global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleDeBruijnSpades(
-            reads ?? Array.Empty<string>(), kSizes, coverageBound, meanCoverage, careful, minContigLength, options, library, extraLibraries, assemblyMode, cutoff, disableRepeatResolution, mismatchCorrection, contigs, outputFiles), nameof(reads));
+            reads ?? Array.Empty<string>(), kSizes, coverageBound, meanCoverage, careful, minContigLength, options, library, extraLibraries, assemblyMode, cutoff, disableRepeatResolution, mismatchCorrection, contigs, outputFiles, assemblyGraph), nameof(reads));
     }
 
     /// <summary>A SPAdes run; where the reference aborts (<see cref="InvalidOperationException"/>, e.g. "Invalid kmer coverage histogram") the tool reports the message.</summary>
@@ -2069,7 +2072,8 @@ public partial class AlignmentTools
         [Description("de.rounding_threshold (default 0 = no rounding).")] double roundingThreshold = 0.0,
         [Description("spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value). plasmid (--plasmid, plasmidSPAdes): the plasmid k list (21,33,55,77, or 21,33,55,77,99,127 for reads of at least 150 bases), the chromosome-removal stage after the simplification of the last k and the plasmid rules of repeat resolution; contigs are those of the extrachromosomal part only. meta (--meta, metaSPAdes, for metagenomes): mda_mode.info + meta_mode.info, k list 21,33,55, no k-mer coverage model, preliminary and main simplification, two-step repeat resolution (the first-phase contigs guide the second) and, with qualities/bayesHammer, the singleton k-mer filter; needs exactly one paired-end library and takes at most one further library of any kind (mate pairs, single reads, trusted / untrusted contigs, Sanger, PacBio or Nanopore); rejects careful and coverageCutoff like spades.py. rna (--rna, rnaSPAdes, for RNA-Seq): mda_mode.info + rna_mode.info, k list from the read length (about one third and one half of it), no BayesHammer, poly-A/T removers, RNA simplification and isoform-resolving multi-path repeat resolution; contigs are the transcripts; takes paired-end and unpaired reads and trusted / untrusted contigs, PacBio, Nanopore and fl-rna sequences, rejects careful and mate pairs. assemble_spades_rna also returns gene / isoform names, the filtered sets and takes --ss. rnaviral (--rnaviral, viral genomes from RNA-Seq): the meta configuration with rnaviral_mode.info, k list from the read length plus 21 and 33, no BayesHammer, single reads used; rejects careful and coverageCutoff. truseq (--truseq, TruSeq/moleculo barcodes): moleculo_mode.info, k list 21,33,45,55 (77, 99, 127 by read length), no BayesHammer; the result of the assembly stages (the spades.py 3.15.5 post-processing cannot run). metaplasmid / metaviral (--metaplasmid, --metaviral): the meta configuration with the plasmid k list, then repeated removal of low-coverage edges with repeat resolution; the result holds the circular (metaviral also linear and linear-with-repeat) sequences; one paired-end library. large-genome (--large-genome): the assembly of default; BayesHammer also filters singleton k-mers. large-genome (--large-genome): the assembly of default; BayesHammer also filters singleton k-mers.")] string? mode = null,
         [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
-        [Description("Contig and long-read libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger (contigs = the sequences, also for long reads). Contigs are split at runs of 10 N (other non-ACGT characters become A). Trusted contigs join the graph of every k and are mapped on the final graph. The other kinds are aligned by the SPAdes GAligner (BWA-mem seeds, chains, graph gap filling) before the paired-read mapping; gaps of the graph are closed with the first contig sequence (untrusted) or a partial-order-alignment consensus of at least two reads (long reads), and their alignment paths drive a long-read extender and a long-read scaffolding extender. With mode sc (scaffolding_mode old) no long-read scaffolding runs. spades.py needs at least one unpaired, paired-end or high-quality mate-pair read library besides them.")] SpadesContigLibraryInput[]? contigLibraries = null)
+        [Description("Contig and long-read libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger (contigs = the sequences, also for long reads). Contigs are split at runs of 10 N (other non-ACGT characters become A). Trusted contigs join the graph of every k and are mapped on the final graph. The other kinds are aligned by the SPAdes GAligner (BWA-mem seeds, chains, graph gap filling) before the paired-read mapping; gaps of the graph are closed with the first contig sequence (untrusted) or a partial-order-alignment consensus of at least two reads (long reads), and their alignment paths drive a long-read extender and a long-read scaffolding extender. With mode sc (scaffolding_mode old) no long-read scaffolding runs. spades.py needs at least one unpaired, paired-end or high-quality mate-pair read library besides them.")] SpadesContigLibraryInput[]? contigLibraries = null,
+        [Description("spades.py --read-cov-threshold (default 0 = off): the graph of every k is built only from the reads whose median (k+1)-mer multiplicity (counting quotient filter over reads and reverse complements) is at least this; each mate is judged on its own.")] int readCovThreshold = 0)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -2078,6 +2082,7 @@ public partial class AlignmentTools
         var libs = libraries.Select(l => ToSpadesLibrary(l, nameof(libraries))).ToList();
         var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
         {
+            ReadCoverageThreshold = readCovThreshold,
             CorrectMismatches = correctMismatches,
             DriverIterationSettings = driverIterationSettings,
             EdgeIdOrder = kmerIndexEdgeOrder ? global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex : global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence,
@@ -2163,7 +2168,8 @@ public partial class AlignmentTools
         [Description("spades.py --cov-cutoff: off (default, omitted), auto (the low threshold of the k-mer coverage model) or a positive coverage value; overrides useCoverageThreshold / coverageThreshold.")] string? coverageCutoff = null,
         [Description("Contig and long-read libraries of spades.py {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger (contigs = the sequences, also for long reads). Contigs are split at runs of 10 N (other non-ACGT characters become A). Trusted contigs join the graph of every k and are mapped on the final graph. The other kinds are aligned by the SPAdes GAligner (BWA-mem seeds, chains, graph gap filling) before the paired-read mapping; gaps of the graph are closed with the first contig sequence (untrusted) or a partial-order-alignment consensus of at least two reads (long reads), and their alignment paths drive a long-read extender and a long-read scaffolding extender. With mode sc (scaffolding_mode old) no long-read scaffolding runs. spades.py needs at least one unpaired, paired-end or high-quality mate-pair read library besides them.")] SpadesContigLibraryInput[]? contigLibraries = null,
         [Description("amb_de.enabled (off in every shipped SPAdes configuration; default false): AmbiguousPairInfoChecker. A clustered or scaffolding point between sides of simple bulges (two haplotypes) is kept when the direct weights exceed the crossed ones, whatever its own weight.")] bool ambiguousPairInfoFilter = false,
-        [Description("amb_de.haplom_threshold (default 500): an edge belongs to one haplotype when its coverage is below 1.5 times this; only with ambiguousPairInfoFilter.")] double ambiguousHaplomeThreshold = 500)
+        [Description("amb_de.haplom_threshold (default 500): an edge belongs to one haplotype when its coverage is below 1.5 times this; only with ambiguousPairInfoFilter.")] double ambiguousHaplomeThreshold = 500,
+        [Description("spades.py --read-cov-threshold (default 0 = off): the graph of every k is built only from the reads whose median (k+1)-mer multiplicity (counting quotient filter over reads and reverse complements) is at least this; each mate is judged on its own.")] int readCovThreshold = 0)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -2172,6 +2178,7 @@ public partial class AlignmentTools
         var libs = libraries.Select(l => ToSpadesLibrary(l, nameof(libraries))).ToList();
         var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
         {
+            ReadCoverageThreshold = readCovThreshold,
             CorrectMismatches = correctMismatches,
             DriverIterationSettings = driverIterationSettings,
             EdgeIdOrder = kmerIndexEdgeOrder ? global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex : global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence,
@@ -2280,7 +2287,8 @@ public partial class AlignmentTools
         [Description("amb_de.haplom_threshold (default 500): an edge belongs to one haplotype when its coverage is below 1.5 times this; only with ambiguousPairInfoFilter.")] double ambiguousHaplomeThreshold = 500,
         [Description("scaffold_graph construct + output (off in every shipped SPAdes configuration; default false): also return scaffold_graph.data and scaffold_graph_single.dot; contigs and scaffolds do not change.")] bool scaffoldGraph = false,
         [Description("Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ.")] bool systemNloptStopRule = false,
-        [Description("mode meta only (default true = spades.py 3.15.5): when the first of the two repeat resolutions has no usable library (no insert size estimate, no PacBio / Nanopore reads), RepeatResolution returns before restoring pe_params and the second one runs with prelim_pe (scaffolding_mode old, no overlap removal, no coordinated coverage); false = the second one always runs with the meta pe.params.")] bool keepPreliminarySettings = true)
+        [Description("mode meta only (default true = spades.py 3.15.5): when the first of the two repeat resolutions has no usable library (no insert size estimate, no PacBio / Nanopore reads), RepeatResolution returns before restoring pe_params and the second one runs with prelim_pe (scaffolding_mode old, no overlap removal, no coordinated coverage); false = the second one always runs with the meta pe.params.")] bool keepPreliminarySettings = true,
+        [Description("spades.py --read-cov-threshold (default 0 = off): the graph of every k is built only from the reads whose median (k+1)-mer multiplicity (counting quotient filter over reads and reverse complements) is at least this; each mate is judged on its own.")] int readCovThreshold = 0)
     {
         var assemblyMode = ParseSpadesMode(mode);
         var cutoff = ParseCoverageCutoff(coverageCutoff);
@@ -2289,6 +2297,7 @@ public partial class AlignmentTools
         var libs = libraries.Select(l => ToSpadesLibrary(l, nameof(libraries))).ToList();
         var options = new global::Seqeron.Genomics.Alignment.SpadesSimplificationOptions
         {
+            ReadCoverageThreshold = readCovThreshold,
             CorrectMismatches = correctMismatches,
             DriverIterationSettings = driverIterationSettings,
             EdgeIdOrder = kmerIndexEdgeOrder ? global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.KmerIndex : global::Seqeron.Genomics.Alignment.SpadesEdgeIdOrder.SortedSequence,

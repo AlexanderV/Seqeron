@@ -50,6 +50,8 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(SpadesCoverageFitDto))]
 [JsonSerializable(typeof(BayesHammerResultDto))]
 [JsonSerializable(typeof(SpadesPairInfoResultDto))]
+[JsonSerializable(typeof(SpadesSeriesResultDto))]
+[JsonSerializable(typeof(Dictionary<string, long>[]))]
 [JsonSerializable(typeof(SpadesDistanceEstimationResultDto))]
 [JsonSerializable(typeof(SpadesPathExtendResultDto))]
 [JsonSerializable(typeof(Seqeron.Mcp.Alignment.Tools.SpadesRnaResultDto))]

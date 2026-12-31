@@ -90,6 +90,7 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 | `scaffoldGraph` | boolean | No | scaffold_graph construct + output (off in every shipped SPAdes configuration; default false): also return scaffold_graph.data and scaffold_graph_single.dot; contigs and scaffolds do not change. |
 | `systemNloptStopRule` | boolean | No | Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ. |
 | `keepPreliminarySettings` | boolean | No | mode meta only (default true = spades.py 3.15.5): when the first of the two repeat resolutions has no usable library (no insert size estimate, no PacBio / Nanopore reads), RepeatResolution returns before restoring pe_params and the second one runs with prelim_pe (scaffolding_mode old, no overlap removal, no coordinated coverage); false = the second one always runs with the meta pe.params. |
+| `readCovThreshold` | integer | No | spades.py --read-cov-threshold (default 0 = off): the graph of every k is built only from the reads whose median (k+1)-mer multiplicity (counting quotient filter over reads and reverse complements) is at least this; each mate is judged on its own. |
 
 ## Output Schema
 
@@ -115,5 +116,5 @@ Verified (R14, F1120-F1159): the final `contigs.fasta` and `scaffolds.fasta` of 
 
 ## Source
 
-- Algorithm source: [SequenceAssembler.AssembleDeBruijnSpadesPathExtend](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L692)
+- Algorithm source: [SequenceAssembler.AssembleDeBruijnSpadesPathExtend](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L694)
 - Test spec: `tests/TestSpecs/ASSEMBLY-DBG-001.md`

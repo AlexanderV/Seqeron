@@ -39,7 +39,9 @@ public partial class AnalysisTools
         [Description("spades.py --cov-cutoff: off (default, omitted), auto or a positive coverage value (not in meta, rnaviral or rna modes).")] string? coverageCutoff = null,
         [Description("Contig and long-read libraries {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger, fl-rna in rna mode)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger / --fl-rna (contigs = the sequences, also for long reads). Not accepted without reads.")] SpadesContigLibraryInput[]? contigLibraries = null,
         [Description("spades.py --mismatch-correction: the corrector without the careful configuration (true), or --careful's configuration alone (false); omitted = as careful.")] bool? mismatchCorrection = null,
-        [Description("Also return the spades.py output directory (default false): 'files' [{name, content}]: raw_contigs.fasta, raw_scaffolds.fasta, raw_scaffolds.paths, contigs.paths, scaffolds.fasta (the gene clusters, as spades.py names them in this mode), hmm_statistics.txt, domain_graph.dot, before_rr.fasta, assembly_graph.fastg, assembly_graph_with_scaffolds.gfa, assembly_graph_after_simplification.gfa (meta / bio: first_pe_contigs.fasta and strain_graph.gfa; rna: the transcript files keep their names) and bgc_in_gfa/<cluster>_<candidate>.gfa.")] bool outputFiles = false)
+        [Description("Also return the spades.py output directory (default false): 'files' [{name, content}]: raw_contigs.fasta, raw_scaffolds.fasta, raw_scaffolds.paths, contigs.paths, scaffolds.fasta (the gene clusters, as spades.py names them in this mode), hmm_statistics.txt, domain_graph.dot, before_rr.fasta, assembly_graph.fastg, assembly_graph_with_scaffolds.gfa, assembly_graph_after_simplification.gfa (meta / bio: first_pe_contigs.fasta and strain_graph.gfa; rna: the transcript files keep their names) and bgc_in_gfa/<cluster>_<candidate>.gfa.")] bool outputFiles = false,
+        [Description("spades.py --assembly-graph: the text of a GFA 1 file. The graph is loaded instead of constructed and simplified from the reads (which only give pair information): segments need sequences (raw coverage KC:i), links one common odd overlap k such as 55M; kSizes omitted = that k. With hmmMode bio / assemblyMode meta only one paired library.")] string? assemblyGraph = null,
+        [Description("spades.py --read-cov-threshold (default 0 = off): the graph is built only from the reads whose median (k+1)-mer multiplicity is at least this.")] int readCovThreshold = 0)
     {
         if (reads is null || reads.Length == 0)
             throw new ArgumentException("At least one read is required", nameof(reads));
@@ -71,7 +73,8 @@ public partial class AnalysisTools
         {
             var matcher = BuildSpadesMatcher(hmmText, proteinQueries, dnaQueries);
             var result = SequenceAssembler.AssembleDeBruijnSpadesHmm(reads, libs, matcher, kSizes, mode,
-                kind == "BIO" ? SpadesDomainOptions.Bio : SpadesDomainOptions.Default, careful, cutoff, contigs, mismatchCorrection, outputFiles);
+                kind == "BIO" ? SpadesDomainOptions.Bio : SpadesDomainOptions.Default, careful, cutoff, contigs, mismatchCorrection, outputFiles, assemblyGraph,
+                SpadesSimplificationOptions.ForMode(mode, careful) with { ReadCoverageThreshold = readCovThreshold });
             var domains = result.Domains;
             return new SpadesHmmToolResult(
                 result.Assembly.Contigs.Select(c => c.Sequence).ToArray(),
