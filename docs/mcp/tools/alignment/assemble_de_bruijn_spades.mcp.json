@@ -499,6 +499,10 @@
         "default": null,
         "description": "spades.py --mismatch-correction: the mismatch corrector without the careful configuration (true), or --careful's configuration without the corrector (false); omitted = as careful. Not in isolate, meta, metaplasmid, metaviral or rnaviral modes."
       },
+      "outputFiles": {
+        "type": "boolean",
+        "description": "Also return what spades.py writes (default false): scaffolds (the records of scaffolds.fasta) and files [{name, content}] - contigs.fasta and scaffolds.fasta (corrected when the mismatch corrector runs), before_rr.fasta, assembly_graph.fastg, assembly_graph_with_scaffolds.gfa, contigs.paths, scaffolds.paths (mode meta also first_pe_contigs.fasta and strain_graph.gfa; mode rna: transcripts.*; metaplasmid / metaviral: record files and before_rr.fasta)."
+      },
       "contigLibraries": {
         "type": [
           "array",
@@ -550,6 +554,14 @@
       },
       "totalLength": {
         "type": "integer"
+      },
+      "scaffolds": {
+        "type": "array",
+        "description": "Records of scaffolds.fasta {name, sequence}; only with outputFiles."
+      },
+      "files": {
+        "type": "array",
+        "description": "Output files of spades.py {name, content}; only with outputFiles."
       }
     }
   }

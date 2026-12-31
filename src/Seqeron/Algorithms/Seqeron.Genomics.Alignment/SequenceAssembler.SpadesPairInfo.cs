@@ -145,6 +145,9 @@ public sealed record SpadesPairInfoResult(
 
     /// <summary>The reference vertex iteration order of the graph (vertex id order), when known: the PathExtend stage breaks ties over vertices (bounded Dijkstra, <c>LoopTraverser</c> components) in it.</summary>
     internal IReadOnlyDictionary<string, int>? VertexPositions { get; init; }
+
+    /// <summary><c>--meta</c>: the preliminary repeat resolution (its contigs are <c>first_pe_contigs.fasta</c>, its graph <c>strain_graph.gfa</c>); null in the other modes.</summary>
+    internal SpadesPathExtendResult? FirstPhaseAssembly { get; init; }
 }
 
 public static partial class SequenceAssembler
@@ -203,7 +206,8 @@ public static partial class SequenceAssembler
         IReadOnlyList<SpadesContigLibrary>? contigLibraries, bool repeatResolution)
     {
         var firstDistributions = new List<IReadOnlyDictionary<int, long>?>();
-        Func<SpadesRun, IReadOnlyList<string>>? firstPhase = repeatResolution && mode == SpadesAssemblyMode.Meta ? r => SpadesMetaFirstPhase(r, libraries, pairOptions, firstDistributions) : null;
+        var firstAssembly = new List<SpadesPathExtendResult>();
+        Func<SpadesRun, IReadOnlyList<string>>? firstPhase = repeatResolution && mode == SpadesAssemblyMode.Meta ? r => SpadesMetaFirstPhase(r, libraries, pairOptions, firstDistributions, firstAssembly) : null;
         var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries, firstPhase);
         if (run == null)
         {
@@ -218,7 +222,7 @@ public static partial class SequenceAssembler
         // RepeatResolution::HasValidLibs of the first resolution (F4051): the distributions are null for the libraries without an insert size estimate
         bool preliminarySkipped = firstDistributions.Count > 0 && firstDistributions.TrueForAll(d => d == null) && contigLibraries is not { Count: > 0 };
         return SpadesPairInfoOfRun(run, assembly, libraries, pairOptions, contigLibraries, firstDistributions)
-            with { Mode = mode, StrandSpecificity = pairOptions.StrandSpecificity, PreliminaryRepeatResolutionSkipped = preliminarySkipped };
+            with { Mode = mode, StrandSpecificity = pairOptions.StrandSpecificity, PreliminaryRepeatResolutionSkipped = preliminarySkipped, FirstPhaseAssembly = firstAssembly.LastOrDefault() };
     }
 
     /// <summary><c>HybridLibrariesAligning</c> + <c>PairInfoCount</c> on the graph of <paramref name="run"/>.</summary>

@@ -277,6 +277,8 @@ public static partial class SequenceAssembler
     /// <param name="contigLibraries"><c>--trusted-contigs</c>, <c>--untrusted-contigs</c>, <c>--pacbio</c>, <c>--nanopore</c>, <c>--sanger</c> (<c>--fl-rna</c> in <see cref="SpadesAssemblyMode.Rna"/>) libraries (<see cref="SpadesContigLibrary"/>):
     /// trusted contigs join the graph of every k and drive their own extenders, the other kinds are aligned to the final graph, close its gaps (also with <paramref name="disableRepeatResolution"/>) and drive long-read extenders.
     /// The mismatch corrector does not use them (as <c>spades-corrector-core</c>). Not accepted without reads.</param>
+    /// <param name="outputFiles">Also return the files <c>spades.py</c> writes (<see cref="AssemblyResult.SpadesFiles"/>): <c>contigs.fasta</c> and <c>scaffolds.fasta</c> (both corrected when the mismatch corrector runs),
+    /// <c>before_rr.fasta</c>, <c>assembly_graph.fastg</c>, <c>assembly_graph_with_scaffolds.gfa</c>, <c>contigs.paths</c>, <c>scaffolds.paths</c>. The other members of the result do not change.</param>
     /// <exception cref="ArgumentNullException"><paramref name="kSizes"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No k, an even or &lt; 3 k, k sizes not strictly increasing, a negative bound or length.</exception>
     /// <exception cref="InvalidOperationException">The k-mer coverage model cannot be fitted where SPAdes aborts ("Invalid kmer coverage histogram": no (k+1)-mer occurs more than 10 times in a k iteration; not in <c>--sc</c>, <c>--meta</c>, <c>--rna</c>), or a <c>VERIFY</c> of the reference fails.</exception>
@@ -284,9 +286,9 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound = null, double? meanCoverage = null,
         bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null, SpadesPairedLibrary? pairedLibrary = null,
         IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
-        bool disableRepeatResolution = false, bool? mismatchCorrection = null, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null)
+        bool disableRepeatResolution = false, bool? mismatchCorrection = null, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool outputFiles = false)
         => AssembleSpadesPipeline(reads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff,
-            disableRepeatResolution, mismatchCorrection, null, contigLibraries);
+            disableRepeatResolution, mismatchCorrection, null, contigLibraries, outputFiles);
 
     /// <summary>The dataset of the mismatch corrector when it is not the dataset of the assembly: <c>spades.py</c> gives <c>spades-corrector-core</c> the input dataset (<c>input_dataset.yaml</c>),
     /// also after BayesHammer (<c>correction_stage.py</c>: <c>cfg["dataset"].yaml_filename</c>), so the raw reads and every raw pair (F2703).</summary>
@@ -295,7 +297,7 @@ public static partial class SequenceAssembler
     private static AssemblyResult AssembleSpadesPipeline(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound, double? meanCoverage, bool careful, int minContigLength, SpadesSimplificationOptions? options,
         SpadesPairedLibrary? pairedLibrary, IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries, SpadesAssemblyMode mode, SpadesCoverageCutoff? coverageCutoff,
-        bool disableRepeatResolution, bool? mismatchCorrection, SpadesCorrectorDataset? correctorDataset, IReadOnlyList<SpadesContigLibrary>? contigLibraries)
+        bool disableRepeatResolution, bool? mismatchCorrection, SpadesCorrectorDataset? correctorDataset, IReadOnlyList<SpadesContigLibrary>? contigLibraries, bool outputFiles)
     {
         if (contigLibraries is { Count: > 0 } && reads is { Count: 0 })
             throw new ArgumentException("spades.py: you should specify at least one unpaired, paired-end, or high-quality mate-pairs library (contig and long-read libraries alone are refused).", nameof(reads));
@@ -307,7 +309,7 @@ public static partial class SequenceAssembler
             throw new ArgumentException("spades.py: you cannot specify --careful, --mismatch-correction or --cov-cutoff in metagenomic mode.", nameof(mismatchCorrection));
 
         // HybridLibrariesAligning runs also with --disable-rr (pipeline.cpp) and closes gaps of the graph, so long-read / untrusted libraries take the pair-info route below
-        if (disableRepeatResolution && !IsSpadesMetaPlasmid(mode) && !(contigLibraries?.Any(l => l != null && l.Type != SpadesContigLibraryType.Trusted) ?? false))
+        if (!outputFiles && disableRepeatResolution && !IsSpadesMetaPlasmid(mode) && !(contigLibraries?.Any(l => l != null && l.Type != SpadesContigLibraryType.Trusted) ?? false))
         {
             var core = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, correct ? 0 : minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff, contigLibraries);
             if (!correct || core.Run == null) return core.Result;
@@ -326,9 +328,11 @@ public static partial class SequenceAssembler
         var kSizesUsed = SpadesIterationKSizes(kSizes ?? ResolveSpadesKSizes(null, reads, libraries, mode), reads, libraries,
             ResolveSpadesOptions(options, mode, coverageCutoff, careful), mode);
         if (kSizesUsed.Count == 0) return CalculateStats(new List<string>(), reads.Count, 0);        // no K stage ran
+        var files = outputFiles ? SpadesOutput(extended, mode, correct, correctorDataset?.Reads ?? reads, correctorDataset?.Libraries ?? libraries) : null;
         IReadOnlyList<string> sequences = extended.Contigs.Select(c => c.Sequence).ToList();
-        if (correct) sequences = CorrectSpadesContigMismatches(sequences, correctorDataset?.Reads ?? reads, correctorDataset?.Libraries ?? libraries);
-        return SpadesContigStats(sequences, reads, minContigLength, kSizesUsed[^1]);
+        if (files != null && correct) sequences = files.Contigs.Select(c => c.Sequence).ToList();
+        else if (correct) sequences = CorrectSpadesContigMismatches(sequences, correctorDataset?.Reads ?? reads, correctorDataset?.Libraries ?? libraries);
+        return SpadesContigStats(sequences, reads, minContigLength, kSizesUsed[^1]) with { SpadesFiles = files };
     }
 
     /// <summary>The <see cref="AssemblyResult"/> of SPAdes contigs: canonical strand, ordinal order, at least <paramref name="minContigLength"/> bases.</summary>

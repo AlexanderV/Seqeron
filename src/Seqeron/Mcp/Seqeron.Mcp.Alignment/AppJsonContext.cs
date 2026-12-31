@@ -46,6 +46,7 @@ namespace Seqeron.Mcp.Alignment;
 [JsonSerializable(typeof(DamerauDistanceResult))]
 // SequenceAssembler outputs
 [JsonSerializable(typeof(AssemblyResultDto))]
+[JsonSerializable(typeof(SpadesAssemblyResultDto))]
 [JsonSerializable(typeof(SpadesCoverageFitDto))]
 [JsonSerializable(typeof(BayesHammerResultDto))]
 [JsonSerializable(typeof(SpadesPairInfoResultDto))]

@@ -1156,3 +1156,13 @@ Test class `SequenceAssembler_SpadesHmmQueries_F4521_Tests` (+ MCP `AssembleSpad
 | F470-03 | `Refusals_EqualSpadesPy` | no reads; careful in isolate / meta / rnaviral / rna |
 | F470-04 | `AssemblyToolsR39Tests`, `AssembleSpadesHmmTests.CarefulAndTypedLibraries_EqualRealSpades` (MCP) | the new tool parameters |
 | F470-05 | `StdioStreamTests` (Analysis server) | stdout carries only JSON-RPC |
+
+## F4800 - output files of `spades.py` (B10 R40)
+
+| ID | Test | Expectation |
+|----|------|-------------|
+| F480-01 | `SequenceAssembler_SpadesOutputFiles_F4800_Tests.OutputFiles_EqualRealSpadesByteForByte_AndTheResultIsUnchanged` (57 rows) | same file names, every file equal; `Contigs` and statistics equal without `outputFiles`; `SpadesFiles` null without it |
+| F480-02 | `Corpus_CoversCorrectedScaffoldsGapsAndEveryFile` | corpus holds corrected scaffolds and N gaps |
+| F480-03 | `NoReadsOrNoKStage_WritesNoFiles` | no reads / no k < read length: no files |
+| F480-04 | `IsolateThroughTheBayesHammerEntryPoints_KeepsContigLibrariesAndRefusesTheCorrector` | contig libraries reach the assembly; `--mismatch-correction` refused |
+| F480-05 | `SpadesOutputFilesToolsTests` (MCP) | `outputFiles` returns the real files and scaffolds; without it the JSON has neither key |
