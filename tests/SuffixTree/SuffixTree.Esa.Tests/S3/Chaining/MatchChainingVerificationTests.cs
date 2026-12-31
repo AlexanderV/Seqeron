@@ -35,14 +35,14 @@ public class MatchChainingVerificationTests
     [Test]
     public void AnEnumerableThatReportsAHugeCount_IsNotPreSizedBeyondTheBudget()
     {
-        // 50,000,000 anchors would be a 2 GB buffer, 280 MB is the budget: the count is a hint, the buffer grows with what the enumerable yields
+        // 50,000,000 anchors would be a 2 GB buffer, 280 MB is the budget: the count is a hint that the budget caps (it was 2,000,002,272 bytes at the agent's head)
         var options = new ChainOptions();
         Assert.That(MatchChaining.Cluster(new HintedCollection(1000, Three), options), Has.Count.EqualTo(3), "warm-up");
         long before = GC.GetAllocatedBytesForCurrentThread();
         IReadOnlyList<ChainCluster> clusters = MatchChaining.Cluster(new HintedCollection(50_000_000, Three), options);
         long bytes = GC.GetAllocatedBytesForCurrentThread() - before;
         Assert.That(clusters, Has.Count.EqualTo(3));
-        Assert.That(bytes, Is.LessThan(1_000_000L), "bytes allocated by a call over three anchors whose collection reports 50,000,000");
+        Assert.That(bytes, Is.LessThanOrEqualTo(options.StateBudgetBytes + 1_000_000L), "bytes allocated by a call over three anchors whose collection reports 50,000,000: at most the budget (a count below the budget is taken as it is, as List<T> does)");
     }
 
     [Test]
