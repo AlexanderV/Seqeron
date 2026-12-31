@@ -1560,3 +1560,5 @@ Times (idle 4-core machine, median of 3 alternating runs, call time without inpu
 | sc | 31.0 s | 23.6 s | 8.7 / 6.3 GB | 6.8 / 4.1 s |
 
 apt `spades.py --only-assembler -t 4` on the same reads: 11.4 s wall (median of 3, whole process), so default is 1.9x slower (2.9x before). Edge sequences stay `string`s: the constructed graph holds 5.6-12.4 million characters per k (both strands, 11-25 MB), under 1 % of the 6.5 GB allocated, so 2-bit packing them was not done.
+
+Per change (default mode, a second series of 3 alternating runs; absolute times vary between series): previous build 28.9 s / 9.8 GB; slice-keyed indexes 26.9 s / 8.1 GB; plus leaner construction walk and vertex objects 21.7 s / 6.7 GB; plus perfect-hash placement in place 20.8 s / 6.5 GB (the time difference of this last change is within run-to-run noise).
