@@ -28,11 +28,12 @@ public static partial class SequenceAssembler
     /// <param name="contigLibraries">Long-read and contig libraries.</param>
     /// <param name="mismatchCorrection"><c>--mismatch-correction</c>: the mismatch corrector (<see cref="CorrectSpadesContigMismatches"/>) on contigs and scaffolds; <c>null</c> = as <paramref name="careful"/>.
     /// The domain search runs before it (<c>spades-core</c>), so <see cref="SpadesHmmAssembly.Domains"/> (gene clusters, matches, statistics, graph) is that of the uncorrected assembly, as in <c>spades.py</c>.</param>
+    /// <param name="outputFiles">Also return the files of the output directory (<see cref="SpadesHmmAssembly.Files"/>).</param>
     /// <exception cref="ArgumentException"><c>--careful</c> / <c>--mismatch-correction</c> in a mode that <c>spades.py</c> refuses them in (isolate, metagenomic, RNA).</exception>
     public static SpadesHmmAssembly AssembleDeBruijnSpadesHmm(
         IReadOnlyList<string> reads, IReadOnlyList<SpadesPairedLibrary> libraries, ISpadesDomainMatcher matcher, IReadOnlyList<int>? kSizes = null,
         SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesDomainOptions? domainOptions = null, bool careful = false,
-        SpadesCoverageCutoff? coverageCutoff = null, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool? mismatchCorrection = null)
+        SpadesCoverageCutoff? coverageCutoff = null, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool? mismatchCorrection = null, bool outputFiles = false)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(libraries);
@@ -42,9 +43,27 @@ public static partial class SequenceAssembler
             throw new ArgumentException("spades.py: you cannot specify --careful or --mismatch-correction in isolate, metagenomic or RNA mode.", nameof(mismatchCorrection));
         var assembly = AssembleDeBruijnSpadesPathExtend(reads, kSizes, libraries, careful: careful, mode: mode, coverageCutoff: coverageCutoff, contigLibraries: contigLibraries);
         var domains = AnalyzeSpadesDomains(assembly, matcher, domainOptions);       // spades-core: before the corrector of spades.py
+        // no k stage ran (every k >= the read length): no files
+        var files = outputFiles && assembly.Distances.PairInfo.Edges.Count > 0
+            ? SpadesHmmOutput(SpadesOutput(assembly, mode, correct, reads, libraries), domains)
+            : null;
         if (correct)
             assembly = assembly with { Scaffolds = CorrectSpadesPaths(assembly.Scaffolds, reads, libraries), Contigs = CorrectSpadesPaths(assembly.Contigs, reads, libraries) };
-        return new SpadesHmmAssembly(assembly, domains);
+        return new SpadesHmmAssembly(assembly, domains) { Files = files };
+    }
+
+    /// <summary>The output directory of <c>spades.py</c> in the HMM modes (<c>get_output_files</c>: <c>secondary_contigs_name</c> ..., <c>result_gene_clusters_filename = scaffolds.fasta</c>).</summary>
+    private static SpadesOutputFiles SpadesHmmOutput(SpadesOutputFiles assembly, SpadesDomainAnalysis domains)
+    {
+        var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+        foreach (var (name, content) in assembly.Files)
+            files[name is "contigs.fasta" or "scaffolds.fasta" or "scaffolds.paths" ? "raw_" + name : name] = content;
+        files["scaffolds.fasta"] = domains.GeneClustersFasta();
+        files["hmm_statistics.txt"] = domains.HmmStatistics;
+        files["domain_graph.dot"] = domains.DomainGraphDot;
+        foreach (var cluster in domains.GeneClusters)
+            files[string.Create(CultureInfo.InvariantCulture, $"bgc_in_gfa/{cluster.Cluster}_{cluster.Candidate}.gfa")] = cluster.Gfa;
+        return assembly with { Files = files };
     }
 
     /// <summary><c>correction_stage.py</c>: <c>contigs.fasta</c> and <c>scaffolds.fasta</c> are each corrected against all reads; names, order and coverage stay.</summary>

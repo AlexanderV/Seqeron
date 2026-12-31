@@ -35,7 +35,11 @@ public sealed record SpadesTranscript(string Name, string Sequence, int Gene, in
 /// <param name="HardFilteredTranscripts"><c>hard_filtered_transcripts.fasta</c> (<c>hard_path_cleaning</c>).</param>
 /// <param name="KSizes">The k values that were used.</param>
 public sealed record SpadesRnaResult(
-    IReadOnlyList<SpadesTranscript> Transcripts, IReadOnlyList<SpadesTranscript> SoftFilteredTranscripts, IReadOnlyList<SpadesTranscript> HardFilteredTranscripts, IReadOnlyList<int> KSizes);
+    IReadOnlyList<SpadesTranscript> Transcripts, IReadOnlyList<SpadesTranscript> SoftFilteredTranscripts, IReadOnlyList<SpadesTranscript> HardFilteredTranscripts, IReadOnlyList<int> KSizes)
+{
+    /// <summary>The files of the run (<c>transcripts.fasta</c>, <c>.paths</c>, the filtered sets, graphs); null without <c>outputFiles</c> or when no k stage ran.</summary>
+    public SpadesOutputFiles? Files { get; init; }
+}
 
 public static partial class SequenceAssembler
 {
@@ -183,13 +187,14 @@ public static partial class SequenceAssembler
     /// <param name="strandSpecificity"><c>--ss fr</c> / <c>--ss rf</c>.</param>
     /// <param name="coverageCutoff"><c>--cov-cutoff</c>.</param>
     /// <param name="contigLibraries"><c>--trusted-contigs</c> / <c>--untrusted-contigs</c> libraries.</param>
+    /// <param name="outputFiles">Also return the files <c>spades.py</c> writes (<see cref="SpadesRnaResult.Files"/>).</param>
     /// <exception cref="ArgumentNullException"><paramref name="reads"/> is null.</exception>
     /// <exception cref="ArgumentException">A library type that RNA mode refuses.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Invalid k sizes, libraries or strand specificity.</exception>
     public static SpadesRnaResult AssembleDeBruijnSpadesRna(
         IReadOnlyList<string> reads, IReadOnlyList<SpadesPairedLibrary>? libraries = null, IReadOnlyList<int>? kSizes = null,
         SpadesStrandSpecificity strandSpecificity = SpadesStrandSpecificity.None, SpadesCoverageCutoff? coverageCutoff = null,
-        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null)
+        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool outputFiles = false)
     {
         ArgumentNullException.ThrowIfNull(reads);
         if (!Enum.IsDefined(strandSpecificity)) throw new ArgumentOutOfRangeException(nameof(strandSpecificity), strandSpecificity, "Unknown strand specificity.");
@@ -208,7 +213,10 @@ public static partial class SequenceAssembler
         var soft = extended.FilteredPaths.TryGetValue("soft", out var s) ? s : (IReadOnlyList<SpadesPathExtendPath>)Array.Empty<SpadesPathExtendPath>();
         var hard = extended.FilteredPaths.TryGetValue("hard", out var h) ? h : (IReadOnlyList<SpadesPathExtendPath>)Array.Empty<SpadesPathExtendPath>();
         return new SpadesRnaResult(SpadesTranscriptNames(g, extended.Scaffolds.Count > 0 ? extended.Scaffolds : extended.Contigs),
-            SpadesTranscriptNames(g, soft), SpadesTranscriptNames(g, hard), k);
+            SpadesTranscriptNames(g, soft), SpadesTranscriptNames(g, hard), k)
+        {
+            Files = outputFiles && extended.Distances.PairInfo.Edges.Count > 0 ? SpadesOutput(extended, mode, false, reads, libraries) : null,
+        };
     }
 
     /// <summary>
