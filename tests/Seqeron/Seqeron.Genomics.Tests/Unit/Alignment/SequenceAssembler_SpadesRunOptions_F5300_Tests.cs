@@ -101,8 +101,8 @@ public class SequenceAssembler_SpadesRunOptions_F5300_Tests
         string gfa = Text(row, "gfa"), message = Text(row, "message");
         if (mode == SpadesAssemblyMode.Default)
         {
-            // the general entry has no assembly-graph input: spades-core accepts it only for metaplasmid / metaviral and the HMM modes, which have their own methods
-            Assert.That(typeof(SequenceAssembler).GetMethod(nameof(AssembleDeBruijnSpades))!.GetParameters().Select(p => p.Name), Does.Not.Contain("assemblyGraph"));
+            var refused = Assert.Catch<ArgumentException>(() => AssembleDeBruijnSpades(reads, k, pairedLibrary: libraries[0], assemblyGraph: gfa))!;
+            Assert.That(refused.Message, Does.Contain(message));
             return;
         }
 
