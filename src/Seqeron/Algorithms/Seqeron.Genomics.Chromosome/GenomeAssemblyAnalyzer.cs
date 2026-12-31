@@ -1904,7 +1904,7 @@ public static partial class GenomeAssemblyAnalyzer
             if (n == 0 || (n < windowSize && duster is null)) continue;
 
             // unit[j] = score of the k-mer starting at j (-1 when it contains a non-ACGT symbol).
-            int[] unit = model.Scores(seq);
+            int[] unit = n < k ? [] : model.Scores(seq);        // a record shorter than the unit is only dusted
             if (scoring.ClampUnits)
             {
                 for (int j = 0; j < unit.Length; j++)
@@ -1925,7 +1925,7 @@ public static partial class GenomeAssemblyAnalyzer
             var mask = new List<(int Start, int End)>();
             int start = 0, end = 0, cend = 0;
             // obinary counts with a cache bit array: CSeqMaskerCacheBoost (see CacheBoostAdvance).
-            bool[]? cacheBits = model.CacheBits?.Invoke(seq);
+            bool[]? cacheBits = n < windowSize ? null : model.CacheBits?.Invoke(seq);
             int lastChecked = 0, skipTo = 0;
             for (int s = 0; s + windowSize <= n; s++)
             {
@@ -2440,7 +2440,7 @@ public static partial class GenomeAssemblyAnalyzer
         while (true)
         {
             (int Start, int End) next;
-            if (si < src.Count) next = di < dest.Count && !(src[si].Start < dest[di].Start) ? dest[di++] : src[si++];
+            if (si < src.Count) next = di < dest.Count && src[si].Start >= dest[di].Start ? dest[di++] : src[si++];
             else if (di < dest.Count) next = dest[di++];
             else break;
 

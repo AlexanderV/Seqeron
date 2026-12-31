@@ -56,9 +56,9 @@ public partial class AnalysisTools
             "BIO" => SpadesAssemblyMode.Meta,
             _ => ParseHmmAssemblyMode(assemblyMode),
         };
-        var libs = libraries is not null
-            ? libraries.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries), l.SeparateSingleReads)).ToList()
-            : insertSize is { } insert ? new List<SpadesPairedLibrary> { new(insert) } : new List<SpadesPairedLibrary>();
+        List<SpadesPairedLibrary> libs = libraries?.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries), l.SeparateSingleReads)).ToList() ?? new();
+        if (insertSize is { } insert)
+            libs.Add(new SpadesPairedLibrary(insert));
         var cutoff = ParseCoverageCutoff(coverageCutoff);
         var contigs = ToContigLibraries(contigLibraries);
 
