@@ -4,6 +4,49 @@ namespace Seqeron.Genomics.Alignment;
 
 public static partial class SequenceAssembler
 {
+    // Helpers common to correctedGraph.c (VelvetCorrectedGraph) and the local correction (VelvetLocalCorrection).
+
+    /// <summary>The next node of the Tour Bus heap that still exists (heap data = node id + <paramref name="nodeCount"/>), or null.</summary>
+    private static VelvetGraph.Node? RemoveNextVelvetNode(VelvetFibHeap heap, VelvetGraph graph, int nodeCount)
+    {
+        int data;
+        while ((data = heap.ExtractMin()) >= 0)
+        {
+            var node = graph.GetNode(data - nodeCount);
+            if (node != null)
+                return node;
+        }
+
+        return null;
+    }
+
+    /// <summary>Destroys the passage markers of a comparison path and clears the reference to it.</summary>
+    private static void DestroyVelvetPath(ref VelvetGraph.Marker? path)
+    {
+        while (path != null)
+        {
+            var marker = path;
+            path = VelvetGraph.GetNextInSequence(marker);
+            VelvetGraph.DestroyPassageMarker(marker);
+        }
+    }
+
+    /// <summary><c>extractSequence</c>: the nodes after the path start and before the terminal marker (the join node is not compared); false above <paramref name="maxReadLength"/>.</summary>
+    private static bool TryExtractVelvetSequence(VelvetGraph.Marker path, long maxReadLength, out string sequence)
+    {
+        sequence = "";
+        long seqLength = 0;
+        for (var marker = VelvetGraph.GetNextInSequence(path); marker != null && !VelvetGraph.IsTerminal(marker); marker = VelvetGraph.GetNextInSequence(marker))
+            seqLength += marker.Node!.Length;
+        if (seqLength > maxReadLength)
+            return false;
+        var sb = new System.Text.StringBuilder();
+        for (var marker = VelvetGraph.GetNextInSequence(path); marker != null && !VelvetGraph.IsTerminal(marker); marker = VelvetGraph.GetNextInSequence(marker))
+            sb.Append(marker.Node!.Descriptor);
+        sequence = sb.ToString();
+        return true;
+    }
+
     /// <summary>
     /// Velvet 1.2.10 <c>correctedGraph.c</c> on the explicit node / arc graph <see cref="VelvetGraph"/>: <c>correctGraph</c> (Tour Bus + <c>concatenateGraph</c> +
     /// <c>clipTipsHard</c>) as a function-by-function port. Every function keeps Velvet's name in its summary. The C globals are the fields
@@ -512,21 +555,8 @@ public static partial class SequenceAssembler
             {
                 _dheapNodes[Ix(currentNode)] = null;
                 TourBusNode(currentNode);
-                currentNode = RemoveNextNodeFromDHeap();
+                currentNode = RemoveNextVelvetNode(_dheap, _graph, _n);
             }
-        }
-
-        private Node? RemoveNextNodeFromDHeap()
-        {
-            int data;
-            while ((data = _dheap.ExtractMin()) >= 0)
-            {
-                var node = _graph.GetNode(data - _n);
-                if (node != null)
-                    return node;
-            }
-
-            return null;
         }
 
         private void TourBusNode(Node node)
@@ -590,19 +620,8 @@ public static partial class SequenceAssembler
 
         private void DestroyPaths()
         {
-            while (_slowPath != null)
-            {
-                var marker = _slowPath;
-                _slowPath = GetNextInSequence(marker);
-                DestroyPassageMarker(marker);
-            }
-
-            while (_fastPath != null)
-            {
-                var marker = _fastPath;
-                _fastPath = GetNextInSequence(marker);
-                DestroyPassageMarker(marker);
-            }
+            DestroyVelvetPath(ref _slowPath);
+            DestroyVelvetPath(ref _fastPath);
         }
 
         /// <summary>
@@ -723,7 +742,7 @@ public static partial class SequenceAssembler
                 return;
             }
 
-            if (!ExtractSequence(_fastPath, out _fastSequence) || !ExtractSequence(_slowPath, out _slowSequence))
+            if (!TryExtractVelvetSequence(_fastPath, _maxReadLength, out _fastSequence) || !TryExtractVelvetSequence(_slowPath, _maxReadLength, out _slowSequence))
             {
                 DestroyPaths();
                 return;
@@ -736,22 +755,6 @@ public static partial class SequenceAssembler
             }
 
             DestroyPaths();
-        }
-
-        /// <summary><c>extractSequence</c>: the nodes after the path start and before the terminal marker (the join node is not compared).</summary>
-        private bool ExtractSequence(Marker path, out string sequence)
-        {
-            sequence = "";
-            long seqLength = 0;
-            for (var marker = GetNextInSequence(path); marker != null && !IsTerminal(marker); marker = GetNextInSequence(marker))
-                seqLength += marker.Node!.Length;
-            if (seqLength > _maxReadLength)
-                return false;
-            var sb = new System.Text.StringBuilder();
-            for (var marker = GetNextInSequence(path); marker != null && !IsTerminal(marker); marker = GetNextInSequence(marker))
-                sb.Append(marker.Node!.Descriptor);
-            sequence = sb.ToString();
-            return true;
         }
 
         private bool CompareSequences(string sequence1, string sequence2)

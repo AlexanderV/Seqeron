@@ -77,6 +77,24 @@ public static partial class SequenceAssembler
         return result;
     }
 
+    /// <summary>ntHash split rotation: the low 33 and the high 31 bits rotate separately.</summary>
+    private static ulong Srol(ulong v, int s)
+    {
+        ulong low = v & 0x1FFFFFFFF, high = v >> 33;
+        int a = s % 33, b = s % 31;
+        if (a != 0) low = ((low << a) | (low >> (33 - a))) & 0x1FFFFFFFF;
+        if (b != 0) high = ((high << b) | (high >> (31 - b))) & 0x7FFFFFFF;
+        return (high << 33) | low;
+    }
+
+    private static ulong Sror(ulong v)
+    {
+        ulong low = v & 0x1FFFFFFFF, high = v >> 33;
+        low = (low >> 1) | ((low & 1) << 32);
+        high = (high >> 1) | ((high & 1) << 30);
+        return (high << 33) | low;
+    }
+
     private sealed class AbyssBloomAssembler
     {
         private const int FpTrim = 5;
@@ -101,24 +119,6 @@ public static partial class SequenceAssembler
         private static ulong Seed(char c) => SeedTab[c];
 
         private static ulong ComplementSeed(char c) => c switch { 'A' => SeedTab['T'], 'C' => SeedTab['G'], 'G' => SeedTab['C'], 'T' => SeedTab['A'], _ => 0 };
-
-        /// <summary>ntHash split rotation: the low 33 and the high 31 bits rotate separately.</summary>
-        private static ulong Srol(ulong v, int s)
-        {
-            ulong low = v & 0x1FFFFFFFF, high = v >> 33;
-            int a = s % 33, b = s % 31;
-            if (a != 0) low = ((low << a) | (low >> (33 - a))) & 0x1FFFFFFFF;
-            if (b != 0) high = ((high << b) | (high >> (31 - b))) & 0x7FFFFFFF;
-            return (high << 33) | low;
-        }
-
-        private static ulong Sror(ulong v)
-        {
-            ulong low = v & 0x1FFFFFFFF, high = v >> 33;
-            low = (low >> 1) | ((low & 1) << 32);
-            high = (high >> 1) | ((high & 1) << 30);
-            return (high << 33) | low;
-        }
 
         /// <summary>A k-mer in one orientation with its rolling forward and reverse hashes.</summary>
         private sealed class Vertex(string kmer, ulong forward, ulong reverse, ulong hash, bool[]? mask) : IEquatable<Vertex>

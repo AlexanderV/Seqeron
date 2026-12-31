@@ -170,13 +170,6 @@ public static partial class SequenceAssembler
             /// <summary>The nucleotides of node <paramref name="v"/> as big-endian 2-bit words (first nucleotide in the top bits), unused bits zero.</summary>
             public ReadOnlySpan<ulong> Packed(int v) => _packed.AsSpan(v * _width, _width);
 
-            [MethodImpl(MethodImplOptions.AggressiveInlining)]
-            public static int Base(char c)
-            {
-                if (c is not ('A' or 'C' or 'G' or 'T')) throw new InvalidOperationException("SPAdes graph: only A, C, G, T are allowed.");
-                return ((c >> 1) ^ (c >> 2)) & 3;        // the ASCII codes of A, C, G, T give 0, 1, 2, 3
-            }
-
             public bool IsCanonical(int v) => _canonical[v];
 
             /// <summary>All nodes in ordinal order of their k-mers: the numeric order of the packed big-endian words is the ordinal order.</summary>

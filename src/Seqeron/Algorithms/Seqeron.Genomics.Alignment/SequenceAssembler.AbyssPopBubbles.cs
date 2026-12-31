@@ -64,11 +64,7 @@ public static partial class SequenceAssembler
 
         private static InvalidOperationException Assertion(string what) => new($"PopBubbles assertion failed: {what}");
 
-        private string NodeName(int node)
-        {
-            if (node < 0) return $"{-node}N";
-            return _g.ContigNames[node / 2] + (((node & 1) == 1) ? "-" : "+");
-        }
+        private string NodeName(int node) => AbyssNodeName(_g.ContigNames, node);
 
         public AbyssPopBubblesResult Run(string fastaText, string adjText)
         {
@@ -105,33 +101,15 @@ public static partial class SequenceAssembler
 
         private void ReadContigs(string fastaText)
         {
-            string? name = null;
-            var seq = new StringBuilder();
-            void Flush()
+            AbyssReadContigRecords(fastaText, (name, sequence) =>
             {
-                if (name == null) return;
                 int id = _g.ContigNames.IndexOf(name);
                 if (id >= 0)
                 {
                     if (_contigs.Count != id) throw Assertion("contigs.size() == get(g_contigNames, rec.id)");
-                    _contigs.Add(seq.ToString());
+                    _contigs.Add(sequence);
                 }
-
-                seq.Clear();
-            }
-
-            foreach (string raw in fastaText.Split('\n'))
-            {
-                string line = raw.TrimEnd('\r');
-                if (line.StartsWith('>'))
-                {
-                    Flush();
-                    name = line[1..].Split([' ', '\t'], 2)[0];
-                }
-                else if (name != null) seq.Append(line.Trim());
-            }
-
-            Flush();
+            });
             if (_contigs.Count == 0) throw Assertion("!contigs.empty()");
         }
 

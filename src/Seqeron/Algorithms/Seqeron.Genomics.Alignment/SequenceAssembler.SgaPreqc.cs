@@ -242,12 +242,7 @@ public static partial class SequenceAssembler
 
         private int Single(string w) => _index.CountOccurrences(w);
 
-        private int Both(string w)
-        {
-            if (!_counts.TryGetValue(w, out int n))
-                _counts[w] = n = _index.CountOccurrencesBothStrands(w);
-            return n;
-        }
+        private int Both(string w) => SgaCountBothStrands(_index, w, _counts);
 
         // ------------------------------------------------------------ statistics (SGAStats)
 

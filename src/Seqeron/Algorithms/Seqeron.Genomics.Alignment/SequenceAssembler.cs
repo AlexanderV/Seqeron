@@ -1081,25 +1081,14 @@ public static partial class SequenceAssembler
         var successor = new int[total];
         var overlapToSuccessor = new int[total];
         var hasPredecessor = new bool[total];
-        var component = new int[m];
+        var components = new DisjointSets(m);
         Array.Fill(successor, -1);
-        for (int i = 0; i < m; i++) component[i] = i;
-
-        int Find(int x)
-        {
-            while (component[x] != x)
-            {
-                component[x] = component[component[x]];
-                x = component[x];
-            }
-            return x;
-        }
 
         foreach (var e in edges)
         {
             int u = e.ReadIndex1, v = e.ReadIndex2;
             if (successor[u] != -1 || hasPredecessor[v]) continue;
-            int ru = Find(u / strands), rv = Find(v / strands);
+            int ru = components.Find(u / strands), rv = components.Find(v / strands);
             if (ru == rv) continue; // would close a cycle
             if (alignments is not null && bothStrands && !alignments.ContainsKey((v ^ 1, u ^ 1))) continue; // twin must qualify too
             successor[u] = v;
@@ -1113,7 +1102,7 @@ public static partial class SequenceAssembler
                 hasPredecessor[u ^ 1] = true;
             }
 
-            component[rv] = ru;
+            components.Union(ru, rv);
         }
 
         // Each contained read placed in the frame of its non-contained root.
@@ -2225,16 +2214,7 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>The script's <c>reverseComplement</c>: reverse and <c>tr/ATGC/TACG/</c> (other characters unchanged).</summary>
-    internal static string SspaceReverseComplement(string s)
-    {
-        var chars = new char[s.Length];
-        for (int i = 0; i < s.Length; i++)
-        {
-            chars[s.Length - 1 - i] = s[i] switch { 'A' => 'T', 'T' => 'A', 'G' => 'C', 'C' => 'G', var c => c };
-        }
-
-        return new string(chars);
-    }
+    internal static string SspaceReverseComplement(string s) => SequenceExtensions.ReverseComplementAcgt(s);
 
     #endregion
 
@@ -2606,16 +2586,8 @@ public static partial class SequenceAssembler
         var joinGap = new int[2 * n];
         var joinForward = new bool[2 * n];            // end node = the exit end of the link's Contig1 (the join was made in this reading direction)
         Array.Fill(partner, -1);
-        var parent = new int[n];
-        for (int i = 0; i < n; i++) parent[i] = i;
-
-        int Find(int x)
-        {
-            while (parent[x] != x) x = parent[x] = parent[parent[x]];
-            return x;
-        }
-
-        var constraints = combinatorialConstraints ? new CombinatorialConstraints(links, Find, partner, joinGap) : null;
+        var paths = new DisjointSets(n);
+        var constraints = combinatorialConstraints ? new CombinatorialConstraints(links, paths.Find, partner, joinGap) : null;
 
         // Huson et al. Algorithm 5.1: mate-edges in descending weight; stable on input order.
         var order = Enumerable.Range(0, links.Count)
@@ -2626,12 +2598,12 @@ public static partial class SequenceAssembler
             var link = links[li];
             int exit = 2 * link.Contig1 + (link.Contig1Reversed ? 0 : 1);
             int entry = 2 * link.Contig2 + (link.Contig2Reversed ? 1 : 0);
-            int r1 = Find(link.Contig1), r2 = Find(link.Contig2);
+            int r1 = paths.Find(link.Contig1), r2 = paths.Find(link.Contig2);
             if (link.StdDev > 0)
             {
                 // Algorithm 5.1/5.2: a σ-carrying edge may also hit a path interior — interleave the paths.
                 if (r1 != r2 && TryMergePaths(link, contigs, sigmaLinks, partner, joinGap, constraints))
-                    parent[r1] = r2;
+                    paths.Union(r2, r1);
                 continue;
             }
 
@@ -2642,7 +2614,7 @@ public static partial class SequenceAssembler
             partner[entry] = exit;
             joinGap[exit] = joinGap[entry] = link.GapSize;
             joinForward[exit] = true;
-            parent[r1] = r2;
+            paths.Union(r2, r1);
         }
 
         var placed = new bool[n];

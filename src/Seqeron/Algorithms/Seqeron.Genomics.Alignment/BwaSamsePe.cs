@@ -456,22 +456,6 @@ public sealed partial class BwaMemIndex
         return ii;
     }
 
-    private static ulong AlnHash64(ulong key)
-    {
-        unchecked
-        {
-            key += ~(key << 32);
-            key ^= key >> 22;
-            key += ~(key << 13);
-            key ^= key >> 8;
-            key += key << 3;
-            key ^= key >> 15;
-            key += ~(key << 27);
-            key ^= key >> 31;
-            return key;
-        }
-    }
-
     /// <summary><c>pairing</c>: the best pair among the hits of both ends (positions sorted), its MAPQ, and the move of the ends to it.</summary>
     private static void AlnPairing(AlnSeq[] p, IReadOnlyList<BwaAlnHit>[] hits, List<(ulong X, ulong Y)> positions, BwaSampeOptions opt, int mismatchPenalty, AlnInsert ii)
     {
@@ -491,7 +475,7 @@ public sealed partial class BwaMemIndex
             ulong s = (ulong)(hits[v.Y & 1][(int)(v.Y >> 2)].Score + hits[u.Y & 1][(int)(u.Y >> 2)].Score);
             s *= 10;
             if (ii.High != 0) s += (ulong)(int)(-4.343 * Math.Log(.5 * StatisticsHelper.Erfc(Math.Sqrt(0.5) * Math.Abs(l - ii.Mean) / ii.Std)) + .499);
-            s = s << 32 | (uint)AlnHash64(u.X << 32 | v.X);
+            s = s << 32 | (uint)Hash64(u.X << 32 | v.X);
             if (s >> 32 == bestScore >> 32) ++bestN;
             else if (s >> 32 < bestScore >> 32)
             {

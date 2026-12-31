@@ -773,14 +773,8 @@ public static partial class SequenceAssembler
         return new QuakeResult(output, cutoff, CountCanonical(trusted), atCutoffs);
     }
 
-    /// <summary>Quake's reverse complement: ACGT complemented, every other symbol N (Core complement over the sanitised copy).</summary>
-    private static string QuakeReverseComplement(string s)
-    {
-        var clean = new char[s.Length];
-        for (int i = 0; i < s.Length; i++)
-            clean[i] = s[i] is 'A' or 'C' or 'G' or 'T' ? s[i] : 'N';
-        return ReverseComplement(new string(clean));
-    }
+    /// <summary>Quake's reverse complement: ACGT complemented, every other symbol N.</summary>
+    private static string QuakeReverseComplement(string s) => SequenceExtensions.ReverseComplementAcgt(s, 'N');
 
     private static int CountCanonical(HashSet<string> both)
     {

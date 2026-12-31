@@ -1,4 +1,5 @@
 using System.Globalization;
+using Seqeron.Genomics.Infrastructure;
 using static Seqeron.Genomics.Alignment.SequenceAssembler.PeCore;
 using static Seqeron.Genomics.Alignment.SequenceAssembler.PeExtend;
 
@@ -205,12 +206,7 @@ public static partial class SequenceAssembler
     /// </summary>
     private static IReadOnlyList<SpadesTranscript> SpadesTranscriptNames(PeGraph g, IReadOnlyList<SpadesPathExtendPath> paths)
     {
-        var parent = Enumerable.Range(0, paths.Count).ToArray();
-        int Find(int x)
-        {
-            while (parent[x] != x) x = parent[x] = parent[parent[x]];
-            return x;
-        }
+        var geneSets = new DisjointSets(paths.Count);
 
         var first = new Dictionary<int, int>();
         for (int i = 0; i < paths.Count; i++)
@@ -220,7 +216,7 @@ public static partial class SequenceAssembler
                 foreach (int x in new[] { e, g.Conj(e) })
                 {
                     if (g.Length(x) <= SpadesRnaGeneEdgeLength) continue;
-                    if (!first.TryAdd(x, i)) parent[Find(i)] = Find(first[x]);
+                    if (!first.TryAdd(x, i)) geneSets.Union(first[x], i);
                 }
             }
         }
@@ -230,7 +226,7 @@ public static partial class SequenceAssembler
         var result = new List<SpadesTranscript>(paths.Count);
         for (int i = 0; i < paths.Count; i++)
         {
-            int root = Find(i);
+            int root = geneSets.Find(i);
             if (!genes.TryGetValue(root, out int gene)) genes[root] = gene = genes.Count;
             int isoform = isoforms.GetValueOrDefault(root);
             isoforms[root] = isoform + 1;

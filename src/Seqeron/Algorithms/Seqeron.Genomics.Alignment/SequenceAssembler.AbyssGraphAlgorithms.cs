@@ -328,15 +328,109 @@ public static partial class SequenceAssembler
         return paths;
     }
 
+    #region shared ContigGraph helpers
+
+    /// <summary>ABySS <c>ContigNode</c> output: <c>name+</c> / <c>name-</c> of vertex <c>2·contig + orientation</c>, <c>nN</c> for a gap (negative vertex).</summary>
+    private static string AbyssNodeName(IReadOnlyList<string> names, int node)
+    {
+        if (node < 0) return $"{-node}N";
+        return names[node / 2] + (((node & 1) == 1) ? "-" : "+");
+    }
+
+    /// <summary>A path token of ABySS (the inverse of <see cref="AbyssNodeName"/>); <paramref name="idOf"/> returns a negative id for an unknown contig name.</summary>
+    private static int AbyssParsePathNode(string t, Func<string, int> idOf, Func<string, InvalidOperationException> assertion)
+    {
+        char c = t[^1];
+        string name = t[..^1];
+        if (name.Length == 0) throw new ArgumentException($"invalid path node '{t}'.");
+        if (c == 'N')
+        {
+            if (!uint.TryParse(name, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out uint n) || n == 0) throw assertion("n > 0");
+            return -(int)n;
+        }
+
+        if (c is not ('+' or '-')) throw assertion("c == '+' || c == '-' || c == 'N'");
+        int id = idOf(name);
+        if (id < 0) throw new ArgumentException($"error: unexpected ID: `{name}'");
+        return 2 * id + (c == '-' ? 1 : 0);
+    }
+
+    /// <summary><c>operator&lt;</c> of two contig paths: lexicographic on the vertex ids, a prefix first.</summary>
+    private static int AbyssComparePaths(List<int> a, List<int> b)
+    {
+        int n = Math.Min(a.Count, b.Count);
+        for (int i = 0; i < n; i++)
+            if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
+        return a.Count.CompareTo(b.Count);
+    }
+
+    /// <summary>The largest numeric contig name (0 when none): the start of <c>createContigName</c>.</summary>
+    private static uint AbyssMaxNumericName(IReadOnlyList<string> names)
+    {
+        uint max = 0;
+        foreach (string n in names)
+            if (uint.TryParse(n, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out uint v) && v > max) max = v;
+        return max;
+    }
+
+    /// <summary>The FASTA records of a contig file as the ContigGraph tools read them: <paramref name="record"/> gets the first word of each header and the concatenated, trimmed lines.</summary>
+    private static void AbyssReadContigRecords(string fastaText, Action<string, string> record)
+    {
+        string? name = null;
+        var seq = new System.Text.StringBuilder();
+        void Flush()
+        {
+            if (name == null) return;
+            record(name, seq.ToString());
+            seq.Clear();
+        }
+
+        foreach (string raw in fastaText.Split('\n'))
+        {
+            string line = raw.TrimEnd('\r');
+            if (line.StartsWith('>'))
+            {
+                Flush();
+                name = line[1..].Split([' ', '\t'], 2)[0];
+            }
+            else if (name != null) seq.Append(line.Trim());
+        }
+
+        Flush();
+    }
+
+    /// <summary><c>DG::remove_edge</c>: removes every parallel (<paramref name="u"/>, <paramref name="target"/>) edge of the adjacency lists and its properties.</summary>
+    private static void AbyssRemoveDirectedEdges<TEdge>(List<List<int>> outs, List<List<TEdge>> properties, int u, int target)
+    {
+        for (int i = outs[u].Count - 1; i >= 0; i--)
+        {
+            if (outs[u][i] != target) continue;
+            outs[u].RemoveAt(i);
+            properties[u].RemoveAt(i);
+        }
+    }
+
+    /// <summary><c>ContigGraph::clear_out_edges</c>: removes the out-edges of <paramref name="u"/> and their complements.</summary>
+    private static void AbyssClearOutEdges<TEdge>(List<List<int>> outs, List<List<TEdge>> properties, int u)
+    {
+        foreach (int v in outs[u].ToList())
+        {
+            int vc = v ^ 1;
+            if (vc != u) AbyssRemoveDirectedEdges(outs, properties, vc, u ^ 1); // G::remove_edge(vc, uc) removes every parallel edge
+        }
+
+        outs[u].Clear();
+        properties[u].Clear();
+    }
+
+    #endregion
+
     /// <summary><c>createContigName</c>: the counter starts at one plus the largest numeric contig name of the graph.</summary>
     private static string CreateAbyssContigName(PoGraph g, ref long next)
     {
         if (next == 0)
         {
-            long max = 0;
-            foreach (string n in g.ContigNames)
-                if (uint.TryParse(n, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out uint v) && v > max) max = v;
-            next = g.ContigNames.Count == 0 ? 0 : 1 + max;
+            next = g.ContigNames.Count == 0 ? 0 : 1 + (long)AbyssMaxNumericName(g.ContigNames);
         }
 
         return (next++).ToString(System.Globalization.CultureInfo.InvariantCulture);

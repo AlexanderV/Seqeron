@@ -229,23 +229,6 @@ public static partial class SequenceAssembler
 
         private static ulong ComplementSeed(char c) => c switch { 'A' or 'a' => Seed('T'), 'C' or 'c' => Seed('G'), 'G' or 'g' => Seed('C'), 'T' or 't' => Seed('A'), _ => 0 };
 
-        private static ulong Srol(ulong v, int s)
-        {
-            ulong low = v & 0x1FFFFFFFF, high = v >> 33;
-            int a = s % 33, b = s % 31;
-            if (a != 0) low = ((low << a) | (low >> (33 - a))) & 0x1FFFFFFFF;
-            if (b != 0) high = ((high << b) | (high >> (31 - b))) & 0x7FFFFFFF;
-            return (high << 33) | low;
-        }
-
-        private static ulong Sror(ulong v)
-        {
-            ulong low = v & 0x1FFFFFFFF, high = v >> 33;
-            low = (low >> 1) | ((low & 1) << 32);
-            high = (high >> 1) | ((high & 1) << 30);
-            return (high << 33) | low;
-        }
-
         /// <summary>Visits the canonical hashes of the ACGT r-mers of <paramref name="s"/>; stops when <paramref name="visit"/> returns false.</summary>
         private void Hashes(string s, Func<ulong, bool> visit)
         {

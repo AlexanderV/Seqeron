@@ -237,34 +237,14 @@ public static partial class SequenceAssembler
             if (u != (v ^ 1)) AddDirected(v ^ 1, u ^ 1, d);
         }
 
-        private void RemoveEdgesTo(int u, int target)
-        {
-            for (int i = Out[u].Count - 1; i >= 0; i--)
-            {
-                if (Out[u][i] != target) continue;
-                Out[u].RemoveAt(i);
-                Dist[u].RemoveAt(i);
-            }
-        }
-
         /// <summary><c>ContigGraph::remove_edge(u, v)</c>: removes (u, v) and, unless u == ~v, the complement (~v, ~u) (every parallel edge).</summary>
         public void RemoveEdge(int u, int v)
         {
-            RemoveEdgesTo(u, v);
-            if (u != (v ^ 1)) RemoveEdgesTo(v ^ 1, u ^ 1);
+            AbyssRemoveDirectedEdges(Out, Dist, u, v);
+            if (u != (v ^ 1)) AbyssRemoveDirectedEdges(Out, Dist, v ^ 1, u ^ 1);
         }
 
-        public void ClearOutEdges(int u)
-        {
-            foreach (int v in Out[u].ToList())
-            {
-                int vc = v ^ 1;
-                if (vc != u) RemoveEdgesTo(vc, u ^ 1); // G::remove_edge(vc, uc) removes every parallel edge
-            }
-
-            Out[u].Clear();
-            Dist[u].Clear();
-        }
+        public void ClearOutEdges(int u) => AbyssClearOutEdges(Out, Dist, u);
 
         public void ClearVertex(int v)
         {

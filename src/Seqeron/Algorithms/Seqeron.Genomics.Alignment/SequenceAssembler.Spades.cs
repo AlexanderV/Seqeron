@@ -1149,7 +1149,7 @@ public static partial class SequenceAssembler
                 {
                     string nxk = nodes.Name(rot[(i + 1) % rot.Count]);
                     builder.Append(nxk[^1]);
-                    long count = ArcCount(4 * rot[i] + KmerNodes.Base(nxk[^1]));
+                    long count = ArcCount(4 * rot[i] + KmerBase(nxk[^1]));
                     raw += count;
                     posCounts.Add(count);
                 }
@@ -1162,8 +1162,8 @@ public static partial class SequenceAssembler
                 for (int i = 0; i < rot.Count; i++)
                 {
                     int a = rot[i], b = rot[(i + 1) % rot.Count];
-                    visited[4 * a + KmerNodes.Base(nodes.Name(b)[^1])] = true;
-                    visited[4 * nodes.Rc[b] + KmerNodes.Base(nodes.Name(nodes.Rc[a])[^1])] = true;
+                    visited[4 * a + KmerBase(nodes.Name(b)[^1])] = true;
+                    visited[4 * nodes.Rc[b] + KmerBase(nodes.Name(nodes.Rc[a])[^1])] = true;
                 }
 
                 foreach (int a in arcs) visited[a] = true;

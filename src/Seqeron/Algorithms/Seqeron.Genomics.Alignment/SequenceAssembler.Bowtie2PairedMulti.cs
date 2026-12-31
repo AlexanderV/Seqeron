@@ -85,18 +85,6 @@ public static partial class SequenceAssembler
         int lengthSum = sts[0].L + sts[1].L;
         var res = new List<PairReportedAlignment>();
 
-        static int? Xs(List<GappedHit> unp, GappedHit chosen)
-        {
-            int? best = null;
-            foreach (var a in unp)
-            {
-                if (a.RefStart == chosen.RefStart && a.Reverse == chosen.Reverse) continue;
-                if (best is null || a.Score > best) best = a.Score;
-            }
-
-            return best;
-        }
-
         PairReportedAlignment Rec(int m, GappedHit a, int? xs, int? ys, int mapq, int tlen, int flag, int matePos, PairAlignmentKind kind, bool primary)
         {
             NormalizeGapsLeft(a, a.Reverse ? sts[m].Rc : sts[m].Read, reference);
@@ -113,7 +101,7 @@ public static partial class SequenceAssembler
             num = Math.Min(num, buf.Count);
             var first = pairs[buf[0]];
             int? second = buf.Count > 1 ? pairs[buf[1]].A1.Score + pairs[buf[1]].A2.Score : null;
-            int? xs1 = Xs(pair.Unp[0], first.A1), xs2 = Xs(pair.Unp[1], first.A2);
+            int? xs1 = MateSecondBest(pair.Unp[0], first.A1), xs2 = MateSecondBest(pair.Unp[1], first.A2);
             int mq = h.KMode && second is null ? 255 : MapqPair(first.A1.Score + first.A2.Score, second, scMin, lengthSum, o);
             for (int si = 0; si < num; si++)
             {
