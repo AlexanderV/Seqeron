@@ -118,13 +118,15 @@ public static partial class SequenceAssembler
     /// parameters; the contigs (<c>first_pe_contigs.fasta</c>) become the <c>PathExtendContigs</c> library of the second phase (<see cref="SpadesContigLibraryPaths.FirstPhaseContigs"/>).
     /// </summary>
     private static IReadOnlyList<string> SpadesMetaFirstPhase(SpadesRun run, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesPairInfoOptions pairOptions,
-        List<IReadOnlyDictionary<int, long>?> insertSizeDistributions)
+        List<IReadOnlyDictionary<int, long>?> insertSizeDistributions, List<SpadesPathExtendResult> firstAssembly)
     {
         var assembly = new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0);
         var info = SpadesPairInfoOfRun(run, assembly, libraries, pairOptions, contigLibraries: null);
         insertSizeDistributions.AddRange(info.Libraries.Select(l => l.Estimate?.Distribution));
         var distances = EstimateSpadesDistances(info, SpadesDistanceEstimationOptions.ForMode(SpadesAssemblyMode.Meta));
-        return ExtendSpadesPaths(distances, SpadesMetaPathExtend(preliminary: true)).Contigs.Select(c => c.Sequence).ToList();
+        var first = ExtendSpadesPaths(distances, SpadesMetaPathExtend(preliminary: true));
+        firstAssembly.Add(first);        // first_pe_contigs.fasta and strain_graph.gfa
+        return first.Contigs.Select(c => c.Sequence).ToList();
     }
 
     /// <summary><c>FillPBUniqueEdgeStorages</c>: by coverage, or from the long-read paths with <c>uneven_depth</c>. <paramref name="longMaps"/> are those of the scaffolding libraries (every contig library but the first-phase contigs).</summary>

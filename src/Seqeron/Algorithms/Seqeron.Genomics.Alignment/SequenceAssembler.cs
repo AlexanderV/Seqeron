@@ -25,7 +25,11 @@ public static partial class SequenceAssembler
         int AssembledReads,
         double N50,
         int LongestContig,
-        long TotalLength);
+        long TotalLength)
+    {
+        /// <summary>The output files of <c>spades.py</c> (<c>contigs.fasta</c>, <c>scaffolds.fasta</c>, <c>before_rr.fasta</c>, the assembly graph and the paths); only the SPAdes methods set it, when asked for (<c>outputFiles: true</c>).</summary>
+        public SpadesOutputFiles? SpadesFiles { get; init; }
+    }
 
     /// <summary>
     /// Represents an overlap between two reads.

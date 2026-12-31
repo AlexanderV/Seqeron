@@ -180,12 +180,12 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> reads, IReadOnlyList<string?>? qualities, IReadOnlyList<int>? kSizes, BayesHammerOptions? hammerOptions = null,
         double? coverageBound = null, double? meanCoverage = null, bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null,
         SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null, bool disableRepeatResolution = false,
-        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool? mismatchCorrection = null)
+        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool? mismatchCorrection = null, bool outputFiles = false)
     {
         // --isolate implies --only-assembler (options_parser: the error correction stage is not run)
         var assemblyReads = mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral ? reads : CorrectReadsBayesHammer(reads, qualities, SpadesHammerOptionsFor(mode, hammerOptions)).GetAllPaddedReads();
         var raw = mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral ? null : new SpadesCorrectorDataset(reads, Array.Empty<SpadesPairedLibrary>());
-        return AssembleSpadesPipeline(assemblyReads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, null, null, mode, coverageCutoff, disableRepeatResolution, mismatchCorrection, raw, contigLibraries);
+        return AssembleSpadesPipeline(assemblyReads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, null, null, mode, coverageCutoff, disableRepeatResolution, mismatchCorrection, raw, contigLibraries, outputFiles);
     }
 
     /// <summary>
@@ -217,7 +217,7 @@ public static partial class SequenceAssembler
         BayesHammerOptions? hammerOptions = null, double? coverageBound = null, double? meanCoverage = null, bool careful = false, int minContigLength = 0,
         SpadesSimplificationOptions? options = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
         bool disableRepeatResolution = false,
-        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool? mismatchCorrection = null)
+        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool? mismatchCorrection = null, bool outputFiles = false)
     {
         ArgumentNullException.ThrowIfNull(library);
         if (library.Pairs != null)
@@ -234,7 +234,8 @@ public static partial class SequenceAssembler
             SingleReadIndices = Enumerable.Range(2 * leftReads.Count, input.Count - 2 * leftReads.Count).ToList(),
         };
         if (mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral)
-            return AssembleDeBruijnSpades(input, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, inputLibrary, null, mode, coverageCutoff, disableRepeatResolution);
+            return AssembleDeBruijnSpades(input, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, inputLibrary, null, mode, coverageCutoff, disableRepeatResolution,
+                mismatchCorrection, contigLibraries, outputFiles);
 
         var corrected = CorrectReadsBayesHammer(leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities, SpadesHammerOptionsFor(mode, hammerOptions));
         int pairCount = corrected.LeftReads.Count;
@@ -243,7 +244,7 @@ public static partial class SequenceAssembler
         var orphans = Enumerable.Range(2 * pairCount, all.Count - 2 * pairCount).ToList();
         return AssembleSpadesPipeline(all, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
             library with { Pairs = pairs, SingleReadIndices = orphans }, null, mode, coverageCutoff, disableRepeatResolution, mismatchCorrection,
-            new SpadesCorrectorDataset(input, new[] { inputLibrary }), contigLibraries);
+            new SpadesCorrectorDataset(input, new[] { inputLibrary }), contigLibraries, outputFiles);
     }
 
     /// <summary>
@@ -259,7 +260,7 @@ public static partial class SequenceAssembler
         double? coverageBound = null, double? meanCoverage = null, bool careful = false, int minContigLength = 0,
         SpadesSimplificationOptions? options = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
         bool disableRepeatResolution = false,
-        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool? mismatchCorrection = null)
+        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool? mismatchCorrection = null, bool outputFiles = false)
     {
         ArgumentNullException.ThrowIfNull(libraries);
         foreach (var l in libraries)
@@ -288,7 +289,8 @@ public static partial class SequenceAssembler
 
         if (mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral)
             return AssembleDeBruijnSpades(input, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
-                inputLibraries.Count > 0 ? inputLibraries[0] : null, inputLibraries.Count > 1 ? inputLibraries.Skip(1).ToList() : null, mode, coverageCutoff, disableRepeatResolution);
+                inputLibraries.Count > 0 ? inputLibraries[0] : null, inputLibraries.Count > 1 ? inputLibraries.Skip(1).ToList() : null, mode, coverageCutoff, disableRepeatResolution,
+                mismatchCorrection, contigLibraries, outputFiles);
 
         var all = new List<string>();
         var paired = new List<SpadesPairedLibrary>();
@@ -305,7 +307,7 @@ public static partial class SequenceAssembler
 
         return AssembleSpadesPipeline(all, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
             paired.Count > 0 ? paired[0] : null, paired.Count > 1 ? paired.Skip(1).ToList() : null, mode, coverageCutoff, disableRepeatResolution, mismatchCorrection,
-            new SpadesCorrectorDataset(input, inputLibraries), contigLibraries);
+            new SpadesCorrectorDataset(input, inputLibraries), contigLibraries, outputFiles);
     }
 
     private const int HammerK = 21;

@@ -40,11 +40,13 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 
 **Contig and long-read libraries, corrector (B10 R39):** `contigLibraries` (`--trusted-contigs`, `--untrusted-contigs`, `--pacbio`, `--nanopore`, `--sanger`, `--fl-rna` in rna mode) go through the whole pipeline, also with `disableRepeatResolution` (`HybridLibrariesAligning` runs before the final output either way). `careful` runs the mismatch corrector on the contigs; `mismatchCorrection` switches the corrector on or off independently. The corrector aligns only the read libraries, as `spades-corrector-core`.
 
+**Output files (`outputFiles`, B10 R40, F4800-F4809).** With `outputFiles: true` the result also carries `scaffolds` (`{name, sequence}`, the records of `scaffolds.fasta`) and `files` (`{name, content}`), the files `spades.py` 3.15.5 writes: `contigs.fasta`, `scaffolds.fasta`, `before_rr.fasta`, `assembly_graph.fastg`, `assembly_graph_with_scaffolds.gfa`, `contigs.paths`, `scaffolds.paths`; `mode: meta` also `first_pe_contigs.fasta` and `strain_graph.gfa`; `mode: rna` has `transcripts.fasta`, `transcripts.paths`, `soft_filtered_transcripts.fasta`, `hard_filtered_transcripts.fasta` instead of the contig / scaffold files; `metaplasmid` / `metaviral` have the record files and `before_rr.fasta` only. A file `spades.py` does not write is absent (no `scaffolds.fasta` / `.paths` with `disableRepeatResolution`). As in `correction_stage.py`, the mismatch corrector (`careful` / `mismatchCorrection`) is applied to `contigs.fasta` and to `scaffolds.fasta` (the `length_` field of each name becomes the corrected length); the graph, `before_rr.fasta` and the `.paths` files are those of `spades-core`. `contigs` and the statistics of the result are the same as without `outputFiles`. The files are equal byte for byte to the real ones on the 57 oracle rows (`tools/review/oracles/B10/spades_r40_output_files_real.py`). Not returned: `assembly_graph_after_simplification.gfa`, logs and parameter files.
+
 **Scope:** the two-step pipeline of `meta` (preliminary simplification with its `mmm` tip condition, `prelim_gapcloser`, first repeat resolution) and the `rcec_cb` erroneous-connection condition of `rna` are ported. The `nbr` condition token (only in a commented-out line of `rna_mode.info`) and `rcec_cb` are not accepted in the user condition strings. The `a-domain` restricted edge set of `cbr` / `br` is never filled by SPAdes 3.15.5 (`DomainMatcher` writes `restricted_edges.fasta` to the K directory, `RestrictedEdgesFilling` reads `temp_anti/restricted_edges.fasta`).
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L283](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L283)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L285](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L285)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.4)
 
 **RNA mode (B10 R34c, F3450-F3459).** `mode: rna` is `spades.py --rna` (rnaSPAdes): `mda_mode.info` + `rna_mode.info`, k list from the read length, no BayesHammer; the dedicated tool `assemble_spades_rna` returns the gene / isoform names, the filtered transcript sets and takes `--ss`.
@@ -144,11 +146,13 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 | `pairedSeparateSingleReads` | boolean | No | The reads of no library are a library of their own (`--s1` next to `--pe1`) instead of the single reads of the first paired-end library (`-s`, default false). |
 | `mismatchCorrection` | boolean | No | spades.py --mismatch-correction: the mismatch corrector on / off independently of `careful` (default: as `careful`); not in isolate, meta, metaplasmid, metaviral or rnaviral modes |
 | `contigLibraries` | array | No | `{ contigs, type? }`; `type` trusted-contigs (default), untrusted-contigs, pacbio, nanopore, sanger, fl-rna (mode rna): the `spades.py` contig / long-read libraries. Not accepted without reads |
+| `outputFiles` | boolean | No | Also return `scaffolds` and the output `files` of `spades.py` (default false). |
 | `systemNloptStopRule` | boolean | No | Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ. |
 
 ## Output Schema
 
 Same as `assemble_de_bruijn`: `contigs`, `totalReads`, `assembledReads`, `n50`, `longestContig`, `totalLength`.
+With `outputFiles: true` also `scaffolds` (`{name, sequence}`) and `files` (`{name, content}`); both keys are absent otherwise.
 
 ## Errors
 

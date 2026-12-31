@@ -1533,3 +1533,13 @@ Sources read as text: ablab/spades v3.15.5 `domain_matcher.cpp`, `domain_graph.c
 Sources (ablab/spades v3.15.5, read as text): `spades_pipeline/stages/correction_stage.py`, `projects/spades/pipeline.cpp`, `projects/corrector/dataset_processor.cpp`.
 Oracle: apt `spades.py` 3.15.5 (`-t 1`), `tools/review/oracles/B10/spades_r39_careful_libs_real.py`: 12 `--careful --custom-hmms` rows (default, `--sc`, `--plasmid`; only rows where the corrector changes
 contigs or scaffolds) and 20 contig / long-read library rows (`--careful`, `--disable-rr`). Corpus `spades_f4700_careful_libs_real.jsonl.gz`. Before the fix the HMM path returned `misc/assembled_contigs.fasta` under `--careful`.
+
+## F4800 - the output files of `spades.py` from the main pipeline (B10 R40)
+
+Sources (ablab/spades v3.15.5, read as text): `projects/spades/pipeline.cpp`, `contig_output_stage.cpp`, `io/graph/gfa_writer.cpp`, `fastg_writer.cpp`, `paths/bidirectional_path_io/*`, `assembly_graph/graph_support/contig_output.hpp`, `corrector/contig_processor.cpp`; installed `spades_pipeline/stages/{spades_stage,correction_stage}.py`.
+
+Oracle: apt `spades.py` 3.15.5 (`-t 1`), `tools/review/oracles/B10/spades_r40_output_files_real.py`, corpus `spades_f4800_output_files_real.jsonl.gz`: 57 runs (default 30, plasmid 7, sc 4, rna 3, meta 3, metaplasmid 3, metaviral 3, rnaviral 3, isolate 1; 8 with BayesHammer; 29 with `--careful` / `--mismatch-correction`; `--disable-rr`, single reads, mixed, `--trusted-contigs`, `--pacbio`), 332 files. The corrector changed `contigs.fasta` in 17 rows and `scaffolds.fasta` in 14; 3 rows have N gaps. All files are equal byte for byte (names, record order, strand included).
+
+Before: the main pipeline and `assemble_de_bruijn_spades` returned contigs only; corrected scaffolds came only from the HMM and plasmid methods; no port of the FASTG / GFA / `.paths` writers. Also found: the `--isolate` / `--rna` branches of `AssembleDeBruijnSpadesCorrectedPaired` / `...Libraries` dropped `contigLibraries` and `mismatchCorrection`.
+
+`spades.py --truseq` (not in the corpus): the stock run dies in post-processing and leaves no file in the output directory (F4421), so there is nothing to compare.
