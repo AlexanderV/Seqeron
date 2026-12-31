@@ -53,6 +53,10 @@ public static partial class SequenceAssembler
                 used[i] = true;
                 perLibrary[li].Add(folded[i]);
             }
+
+            // merged reads are neither mates nor single reads (the mismatch corrector does not read them either)
+            foreach (int i in library.MergedReadIndices ?? Array.Empty<int>())
+                if (i >= 0 && i < folded.Count) used[i] = true;
         }
 
         var rest = folded.Where((_, i) => !used[i]).ToList();

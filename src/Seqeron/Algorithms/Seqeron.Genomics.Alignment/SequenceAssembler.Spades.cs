@@ -384,7 +384,7 @@ public static partial class SequenceAssembler
         }
 
         if (mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral)
-            ValidateSpadesMeta(reads, CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads?.Count ?? 0), contigLibraries, careful, coverageCutoff);
+            ValidateSpadesMeta(reads, CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads?.Count ?? 0), contigLibraries, careful, coverageCutoff, mode);
         if (mode == SpadesAssemblyMode.RnaViral)
             ValidateSpadesRnaViral(careful, coverageCutoff);
         if (mode == SpadesAssemblyMode.Rna)
@@ -540,6 +540,9 @@ public static partial class SequenceAssembler
 
         /// <summary><c>first_pe_contigs.fasta</c> of <c>two_step_rr</c> (<c>--meta</c> with repeat resolution); null otherwise.</summary>
         public IReadOnlyList<string>? FirstPhaseContigs { get; init; }
+
+        /// <summary>The graph of <c>assembly_graph_after_simplification.gfa</c>: the edges and vertex order after the simplification stages of the last k.</summary>
+        public (IReadOnlyList<SpadesGraphEdge> Edges, IReadOnlyDictionary<string, int>? VertexPositions)? SimplifiedGraph { get; init; }
     }
 
     /// <summary>
@@ -573,16 +576,26 @@ public static partial class SequenceAssembler
 
         var readPairs = BuildSpadesReadPairs(folded, paired, trims);
         if (readPairs != null)
-            readPairs = readPairs.Select((p, i) => p with { SingleNucleotides = pairedSingles[i].Sum(r => (long)r.Length), SingleMaxLength = pairedSingles[i].Count == 0 ? 0 : pairedSingles[i].Max(r => r.Length), Singles = pairedSingles[i] }).ToList();
+            readPairs = readPairs.Select((p, i) => p with
+            {
+                SingleNucleotides = pairedSingles[i].Sum(r => (long)r.Length), SingleMaxLength = pairedSingles[i].Count == 0 ? 0 : pairedSingles[i].Max(r => r.Length), Singles = pairedSingles[i],
+                Merged = (paired[i].MergedReadIndices ?? Array.Empty<int>()).Select(j => (folded[j], trims?[j].Left ?? 0, trims?[j].Right ?? 0)).ToList(),
+            }).ToList();
+        // dataset.no_merge_RL: the longest read that is not a merged one (the coverage model's fallback when k >= the average read length)
+        var merged = libraries.SelectMany(l => l.MergedReadIndices ?? Array.Empty<int>()).ToHashSet();
+        int unmergedReadLength = merged.Count == 0 ? 0 : folded.Where((_, i) => !merged.Contains(i)).Select(r => r.Length).DefaultIfEmpty(0).Max();
         folded = SpadesConstructionReads(folded, libraries);        // the reads of the graph-constructable libraries only (not of `--mp` libraries)
         var gapCloser = readPairs != null && options.GapCloser.Enabled ? (options.GapCloser, readPairs) : ((SpadesGapCloserOptions, IReadOnlyList<SpadesReadPairs>)?)null;
         int readLength = folded.Count == 0 ? 0 : folded.Max(r => r.Length);
         // dataset.aRL = total_nucls / read_count: every read of the graph-constructable libraries counts, also one that is empty after the N trimming
         double averageReadLength = folded.Count == 0 ? 0 : (double)folded.Sum(r => (long)r.Length) / folded.Count;
+        // without merged reads the two read lengths are one (computed before SpadesConstructionReads drops the mate-pair reads)
+        if (merged.Count == 0) unmergedReadLength = readLength;
         IReadOnlyList<string> contigs = Array.Empty<string>();
         SpadesGraph? graph = null;
         SpadesChromosomeRemovalReport? chromosomeRemoval = null;
         IReadOnlyList<string>? firstPhaseContigs = null;
+        (IReadOnlyList<SpadesGraphEdge>, IReadOnlyDictionary<string, int>?)? simplified = null;
         for (int i = 0; i < kSizes.Count; i++)
         {
             bool last = i == kSizes.Count - 1;
@@ -594,7 +607,7 @@ public static partial class SequenceAssembler
             {
                 var histogram = BuildSpadesHistogram(counts);
                 var fit = FitSpadesKmerCoverageModel(histogram, 0.05, 0.999, options.UseCoverageThreshold,
-                    options.CoverageThreshold, averageReadLength, readLength, kSizes[i], options.CoverageModelStopRule, out bool aborts);
+                    options.CoverageThreshold, averageReadLength, unmergedReadLength, kSizes[i], options.CoverageModelStopRule, out bool aborts);
                 // GenomicInfoFiller ends spades-core (and spades.py) here; a run that goes on with zero bounds is not a SPAdes result
                 if (aborts && options.AbortOnUnfittableCoverage)
                     throw new InvalidOperationException(
@@ -626,14 +639,18 @@ public static partial class SequenceAssembler
             if (mode == SpadesAssemblyMode.Rna && last && options.StrandSpecificity != SpadesStrandSpecificity.None)
             {
                 var first = readPairs is { Count: > 0 } ? readPairs[0].Pairs.SelectMany(p => new[] { p.First, p.Second }).Concat(readPairs[0].Singles).ToList() : singleLibraries.FirstOrDefault()?.ToList();
-                if (first != null && first.Count > 0 && first.Max(r => r.Length) >= kSizes[i]) graph.SplitStrandSpecificEdges(first);
+                // ss_edge_split.cpp: skipped on the unmerged read length; the stream holds the merged reads too
+                if (first != null && first.Count > 0 && first.Max(r => r.Length) >= kSizes[i])
+                    graph.SplitStrandSpecificEdges(readPairs is { Count: > 0 } && readPairs[0].Merged.Count > 0 ? first.Concat(readPairs[0].Merged.Select(m => m.Read)).ToList() : first);
             }
+            // ContigOutput(GetBeforeRROutput) of the main iteration: before ChromosomeRemoval and HybridLibrariesAligning change the graph
+            if (last) simplified = (graph.PairInfoEdges(), graph.ReferenceVertexPositions());
             if (mode == SpadesAssemblyMode.Plasmid && last)
                 chromosomeRemoval = graph.RemoveChromosome();        // --plasmid: ChromosomeRemoval, after before_rr of the last k
             contigs = graph.CanonicalEdgeSequences();
         }
 
-        return new SpadesRun(contigs, graph, readPairs, readLength, kSizes[^1]) { SingleLibraries = singleLibraries, ChromosomeRemoval = chromosomeRemoval, FirstPhaseContigs = firstPhaseContigs };
+        return new SpadesRun(contigs, graph, readPairs, readLength, kSizes[^1]) { SingleLibraries = singleLibraries, ChromosomeRemoval = chromosomeRemoval, FirstPhaseContigs = firstPhaseContigs, SimplifiedGraph = simplified };
     }
 
     /// <summary><c>options_storage.GAP_CLOSER_ENABLE_MIN_K</c> of <c>spades.py</c>: a non-final k enables the gap closer from this k on.</summary>

@@ -52,6 +52,12 @@ public sealed record SpadesPairedLibrary(
     /// take part in graph construction and count in its read length and total length, but not in its pairs.</summary>
     public IReadOnlyList<int>? SingleReadIndices { get; init; }
 
+    /// <summary>Indices of the merged reads of this library (<c>spades.py --merged</c> / <c>--pe&lt;#&gt;-m</c>: read pairs already merged into one read; paired-end libraries only, with explicit
+    /// <see cref="Pairs"/>, possibly empty). As SPAdes: they build the graph and count in the maximal and average read length of the graph stages, but not in the read length <c>spades.py</c>
+    /// estimates for <c>-k</c> nor in the library's (unmerged) read length; pair information is taken from each as a pair of its first and last <i>unmerged-read-length</i> bases
+    /// (<c>BinaryUnmergingPairedStream</c>); the gap closer and the mismatch corrector of <c>spades.py</c> do not read them. A library with merged reads must also have pairs or single reads.</summary>
+    public IReadOnlyList<int>? MergedReadIndices { get; init; }
+
     /// <summary>The unpaired reads that are not listed in any <see cref="SingleReadIndices"/> are a library of their own (<c>spades.py --s1</c>) instead of the single reads of the first paired-end
     /// library (<c>-s</c> next to <c>-1 -2</c>, the default): they are then mapped on the final graph, drive the single-read path extender and do not count in the paired library's read length.</summary>
     public bool SeparateSingleReadLibrary { get; init; }
@@ -139,6 +145,31 @@ public static partial class SequenceAssembler
         public int SingleMaxLength { get; init; }
         /// <summary>The library's own single reads.</summary>
         public IReadOnlyList<string> Singles { get; init; } = Array.Empty<string>();
+        /// <summary>The library's merged reads and the symbols the N trimming cut before and after each (<c>SingleReadSeq</c> offsets).</summary>
+        public IReadOnlyList<(string Read, int Left, int Right)> Merged { get; init; } = Array.Empty<(string, int, int)>();
+
+        /// <summary><c>paired_binary_readers(..., include_merged)</c>: the pairs followed by every merged read unmerged into a pair (<c>BinaryUnmergingPairedStream::Convert</c>): its first and its last
+        /// <paramref name="unmergedReadLength"/> (minus the trimmed offset) bases, on the same strand; a read trimmed by a whole read length gives an empty pair.</summary>
+        public (IReadOnlyList<(string First, string Second)> Pairs, IReadOnlyList<int>? TrimOffsets) WithUnmerged(int unmergedReadLength)
+        {
+            if (Merged.Count == 0) return (Pairs, TrimOffsets);
+            var pairs = Pairs.ToList();
+            var trims = TrimOffsets?.ToList() ?? new List<int>(new int[Pairs.Count]);
+            foreach (var (read, left, right) in Merged)
+            {
+                if (left >= unmergedReadLength || right >= unmergedReadLength)
+                {
+                    pairs.Add((string.Empty, string.Empty));
+                    trims.Add(0);
+                    continue;
+                }
+
+                pairs.Add((read[..Math.Min(read.Length, unmergedReadLength - left)], read[^Math.Min(read.Length, unmergedReadLength - right)..]));
+                trims.Add(left + right);
+            }
+
+            return (pairs, trims);
+        }
     }
 
     /// <summary>The libraries of one assembly call, validated: the first <paramref name="pairedLibrary"/> followed by <paramref name="additionalPairedLibraries"/> (the order of <c>--pe1</c>, <c>--pe2</c>, ...).</summary>
@@ -158,7 +189,7 @@ public static partial class SequenceAssembler
         {
             if (library.Type == SpadesLibraryType.SingleReads)
             {
-                if (library.Pairs != null || library.SingleReadIndices == null)
+                if (library.Pairs != null || library.SingleReadIndices == null || library.MergedReadIndices != null)
                     throw new ArgumentException("A single-read library has read indices and no pairs (SpadesPairedLibrary.Unpaired).", nameof(pairedLibrary));
                 if (library.SingleReadIndices.Any(i => i < 0 || i >= readCount))
                     throw new ArgumentOutOfRangeException(nameof(pairedLibrary), "A single-read index refers to a read that does not exist.");
@@ -179,6 +210,26 @@ public static partial class SequenceAssembler
                 foreach (var (a, b) in library.Pairs)
                     if (a < 0 || b < 0 || a >= readCount || b >= readCount)
                         throw new ArgumentOutOfRangeException(nameof(pairedLibrary), "A pair refers to a read that does not exist.");
+            if (library.MergedReadIndices is { Count: > 0 } merged)
+            {
+                // spades.py: -m belongs to the paired-end options (--pe<#>-m, --merged) only
+                if (library.Type != SpadesLibraryType.PairedEnd)
+                    throw new ArgumentException("spades.py: merged reads (--merged / --pe<#>-m) belong to a paired-end library.", nameof(pairedLibrary));
+                if (library.Pairs == null)
+                    throw new ArgumentException("A library with merged reads needs explicit Pairs (an empty list when it has no pairs).", nameof(pairedLibrary));
+                if (merged.Any(i => i < 0 || i >= readCount))
+                    throw new ArgumentOutOfRangeException(nameof(pairedLibrary), "A merged-read index refers to a read that does not exist.");
+                // construction.cpp: "Failed to determine read length for library ... Check that not only merged reads are present."
+                if (library.Pairs.Count == 0 && library.SingleReadIndices is not { Count: > 0 })
+                    throw new ArgumentException("spades.py: a library cannot consist of merged reads only; add its pairs or single reads.", nameof(pairedLibrary));
+            }
+        }
+
+        if (libraries.Any(l => l.MergedReadIndices is { Count: > 0 }))
+        {
+            var taken = new HashSet<int>(libraries.SelectMany(l => (l.Pairs ?? Array.Empty<(int, int)>()).SelectMany(p => new[] { p.Item1, p.Item2 }).Concat(l.SingleReadIndices ?? Array.Empty<int>())));
+            if (libraries.SelectMany(l => l.MergedReadIndices ?? Array.Empty<int>()).Any(i => !taken.Add(i)))
+                throw new ArgumentException("A merged read must not also be a mate, a single read or a merged read of another library.", nameof(pairedLibrary));
         }
 
         RequireSpadesNonMatePairLibrary(libraries, readCount);

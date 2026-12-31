@@ -15,7 +15,8 @@ public sealed record SpadesOutputRecord(string Name, string Sequence, double Cov
 /// </summary>
 /// <param name="Contigs">The records of <c>contigs.fasta</c> (<c>--rna</c>: of <c>transcripts.fasta</c>), in file order.</param>
 /// <param name="Scaffolds">The records of <c>scaffolds.fasta</c>; empty when <c>spades.py</c> writes no such file (<c>--disable-rr</c>, no repeat resolution, <c>--rna</c>).</param>
-/// <param name="Files">File name -> content: <c>contigs.fasta</c>, <c>scaffolds.fasta</c>, <c>before_rr.fasta</c>, <c>assembly_graph.fastg</c>, <c>assembly_graph_with_scaffolds.gfa</c>, <c>contigs.paths</c>,
+/// <param name="Files">File name -> content: <c>contigs.fasta</c>, <c>scaffolds.fasta</c>, <c>before_rr.fasta</c>, <c>assembly_graph.fastg</c>, <c>assembly_graph_with_scaffolds.gfa</c>,
+/// <c>assembly_graph_after_simplification.gfa</c> (the graph after the simplification stages of the last k, without paths), <c>contigs.paths</c>,
 /// <c>scaffolds.paths</c> (<c>--meta</c> also <c>first_pe_contigs.fasta</c>, <c>strain_graph.gfa</c>; <c>--metaplasmid</c> / <c>--metaviral</c> only the record files and <c>before_rr.fasta</c>; <c>--rna</c>: <c>transcripts.fasta</c>, <c>transcripts.paths</c>, <c>soft_filtered_transcripts.fasta</c>, <c>hard_filtered_transcripts.fasta</c>); a file <c>spades.py</c> does not write is absent.</param>
 public sealed record SpadesOutputFiles(
     IReadOnlyList<SpadesOutputRecord> Contigs, IReadOnlyList<SpadesOutputRecord> Scaffolds, IReadOnlyDictionary<string, string> Files);
@@ -101,6 +102,10 @@ public static partial class SequenceAssembler
             if (contigs.Count > 0 || (!correct && !IsSpadesMetaPlasmid(mode))) files["contigs.fasta"] = SpadesFasta(contigs);
             if (scaffolds.Count > 0) files["scaffolds.fasta"] = SpadesFasta(scaffolds);
         }
+
+        if (info.SimplifiedGraph is { } simplified)
+            files["assembly_graph_after_simplification.gfa"] = new SpadesOutputGraph(info with { Edges = simplified.Edges, VertexPositions = simplified.VertexPositions })
+                .Gfa(Array.Empty<SpadesOutputRecord>(), Array.Empty<SpadesPathExtendPath>());
 
         if (!IsSpadesMetaPlasmid(mode))
         {

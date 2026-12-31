@@ -98,6 +98,8 @@ public static partial class SequenceAssembler
             IEnumerable<(int, int)> pairs = library.Pairs ?? Enumerable.Range(0, reads.Count / 2).Select(i => (2 * i, 2 * i + 1));
             var list = pairs.Where(p => p.Item1 >= 0 && p.Item2 >= 0 && p.Item1 < reads.Count && p.Item2 < reads.Count).ToList();
             foreach (var (a, b) in list) { inLibrary[a] = true; inLibrary[b] = true; }
+            foreach (int i in library.MergedReadIndices ?? Array.Empty<int>())        // rna_k_values: get_reads_length ignores "merged reads"
+                if (i >= 0 && i < reads.Count) inLibrary[i] = true;
             Sample(list.Select(p => p.Item1));
             Sample(list.Select(p => p.Item2));
         }
@@ -151,6 +153,16 @@ public static partial class SequenceAssembler
         LoopTraversal = false,
         PathFiltrations = new[] { SpadesPathFiltration.Default, SpadesPathFiltration.Soft, SpadesPathFiltration.Hard },
     };
+
+    /// <summary>The pair-info options of a call that gives none: those of the mode; with <c>--rna</c> the strand specificity (<c>--ss</c>) of the simplification options
+    /// (<c>spades_iteration_stage.py</c> writes <c>ss { ss_enabled, antisense }</c> into the one config every stage reads). PathExtend takes it from the pair-info result.</summary>
+    private static SpadesPairInfoOptions SpadesDefaultPairOptions(SpadesAssemblyMode mode, SpadesSimplificationOptions? options)
+    {
+        var preset = SpadesPairInfoOptions.ForMode(mode);
+        return mode == SpadesAssemblyMode.Rna && options is { StrandSpecificity: not SpadesStrandSpecificity.None }
+            ? preset with { StrandSpecificity = options.StrandSpecificity }
+            : preset;
+    }
 
     /// <summary>The input restrictions of <c>spades.py --rna</c>: paired-end and unpaired reads, trusted / untrusted contigs, PacBio and Nanopore; no mate pairs, no Sanger reads, no <c>--careful</c>.</summary>
     private static void ValidateSpadesRna(IReadOnlyList<SpadesPairedLibrary> libraries, IReadOnlyList<SpadesContigLibrary>? contigLibraries, bool careful)
