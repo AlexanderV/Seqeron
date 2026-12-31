@@ -226,51 +226,60 @@ public static partial class SequenceAssembler
             return new string(chars);
         }
 
-        private IEnumerable<string> VertexStrings() => _out.Keys.Concat(_in.Keys).Where(v => OutCount(v) > 0 || InCount(v) > 0).Distinct(StringComparer.Ordinal);
+        private IEnumerable<SpadesVertex> Vertices() => _withOut.Concat(_withIn).Where(v => OutCount(v) > 0 || InCount(v) > 0).Distinct();
 
         /// <summary>Canonical k-mers in the order of the k-mer index: segment, then the position in the segment's minimal perfect hash over all k-mers of the extension index.</summary>
-        private List<string> KmerIndexSorted(IReadOnlyList<string> vertices)
+        private List<SpadesVertex> KmerIndexSorted(IReadOnlyList<SpadesVertex> vertices)
         {
-            if (_kmerIndexSegments == 0) return vertices.OrderBy(v => v, StringComparer.Ordinal).ToList();
+            if (_kmerIndexSegments == 0) return vertices.OrderBy(v => v.Name, StringComparer.Ordinal).ToList();
             // the minimal perfect hash of every segment over its k-mers; the k-mers are distinct and their order does not change the positions
-            var indexed = _indexedKmers;
-            var placement = new (int Segment, (ulong High, ulong Low) Hash)[indexed.Count];
+            var indexed = _indexedKmerWords;
+            int indexedCount = _indexedKmerCount, width = (_k + 31) / 32;
+            var placement = new (int Segment, (ulong High, ulong Low) Hash)[indexedCount];
             int count = _kmerIndexSegments;
-            if (indexed.Count > 0)        // a range partitioner refuses an empty range
-                Parallel.ForEach(Partitioner.Create(0, indexed.Count, Math.Max(1, indexed.Count / (4 * Environment.ProcessorCount))), range =>
+            if (indexedCount > 0)        // a range partitioner refuses an empty range
+                Parallel.ForEach(Partitioner.Create(0, indexedCount, Math.Max(1, indexedCount / (4 * Environment.ProcessorCount))), range =>
                 {
                     Span<byte> bytes = stackalloc byte[32];
+                    var words = new ulong[width];
                     for (int x = range.Item1; x < range.Item2; x++)
                     {
-                        var words = SpadesKmerIndexOrder.Words(indexed[x]);
+                        Array.Copy(indexed, x * width, words, 0, width);
                         for (int i = 0; i < words.Length; i++) BinaryPrimitives.WriteUInt64LittleEndian(bytes[(i * 8)..], words[i]);
                         placement[x] = (SpadesKmerIndexOrder.Segment(words, count), SpadesKmerIndexOrder.Xxh3_128(bytes[..(words.Length * 8)]));
                     }
                 });
 
-            var segments = new Dictionary<int, List<int>>();
-            for (int x = 0; x < placement.Length; x++)
-            {
-                if (!segments.TryGetValue(placement[x].Segment, out var keys)) segments[placement[x].Segment] = keys = new List<int>();
-                keys.Add(x);
-            }
+            // the k-mers of every segment, in their order
+            var segmentStart = new int[count + 1];
+            foreach (var p in placement) segmentStart[p.Segment + 1]++;
+            for (int s = 0; s < count; s++) segmentStart[s + 1] += segmentStart[s];
+            var bySegment = new int[indexedCount];
+            var filled = segmentStart.AsSpan(0, count).ToArray();
+            for (int x = 0; x < placement.Length; x++) bySegment[filled[placement[x].Segment]++] = x;
 
-            var placed = new (int Level, ulong Bit)[indexed.Count];
-            Parallel.ForEach(segments.Values, keys =>
+            var placed = new (int Level, ulong Bit)[indexedCount];
+            Parallel.For(0, count, s =>
             {
-                var hashes = new (ulong High, ulong Low)[keys.Count];
-                for (int i = 0; i < keys.Count; i++) hashes[i] = placement[keys[i]].Hash;
+                var keys = bySegment.AsSpan(segmentStart[s], segmentStart[s + 1] - segmentStart[s]);
+                if (keys.Length == 0) return;
+                var hashes = new (ulong High, ulong Low)[keys.Length];
+                for (int i = 0; i < keys.Length; i++) hashes[i] = placement[keys[i]].Hash;
                 var result = SpadesKmerIndexOrder.MphfPositions(hashes);
-                for (int i = 0; i < keys.Count; i++) placed[keys[i]] = result[i];
+                for (int i = 0; i < keys.Length; i++) placed[keys[i]] = result[i];
             });
 
             // only the positions of the vertices are looked up
-            var wanted = new HashSet<string>(vertices, StringComparer.Ordinal);
-            var positions = new Dictionary<string, (int Segment, int Level, ulong Bit)>(wanted.Count, StringComparer.Ordinal);
-            for (int x = 0; x < indexed.Count; x++)
-                if (wanted.Contains(indexed[x])) positions[indexed[x]] = (placement[x].Segment, placed[x].Level, placed[x].Bit);
+            (ulong, ulong, ulong, ulong) Packed(ReadOnlySpan<ulong> w)
+                => (w[0], w.Length > 1 ? w[1] : 0, w.Length > 2 ? w[2] : 0, w.Length > 3 ? w[3] : 0);
+            var wanted = new Dictionary<(ulong, ulong, ulong, ulong), SpadesVertex>();
+            foreach (var v in vertices)
+                if (v.Name.Length == _k) wanted[Packed(SpadesKmerIndexOrder.Words(v.Name))] = v;
+            var positions = new Dictionary<SpadesVertex, (int Segment, int Level, ulong Bit)>(wanted.Count);
+            for (int x = 0; x < indexedCount; x++)
+                if (wanted.TryGetValue(Packed(indexed.AsSpan(x * width, width)), out var name)) positions[name] = (placement[x].Segment, placed[x].Level, placed[x].Bit);
 
-            return vertices.OrderBy(v => positions.GetValueOrDefault(v, (int.MaxValue, 0, 0UL))).ThenBy(v => v, StringComparer.Ordinal).ToList();
+            return vertices.OrderBy(v => positions.GetValueOrDefault(v, (int.MaxValue, 0, 0UL))).ThenBy(v => v.Name, StringComparer.Ordinal).ToList();
         }
 
         /// <summary><c>HybridGapCloser::operator()</c>: a consensus per edge with a unique extension, <c>MultiGapJoiner</c>, <c>CompressAllVertices</c>; returns <c>EdgeFateTracker::Old2NewMapping</c>.</summary>
@@ -442,8 +451,8 @@ public static partial class SequenceAssembler
                 var gap = gaps[i];
                 int start = ClipEnd(gap.Left, gap.LeftTrim);
                 int end = Conj(ClipEnd(Conj(gap.Right), gap.RightTrim));
-                string v1 = En(start), v2 = St(end);
-                int added = AddPair(v1, v2, v1 + gap.Filling + v2, 0);
+                SpadesVertex v1 = En(start), v2 = St(end);
+                int added = AddPair(v1, v2, v1.Name + gap.Filling + v2.Name, 0);
                 replace(Array.Empty<int>(), added);
                 replace(Array.Empty<int>(), Conj(added));
             }

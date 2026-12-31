@@ -25,7 +25,11 @@ public static partial class SequenceAssembler
         int AssembledReads,
         double N50,
         int LongestContig,
-        long TotalLength);
+        long TotalLength)
+    {
+        /// <summary>The output files of <c>spades.py</c> (<c>contigs.fasta</c>, <c>scaffolds.fasta</c>, <c>before_rr.fasta</c>, the assembly graph and the paths); only the SPAdes methods set it, when asked for (<c>outputFiles: true</c>).</summary>
+        public SpadesOutputFiles? SpadesFiles { get; init; }
+    }
 
     /// <summary>
     /// Represents an overlap between two reads.
@@ -1332,25 +1336,34 @@ public static partial class SequenceAssembler
     private static int CountReadsInContigs(
         IReadOnlyList<string?> reads, IReadOnlyList<string> contigs, int k, bool bothStrands)
     {
+        // the k-mers are the upper-cased windows (CountKmersSpan); the reads are tested in parallel against the contig set
         var contigKmers = new HashSet<string>(StringComparer.Ordinal);
+        var lookup = contigKmers.GetAlternateLookup<ReadOnlySpan<char>>();
         foreach (string contig in contigs)
         {
-            foreach (string kmer in contig.AsSpan().CountKmersSpan(k).Keys)
+            string upper = SequenceCase.ToUpperAscii(contig);
+            for (int i = 0; i + k <= upper.Length; i++)
             {
-                contigKmers.Add(kmer);
+                var kmer = upper.AsSpan(i, k);
+                if (lookup.Contains(kmer)) continue;
+                string text = kmer.ToString();
+                contigKmers.Add(text);
                 if (bothStrands)
-                    contigKmers.Add(ReverseComplement(kmer));
+                    contigKmers.Add(ReverseComplement(text));
             }
         }
 
         int used = 0;
-        foreach (string? read in reads)
+        Parallel.For(0, reads.Count, () => 0, (r, _, count) =>
         {
-            if (read == null || read.Length < k)
-                continue;
-            if (read.AsSpan().CountKmersSpan(k).Keys.Any(contigKmers.Contains))
-                used++;
-        }
+            string? read = reads[r];
+            if (read == null || read.Length < k) return count;
+            string upper = SequenceCase.ToUpperAscii(read);
+            for (int i = 0; i + k <= upper.Length; i++)
+                if (lookup.Contains(upper.AsSpan(i, k)))
+                    return count + 1;
+            return count;
+        }, count => Interlocked.Add(ref used, count));
 
         return used;
     }

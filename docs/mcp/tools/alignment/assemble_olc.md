@@ -18,7 +18,7 @@ Assemble reads with the overlap-layout-consensus approach: detect pairwise suffi
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L240](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L240)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L244](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L244)
 
 ## Input Schema
 
@@ -126,5 +126,5 @@ Reads `AAAAACCCCC` and `CCCCCGGGGG` share a 5-bp `CCCCC` suffix/prefix overlap, 
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L240](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L240)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L244](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L244)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

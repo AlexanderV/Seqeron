@@ -165,10 +165,10 @@ public static partial class SequenceAssembler
 
             protected override bool Process(int e)
             {
-                string s = G.St(e), t = G.En(e);
-                bool DeadEnd(string v) => G.InCount(v) * G.OutCount(v) == 0;
-                if (!((DeadEnd(t) || DeadEnd(s)) && G.OutCount(t) + G.InCount(s) >= 1) || G.Length(e) > SpadesPlasmidLongEdgeLength) return false;
-                if (_forbidden != null && (_forbidden.Contains(s) || _forbidden.Contains(t))) return false;
+                SpadesVertex s = G.St(e), t = G.En(e);
+                bool DeadEnd(SpadesVertex v) => InCount(v) * OutCount(v) == 0;
+                if (!((DeadEnd(t) || DeadEnd(s)) && OutCount(t) + InCount(s) >= 1) || G.Length(e) > SpadesPlasmidLongEdgeLength) return false;
+                if (_forbidden != null && (_forbidden.Contains(s.Name) || _forbidden.Contains(t.Name))) return false;
                 G.DeleteEdge(e);
                 return true;
             }
@@ -178,7 +178,7 @@ public static partial class SequenceAssembler
         private sealed class PlasmidComponents
         {
             public readonly Dictionary<int, long> Edge = new();
-            public readonly Dictionary<string, long> Vertex = new(StringComparer.Ordinal);
+            public readonly Dictionary<SpadesVertex, long> Vertex = new();
             public readonly Dictionary<int, int> DeadEnds = new();
 
             public void Clear() { Edge.Clear(); Vertex.Clear(); DeadEnds.Clear(); }
@@ -196,13 +196,13 @@ public static partial class SequenceAssembler
                     int cur = next.Pop();
                     if (!used.Add(cur)) continue;
                     size += g.Length(cur);
-                    string s = g.St(cur), t = g.En(cur);
-                    if (g.InCount(s) == 0) deadEnds++;
-                    if (g.OutCount(t) == 0) deadEnds++;
+                    SpadesVertex s = g.St(cur), t = g.En(cur);
+                    if (InCount(s) == 0) deadEnds++;
+                    if (OutCount(t) == 0) deadEnds++;
                     next.Push(g.Conj(cur));
-                    foreach (int x in g.Outs(s)) next.Push(x);
+                    foreach (int x in Outs(s)) next.Push(x);
                     foreach (int x in g.Ins(s)) next.Push(x);
-                    foreach (int x in g.Outs(t)) next.Push(x);
+                    foreach (int x in Outs(t)) next.Push(x);
                     foreach (int x in g.Ins(t)) next.Push(x);
                 }
 
@@ -216,13 +216,13 @@ public static partial class SequenceAssembler
             }
         }
 
-        private int VertexCount() => VertexStrings().Count();
+        private int VertexCount() => Vertices().Count();
 
         /// <summary><c>ChromosomeRemover::CompressAll</c>: <c>Graph::CompressVertex</c> (the edge pair at the vertex, not the longest path of <c>Compressor</c>) of every vertex, both strands, in id order;
         /// vertices without edges are already gone.</summary>
         private void PlasmidCompressAll()
         {
-            foreach (string v in InIdOrder(VertexStrings()))
+            foreach (SpadesVertex v in InIdOrder(Vertices()))
                 Compress(v);
         }
 
@@ -302,7 +302,7 @@ public static partial class SequenceAssembler
         private void FilterSmallComponents(PlasmidComponents components, double chromosome, IReadOnlySet<string>? forbidden = null)
         {
             // the component sizes the vertices had before this subroutine
-            var oldVertexWeights = new Dictionary<string, long>(components.Vertex, StringComparer.Ordinal);
+            var oldVertexWeights = new Dictionary<SpadesVertex, long>(components.Vertex);
             for (int i = 0; i < 30; i++)
             {
                 int size = VertexCount();

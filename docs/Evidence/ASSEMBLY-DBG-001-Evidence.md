@@ -1533,3 +1533,32 @@ Sources read as text: ablab/spades v3.15.5 `domain_matcher.cpp`, `domain_graph.c
 Sources (ablab/spades v3.15.5, read as text): `spades_pipeline/stages/correction_stage.py`, `projects/spades/pipeline.cpp`, `projects/corrector/dataset_processor.cpp`.
 Oracle: apt `spades.py` 3.15.5 (`-t 1`), `tools/review/oracles/B10/spades_r39_careful_libs_real.py`: 12 `--careful --custom-hmms` rows (default, `--sc`, `--plasmid`; only rows where the corrector changes
 contigs or scaffolds) and 20 contig / long-read library rows (`--careful`, `--disable-rr`). Corpus `spades_f4700_careful_libs_real.jsonl.gz`. Before the fix the HMM path returned `misc/assembled_contigs.fasta` under `--careful`.
+
+## F4800 - the output files of `spades.py` from the main pipeline (B10 R40)
+
+Sources (ablab/spades v3.15.5, read as text): `projects/spades/pipeline.cpp`, `contig_output_stage.cpp`, `io/graph/gfa_writer.cpp`, `fastg_writer.cpp`, `paths/bidirectional_path_io/*`, `assembly_graph/graph_support/contig_output.hpp`, `corrector/contig_processor.cpp`; installed `spades_pipeline/stages/{spades_stage,correction_stage}.py`.
+
+Oracle: apt `spades.py` 3.15.5 (`-t 1`), `tools/review/oracles/B10/spades_r40_output_files_real.py`, corpus `spades_f4800_output_files_real.jsonl.gz`: 57 runs (default 30, plasmid 7, sc 4, rna 3, meta 3, metaplasmid 3, metaviral 3, rnaviral 3, isolate 1; 8 with BayesHammer; 29 with `--careful` / `--mismatch-correction`; `--disable-rr`, single reads, mixed, `--trusted-contigs`, `--pacbio`), 332 files. The corrector changed `contigs.fasta` in 17 rows and `scaffolds.fasta` in 14; 3 rows have N gaps. All files are equal byte for byte (names, record order, strand included).
+
+Before: the main pipeline and `assemble_de_bruijn_spades` returned contigs only; corrected scaffolds came only from the HMM and plasmid methods; no port of the FASTG / GFA / `.paths` writers. Also found: the `--isolate` / `--rna` branches of `AssembleDeBruijnSpadesCorrectedPaired` / `...Libraries` dropped `contigLibraries` and `mismatchCorrection`.
+
+`spades.py --truseq` (not in the corpus): the stock run dies in post-processing and leaves no file in the output directory (F4421), so there is nothing to compare.
+
+## SPAdes port speed (F4950-F4953): slice-keyed indexes and vertex objects, output unchanged
+
+Profile of the previous build (default paired assembly, 420 kb genome, 6.3 Mbp of reads, `perf`): string-vertex operations about 3 % of samples; the runtime (mostly GC) about 30 %; 9.8 GB allocated, strings the largest share.
+
+Differential (`spades_speed_driver.cs`, 27 modes; `spades_speed_inputs.py` seeds 0-69 and `spades_speed_inputs_medium.py` med1-med8; previous build against this one): 2106/2106 results byte-identical, plus 84/84 explicit-k cases (`ks=`, `kr=`, `ko=`).
+
+Times (idle 4-core machine, median of 3 alternating runs, call time without input loading; output hashes equal):
+
+| Mode | Before | After | Allocated before / after | GC pause before / after |
+|------|--------|-------|--------------------------|-------------------------|
+| default | 33.3 s | 22.1 s | 9.8 / 6.5 GB | 6.3 / 2.8 s |
+| meta | 26.2 s | 21.7 s | 7.4 / 5.3 GB | 3.9 / 2.2 s |
+| careful | 41.5 s | 32.6 s | 12.7 / 9.2 GB | 8.3 / 5.1 s |
+| sc | 31.0 s | 23.6 s | 8.7 / 6.3 GB | 6.8 / 4.1 s |
+
+apt `spades.py --only-assembler -t 4` on the same reads: 11.4 s wall (median of 3, whole process), so default is 1.9x slower (2.9x before). Edge sequences stay `string`s: the constructed graph holds 5.6-12.4 million characters per k (both strands, 11-25 MB), under 1 % of the 6.5 GB allocated, so 2-bit packing them was not done.
+
+Per change (default mode, a second series of 3 alternating runs; absolute times vary between series): previous build 28.9 s / 9.8 GB; slice-keyed indexes 26.9 s / 8.1 GB; plus leaner construction walk and vertex objects 21.7 s / 6.7 GB; plus perfect-hash placement in place 20.8 s / 6.5 GB (the time difference of this last change is within run-to-run noise).

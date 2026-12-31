@@ -277,6 +277,8 @@ public static partial class SequenceAssembler
     /// <param name="contigLibraries"><c>--trusted-contigs</c>, <c>--untrusted-contigs</c>, <c>--pacbio</c>, <c>--nanopore</c>, <c>--sanger</c> (<c>--fl-rna</c> in <see cref="SpadesAssemblyMode.Rna"/>) libraries (<see cref="SpadesContigLibrary"/>):
     /// trusted contigs join the graph of every k and drive their own extenders, the other kinds are aligned to the final graph, close its gaps (also with <paramref name="disableRepeatResolution"/>) and drive long-read extenders.
     /// The mismatch corrector does not use them (as <c>spades-corrector-core</c>). Not accepted without reads.</param>
+    /// <param name="outputFiles">Also return the files <c>spades.py</c> writes (<see cref="AssemblyResult.SpadesFiles"/>): <c>contigs.fasta</c> and <c>scaffolds.fasta</c> (both corrected when the mismatch corrector runs),
+    /// <c>before_rr.fasta</c>, <c>assembly_graph.fastg</c>, <c>assembly_graph_with_scaffolds.gfa</c>, <c>contigs.paths</c>, <c>scaffolds.paths</c>. The other members of the result do not change.</param>
     /// <exception cref="ArgumentNullException"><paramref name="kSizes"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No k, an even or &lt; 3 k, k sizes not strictly increasing, a negative bound or length.</exception>
     /// <exception cref="InvalidOperationException">The k-mer coverage model cannot be fitted where SPAdes aborts ("Invalid kmer coverage histogram": no (k+1)-mer occurs more than 10 times in a k iteration; not in <c>--sc</c>, <c>--meta</c>, <c>--rna</c>), or a <c>VERIFY</c> of the reference fails.</exception>
@@ -284,9 +286,9 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound = null, double? meanCoverage = null,
         bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null, SpadesPairedLibrary? pairedLibrary = null,
         IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
-        bool disableRepeatResolution = false, bool? mismatchCorrection = null, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null)
+        bool disableRepeatResolution = false, bool? mismatchCorrection = null, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool outputFiles = false)
         => AssembleSpadesPipeline(reads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff,
-            disableRepeatResolution, mismatchCorrection, null, contigLibraries);
+            disableRepeatResolution, mismatchCorrection, null, contigLibraries, outputFiles);
 
     /// <summary>The dataset of the mismatch corrector when it is not the dataset of the assembly: <c>spades.py</c> gives <c>spades-corrector-core</c> the input dataset (<c>input_dataset.yaml</c>),
     /// also after BayesHammer (<c>correction_stage.py</c>: <c>cfg["dataset"].yaml_filename</c>), so the raw reads and every raw pair (F2703).</summary>
@@ -295,7 +297,7 @@ public static partial class SequenceAssembler
     private static AssemblyResult AssembleSpadesPipeline(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound, double? meanCoverage, bool careful, int minContigLength, SpadesSimplificationOptions? options,
         SpadesPairedLibrary? pairedLibrary, IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries, SpadesAssemblyMode mode, SpadesCoverageCutoff? coverageCutoff,
-        bool disableRepeatResolution, bool? mismatchCorrection, SpadesCorrectorDataset? correctorDataset, IReadOnlyList<SpadesContigLibrary>? contigLibraries)
+        bool disableRepeatResolution, bool? mismatchCorrection, SpadesCorrectorDataset? correctorDataset, IReadOnlyList<SpadesContigLibrary>? contigLibraries, bool outputFiles)
     {
         if (contigLibraries is { Count: > 0 } && reads is { Count: 0 })
             throw new ArgumentException("spades.py: you should specify at least one unpaired, paired-end, or high-quality mate-pairs library (contig and long-read libraries alone are refused).", nameof(reads));
@@ -307,7 +309,7 @@ public static partial class SequenceAssembler
             throw new ArgumentException("spades.py: you cannot specify --careful, --mismatch-correction or --cov-cutoff in metagenomic mode.", nameof(mismatchCorrection));
 
         // HybridLibrariesAligning runs also with --disable-rr (pipeline.cpp) and closes gaps of the graph, so long-read / untrusted libraries take the pair-info route below
-        if (disableRepeatResolution && !IsSpadesMetaPlasmid(mode) && !(contigLibraries?.Any(l => l != null && l.Type != SpadesContigLibraryType.Trusted) ?? false))
+        if (!outputFiles && disableRepeatResolution && !IsSpadesMetaPlasmid(mode) && !(contigLibraries?.Any(l => l != null && l.Type != SpadesContigLibraryType.Trusted) ?? false))
         {
             var core = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, correct ? 0 : minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff, contigLibraries);
             if (!correct || core.Run == null) return core.Result;
@@ -326,9 +328,11 @@ public static partial class SequenceAssembler
         var kSizesUsed = SpadesIterationKSizes(kSizes ?? ResolveSpadesKSizes(null, reads, libraries, mode), reads, libraries,
             ResolveSpadesOptions(options, mode, coverageCutoff, careful), mode);
         if (kSizesUsed.Count == 0) return CalculateStats(new List<string>(), reads.Count, 0);        // no K stage ran
+        var files = outputFiles ? SpadesOutput(extended, mode, correct, correctorDataset?.Reads ?? reads, correctorDataset?.Libraries ?? libraries) : null;
         IReadOnlyList<string> sequences = extended.Contigs.Select(c => c.Sequence).ToList();
-        if (correct) sequences = CorrectSpadesContigMismatches(sequences, correctorDataset?.Reads ?? reads, correctorDataset?.Libraries ?? libraries);
-        return SpadesContigStats(sequences, reads, minContigLength, kSizesUsed[^1]);
+        if (files != null && correct) sequences = files.Contigs.Select(c => c.Sequence).ToList();
+        else if (correct) sequences = CorrectSpadesContigMismatches(sequences, correctorDataset?.Reads ?? reads, correctorDataset?.Libraries ?? libraries);
+        return SpadesContigStats(sequences, reads, minContigLength, kSizesUsed[^1]) with { SpadesFiles = files };
     }
 
     /// <summary>The <see cref="AssemblyResult"/> of SPAdes contigs: canonical strand, ordinal order, at least <paramref name="minContigLength"/> bases.</summary>
@@ -643,38 +647,7 @@ public static partial class SequenceAssembler
     internal static IReadOnlyList<int> SpadesEarlyTipClipperKs(IReadOnlyList<int> kSizes, SpadesSimplificationOptions options)
         => options.EarlyTipClipper ? kSizes.Where((_, i) => !SpadesGapCloserEnabledAt(options, i, kSizes)).ToList() : Array.Empty<int>();
 
-    private static bool IsRevCompPalindrome(string s)
-    {
-        for (int i = 0, j = s.Length - 1; i <= j; i++, j--)
-            if (s[i] != SequenceExtensions.ComplementAcgt(s[j], 'A')) return false;
-        return true;
-    }
-
-    private static Dictionary<string, long> CountCanonicalKPlusOneMers(IReadOnlyList<string> reads, int k)
-    {
-        var counts = new Dictionary<string, long>(StringComparer.Ordinal);
-        var lookup = counts.GetAlternateLookup<ReadOnlySpan<char>>();
-        char[] reverse = Array.Empty<char>();
-        foreach (string read in reads)
-        {
-            if (read.Length < k + 1) continue;
-            if (reverse.Length < read.Length) reverse = new char[read.Length];
-            read.AsSpan().TryGetReverseComplement(reverse.AsSpan(0, read.Length));
-            for (int i = 0; i + k + 1 <= read.Length; i++)
-            {
-                // the canonical form of the window (CanonicalKmer), without a string per window
-                ReadOnlySpan<char> forward = read.AsSpan(i, k + 1), backward = reverse.AsSpan(read.Length - i - k - 1, k + 1);
-                CollectionsMarshal.GetValueRefOrAddDefault(lookup, forward.SequenceCompareTo(backward) <= 0 ? forward : backward, out _)++;
-            }
-        }
-
-        // PHMCoverageFiller reads every read and its reverse complement and counts the canonical (minimal) form, so each occurrence of a
-        // reverse-complement palindrome counts twice (coverage of self-conjugate edges and the coverage histogram, F2700)
-        foreach (string palindrome in counts.Keys.Where(IsRevCompPalindrome).ToList())
-            counts[palindrome] *= 2;
-
-        return counts;
-    }
+    private static KPlusOneMers CountCanonicalKPlusOneMers(IReadOnlyList<string> reads, int k) => KPlusOneMers.Of(reads, k + 1);
 
     /// <summary>
     /// <c>simplification.info</c> defaults with the config layers of <c>spades_iteration_stage.add_configs</c> applied in order: the mode file (<c>mda_mode.info</c> for <c>--sc</c>, <c>isolate_mode.info</c> = <c>careful_mode.info</c> for
@@ -817,18 +790,6 @@ public static partial class SequenceAssembler
         return (double)distance / Math.Min(s1.Length, s2.Length);
     }
 
-    private sealed class SpadesEdge
-    {
-        public int Id;
-        public int Conj;
-        public string Start = "";
-        public string End = "";
-        public string Seq = "";
-        public long Raw;
-        /// <summary><c>FlankingCoverage</c> raw value: Σ coverage of the first <c>flanking_range</c> (k+1)-mers of the edge (the end flank of the edge is the flank of its conjugate).</summary>
-        public long Flank;
-    }
-
     /// <summary>
     /// <c>SmartSetIterator</c> + <c>erasable_priority_queue_key_dirty_heap</c>: the queue of edges ordered by <c>(priority at insertion, id)</c> that listens to the graph events
     /// (<c>add_new</c>: new edges are inserted, <c>canonical_only</c>: only <c>e ≤ conj(e)</c>, an optional insertion condition; deleted edges leave the queue).
@@ -882,10 +843,20 @@ public static partial class SequenceAssembler
     /// <summary>Strand-symmetric compressed de Bruijn graph over k-mer vertices (SPAdes <c>Graph</c> with <c>CoverageIndex</c>).</summary>
     private sealed partial class SpadesGraph
     {
+        private sealed class SpadesEdge
+        {
+            public int Id;
+            public int Conj;
+            public SpadesVertex Start = null!;
+            public SpadesVertex End = null!;
+            public string Seq = "";
+            public long Raw;
+            /// <summary><c>FlankingCoverage</c> raw value: Σ coverage of the first <c>flanking_range</c> (k+1)-mers of the edge (the end flank of the edge is the flank of its conjugate).</summary>
+            public long Flank;
+        }
+
         private readonly int _k;
         private readonly Dictionary<int, SpadesEdge> _edges = new();
-        private readonly Dictionary<string, SortedSet<int>> _out = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, SortedSet<int>> _in = new(StringComparer.Ordinal);
         private readonly List<SpadesEdgeQueue> _queues = new();
         private readonly List<PersistentAlgo> _algos = new();
         private int _nextId;
@@ -899,14 +870,14 @@ public static partial class SequenceAssembler
         public int Length(int e) => _edges[e].Seq.Length - _k;
         public double Cov(int e) => (double)_edges[e].Raw / Length(e);
         public int Conj(int e) => _edges[e].Conj;
-        public string St(int e) => _edges[e].Start;
-        public string En(int e) => _edges[e].End;
-        public IReadOnlyList<int> Outs(string v) => _out.TryGetValue(v, out var s) ? s.ToList() : new List<int>();
+        private SpadesVertex St(int e) => _edges[e].Start;
+        private SpadesVertex En(int e) => _edges[e].End;
+        private static IReadOnlyList<int> Outs(SpadesVertex v) => v.Out?.ToList() ?? new List<int>();
         /// <summary><c>GraphCore::IncomingEdges</c>: the outgoing edges of the conjugate vertex mapped through <c>conjugate</c>, i.e. ascending conjugate edge id (F3120).</summary>
-        public IReadOnlyList<int> Ins(string v) => _in.TryGetValue(v, out var s) ? s.OrderBy(Conj).ToList() : new List<int>();
-        private int OutCount(string v) => _out.TryGetValue(v, out var s) ? s.Count : 0;
-        private int InCount(string v) => _in.TryGetValue(v, out var s) ? s.Count : 0;
-        private static bool Related(string a, string b) => a == b || a == ReverseComplement(b);
+        private IReadOnlyList<int> Ins(SpadesVertex v) => v.In?.OrderBy(Conj).ToList() ?? new List<int>();
+        private static int OutCount(SpadesVertex v) => v.Out?.Count ?? 0;
+        private static int InCount(SpadesVertex v) => v.In?.Count ?? 0;
+        private static bool Related(SpadesVertex a, SpadesVertex b) => a == b || a == b.Conj;
         public IEnumerable<int> EdgeIds => _edges.Keys.OrderBy(x => x);
         private bool Exists(int e) => _edges.ContainsKey(e);
 
@@ -980,9 +951,10 @@ public static partial class SequenceAssembler
         {
             byte[] outm = links.Out, inm = links.In;
             int[] next = links.Next, rc = CollectionsMarshal.AsSpan(nodes.Rc).ToArray();
-            IEnumerable<int> verts = nodes.Ordinal().Where(v => (outm[v] | inm[v]) != 0 || (outm[rc[v]] | inm[rc[v]]) != 0).Where(nodes.IsCanonical).ToList();
-            if (kmerIndexSegments > 0)
-                verts = verts.OrderBy(v => IndexKeyOfNode(nodes, v, kmerIndexSegments), Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare)).ToList();
+            bool Linked(int v) => ((outm[v] | inm[v]) != 0 || (outm[rc[v]] | inm[rc[v]]) != 0) && nodes.IsCanonical(v);
+            var verts = kmerIndexSegments > 0
+                ? nodes.IndexOrder(Enumerable.Range(0, nodes.Count).Where(Linked).ToArray(), kmerIndexSegments)
+                : nodes.Ordinal().Where(Linked).ToArray();
 
             void Isolate(int v)
             {
@@ -1036,7 +1008,7 @@ public static partial class SequenceAssembler
                 for (int c = 0; c < 4; c++)
                 {
                     if ((present & (1 << c)) == 0) continue;
-                    int first = KmerNodes.Base(nodes.Name[s][0]);
+                    int first = nodes.FirstBase(s);
                     if ((inm[next[4 * s + c]] & (1 << first)) != 0) continue;
                     outm[s] &= (byte)~(1 << c);
                     inm[rc[s]] &= (byte)~(1 << (3 - c));
@@ -1046,40 +1018,31 @@ public static partial class SequenceAssembler
             for (int i = 0; i < alive.Length; i++)
             {
                 if (!alive[i]) continue;
-                string w = nodes.Words[i];
-                alive[i] = (outm[nodes.Prefix[i]] & (1 << KmerNodes.Base(w[k]))) != 0 && (inm[nodes.Suffix[i]] & (1 << KmerNodes.Base(w[0]))) != 0;
+                var words = nodes.Words;
+                alive[i] = (outm[nodes.Prefix[i]] & (1 << words.Base(i, k))) != 0 && (inm[nodes.Suffix[i]] & (1 << words.Base(i, 0))) != 0;
             }
         }
 
         private static char Comp(char c) => SequenceExtensions.ComplementAcgt(c, 'A');
 
-        /// <summary><see cref="SpadesKmerIndexOrder.Key"/> of a node, from its packed k-mer.</summary>
-        private static (int Segment, ulong[] Words) IndexKeyOfNode(KmerNodes nodes, int v, int segments)
-        {
-            var words = nodes.IndexWords(v);
-            return (SpadesKmerIndexOrder.Segment(words, segments), words);
-        }
-
         // ------------------------------------------------------------ construction
-        public static SpadesGraph Build(int k, Dictionary<string, long> counts, IReadOnlyList<string> trusted, int? earlyTipBound = null, int kmerIndexSegments = 0, int flankRange = SpadesFlankRange, bool lowComplexityClip = false)
+        public static SpadesGraph Build(int k, KPlusOneMers counts, IReadOnlyList<string> trusted, int? earlyTipBound = null, int kmerIndexSegments = 0, int flankRange = SpadesFlankRange, bool lowComplexityClip = false)
         {
             bool faithful = kmerIndexSegments > 0;
             var cnt = counts;
             if (trusted.Count > 0)
-            {
-                cnt = new Dictionary<string, long>(counts, StringComparer.Ordinal);
-                foreach (string c in trusted)
-                    for (int i = 0; i + k + 1 <= c.Length; i++)
-                        cnt.TryAdd(CanonicalKmer(c.AsSpan(i, k + 1)), 0);
-            }
+                cnt = counts.WithContigs(trusted);
 
-            var nodes = new KmerNodes(cnt.Keys.ToArray(), k);        // the k-mers of the extension index (the clippers remove links, not k-mers)
-            var alive = new bool[nodes.Words.Length];
+            var nodes = new KmerNodes(cnt, k);        // the k-mers of the extension index (the clippers remove links, not k-mers)
+            var alive = new bool[cnt.Count];
             Array.Fill(alive, true);
             if (lowComplexityClip)
             {
-                var clipped = EarlyLowComplexityClip(cnt, k);        // construction.cpp: EarlyATClipper of the RNA pipelines, before the early tip clipper
-                for (int i = 0; i < alive.Length; i++) alive[i] = clipped.ContainsKey(nodes.Words[i]);
+                var strings = new Dictionary<string, long>(cnt.Count, StringComparer.Ordinal);
+                for (int i = 0; i < cnt.Count; i++) strings.Add(cnt.Word(i), cnt.CountOf(i));
+                var clipped = EarlyLowComplexityClip(strings, k);        // construction.cpp: EarlyATClipper of the RNA pipelines, before the early tip clipper
+                int x = 0;
+                foreach (string w in strings.Keys) alive[x++] = clipped.ContainsKey(w);
             }
 
             KmerLinks Linked()
@@ -1097,31 +1060,29 @@ public static partial class SequenceAssembler
                 links = Linked();
             }
 
-            // the count of an arc = the count of its canonical (k+1)-mer
-            var arcCount = new long[4 * nodes.Count];
-            int word = 0;
-            foreach (long c in cnt.Values)
+            // the count of an arc = the count of its canonical (k+1)-mer (only arcs that exist are asked for)
+            var arcWord = new int[4 * nodes.Count];
+            for (int word = 0; word < alive.Length; word++)
             {
-                if (alive[word])
-                {
-                    string w = nodes.Words[word];
-                    arcCount[4 * nodes.Prefix[word] + KmerNodes.Base(w[k])] = c;
-                    arcCount[4 * nodes.Rc[nodes.Suffix[word]] + 3 - KmerNodes.Base(w[0])] = c;
-                }
-
-                word++;
+                if (!alive[word]) continue;
+                arcWord[4 * nodes.Prefix[word] + cnt.Base(word, k)] = word;
+                arcWord[4 * nodes.Rc[nodes.Suffix[word]] + 3 - cnt.Base(word, 0)] = word;
             }
 
-            List<string> names = nodes.Name;
+            long ArcCount(int a) => cnt.CountOf(arcWord[a]);
+
             byte[] outm = links.Out, inm = links.In;
             int[] next = links.Next;
-            var verts = nodes.Ordinal().Where(v => (outm[v] | inm[v]) != 0).ToArray();
+            // with reference ids every order below comes from the k-mer index, so the nodes are not sorted here
+            var verts = (faithful ? Enumerable.Range(0, nodes.Count) : nodes.Ordinal()).Where(v => (outm[v] | inm[v]) != 0).ToArray();
             bool IsNode(int v) => links.InDegree(v) != 1 || links.OutDegree(v) != 1;
             int FirstArc(int v) => 4 * v + BitOperations.TrailingZeroCount(outm[v]);
 
-            var rawEdges = new Dictionary<string, (string vs, string ve, long raw, List<long> counts)>(StringComparer.Ordinal);
+            // flank = the summed counts of the first flankRange (k+1)-mers of the sequence
+            var rawEdges = new Dictionary<string, (string vs, string ve, long raw, long flank)>(StringComparer.Ordinal);
             var visited = new bool[4 * nodes.Count];        // per arc
-            var startSeq = faithful ? new string?[4 * nodes.Count] : Array.Empty<string?>();
+            var startSeq = new Dictionary<int, string>();          // faithful: the sequence of the edge that starts with an arc
+            var builder = new StringBuilder();
             var loops = new List<((int Segment, ulong[] Words) Key, string Seq)>();
             foreach (int v in verts)
             {
@@ -1130,96 +1091,101 @@ public static partial class SequenceAssembler
                 {
                     if ((outm[v] & (1 << c)) == 0) continue;
                     int arc = 4 * v + c, cur = next[arc];
-                    var seq = new StringBuilder(names[v]).Append("ACGT"[c]);
-                    long raw = arcCount[arc];
-                    var posCounts = new List<long> { raw };
+                    builder.Clear().Append(nodes.Name(v)).Append("ACGT"[c]);
+                    long raw = ArcCount(arc), flank = flankRange > 0 ? raw : 0;
+                    int position = 1;
                     visited[arc] = true;
                     while (!IsNode(cur))
                     {
                         int a = FirstArc(cur);
                         visited[a] = true;
-                        seq.Append("ACGT"[a & 3]);
-                        raw += arcCount[a];
-                        posCounts.Add(arcCount[a]);
+                        builder.Append("ACGT"[a & 3]);
+                        long count = ArcCount(a);
+                        raw += count;
+                        if (position++ < flankRange) flank += count;
                         cur = next[a];
                     }
 
-                    string s = seq.ToString();
-                    rawEdges[s] = (names[v], names[cur], raw, posCounts);
+                    string s = builder.ToString();
+                    rawEdges[s] = (nodes.Name(v), nodes.Name(cur), raw, flank);
                     if (faithful) startSeq[arc] = s;
                 }
+            }
+
+            // the body is a local function so that its closures are only allocated for the rings, not for every node and nucleotide
+            void Ring(int v, int c)
+            {
+                var ring = new List<int> { v };
+                var arcs = new List<int>();
+                int arc = 4 * v + c;
+                while (true)
+                {
+                    arcs.Add(arc);
+                    int cur = next[arc];
+                    if (cur == v) break;
+                    ring.Add(cur);
+                    arc = FirstArc(cur);
+                }
+
+                var others = ring.Select(x => nodes.Rc[x]).ToList();
+                if (others.Intersect(ring).Any())
+                {
+                    foreach (int a in arcs) visited[a] = true;
+                    return;
+                }
+
+                var candidates = ring.Concat(others).Where(x => !faithful || nodes.IsCanonical(x)).Select(x => nodes.Name(x));
+                string start = faithful
+                    ? candidates.MinBy(v => SpadesKmerIndexOrder.Key(v, kmerIndexSegments), Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare))!
+                    : candidates.Min(StringComparer.Ordinal)!;
+                int startNode = ring.Concat(others).First(x => string.Equals(nodes.Name(x), start, StringComparison.Ordinal));
+                int first = ring.Contains(startNode) ? startNode : nodes.Rc[startNode];
+                int idx = ring.IndexOf(first);
+                var rot = ring.Skip(idx).Concat(ring.Take(idx)).ToList();
+                builder.Clear().Append(nodes.Name(rot[0]));
+                long raw = 0;
+                var posCounts = new List<long>();
+                for (int i = 0; i < rot.Count; i++)
+                {
+                    string nxk = nodes.Name(rot[(i + 1) % rot.Count]);
+                    builder.Append(nxk[^1]);
+                    long count = ArcCount(4 * rot[i] + KmerNodes.Base(nxk[^1]));
+                    raw += count;
+                    posCounts.Add(count);
+                }
+
+                string s = builder.ToString();
+                rawEdges[s] = (nodes.Name(first), nodes.Name(first), raw, posCounts.Take(flankRange).Sum());
+                string rcFirst = nodes.Name(nodes.Rc[first]);
+                rawEdges[ReverseComplement(s)] = (rcFirst, rcFirst, raw, Enumerable.Reverse(posCounts).Take(flankRange).Sum());
+                if (faithful) loops.Add((SpadesKmerIndexOrder.Key(start, kmerIndexSegments), CompareToReverseComplement(s) >= 0 ? s : ReverseComplement(s)));
+                for (int i = 0; i < rot.Count; i++)
+                {
+                    int a = rot[i], b = rot[(i + 1) % rot.Count];
+                    visited[4 * a + KmerNodes.Base(nodes.Name(b)[^1])] = true;
+                    visited[4 * nodes.Rc[b] + KmerNodes.Base(nodes.Name(nodes.Rc[a])[^1])] = true;
+                }
+
+                foreach (int a in arcs) visited[a] = true;
             }
 
             foreach (int v in verts)
             {
                 for (int c = 0; c < 4; c++)
-                {
-                    if ((outm[v] & (1 << c)) == 0 || visited[4 * v + c]) continue;
-                    var ring = new List<int> { v };
-                    var arcs = new List<int>();
-                    int arc = 4 * v + c;
-                    while (true)
-                    {
-                        arcs.Add(arc);
-                        int cur = next[arc];
-                        if (cur == v) break;
-                        ring.Add(cur);
-                        arc = FirstArc(cur);
-                    }
-
-                    var others = ring.Select(x => nodes.Rc[x]).ToList();
-                    if (others.Intersect(ring).Any())
-                    {
-                        foreach (int a in arcs) visited[a] = true;
-                        continue;
-                    }
-
-                    var candidates = ring.Concat(others).Where(x => !faithful || nodes.IsCanonical(x)).Select(x => names[x]);
-                    string start = faithful
-                        ? candidates.MinBy(v => SpadesKmerIndexOrder.Key(v, kmerIndexSegments), Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare))!
-                        : candidates.Min(StringComparer.Ordinal)!;
-                    int startNode = ring.Concat(others).First(x => string.Equals(names[x], start, StringComparison.Ordinal));
-                    int first = ring.Contains(startNode) ? startNode : nodes.Rc[startNode];
-                    int idx = ring.IndexOf(first);
-                    var rot = ring.Skip(idx).Concat(ring.Take(idx)).ToList();
-                    var seq = new StringBuilder(names[rot[0]]);
-                    long raw = 0;
-                    var posCounts = new List<long>();
-                    for (int i = 0; i < rot.Count; i++)
-                    {
-                        string nxk = names[rot[(i + 1) % rot.Count]];
-                        seq.Append(nxk[^1]);
-                        long count = arcCount[4 * rot[i] + KmerNodes.Base(nxk[^1])];
-                        raw += count;
-                        posCounts.Add(count);
-                    }
-
-                    string s = seq.ToString();
-                    rawEdges[s] = (names[first], names[first], raw, posCounts);
-                    string rcFirst = names[nodes.Rc[first]];
-                    rawEdges[ReverseComplement(s)] = (rcFirst, rcFirst, raw, Enumerable.Reverse(posCounts).ToList());
-                    if (faithful) loops.Add((SpadesKmerIndexOrder.Key(start, kmerIndexSegments), CompareToReverseComplement(s) >= 0 ? s : ReverseComplement(s)));
-                    for (int i = 0; i < rot.Count; i++)
-                    {
-                        int a = rot[i], b = rot[(i + 1) % rot.Count];
-                        visited[4 * a + KmerNodes.Base(names[b][^1])] = true;
-                        visited[4 * nodes.Rc[b] + KmerNodes.Base(names[nodes.Rc[a]][^1])] = true;
-                    }
-
-                    foreach (int a in arcs) visited[a] = true;
-                }
+                    if ((outm[v] & (1 << c)) != 0 && !visited[4 * v + c])
+                        Ring(v, c);
             }
 
             var g = new SpadesGraph(k) { _flankRange = flankRange };
             g._kmerIndexSegments = kmerIndexSegments;
-            g._indexedKmers = nodes.Name.Where((_, v) => nodes.IsCanonical(v)).ToList();
+            (g._indexedKmerWords, g._indexedKmerCount) = nodes.CanonicalIndexWords();
             var done = new HashSet<string>(StringComparer.Ordinal);
             if (faithful)
             {
                 // UnbranchingPathExtractor::ExtractUnbranchingPathsAndLoops: junction k-mers in index order, outgoing edges of the stored k-mer then of its reverse complement, a path is kept when !(s < !s);
                 // then CollectLoops (perfect loops in index order, the larger strand). Edge i has id 2*i.
                 var cmp = Comparer<(int Segment, ulong[] Words)>.Create(SpadesKmerIndexOrder.Compare);
-                var junctions = verts.Where(v => IsNode(v) && nodes.IsCanonical(v)).OrderBy(v => IndexKeyOfNode(nodes, v, kmerIndexSegments), cmp).ToList();
+                var junctions = nodes.IndexOrder(verts.Where(v => IsNode(v) && nodes.IsCanonical(v)).ToArray(), kmerIndexSegments);
                 var list = new List<string>();
                 foreach (int kh in junctions)
                 {
@@ -1230,7 +1196,7 @@ public static partial class SequenceAssembler
                         for (int c = 0; c < 4; c++)
                         {
                             if ((outm[x] & (1 << c)) == 0) continue;
-                            string s = startSeq[4 * x + c]!;
+                            string s = startSeq[4 * x + c];
                             if (CompareToReverseComplement(s) < 0) continue;
                             list.Add(s);
                         }
@@ -1245,10 +1211,9 @@ public static partial class SequenceAssembler
                     if (!done.Add(a)) continue;
                     string conjugate = ReverseComplement(a);
                     done.Add(conjugate);
-                    var (vs, ve, raw, edgeCounts) = rawEdges[a];
-                    var rcCounts = rawEdges[conjugate].counts;
+                    var (vs, ve, raw, flank) = rawEdges[a];
                     g._nextId = 2 * i;
-                    g.AddPair(vs, ve, a, raw, edgeCounts.Take(g._flankRange).Sum(), rcCounts.Take(g._flankRange).Sum());
+                    g.AddPair(g.Vertex(vs), g.Vertex(ve), a, raw, flank, rawEdges[conjugate].flank, conjugate);
                 }
 
                 g._nextId = 2 * list.Count;
@@ -1263,10 +1228,10 @@ public static partial class SequenceAssembler
                 string r = ReverseComplement(seq);
                 done.Add(seq);
                 done.Add(r);
-                string a = string.CompareOrdinal(seq, r) <= 0 ? seq : r;
-                var (vs, ve, raw, edgeCounts) = rawEdges[a];
-                var rcCounts = rawEdges[ReverseComplement(a)].counts;
-                g.AddPair(vs, ve, a, raw, edgeCounts.Take(g._flankRange).Sum(), rcCounts.Take(g._flankRange).Sum());
+                bool forward = string.CompareOrdinal(seq, r) <= 0;
+                string a = forward ? seq : r, rcA = forward ? r : seq;
+                var (vs, ve, raw, flank) = rawEdges[a];
+                g.AddPair(g.Vertex(vs), g.Vertex(ve), a, raw, flank, rawEdges[rcA].flank, rcA);
             }
 
             return g;
@@ -1276,7 +1241,6 @@ public static partial class SequenceAssembler
         // The edge and vertex storages of the reference have a ReclaimingIdDistributor each. Only with SpadesEdgeIdOrder.KmerIndex (null = edge ids count up, vertices have no ids).
         private ReclaimingIds? _edgeIds;
         private ReclaimingIds? _vertexSlots;
-        private readonly Dictionary<string, int> _vertexIds = new(StringComparer.Ordinal);       // vertex k-mer (each strand is a vertex of its own) -> id
 
         /// <summary><c>omnigraph::ReclaimingIdDistributor</c> (<c>id_distributor.cpp</c>): <c>allocate()</c> = the first free slot at or after the last allocated one, else the first free slot,
         /// else the map is doubled; deleted elements release their slot.</summary>
@@ -1323,49 +1287,51 @@ public static partial class SequenceAssembler
         /// <summary><c>FastGraphFromSequencesConstructor</c>: <c>vreserve(2.01·pairs)</c>, the i-th vertex pair in the order of the k-mer index gets the ids <c>2i</c> (canonical k-mer) and <c>2i + 1</c>.</summary>
         private void InitVertexIds()
         {
-            var numbered = KmerIndexSorted(VertexStrings().Where(v => CompareToReverseComplement(v) <= 0).ToList());
+            var numbered = KmerIndexSorted(Vertices().Where(v => CompareToReverseComplement(v.Name) <= 0).ToList());
             _vertexSlots = new ReclaimingIds((int)(2.01 * numbered.Count));
             for (int i = 0; i < numbered.Count; i++)
             {
                 SetVertexId(numbered[i], 2 * i);
-                SetVertexId(ReverseComplement(numbered[i]), 2 * i + 1);
+                SetVertexId(numbered[i].Conj, 2 * i + 1);
             }
         }
 
-        private void SetVertexId(string v, int id)
+        private void SetVertexId(SpadesVertex v, int id)
         {
             _vertexSlots!.Acquire(id);
-            _vertexIds[v] = id;
+            v.Id = id;
         }
 
         /// <summary><c>HiddenAddVertex</c> of a vertex that gets its first edge: an id for it, then one for its conjugate (<c>CreateVertex</c>).</summary>
-        private void AddVertexIds(string v)
+        private void AddVertexIds(SpadesVertex v)
         {
-            if (_vertexSlots == null || _vertexIds.ContainsKey(v)) return;
-            _vertexIds[v] = _vertexSlots.Allocate();
-            _vertexIds[ReverseComplement(v)] = _vertexSlots.Allocate();
+            if (_vertexSlots == null || v.Id >= 0) return;
+            v.Id = _vertexSlots.Allocate();
+            v.Conj.Id = _vertexSlots.Allocate();
         }
 
         /// <summary><c>DeleteVertex</c> of a vertex (pair) without edges: both ids are released.</summary>
-        private void ReleaseVertexIds(string v)
+        private void ReleaseVertexIds(SpadesVertex v)
         {
-            string rv = ReverseComplement(v);
-            if (_vertexSlots == null || OutCount(v) + InCount(v) + OutCount(rv) + InCount(rv) > 0) return;
-            if (_vertexIds.Remove(v, out int id)) _vertexSlots.Release(id);
-            if (_vertexIds.Remove(rv, out int conjugate)) _vertexSlots.Release(conjugate);
+            if (_vertexSlots == null || OutCount(v) + InCount(v) > 0) return;
+            var rv = v.Conj;
+            if (OutCount(rv) + InCount(rv) > 0) return;
+            foreach (var x in new[] { v, rv })
+            {
+                if (x.Id < 0) continue;
+                _vertexSlots.Release(x.Id);
+                x.Id = -1;
+            }
         }
-
-        /// <summary>The id of a vertex, or <c>null</c> (no reference ids, or the vertex is not in the graph).</summary>
-        private int? VertexId(string v) => _vertexIds.TryGetValue(v, out int id) ? id : null;
 
         /// <summary>The order of the reference's vertex iteration: ascending vertex id; without reference ids, ordinal.</summary>
-        private int CompareVertices(string a, string b)
+        private static int CompareVertices(SpadesVertex a, SpadesVertex b)
         {
-            int result = (VertexId(a) ?? int.MaxValue).CompareTo(VertexId(b) ?? int.MaxValue);
-            return result != 0 ? result : string.CompareOrdinal(a, b);
+            int result = (a.Id < 0 ? int.MaxValue : a.Id).CompareTo(b.Id < 0 ? int.MaxValue : b.Id);
+            return result != 0 ? result : string.CompareOrdinal(a.Name, b.Name);
         }
 
-        private List<string> InIdOrder(IEnumerable<string> vertices)
+        private static List<SpadesVertex> InIdOrder(IEnumerable<SpadesVertex> vertices)
         {
             var list = vertices.ToList();
             list.Sort(CompareVertices);
@@ -1373,14 +1339,11 @@ public static partial class SequenceAssembler
         }
 
         /// <summary>The first vertex of its conjugate pair in that order (<c>canonical_only</c>: <c>v &lt;= conjugate(v)</c>).</summary>
-        private bool IsCanonicalVertex(string v)
+        private static bool IsCanonicalVertex(SpadesVertex v)
         {
-            // CompareVertices(v, ReverseComplement(v)) <= 0 without building the conjugate string
-            Span<char> conjugate = v.Length <= 256 ? stackalloc char[v.Length] : new char[v.Length];
-            for (int i = 0; i < v.Length; i++) conjugate[i] = CoreComplement(v[v.Length - 1 - i]);
-            int? other = _vertexIds.GetAlternateLookup<ReadOnlySpan<char>>().TryGetValue(conjugate, out int id) ? id : null;
-            int result = (VertexId(v) ?? int.MaxValue).CompareTo(other ?? int.MaxValue);
-            return result != 0 ? result < 0 : CompareToReverseComplement(v) <= 0;
+            var w = v.Conj;
+            int result = (v.Id < 0 ? int.MaxValue : v.Id).CompareTo(w.Id < 0 ? int.MaxValue : w.Id);
+            return result != 0 ? result < 0 : CompareToReverseComplement(v.Name) <= 0;
         }
 
         /// <summary><c>Graph::clear_state()</c> = <c>ReclaimingIdDistributor::clear_state()</c> of both storages, called by <c>GraphPack::PrepareForStage</c> at the start of every pipeline stage
@@ -1391,10 +1354,10 @@ public static partial class SequenceAssembler
             _vertexSlots?.ClearState();
         }
 
-        private int AddPair(string vs, string ve, string seq, long raw, long flank = 0, long conjFlank = 0)
+        private int AddPair(SpadesVertex vs, SpadesVertex ve, string seq, long raw, long flank = 0, long conjFlank = 0, string? rcSequence = null)
         {
             int a = _edgeIds?.Allocate() ?? _nextId;
-            string rcSeq = ReverseComplement(seq);
+            string rcSeq = rcSequence ?? ReverseComplement(seq);
             if (seq == rcSeq)
             {
                 if (_edgeIds == null) _nextId++;
@@ -1406,7 +1369,7 @@ public static partial class SequenceAssembler
                 int b = _edgeIds?.Allocate() ?? a + 1;
                 if (_edgeIds == null) _nextId += 2;
                 _edges[a] = new SpadesEdge { Id = a, Conj = b, Start = vs, End = ve, Seq = seq, Raw = raw, Flank = flank };
-                _edges[b] = new SpadesEdge { Id = b, Conj = a, Start = ReverseComplement(ve), End = ReverseComplement(vs), Seq = rcSeq, Raw = raw, Flank = conjFlank };
+                _edges[b] = new SpadesEdge { Id = b, Conj = a, Start = ve.Conj, End = vs.Conj, Seq = rcSeq, Raw = raw, Flank = conjFlank };
                 Link(a);
                 Link(b);
             }
@@ -1419,10 +1382,20 @@ public static partial class SequenceAssembler
             var d = _edges[e];
             AddVertexIds(d.Start);
             AddVertexIds(d.End);
-            if (!_out.TryGetValue(d.Start, out var o)) _out[d.Start] = o = new SortedSet<int>();
-            o.Add(e);
-            if (!_in.TryGetValue(d.End, out var i)) _in[d.End] = i = new SortedSet<int>();
-            i.Add(e);
+            if (d.Start.Out == null)
+            {
+                d.Start.Out = new SortedSet<int>();
+                _withOut.Add(d.Start);
+            }
+
+            d.Start.Out.Add(e);
+            if (d.End.In == null)
+            {
+                d.End.In = new SortedSet<int>();
+                _withIn.Add(d.End);
+            }
+
+            d.End.In.Add(e);
         }
 
         private void Unlink(int e)
@@ -1430,8 +1403,8 @@ public static partial class SequenceAssembler
             var d = _edges[e];
             _edges.Remove(e);
             _edgeIds?.Release(e);
-            _out[d.Start].Remove(e);
-            _in[d.End].Remove(e);
+            d.Start.Out!.Remove(e);
+            d.End.In!.Remove(e);
             ReleaseVertexIds(d.Start);
             ReleaseVertexIds(d.End);
         }
@@ -1481,12 +1454,12 @@ public static partial class SequenceAssembler
             HiddenDeletePair(e);
         }
 
-        private bool CanCompress(string v)
+        private bool CanCompress(SpadesVertex v)
         {
             if (OutCount(v) != 1 || InCount(v) != 1) return false;
-            int o = _out[v].First(), i = _in[v].First();
+            int o = v.Out!.First(), i = v.In!.First();
             if (o == i) return false;
-            string rv = ReverseComplement(v);
+            SpadesVertex rv = v.Conj;
             return !(En(o) == rv && St(i) == rv);
         }
 
@@ -1544,10 +1517,10 @@ public static partial class SequenceAssembler
         /// <c>CompressVertex</c> = <c>UnsafeCompressVertex</c> = <c>MergePath([incoming, outgoing])</c>: the path is corrected for self-conjugate edges, the new edge is added
         /// (<c>HiddenAddEdge</c>; self-conjugate when its sequence is palindromic), the old ones are announced as deleted (<c>EdgesToDelete</c>: one edge per conjugate pair), the new one as added, then the old ones are removed.
         /// </summary>
-        public void Compress(string v)
+        private void Compress(SpadesVertex v)
         {
             if (!CanCompress(v)) return;
-            MergePath(new List<int> { _in[v].First(), _out[v].First() });
+            MergePath(new List<int> { v.In!.First(), v.Out!.First() });
         }
 
         /// <summary><c>ObservableGraph::MergePath</c>: the path is corrected for self-conjugate edges, the new edge is added (<c>HiddenAddEdge</c>), the old ones are announced deleted (<c>EdgesToDelete</c>: one edge per conjugate pair), the new one as added, then the old ones are removed.</summary>
@@ -1584,39 +1557,40 @@ public static partial class SequenceAssembler
         /// <c>omnigraph::CompressAllVertices</c> (<c>compressor.hpp</c>: <c>CompressingProcessor</c>, canonical vertices only, in vertex id order): a vertex that satisfies <c>CompressCondition</c> is compressed as part
         /// of the <b>longest</b> path of unique-way vertices that contains it (<c>Compressor::CompressWithoutChecks</c>: walk backwards, then collect forwards, one <c>MergePath</c>), not edge pair by edge pair.
         /// </summary>
-        public void CompressAllVertices() => CompressVertices(InIdOrder(VertexStrings().Where(IsCanonicalVertex)));
+        public void CompressAllVertices() => CompressVertices(InIdOrder(Vertices().Where(IsCanonicalVertex)));
 
         private int _kmerIndexSegments;      // 0: edge and vertex ids are not the reference ids
-        private IReadOnlyList<string> _indexedKmers = Array.Empty<string>();
+        private ulong[] _indexedKmerWords = Array.Empty<ulong>();        // SpadesKmerIndexOrder.Words of every canonical k-mer, one after the other
+        private int _indexedKmerCount;
 
-        private void CompressVertices(IReadOnlyList<string> order)
+        private void CompressVertices(IReadOnlyList<SpadesVertex> order)
         {
-            foreach (string v in order)
+            foreach (SpadesVertex v in order)
             {
                 if (!CanCompress(v)) continue;
                 CompressLongestPath(v);
             }
         }
 
-        private bool UniqueWay(string u) => OutCount(u) == 1 && InCount(u) == 1;
+        private static bool UniqueWay(SpadesVertex u) => OutCount(u) == 1 && InCount(u) == 1;
 
-        private void CompressLongestPath(string v)
+        private void CompressLongestPath(SpadesVertex v)
         {
-            int e = _out[v].First();
+            int e = v.Out!.First();
             int startEdge = e;
             bool GoBackward()
             {
-                string u = St(e);
+                SpadesVertex u = St(e);
                 if (!UniqueWay(u)) return false;
-                e = _in[u].First();
+                e = u.In!.First();
                 return true;
             }
 
             bool GoForward()
             {
-                string u = En(e);
+                SpadesVertex u = En(e);
                 if (!UniqueWay(u)) return false;
-                e = _out[u].First();
+                e = u.Out!.First();
                 return true;
             }
 
@@ -1637,7 +1611,7 @@ public static partial class SequenceAssembler
             MergePath(path);
         }
 
-        private void RemoveIsolatedOrCompress(string v)
+        private void RemoveIsolatedOrCompress(SpadesVertex v)
         {
             if (OutCount(v) == 0 && InCount(v) == 0) return;
             Compress(v);
@@ -1646,25 +1620,25 @@ public static partial class SequenceAssembler
         /// <summary><c>EdgeRemover::DeleteEdge</c>.</summary>
         public void DeleteEdge(int e)
         {
-            string s = St(e), t = En(e);
+            SpadesVertex s = St(e), t = En(e);
             DeleteNow(e);
             if (!Related(s, t)) RemoveIsolatedOrCompress(t);
             RemoveIsolatedOrCompress(s);
         }
 
         private bool HasAlt(int e) => OutCount(St(e)) > 1 && InCount(En(e)) > 1;
-        private bool IsTipVertex(string v) => InCount(v) + OutCount(v) == 1;
+        private static bool IsTipVertex(SpadesVertex v) => InCount(v) + OutCount(v) == 1;
         private bool IsIsolated(int e) => IsTipVertex(St(e)) && IsTipVertex(En(e));
 
         private bool TipCondition(int e)
         {
-            string s = St(e), t = En(e);
+            SpadesVertex s = St(e), t = En(e);
             return (IsTipVertex(t) || IsTipVertex(s)) && OutCount(s) + InCount(t) > 2;
         }
 
         private bool RelativeCoverageTip(int e, double rel)
         {
-            string s = St(e), t = En(e);
+            SpadesVertex s = St(e), t = En(e);
             double best = 0;
             foreach (int x in Outs(s).Concat(Ins(t)))
                 if (x != e && St(x) != En(x)) best = Math.Max(best, Cov(x));
@@ -1689,7 +1663,7 @@ public static partial class SequenceAssembler
                 int curr = e;
                 while (InCount(St(curr)) == 1)
                 {
-                    curr = _in[St(curr)].First();
+                    curr = St(curr).In!.First();
                     if (!was.Add(curr)) break;
                     cumulative += Length(curr);
                 }
@@ -1712,13 +1686,13 @@ public static partial class SequenceAssembler
             var d = _edges[e];
             double avg = Cov(e);
             string seq = d.Seq;
-            string splitVertex = seq.Substring(position, _k);
+            var splitVertex = Vertex(seq.Substring(position, _k));
             string seq1 = seq[..(position + _k)];
             string seq2 = seq.Substring(position, seq.Length - 2 * position);
             int len1 = position, len2 = seq2.Length - _k;
             int e1 = AddPair(d.Start, splitVertex, seq1, Math.Max(1, SpadesRound(avg * len1)),
                 SpadesRound(FlankCov(e) * Math.Min(len1, _flankRange)), SpadesRound(avg * Math.Min(len1, _flankRange)));
-            int e2 = AddPair(splitVertex, ReverseComplement(splitVertex), seq2, Math.Max(1, SpadesRound(avg * len2)),
+            int e2 = AddPair(splitVertex, splitVertex.Conj, seq2, Math.Max(1, SpadesRound(avg * len2)),
                 SpadesRound(avg * Math.Min(len2, _flankRange)));
             FireDelete(e);
             FireAdd(e1);
@@ -1732,7 +1706,7 @@ public static partial class SequenceAssembler
         {
             var pd = _edges[piece];
             var d = _edges[onto];
-            HandleGlue(pd.Seq, d.Seq, selfConjugate);
+            HandleGlue(piece, onto, selfConjugate);
             int n = AddPair(d.Start, d.End, d.Seq, d.Raw + pd.Raw, d.Flank + pd.Flank, _edges[Conj(onto)].Flank + _edges[Conj(piece)].Flank);
             FireDelete(piece);
             FireDelete(onto);
@@ -1748,7 +1722,7 @@ public static partial class SequenceAssembler
             var d = _edges[e];
             double avg = Cov(e);
             int n = Length(e), len2 = n - position;
-            string splitVertex = d.Seq.Substring(position, _k);
+            var splitVertex = Vertex(d.Seq.Substring(position, _k));
             long fs = d.Flank, fe = _edges[Conj(e)].Flank;
             int a = AddPair(d.Start, splitVertex, d.Seq[..(position + _k)], Math.Max(1, SpadesRound(avg * position)),
                 SpadesRound(fs / (double)Math.Min(n, _flankRange) * Math.Min(position, _flankRange)),
@@ -1768,7 +1742,7 @@ public static partial class SequenceAssembler
         {
             if (Length(e) <= trim || (e == Conj(e) && Length(e) <= 2 * trim))
             {
-                string s = St(e), t = En(e);
+                SpadesVertex s = St(e), t = En(e);
                 if (compress)
                 {
                     DeleteEdge(e);
@@ -1789,12 +1763,12 @@ public static partial class SequenceAssembler
 
         // ------------------------------------------------------------ HiddenECRemover
         /// <summary><c>MultiplicityCounter::count(e, start)</c> (max depth 8); <c>null</c> = <c>size_t(-1)</c>.</summary>
-        private long? MultiplicityCount(int e, string start, int uniquenessLength)
+        private long? MultiplicityCount(int e, SpadesVertex start, int uniquenessLength)
         {
             long first = 0, second = 0;
-            var was = new HashSet<string>(StringComparer.Ordinal);
+            var was = new HashSet<SpadesVertex>();
 
-            bool Search(string a, int depth)
+            bool Search(SpadesVertex a, int depth)
             {
                 if (depth > 8) return false;
                 if (!was.Add(a)) return true;
@@ -1827,10 +1801,10 @@ public static partial class SequenceAssembler
             return first > second ? null : second - first;
         }
 
-        private bool HiddenEcSuspicious(string v, int uniquenessLength)
+        private bool HiddenEcSuspicious(SpadesVertex v, int uniquenessLength)
         {
             if (InCount(v) != 1 || OutCount(v) != 2) return false;
-            int e = _in[v].First();
+            int e = v.In!.First();
             var o = Outs(En(e));
             long? count = MultiplicityCount(e, St(e), uniquenessLength);
             return (Conj(o[0]) == o[1] && count.HasValue && count.Value <= 1) || Length(e) >= uniquenessLength;
@@ -1844,9 +1818,9 @@ public static partial class SequenceAssembler
             bool changed = true;
             while (changed)
             {
-                var candidates = InIdOrder(VertexStrings().Where(v => HiddenEcSuspicious(v, o.HiddenEcUniquenessLength)));
+                var candidates = InIdOrder(Vertices().Where(v => HiddenEcSuspicious(v, o.HiddenEcUniquenessLength)));
                 int triggered = 0;
-                foreach (string v in candidates)
+                foreach (SpadesVertex v in candidates)
                 {
                     if (!HiddenEcSuspicious(v, o.HiddenEcUniquenessLength)) continue;
                     var edges = Outs(v).ToList();
@@ -1854,7 +1828,7 @@ public static partial class SequenceAssembler
                     double c1 = FlankCov(edges[0]), c2 = FlankCov(edges[^1]);
                     if (SpadesGr(unreliability, c2))
                     {
-                        while (OutCount(v) > 0) Disconnect(_out[v].First(), trim, false);
+                        while (OutCount(v) > 0) Disconnect(v.Out!.First(), trim, false);
                         triggered++;
                     }
                     else if (SpadesGr(c2, c1 * o.HiddenEcRelativeThreshold) && SpadesGr(ecBound, c1))
@@ -1999,10 +1973,10 @@ public static partial class SequenceAssembler
 
             private double AvgLocalityCoverage(int e)
             {
-                string s = G.St(e), t = G.En(e);
-                double total = G.OutCount(s) + G.InCount(t) - 2;
+                SpadesVertex s = G.St(e), t = G.En(e);
+                double total = OutCount(s) + InCount(t) - 2;
                 double sum = 0;
-                foreach (int x in G.Outs(s).Concat(G.Ins(t)))
+                foreach (int x in Outs(s).Concat(G.Ins(t)))
                     if (x != e && G.St(x) != G.En(x)) sum += G.Cov(x);
                 return sum / total;
             }
@@ -2062,24 +2036,26 @@ public static partial class SequenceAssembler
                 return true;
             }
 
-            private Dictionary<string, int> BoundedDijkstra(string start, int bound)
+            // ties by the ordinal order of the k-mers: the default string comparison is culture-sensitive (da-DK sorts "AA" after "Z")
+            private static readonly Comparer<(int Distance, SpadesVertex Vertex)> DistanceThenVertex = Comparer<(int Distance, SpadesVertex Vertex)>.Create(
+                (a, b) => a.Distance != b.Distance ? a.Distance.CompareTo(b.Distance) : string.CompareOrdinal(a.Vertex.Name, b.Vertex.Name));
+
+            private Dictionary<SpadesVertex, int> BoundedDijkstra(SpadesVertex start, int bound)
             {
-                var dist = new Dictionary<string, int>(StringComparer.Ordinal) { [start] = 0 };
-                var settled = new HashSet<string>(StringComparer.Ordinal);
-                var counted = new Dictionary<string, int>(StringComparer.Ordinal);
-                var heap = new PriorityQueue<string, (int, string)>();
+                var dist = new Dictionary<SpadesVertex, int>() { [start] = 0 };
+                var counted = new Dictionary<SpadesVertex, int>();        // the settled vertices
+                var heap = new PriorityQueue<SpadesVertex, (int, SpadesVertex)>(DistanceThenVertex);
                 heap.Enqueue(start, (0, start));
-                while (heap.TryDequeue(out string? v, out var pr))
+                while (heap.TryDequeue(out SpadesVertex? v, out var pr))
                 {
-                    if (settled.Contains(v)) continue;
-                    if (settled.Count >= Cfg.BrDijkstraLimit) break;
-                    settled.Add(v);
+                    if (counted.ContainsKey(v)) continue;
+                    if (counted.Count >= Cfg.BrDijkstraLimit) break;
                     counted[v] = pr.Item1;
-                    foreach (int e in G.Outs(v))
+                    foreach (int e in Outs(v))
                     {
                         int nd = pr.Item1 + G.Length(e);
                         if (nd > bound) continue;
-                        string w = G.En(e);
+                        SpadesVertex w = G.En(e);
                         if (!dist.TryGetValue(w, out int old) || nd < old)
                         {
                             dist[w] = nd;
@@ -2130,7 +2106,7 @@ public static partial class SequenceAssembler
 
             private (double, List<int>) FindBestPath(int e)
             {
-                string start = G.St(e), end = G.En(e);
+                SpadesVertex start = G.St(e), end = G.En(e);
                 int ln = G.Length(e);
                 int delta = Math.Max(Cfg.BrMaxDelta, (int)Math.Floor(Cfg.BrRelativeDelta * ln + SpadesEps));
                 int maxLen = ln + delta;
@@ -2139,11 +2115,11 @@ public static partial class SequenceAssembler
                 double bestCov = -1.0;
                 var bestPath = new List<int>();
                 int calls = 0, curLen = 0, depth = 0;
-                var usage = new Dictionary<string, int>(StringComparer.Ordinal) { [end] = 1 };
+                var usage = new Dictionary<SpadesVertex, int>() { [end] = 1 };
                 var rev = new List<int>();
                 const int MaxCalls = 3000, UsageThreshold = 500, MaxUsage = 5;
 
-                bool Go(string v)
+                bool Go(SpadesVertex v)
                 {
                     if (++calls >= MaxCalls) return true;
                     if (v == start && curLen >= minLen)
@@ -2166,7 +2142,7 @@ public static partial class SequenceAssembler
                     });
                     foreach (int x in inc)
                     {
-                        string sv = G.St(x);
+                        SpadesVertex sv = G.St(x);
                         if (dist[sv] + G.Length(x) + curLen > maxLen) continue;
                         if (depth >= Cfg.BrMaxEdges) continue;
                         if (calls >= UsageThreshold && usage.GetValueOrDefault(sv) >= MaxUsage) continue;
@@ -2196,7 +2172,7 @@ public static partial class SequenceAssembler
             /// </summary>
             protected void Glue(int e, List<int> path)
             {
-                string start = G.St(e), end = G.En(e);
+                SpadesVertex start = G.St(e), end = G.En(e);
                 long up = path.Sum(G.Length);
                 int low = G.Length(e);
                 int Pos(long p) => low == 1 ? 1 : (int)((2 * p * low + up) / (2 * up));
@@ -2305,12 +2281,12 @@ public static partial class SequenceAssembler
                     }
                     else
                     {
+                        // the buffer is analysed in parallel (the graph is only read, as in the reference), the bulges are taken in buffer order
+                        var alternatives = new List<int>[buffer.Count];
+                        Parallel.For(0, buffer.Count, i => alternatives[i] = Analyze(buffer[i]));
                         var bulges = new List<(int e, List<int> alt)>();
-                        foreach (int e in buffer)
-                        {
-                            var alt = Analyze(e);
-                            if (alt.Count > 0) bulges.Add((e, alt));
-                        }
+                        for (int i = 0; i < buffer.Count; i++)
+                            if (alternatives[i].Count > 0) bulges.Add((buffer[i], alternatives[i]));
 
                         var interacting = NewSmartSet();
                         var involved = new HashSet<int>();

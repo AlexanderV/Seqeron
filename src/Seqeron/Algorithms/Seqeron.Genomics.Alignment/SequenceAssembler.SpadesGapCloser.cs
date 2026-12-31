@@ -257,7 +257,6 @@ public static partial class SequenceAssembler
             if (tipMap.Count == 0) return;      // "No tips in graph, skipping gap closer"
 
             // index of the k+1-mers of the tip area (EdgeIndex::Refill: canonical k-mers, so the conjugates are reachable too): one dictionary over the edges and their conjugates
-            var index = new Dictionary<string, (int edge, int offset)>(StringComparer.Ordinal);
             var indexed = new SortedSet<int>();
             foreach (int e in tipMap.Keys)
             {
@@ -265,21 +264,29 @@ public static partial class SequenceAssembler
                 indexed.Add(Conj(e));
             }
 
+            var index = new Dictionary<ReadOnlyMemory<char>, (int edge, int offset)>(indexed.Sum(e => Math.Max(0, _edges[e].Seq.Length - k)), SpadesKmerSliceComparer.Instance);
             foreach (int e in indexed)
             {
                 string s = _edges[e].Seq;
                 for (int off = 0; off + k1 <= s.Length; off++)
-                    index.TryAdd(s.Substring(off, k1), (e, off));
+                    index.TryAdd(s.AsMemory(off, k1), (e, off));
             }
 
             // GapCloserPairedIndexFiller::ProcessPairedRead: raw points (0, 1.0) of the pair (e1, e2), stored with the conjugate pair (PairedInfoIndex: both directions, self-conjugate pairs twice)
             var weight = new Dictionary<(int, int), double>();
             void AddWeight((int, int) key, double w) => weight[key] = weight.GetValueOrDefault(key) + w;
-            foreach (var (r1, r2) in library.Pairs)
+            // the reads are mapped in parallel (the graph is only read); the weights are accumulated afterwards in the pair order
+            var paths = new (List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> First, List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)>? Second)[library.Pairs.Count];
+            Parallel.For(0, paths.Length, i =>
             {
-                var path1 = MapSequence(r1, k1, index);
-                if (!path1.Exists(p => tipMap.ContainsKey(p.edge))) continue;        // the second mate only matters when the first one reaches a tip
-                var path2 = MapSequence(r2, k1, index);
+                var (r1, r2) = library.Pairs[i];
+                var first = MapSequence(r1, k1, index);
+                // the second mate only matters when the first one reaches a tip
+                paths[i] = (first, first.Exists(p => tipMap.ContainsKey(p.edge)) ? MapSequence(r2, k1, index) : null);
+            });
+            foreach (var (path1, path2) in paths)
+            {
+                if (path2 == null) continue;
                 foreach (var p1 in path1)
                 {
                     if (!tipMap.TryGetValue(p1.edge, out int e1)) continue;
@@ -341,7 +348,7 @@ public static partial class SequenceAssembler
                 while (stack.Count > 0)
                 {
                     var (cur, dist) = stack.Pop();
-                    string start = St(cur);
+                    SpadesVertex start = St(cur);
                     dist += Length(cur);
                     if (OutCount(start) != 1 || dist > maxDist) continue;
                     foreach (int e in Ins(start))

@@ -97,6 +97,19 @@ public record AssemblyResultDto(
     int LongestContig,
     long TotalLength);
 
+/// <summary>A record of <c>scaffolds.fasta</c>: the SPAdes name and the sequence in the orientation of the file.</summary>
+public record SpadesScaffoldDto(string Name, string Sequence);
+
+/// <summary>An output file of <c>spades.py</c>: its name in the output directory and its text.</summary>
+public record SpadesOutputFileDto(string Name, string Content);
+
+/// <summary><see cref="AssemblyResultDto"/> of <c>assemble_de_bruijn_spades</c>; <c>scaffolds</c> and <c>files</c> are present only with <c>outputFiles</c>.</summary>
+public record SpadesAssemblyResultDto(
+    string[] Contigs, int TotalReads, int AssembledReads, double N50, int LongestContig, long TotalLength,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] SpadesScaffoldDto[]? Scaffolds = null,
+    [property: System.Text.Json.Serialization.JsonIgnore(Condition = System.Text.Json.Serialization.JsonIgnoreCondition.WhenWritingNull)] SpadesOutputFileDto[]? Files = null)
+    : AssemblyResultDto(Contigs, TotalReads, AssembledReads, N50, LongestContig, TotalLength);
+
 /// <summary>An edge of the final SPAdes graph (both strands are listed, <c>Conjugate</c> is the id of the reverse-complement edge, <c>Length</c> in k-mers).</summary>
 public record SpadesGraphEdgeDto(int Id, int Conjugate, string Sequence, int Length, double Coverage);
 

@@ -145,6 +145,9 @@ public sealed record SpadesPairInfoResult(
 
     /// <summary>The reference vertex iteration order of the graph (vertex id order), when known: the PathExtend stage breaks ties over vertices (bounded Dijkstra, <c>LoopTraverser</c> components) in it.</summary>
     internal IReadOnlyDictionary<string, int>? VertexPositions { get; init; }
+
+    /// <summary><c>--meta</c>: the preliminary repeat resolution (its contigs are <c>first_pe_contigs.fasta</c>, its graph <c>strain_graph.gfa</c>); null in the other modes.</summary>
+    internal SpadesPathExtendResult? FirstPhaseAssembly { get; init; }
 }
 
 public static partial class SequenceAssembler
@@ -203,7 +206,8 @@ public static partial class SequenceAssembler
         IReadOnlyList<SpadesContigLibrary>? contigLibraries, bool repeatResolution)
     {
         var firstDistributions = new List<IReadOnlyDictionary<int, long>?>();
-        Func<SpadesRun, IReadOnlyList<string>>? firstPhase = repeatResolution && mode == SpadesAssemblyMode.Meta ? r => SpadesMetaFirstPhase(r, libraries, pairOptions, firstDistributions) : null;
+        var firstAssembly = new List<SpadesPathExtendResult>();
+        Func<SpadesRun, IReadOnlyList<string>>? firstPhase = repeatResolution && mode == SpadesAssemblyMode.Meta ? r => SpadesMetaFirstPhase(r, libraries, pairOptions, firstDistributions, firstAssembly) : null;
         var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries, firstPhase);
         if (run == null)
         {
@@ -218,7 +222,7 @@ public static partial class SequenceAssembler
         // RepeatResolution::HasValidLibs of the first resolution (F4051): the distributions are null for the libraries without an insert size estimate
         bool preliminarySkipped = firstDistributions.Count > 0 && firstDistributions.TrueForAll(d => d == null) && contigLibraries is not { Count: > 0 };
         return SpadesPairInfoOfRun(run, assembly, libraries, pairOptions, contigLibraries, firstDistributions)
-            with { Mode = mode, StrandSpecificity = pairOptions.StrandSpecificity, PreliminaryRepeatResolutionSkipped = preliminarySkipped };
+            with { Mode = mode, StrandSpecificity = pairOptions.StrandSpecificity, PreliminaryRepeatResolutionSkipped = preliminarySkipped, FirstPhaseAssembly = firstAssembly.LastOrDefault() };
     }
 
     /// <summary><c>HybridLibrariesAligning</c> + <c>PairInfoCount</c> on the graph of <paramref name="run"/>.</summary>
@@ -313,17 +317,22 @@ public static partial class SequenceAssembler
             bool useBwa = library.Type == SpadesLibraryType.MatePairs || (maxReadLength < _k && library.Type == SpadesLibraryType.PairedEnd);
             var index = BuildEdgeIndex();
             NormalizeKmerMap();
-            List<(List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P1, List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P2, int Read2Length, int TrimOffset)> MapPairs()
+            (List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P1, List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P2, int Read2Length, int TrimOffset)[] MapPairs()
             {
-                var list = new List<(List<(int, int, int, int, int)>, List<(int, int, int, int, int)>, int, int)>(readPairs.Pairs.Count);
-                for (int i = 0; i < readPairs.Pairs.Count; i++)
+                var list = new (List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P1, List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P2, int Read2Length, int TrimOffset)[readPairs.Pairs.Count];
+                void Map(int i)
                 {
                     var (r1, r2) = readPairs.Pairs[i];
                     var p1 = useBwa ? bwaMapper.Value.AlignSequence(r1) : MapSequence(r1, k1, index);
                     var p2 = useBwa ? bwaMapper.Value.AlignSequence(r2) : MapSequence(r2, k1, index);
-                    list.Add((p1, p2, r2.Length, readPairs.TrimOffsets?[i] ?? 0));
+                    list[i] = (p1, p2, r2.Length, readPairs.TrimOffsets?[i] ?? 0);
                 }
 
+                // BasicSequenceMapper only reads the graph, so the pairs are mapped in parallel; the BWA mapper is used by one thread
+                if (useBwa)
+                    for (int i = 0; i < list.Length; i++) Map(i);
+                else
+                    Parallel.For(0, list.Length, Map);
                 return list;
             }
 

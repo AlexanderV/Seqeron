@@ -1,3 +1,4 @@
+using System.Collections.Concurrent;
 using System.Numerics;
 using System.Runtime.CompilerServices;
 
@@ -14,39 +15,42 @@ public static partial class SequenceAssembler
         /// </summary>
         private sealed class KmerNodes
         {
-            public readonly List<string> Name = new();
-            public readonly List<int> Rc = new();
-            private readonly List<bool> _canonical = new();
+            public readonly List<int> Rc;
+            private readonly List<bool> _canonical;
+            private string?[] _names = Array.Empty<string?>();        // the k-mers as text, built on demand
             private int[]? _ordinal;
-            private readonly int _width;
+            private readonly int _width, _k;
             private ulong[] _packed;
             private int[] _table;
             /// <summary>Prefix and suffix node of every (k+1)-mer.</summary>
             public readonly int[] Prefix, Suffix;
-            public readonly string[] Words;
+            public readonly KPlusOneMers Words;
 
-            public KmerNodes(string[] words, int k)
+            [MethodImpl(MethodImplOptions.AggressiveOptimization)]
+            public KmerNodes(KPlusOneMers words, int k)
             {
                 Words = words;
-                Prefix = new int[words.Length];
-                Suffix = new int[words.Length];
+                _k = k;
+                Prefix = new int[words.Count];
+                Suffix = new int[words.Count];
                 _width = (k + 31) / 32;
-                _packed = new ulong[Math.Max(16, 2 * words.Length) * _width];
-                _table = new int[(int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(16, 4 * words.Length))];
+                _packed = new ulong[Math.Max(16, 2 * words.Count) * _width];
+                _table = new int[(int)BitOperations.RoundUpToPowerOf2((uint)Math.Max(16, 4 * words.Count))];
+                Rc = new List<int>(2 * words.Count);
+                _canonical = new List<bool>(2 * words.Count);
                 Span<ulong> prefix = stackalloc ulong[_width], suffix = stackalloc ulong[_width];
-                int tail = 62 - 2 * ((k - 1) & 31);        // the bit position of the k-th nucleotide in the last word
-                for (int i = 0; i < words.Length; i++)
+                ulong mask = ulong.MaxValue << (62 - 2 * ((k - 1) & 31));        // the nucleotides of the last word of a k-mer
+                for (int i = 0; i < words.Count; i++)
                 {
-                    string w = words[i];
-                    prefix.Clear();
-                    for (int j = 0; j < k; j++)
-                        prefix[j >> 5] |= (ulong)Base(w[j]) << (62 - 2 * (j & 31));
-                    Prefix[i] = Intern(prefix, w, 0, k);
-                    // the suffix: the prefix shifted by one nucleotide, the last one of the (k+1)-mer appended
+                    var w = words.Key(i);
+                    w[.._width].CopyTo(prefix);
+                    prefix[_width - 1] &= mask;
+                    Prefix[i] = Intern(prefix);
+                    // the suffix: the (k+1)-mer shifted by one nucleotide
                     for (int x = 0; x < _width; x++)
-                        suffix[x] = (prefix[x] << 2) | (x + 1 < _width ? prefix[x + 1] >> 62 : 0);
-                    suffix[_width - 1] |= (ulong)Base(w[k]) << tail;
-                    Suffix[i] = Intern(suffix, w, 1, k);
+                        suffix[x] = (w[x] << 2) | (x + 1 < w.Length ? w[x + 1] >> 62 : 0);
+                    suffix[_width - 1] &= mask;
+                    Suffix[i] = Intern(suffix);
                 }
             }
 
@@ -82,17 +86,16 @@ public static partial class SequenceAssembler
                 _table[slot] = id + 1;
             }
 
-            private void AddNode(ReadOnlySpan<ulong> key, string name, bool canonical)
+            private void AddNode(ReadOnlySpan<ulong> key, bool canonical)
             {
-                int id = Name.Count;
+                int id = _canonical.Count;
                 if ((id + 1) * _width > _packed.Length) Array.Resize(ref _packed, checked(2 * _packed.Length));
                 key.CopyTo(_packed.AsSpan(id * _width, _width));
-                Name.Add(name);
                 _canonical.Add(canonical);
-                if (2 * Name.Count > _table.Length)
+                if (2 * _canonical.Count > _table.Length)
                 {
                     _table = new int[checked(2 * _table.Length)];
-                    for (int x = 0; x < Name.Count; x++) Place(x);
+                    for (int x = 0; x < _canonical.Count; x++) Place(x);
                 }
                 else
                 {
@@ -100,46 +103,72 @@ public static partial class SequenceAssembler
                 }
             }
 
-            private int Intern(ReadOnlySpan<ulong> key, string word, int start, int k)
+            private int Intern(ReadOnlySpan<ulong> key)
             {
                 int found = Find(key);
                 if (found >= 0) return found;
-                string v = word.Substring(start, k);
-                string r = string.Create(k, v, static (span, source) =>
-                {
-                    for (int i = 0; i < span.Length; i++) span[i] = Complement(source[source.Length - 1 - i]);
-                });
-                int id = Name.Count, sign = string.CompareOrdinal(v, r);
-                AddNode(key, v, sign <= 0);
+                Span<ulong> reverse = stackalloc ulong[_width];
+                ReverseComplementPacked(key, reverse, _k);
+                int id = _canonical.Count, sign = key.SequenceCompareTo(reverse);
+                AddNode(key, sign <= 0);
                 if (sign == 0)
                 {
                     Rc.Add(id);
                     return id;
                 }
 
-                Span<ulong> reverse = stackalloc ulong[_width];
-                reverse.Clear();
-                for (int j = 0; j < k; j++)
-                    reverse[j >> 5] |= (ulong)Base(r[j]) << (62 - 2 * (j & 31));
-                AddNode(reverse, r, sign > 0);
+                AddNode(reverse, sign > 0);
                 Rc.Add(id + 1);
                 Rc.Add(id);
                 return id;
             }
 
-            public int Count => Name.Count;
+            private static void ReverseComplementPacked(ReadOnlySpan<ulong> key, Span<ulong> result, int k)
+            {
+                // complement and reverse all words, then shift the padding out of the front
+                int width = key.Length;
+                Span<ulong> full = stackalloc ulong[width];
+                for (int i = 0; i < width; i++)
+                    full[i] = ReverseBitPairs(~key[width - 1 - i]);
+                int shift = 64 * width - 2 * k;
+                for (int i = 0; i < width; i++)
+                    {
+                    ulong carry = shift != 0 && i + 1 < width ? full[i + 1] >> (64 - shift) : 0;
+                    result[i] = (full[i] << shift) | carry;
+                }
+            }
+
+            public int Count => _canonical.Count;
+
+            /// <summary>The k-mer of node <paramref name="v"/>.</summary>
+            public string Name(int v)
+            {
+                if (_names.Length != Count) Array.Resize(ref _names, Count);
+                return _names[v] ??= PackedText(Packed(v), _k);
+            }
+
+            public int FirstBase(int v) => (int)(_packed[v * _width] >> 62);
+
+            /// <summary><see cref="SpadesKmerIndexOrder.Words"/> of every canonical node, one after the other, and their number.</summary>
+            public (ulong[] Words, int Count) CanonicalIndexWords()
+            {
+                int n = 0;
+                for (int v = 0; v < Count; v++)
+                    if (_canonical[v]) n++;
+                var words = new ulong[n * _width];
+                int at = 0;
+                for (int v = 0; v < Count; v++)
+                {
+                    if (!_canonical[v]) continue;
+                    for (int i = 0; i < _width; i++)
+                        words[at++] = ReverseBitPairs(_packed[v * _width + i]);
+                }
+
+                return (words, n);
+            }
 
             /// <summary>The nucleotides of node <paramref name="v"/> as big-endian 2-bit words (first nucleotide in the top bits), unused bits zero.</summary>
             public ReadOnlySpan<ulong> Packed(int v) => _packed.AsSpan(v * _width, _width);
-
-            /// <summary>The key of <c>SpadesKmerIndexOrder.Words</c> (first nucleotide in the low bits) of node <paramref name="v"/>.</summary>
-            public ulong[] IndexWords(int v)
-            {
-                var words = new ulong[_width];
-                for (int i = 0; i < _width; i++)
-                    words[i] = ReverseBitPairs(_packed[v * _width + i]);
-                return words;
-            }
 
             [MethodImpl(MethodImplOptions.AggressiveInlining)]
             public static int Base(char c)
@@ -147,8 +176,6 @@ public static partial class SequenceAssembler
                 if (c is not ('A' or 'C' or 'G' or 'T')) throw new InvalidOperationException("SPAdes graph: only A, C, G, T are allowed.");
                 return ((c >> 1) ^ (c >> 2)) & 3;        // the ASCII codes of A, C, G, T give 0, 1, 2, 3
             }
-
-            private static char Complement(char c) => "TGCA"[Base(c)];
 
             public bool IsCanonical(int v) => _canonical[v];
 
@@ -161,22 +188,77 @@ public static partial class SequenceAssembler
                 var words = _packed;
                 var first = new ulong[n];
                 var order = new int[n];
+                var bucket = new int[n];
                 for (int v = 0; v < n; v++)
                 {
                     first[v] = words[v * width];
                     order[v] = v;
+                    bucket[v] = (int)(first[v] >> 56);
                 }
 
-                Array.Sort(first, order);
-                if (width == 1) return order;        // the k-mers are distinct
-                var rest = Comparer<int>.Create((a, b) => words.AsSpan(a * width + 1, width - 1).SequenceCompareTo(words.AsSpan(b * width + 1, width - 1)));
-                for (int start = 0, i = 1; i <= n; i++)
+                Comparer<int>? rest = width == 1 ? null        // the k-mers are distinct
+                    : Comparer<int>.Create((a, b) => words.AsSpan(a * width + 1, width - 1).SequenceCompareTo(words.AsSpan(b * width + 1, width - 1)));
+                return SortByBucketAndWord(order, first, bucket, 256, rest);
+            }
+
+            /// <summary>The nodes <paramref name="nodes"/> in the order of the k-mer index (<see cref="SpadesKmerIndexOrder.Compare"/>: segment, then the words of <see cref="SpadesKmerIndexOrder.Words"/>).</summary>
+            public int[] IndexOrder(int[] nodes, int segments)
+            {
+                int width = _width;
+                var first = new ulong[nodes.Length];
+                var segment = new int[nodes.Length];
+                Parallel.ForEach(Partitioner.Create(0, Math.Max(1, nodes.Length)), range =>
                 {
-                    if (i < n && first[i] == first[start]) continue;
-                    if (i - start > 1) Array.Sort(order, start, i - start, rest);
-                    start = i;
+                    Span<ulong> words = stackalloc ulong[width];
+                    for (int i = range.Item1; i < Math.Min(range.Item2, nodes.Length); i++)
+                    {
+                        for (int x = 0; x < width; x++)
+                            words[x] = ReverseBitPairs(_packed[nodes[i] * width + x]);
+                        first[i] = words[0];
+                        segment[i] = SpadesKmerIndexOrder.Segment(words, segments);
+                    }
+                });
+                Comparer<int>? rest = width == 1 ? null : Comparer<int>.Create((a, b) =>
+                {
+                    for (int x = 1; x < width; x++)
+                    {
+                        int c = ReverseBitPairs(_packed[a * width + x]).CompareTo(ReverseBitPairs(_packed[b * width + x]));
+                        if (c != 0) return c;
+                    }
+
+                    return 0;
+                });
+                return SortByBucketAndWord((int[])nodes.Clone(), first, segment, segments, rest);
+            }
+
+            /// <summary>Sorts <paramref name="items"/> by (bucket, word, <paramref name="rest"/> of the items); the buckets are sorted in parallel.</summary>
+            private static int[] SortByBucketAndWord(int[] items, ulong[] word, int[] bucket, int buckets, Comparer<int>? rest)
+            {
+                var start = new int[buckets + 1];
+                foreach (int b in bucket) start[b + 1]++;
+                for (int b = 0; b < buckets; b++) start[b + 1] += start[b];
+                var next = start.AsSpan(0, buckets).ToArray();
+                var keys = new ulong[items.Length];
+                var order = new int[items.Length];
+                for (int i = 0; i < items.Length; i++)
+                {
+                    int at = next[bucket[i]]++;
+                    keys[at] = word[i];
+                    order[at] = items[i];
                 }
 
+                Parallel.For(0, buckets, b =>
+                {
+                    int from = start[b], to = start[b + 1];
+                    Array.Sort(keys, order, from, to - from);
+                    if (rest == null) return;
+                    for (int s = from, i = from + 1; i <= to; i++)
+                    {
+                        if (i < to && keys[i] == keys[s]) continue;
+                        if (i - s > 1) Array.Sort(order, s, i - s, rest);
+                        s = i;
+                    }
+                });
                 return order;
             }
         }
@@ -198,9 +280,8 @@ public static partial class SequenceAssembler
             /// <summary>The (k+1)-mer <paramref name="word"/> from <paramref name="a"/> to <paramref name="b"/> and its reverse complement.</summary>
             public void Add(KmerNodes nodes, int word, int k)
             {
-                string w = nodes.Words[word];
                 int a = nodes.Prefix[word], b = nodes.Suffix[word];
-                int first = KmerNodes.Base(w[0]), last = KmerNodes.Base(w[k]);
+                int first = nodes.Words.Base(word, 0), last = nodes.Words.Base(word, k);
                 Link(a, b, first, last);
                 Link(nodes.Rc[b], nodes.Rc[a], 3 - last, 3 - first);
             }

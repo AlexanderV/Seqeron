@@ -10,13 +10,13 @@ public static partial class SequenceAssembler
         /// <c>KmerMapper</c> (<c>modules/alignment/kmer_mapper.hpp</c>): map from literal (k+1)-mers of glued (removed) bulge edges to the (k+1)-mers of the
         /// edges they were glued onto. Maintained only by the <c>HandleGlue</c> event (<c>Merge</c>/<c>Split</c> do not touch it).
         /// </summary>
-        private readonly Dictionary<string, string> _kmerMap = new(StringComparer.Ordinal);
+        private readonly Dictionary<ReadOnlyMemory<char>, ReadOnlyMemory<char>> _kmerMap = new(SpadesKmerSliceComparer.Instance);   // slices of the glued sequences
 
         /// <summary><c>KmerMapper::Substitute</c>: follow the chain of images to its root (a cycle would never end in SPAdes; here it is cut after |map| steps).</summary>
-        private string SubstituteKmer(string kmer)
+        private ReadOnlyMemory<char> SubstituteKmer(ReadOnlyMemory<char> kmer)
         {
-            string current = kmer;
-            for (int guard = 0; guard <= _kmerMap.Count && _kmerMap.TryGetValue(current, out string? next); guard++)
+            var current = kmer;
+            for (int guard = 0; guard <= _kmerMap.Count && _kmerMap.TryGetValue(current, out var next); guard++)
                 current = next;
             return current;
         }
@@ -34,10 +34,11 @@ public static partial class SequenceAssembler
         {
             int k1 = _k + 1;
             long oldLength = oldSeq.Length - k1 + 1, newLength = newSeq.Length - k1 + 1;
+            var lookup = _kmerMap.GetAlternateLookup<ReadOnlySpan<char>>();
             for (int i = k1 - 1; i < oldSeq.Length; i++)
             {
-                string oldKmer = oldSeq.Substring(i - k1 + 1, k1);
-                if (_kmerMap.ContainsKey(oldKmer)) continue;
+                var oldSpan = oldSeq.AsSpan(i - k1 + 1, k1);
+                if (lookup.ContainsKey(oldSpan)) continue;
                 long oldOffset = i - k1 + 1;
                 long newOffset = UniformPosition(oldLength, newLength, oldOffset);
                 if (oldOffset * 2 + 1 == oldLength && newLength % 2 == 0)
@@ -47,11 +48,12 @@ public static partial class SequenceAssembler
                         newOffset = newLength - 1 - newOffset;
                 }
 
-                string newKmer = newSeq.Substring((int)newOffset, k1);
-                if (oldKmer == newKmer) continue;
+                var newSpan = newSeq.AsSpan((int)newOffset, k1);
+                if (oldSpan.SequenceEqual(newSpan)) continue;
+                ReadOnlyMemory<char> oldKmer = oldSeq.AsMemory((int)oldOffset, k1), newKmer = newSeq.AsMemory((int)newOffset, k1);
                 if (_kmerMap.ContainsKey(newKmer))
                 {
-                    if (SubstituteKmer(newKmer) == oldKmer) _kmerMap.Remove(newKmer);
+                    if (SubstituteKmer(newKmer).Span.SequenceEqual(oldKmer.Span)) _kmerMap.Remove(newKmer);
                     else continue;
                 }
 
@@ -60,10 +62,11 @@ public static partial class SequenceAssembler
         }
 
         /// <summary><c>HandleGlue</c> of the paired applier: the glue and, unless the glued edge is self-conjugate, the conjugate glue.</summary>
-        private void HandleGlue(string glued, string onto, bool selfConjugate)
+        private void HandleGlue(int glued, int onto, bool selfConjugate)
         {
-            RemapKmers(glued, onto);
-            if (!selfConjugate) RemapKmers(ReverseComplement(glued), ReverseComplement(onto));
+            SpadesEdge g = _edges[glued], o = _edges[onto];
+            RemapKmers(g.Seq, o.Seq);
+            if (!selfConjugate) RemapKmers(_edges[g.Conj].Seq, _edges[o.Conj].Seq);
         }
 
         private static int NuclCode(char c) => c switch { 'A' => 0, 'C' => 1, 'G' => 2, _ => 3 };
@@ -73,31 +76,33 @@ public static partial class SequenceAssembler
         /// mismatches, or a palindromic one on an edge and its conjugate) is not in the index (<c>KmerFreeEdgeIndex</c>). After corrected mismatches it is the index SPAdes keeps attached and updates
         /// through the graph events (<see cref="SpadesAttachedEdgeIndex"/>).
         /// </summary>
-        public Dictionary<string, (int edge, int offset)> BuildEdgeIndex()
+        public Dictionary<ReadOnlyMemory<char>, (int edge, int offset)> BuildEdgeIndex()
         {
             if (_edgeIndex != null) return _edgeIndex.Snapshot();
             int k1 = _k + 1;
-            var index = new Dictionary<string, (int edge, int offset)>(StringComparer.Ordinal);
-            var repeated = new List<string>();
+            int windows = 0;        // sized once: growing the dictionary would allocate it several times over
+            foreach (var edge in _edges.Values) windows += Math.Max(0, edge.Seq.Length - k1 + 1);
+            var index = new Dictionary<ReadOnlyMemory<char>, (int edge, int offset)>(windows, SpadesKmerSliceComparer.Instance);
+            var repeated = new List<ReadOnlyMemory<char>>();
             foreach (int e in EdgeIds)
             {
                 string s = _edges[e].Seq;
                 for (int off = 0; off + k1 <= s.Length; off++)
                 {
-                    string key = s.Substring(off, k1);
+                    var key = s.AsMemory(off, k1);
                     if (!index.TryAdd(key, (e, off))) repeated.Add(key);
                 }
             }
 
-            foreach (string key in repeated) index.Remove(key);
+            foreach (var key in repeated) index.Remove(key);
             return index;
         }
 
         /// <summary><c>KmerMapper::Normalize</c>: every key points to its root.</summary>
         public void NormalizeKmerMap()
         {
-            var roots = new Dictionary<string, string>(StringComparer.Ordinal);
-            foreach (string key in _kmerMap.Keys) roots[key] = SubstituteKmer(key);
+            var roots = new Dictionary<ReadOnlyMemory<char>, ReadOnlyMemory<char>>(SpadesKmerSliceComparer.Instance);
+            foreach (var key in _kmerMap.Keys) roots[key] = SubstituteKmer(key);
             foreach (var (key, root) in roots) _kmerMap[key] = root;
         }
 
@@ -115,14 +120,16 @@ public static partial class SequenceAssembler
 
             // MismatchStatistics::CollectPotentialMismatches
             var candidates = new Dictionary<int, HashSet<int>>();
-            foreach (var (from, to) in _kmerMap)
+            foreach (var (fromKmer, to) in _kmerMap)
             {
+                var from = fromKmer.Span;
+                var target = to.Span;
                 if (!index.TryGetValue(to, out var pos)) continue;
                 int cnt = 0;
                 var quarter = new int[4];
                 for (int i = 0; i < k1; i++)
                 {
-                    if (from[i] == to[i]) continue;
+                    if (from[i] == target[i]) continue;
                     cnt++;
                     quarter[i * 4 / k1]++;
                 }
@@ -130,18 +137,27 @@ public static partial class SequenceAssembler
                 if (cnt == 0 || cnt > k1 / 3 || quarter[0] > k1 / 6 || quarter[3] > k1 / 6) continue;
                 if (!candidates.TryGetValue(pos.edge, out var set)) candidates[pos.edge] = set = new HashSet<int>();
                 for (int i = 0; i < k1; i++)
-                    if (from[i] != to[i]) set.Add(pos.offset + i);
+                    if (from[i] != target[i]) set.Add(pos.offset + i);
             }
 
             if (candidates.Count == 0) return;
 
             // BasicSequenceMapper over every read and its reverse complement, MismatchStatistics::ProcessSingleReadImpl
             var stats = new Dictionary<int, Dictionary<int, int[]>>();
-            foreach (string read in reads)
+            // blocks of reads are mapped in parallel (the graph is only read), the statistics are collected in the read order
+            const int blockSize = 8192;
+            var block = new (string Sequence, List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> Ranges)[2 * Math.Min(blockSize, reads.Count)];
+            for (int from = 0; from < reads.Count; from += blockSize)
             {
-                foreach (string r in new[] { read, ReverseComplement(read) })
+                int size = Math.Min(blockSize, reads.Count - from);
+                Parallel.For(0, 2 * size, i =>
                 {
-                    var ranges = MapSequence(r, k1, index);
+                    string r = (i & 1) == 0 ? reads[from + i / 2] : ReverseComplement(reads[from + i / 2]);
+                    block[i] = (r, MapSequence(r, k1, index));
+                });
+                for (int b = 0; b < 2 * size; b++)
+                {
+                    var (r, ranges) = block[b];
                     if (ranges.Count != 1) continue;
                     var (e, initStart, initEnd, mapStart, mapEnd) = ranges[0];
                     if (initEnd - initStart != mapEnd - mapStart) continue;
@@ -171,8 +187,8 @@ public static partial class SequenceAssembler
             {
                 var d = _edges[e];
                 if (d.Conj == e) return true;
-                int own = positions?.GetValueOrDefault(d.Start, int.MaxValue) ?? int.MaxValue;
-                int other = positions?.GetValueOrDefault(_edges[d.Conj].Start, int.MaxValue) ?? int.MaxValue;
+                int own = positions?.GetValueOrDefault(d.Start.Name, int.MaxValue) ?? int.MaxValue;
+                int other = positions?.GetValueOrDefault(_edges[d.Conj].Start.Name, int.MaxValue) ?? int.MaxValue;
                 return own == other ? e <= d.Conj : own < other;
             }).ToList();
             foreach (int e in chosen)
@@ -210,11 +226,18 @@ public static partial class SequenceAssembler
         /// <summary>
         /// The id of every vertex of the graph, i.e. its position in the reference graph's vertex iteration (vertex ids ascending). Null without reference ids (<see cref="SpadesEdgeIdOrder.SortedSequence"/>).
         /// </summary>
-        public Dictionary<string, int>? ReferenceVertexPositions() => _vertexSlots == null ? null : new Dictionary<string, int>(_vertexIds, StringComparer.Ordinal);
+        public Dictionary<string, int>? ReferenceVertexPositions()
+        {
+            if (_vertexSlots == null) return null;
+            var positions = new Dictionary<string, int>(_vertices.Count, StringComparer.Ordinal);
+            foreach (var v in _vertices.Values)
+                if (v.Id >= 0) positions.Add(v.Name, v.Id);
+            return positions;
+        }
 
         /// <summary><c>BasicSequenceMapper::MapSequence</c> (optimization on): the ranges (edge, read k-mer range, edge k-mer range) of one read.</summary>
         private List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> MapSequence(
-            string sequence, int k1, Dictionary<string, (int edge, int offset)> index)
+            string sequence, int k1, Dictionary<ReadOnlyMemory<char>, (int edge, int offset)> index)
         {
             var ranges = new List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)>();
             if (sequence.Length < k1) return ranges;
@@ -267,7 +290,7 @@ public static partial class SequenceAssembler
             // the k-mer map (KmerMapper) replaces a k-mer by its root; a k-mer without an entry stands for itself
             void FindSubstituted(ReadOnlySpan<char> kmer, int kmerPos)
             {
-                if (mapped.ContainsKey(kmer)) FindKmer(SubstituteKmer(new string(kmer)), kmerPos);
+                if (mapped.TryGetValue(kmer, out var image)) FindKmer(SubstituteKmer(image).Span, kmerPos);
                 else FindKmer(kmer, kmerPos);
             }
 
