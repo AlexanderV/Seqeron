@@ -233,16 +233,18 @@ public static partial class SequenceAssembler
         {
             if (_kmerIndexSegments == 0) return vertices.OrderBy(v => v, StringComparer.Ordinal).ToList();
             // the minimal perfect hash of every segment over its k-mers; the k-mers are distinct and their order does not change the positions
-            var indexed = _indexedKmers;
-            var placement = new (int Segment, (ulong High, ulong Low) Hash)[indexed.Count];
+            var indexed = _indexedKmerWords;
+            int indexedCount = _indexedKmerCount, width = (_k + 31) / 32;
+            var placement = new (int Segment, (ulong High, ulong Low) Hash)[indexedCount];
             int count = _kmerIndexSegments;
-            if (indexed.Count > 0)        // a range partitioner refuses an empty range
-                Parallel.ForEach(Partitioner.Create(0, indexed.Count, Math.Max(1, indexed.Count / (4 * Environment.ProcessorCount))), range =>
+            if (indexedCount > 0)        // a range partitioner refuses an empty range
+                Parallel.ForEach(Partitioner.Create(0, indexedCount, Math.Max(1, indexedCount / (4 * Environment.ProcessorCount))), range =>
                 {
                     Span<byte> bytes = stackalloc byte[32];
+                    var words = new ulong[width];
                     for (int x = range.Item1; x < range.Item2; x++)
                     {
-                        var words = SpadesKmerIndexOrder.Words(indexed[x]);
+                        Array.Copy(indexed, x * width, words, 0, width);
                         for (int i = 0; i < words.Length; i++) BinaryPrimitives.WriteUInt64LittleEndian(bytes[(i * 8)..], words[i]);
                         placement[x] = (SpadesKmerIndexOrder.Segment(words, count), SpadesKmerIndexOrder.Xxh3_128(bytes[..(words.Length * 8)]));
                     }
@@ -255,7 +257,7 @@ public static partial class SequenceAssembler
                 keys.Add(x);
             }
 
-            var placed = new (int Level, ulong Bit)[indexed.Count];
+            var placed = new (int Level, ulong Bit)[indexedCount];
             Parallel.ForEach(segments.Values, keys =>
             {
                 var hashes = new (ulong High, ulong Low)[keys.Count];
@@ -265,10 +267,14 @@ public static partial class SequenceAssembler
             });
 
             // only the positions of the vertices are looked up
-            var wanted = new HashSet<string>(vertices, StringComparer.Ordinal);
+            (ulong, ulong, ulong, ulong) Packed(ReadOnlySpan<ulong> w)
+                => (w[0], w.Length > 1 ? w[1] : 0, w.Length > 2 ? w[2] : 0, w.Length > 3 ? w[3] : 0);
+            var wanted = new Dictionary<(ulong, ulong, ulong, ulong), string>();
+            foreach (string v in vertices)
+                if (v.Length == _k) wanted[Packed(SpadesKmerIndexOrder.Words(v))] = v;
             var positions = new Dictionary<string, (int Segment, int Level, ulong Bit)>(wanted.Count, StringComparer.Ordinal);
-            for (int x = 0; x < indexed.Count; x++)
-                if (wanted.Contains(indexed[x])) positions[indexed[x]] = (placement[x].Segment, placed[x].Level, placed[x].Bit);
+            for (int x = 0; x < indexedCount; x++)
+                if (wanted.TryGetValue(Packed(indexed.AsSpan(x * width, width)), out string? name)) positions[name] = (placement[x].Segment, placed[x].Level, placed[x].Bit);
 
             return vertices.OrderBy(v => positions.GetValueOrDefault(v, (int.MaxValue, 0, 0UL))).ThenBy(v => v, StringComparer.Ordinal).ToList();
         }

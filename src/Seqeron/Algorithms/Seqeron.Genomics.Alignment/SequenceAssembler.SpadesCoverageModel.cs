@@ -48,11 +48,12 @@ public static partial class SequenceAssembler
         return BuildSpadesHistogram(CountCanonicalKPlusOneMers(folded, k));
     }
 
-    private static List<long> BuildSpadesHistogram(Dictionary<string, long> counts)
+    private static List<long> BuildSpadesHistogram(KPlusOneMers counts)
     {
         var hist = new List<long>();
-        foreach (long c in counts.Values)
+        for (int i = 0; i < counts.Count; i++)
         {
+            long c = counts.CountOf(i);
             if (c <= 0) continue;
             while (hist.Count < c) hist.Add(0);
             hist[(int)c - 1] += 2;
