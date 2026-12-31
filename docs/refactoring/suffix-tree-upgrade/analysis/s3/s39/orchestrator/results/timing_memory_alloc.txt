@@ -1,0 +1,15 @@
+# S3.9 orchestrator verification, head bd4abc49 product code (the verification fix changes the pre-size of an enumerable only), machine clock 2026-12-31 03:05 - 03:12 UTC, build server shut down, nothing else running
+# G3: product materialised Cluster against the Genomics MgapsClusterer.Cluster (by reflection, prepared List of int triples, the search not in its time), 10^6 anchors in one group, 2 warm-ups + 7 rounds, A and B alternating, one process per shape
+shape S1 n=1000000 seed=20261231 rounds=7: genomics median 309.8 ms (min 295.1 max 335.9), product median 209.4 ms (min 197.5 max 215.3), ratio 0.676, clusters 48729 matches 953827, calib before 81.5 ms after 63.5 ms
+shape S2 n=1000000 seed=20261231 rounds=7: genomics median 838.9 ms (min 760.9 max 930.5), product median 188.3 ms (min 176.8 max 191.2), ratio 0.224, clusters 1000000 matches 1000000, calib before 85.9 ms after 79.1 ms
+shape S3 n=1000000 seed=20261231 rounds=7: genomics median 1141.3 ms (min 1110.0 max 1336.6), product median 771.5 ms (min 733.8 max 918.7), ratio 0.676, clusters 1545 matches 988300, calib before 81.0 ms after 75.2 ms
+# memory: streaming sink over a 10^7-anchor Anchor[] (400 MB of caller input in the baseline), RssAnon sampled every 10 ms in a plain process
+cell 1: anchors 10000000, groups 2, ok, clusters 481885, matches 9978901, 2191 ms, baseline 407 MB, peak 610 MB, delta 202 MB (limit 320)
+cell 2: anchors 10000000, groups 16, ok, clusters 481905, matches 9978898, 2124 ms, baseline 407 MB, peak 470 MB, delta 62 MB (limit 320)
+cell 3: anchors 10000000, groups 2, ok, clusters 481885, matches 9978901, 2424 ms, baseline 407 MB, peak 610 MB, delta 202 MB (limit 320)  [pooled model]
+cell 4: anchors 7777777, groups 1, ok, clusters 374851, matches 7761407, 1599 ms, baseline 319 MB, peak 570 MB, delta 250 MB (limit 320)
+# allocation of the streaming form, 100,000 anchors in 2 groups, 7 calls each
+length 70: clusters 100000, bytes per call 2001504 2001504 2001504 2001504 2001504 2001504 2009672; bound 3449168
+length 10: clusters 0, bytes per call 2001504 x7; bound 3449168
+# the enumerable buffer (lazy IEnumerable, 8 documents), RssAnon peak minus before: 10^6 anchors with 10^6 clusters 237 MB; 4x10^6 -> 1043 MB; 6.9x10^6 -> 1701 MB (the materialised result is in it); with no cluster in the result: 10^6 -> 66 MB, 4x10^6 -> 324 MB, 6.9x10^6 -> 618 MB (List doubling: up to twice the 40 bytes an anchor); 7.1x10^6 -> refused by name at 7,000,001 anchors
+# a collection that reports a count of 10^8 / 2x10^8 / 2x10^9 for one yielded anchor, heap hard limit 1 GB, head bd4abc49: OutOfMemoryException (4 GB / 8 GB / 80 GB asked); head with the verification fix: ok, at most the budget allocated

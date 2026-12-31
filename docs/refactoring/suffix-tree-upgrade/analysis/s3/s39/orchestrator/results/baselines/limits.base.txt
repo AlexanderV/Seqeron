@@ -1,0 +1,41 @@
+Cluster 100 singletons 1 group: smallest accepted budget 3600; at it: ok 100; one below: NotSupportedException: 100 anchors with a largest group of 100 anchors need 3600 bytes of state (8 bytes an anchor to group them, 32 bytes an anchor of the largest group), and the budget is 3599 bytes: the largest group that fits is 99 anchors. Cluster the anchors per document or in chunks of at most 99 anchors, or raise ChainOptions.StateBudgetBytes.
+Cluster 100 singletons 2 strands: smallest accepted budget 2080; at it: ok 100; one below: NotSupportedException: A cluster of 1 joined anchors needs 80 bytes for its dynamic program on top of the 2000 bytes of the state of the call that are alive then, 2080 bytes in all, and the budget is 2079 bytes. Raise ChainOptions.StateBudgetBytes, or lower the maximum gap or the diagonal difference so that fewer anchors are joined.
+Cluster 100 singletons 4 groups: smallest accepted budget 2080; at it: ok 100; one below: NotSupportedException: A cluster of 1 joined anchors needs 80 bytes for its dynamic program on top of the 2000 bytes of the state of the call that are alive then, 2080 bytes in all, and the budget is 2079 bytes. Raise ChainOptions.StateBudgetBytes, or lower the maximum gap or the diagonal difference so that fewer anchors are joined.
+Cluster chain 3000 1 group: smallest accepted budget 336000; at it: ok 1; one below: NotSupportedException: A cluster of 3000 joined anchors needs 240000 bytes for its dynamic program on top of the 96000 bytes of the state of the call that are alive then, 336000 bytes in all, and the budget is 335999 bytes. Raise ChainOptions.StateBudgetBytes, or lower the maximum gap or the diagonal difference so that fewer anchors are joined.
+Cluster chain 3000 2 strands: smallest accepted budget 180000; at it: ok 2; one below: NotSupportedException: A cluster of 1500 joined anchors needs 120000 bytes for its dynamic program on top of the 60000 bytes of the state of the call that are alive then, 180000 bytes in all, and the budget is 179999 bytes. Raise ChainOptions.StateBudgetBytes, or lower the maximum gap or the diagonal difference so that fewer anchors are joined.
+ClusterPooled 100 singletons 1 group: smallest accepted budget 3600; at it: ok 100; one below: NotSupportedException: 100 anchors with a largest group of 100 anchors need 3600 bytes of state (8 bytes an anchor to group them, 32 bytes an anchor of the largest group), and the budget is 3599 bytes: the largest group that fits is 99 anchors. Cluster the anchors per document or in chunks of at most 99 anchors, or raise ChainOptions.StateBudgetBytes.
+ClusterPooled 100 singletons 2 docs 2 strands: smallest accepted budget 2080; at it: ok 100; one below: NotSupportedException: A cluster of 1 joined anchors needs 80 bytes for its dynamic program on top of the 2000 bytes of the state of the call that are alive then, 2080 bytes in all, and the budget is 2079 bytes. Raise ChainOptions.StateBudgetBytes, or lower the maximum gap or the diagonal difference so that fewer anchors are joined.
+ClusterPooled chain 3000: smallest accepted budget 180000; at it: ok 2; one below: NotSupportedException: A cluster of 1500 joined anchors needs 120000 bytes for its dynamic program on top of the 60000 bytes of the state of the call that are alive then, 180000 bytes in all, and the budget is 179999 bytes. Raise ChainOptions.StateBudgetBytes, or lower the maximum gap or the diagonal difference so that fewer anchors are joined.
+stream 100 singletons 2 strands: smallest accepted budget 2080; at it: ok 100; one below: NotSupportedException: A cluster of 1 joined anchors needs 80 bytes for its dynamic program on top of the 2000 bytes of the state of the call that are alive then, 2080 bytes in all, and the budget is 2079 bytes. Raise ChainOptions.StateBudgetBytes, or lower the maximum gap or the diagonal difference so that fewer anchors are joined.
+Cluster IEnumerable buffer 1000: smallest accepted budget 40000; at it: ok 1000; one below: NotSupportedException: The anchors are an enumerable that must be buffered, and 1000 anchors need 40000 bytes (40 bytes an anchor), more than the budget of 39999 bytes or the largest array. Pass an array or a list of the anchors of one document or of a chunk, or use the span form.
+Cluster List 1000 (read in place): smallest accepted budget 36000; at it: ok 1000; one below: NotSupportedException: 1000 anchors with a largest group of 1000 anchors need 36000 bytes of state (8 bytes an anchor to group them, 32 bytes an anchor of the largest group), and the budget is 35999 bytes: the largest group that fits is 999 anchors. Cluster the anchors per document or in chunks of at most 999 anchors, or raise ChainOptions.StateBudgetBytes.
+MaxGroupAnchors(0,0) = 0
+MaxGroupAnchors(1,8) = 0
+MaxGroupAnchors(1,7) = -1
+MaxGroupAnchors(2,16) = 0
+MaxGroupAnchors(10,80) = 1
+MaxGroupAnchors(10,79) = -1
+MaxGroupAnchors(10,100) = 1
+MaxGroupAnchors(10,136) = 3
+MaxGroupAnchors(100,3599) = 99
+MaxGroupAnchors(100,3600) = 100
+MaxGroupAnchors(1000,40000) = 1000
+MaxGroupAnchors(1000000,280000000) = 1000000
+MaxGroupAnchors(7777777,280000000) = 7777777
+MaxGroupAnchors(7777778,280000000) = 7777777
+MaxGroupAnchors(10000000,280000000) = 7500000
+MaxGroupAnchors(40000000,280000000) = -1
+MaxGroupAnchors(2147483647,9223372036854775807) = 2147483647
+StateBytes(0,0) = 0
+StateBytes(1,1) = 36
+StateBytes(100,50) = 2000
+StateBytes(100,100) = 3600
+StateBytes(7777777,7777777) = 279999972
+StateBytes(10000000,5000000) = 200000000
+StateBytes(2147483647,2147483647) = 77309411292
+StateBytes(2147483647,0) = 17179869176
+hint 2 budget 100 MB: ok 2; allocated <1MB
+hint 100 budget 100 MB: ok 2; allocated <1MB
+hint 1000000 budget 100 MB: ok 2; allocated 1-50MB
+hint 50000000 budget 100 MB: ok 2; allocated >50MB
+hint 2147483647 budget 100 MB: ok 2; allocated >50MB

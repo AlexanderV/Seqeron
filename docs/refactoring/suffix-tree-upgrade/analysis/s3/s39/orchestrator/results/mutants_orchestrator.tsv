@@ -1,0 +1,217 @@
+file	line	column	old	new	verdict	why
+ChainCluster.cs	46	27	Math.Max(	Math.Min(	killed	driver pass 1: args: differs
+ChainCluster.cs	46	67	+	-	killed	driver pass 1: args: differs
+ChainCluster.cs	90	22	==	!=	killed	driver pass 2 (extended probes): fwd: differs
+ChainCluster.cs	100	22	==	!=	killed	driver pass 2 (extended probes): fwd: differs
+ChainCluster.cs	100	53	-	+	killed	driver pass 2 (extended probes): fwd: differs
+ChainEngine.Chains.cs	19	61	0	1	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Chains.cs	20	26	0	1	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Chains.cs	22	24	0	1	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Chains.cs	22	44	++	+= 2	killed	rewritten after the analyzers rejected the first text, driver pass 2: fwd: differs
+ChainEngine.Chains.cs	22	44	++	--	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S2251 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainEngine.Chains.cs	25	25	0	1	equivalent	an entry 0 (a parent with index 0) never occurs: index 0 is the root of its set only while it is alone, its first union gives the root to the other set (the first argument loses or ties, and a tie goes to the second root)
+ChainEngine.Chains.cs	38	35	>	>=	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	38	38	1	0	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	38	42	4	3	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	38	46	0	1	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	38	48	*	+	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	38	60	+	-	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	38	64	32	33	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	38	66	*	+	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	39	30	+	-	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	39	55	*	+	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	40	16	>	>=	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	44	15	+	-	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: CS001 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainEngine.Chains.cs	61	20	>	>=	killed	driver pass 1: args: timeout (hang)
+ChainEngine.Chains.cs	61	23	0	1	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Chains.cs	64	23	0	1	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Chains.cs	65	40	++	+= 2	killed	rewritten after the analyzers rejected the first text, driver pass 2: dense: differs
+ChainEngine.Chains.cs	65	40	++	--	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S2251 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainEngine.Chains.cs	67	29	>	>=	killed	driver pass 1: cases: differs
+ChainEngine.Chains.cs	70	27	>=	>	killed	driver pass 1: cases: differs
+ChainEngine.Chains.cs	85	36	++	+= 2	killed	rewritten after the analyzers rejected the first text, driver pass 2: fwd: differs
+ChainEngine.Chains.cs	85	36	++	--	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S2251 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainEngine.Chains.cs	95	28	1	2	equivalent	bestFrom is only asked as >= 0 (-1 and -2 both end the chain)
+ChainEngine.Chains.cs	96	36	++	+= 2	killed	rewritten after the analyzers rejected the first text, driver pass 2: fwd: differs
+ChainEngine.Chains.cs	96	36	++	--	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S2251 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainEngine.Chains.cs	99	31	Math.Max(	Math.Min(	killed	driver pass 1: limits: timeout (hang)
+ChainEngine.Chains.cs	99	61	+	-	killed	driver pass 1: corpus: differs
+ChainEngine.Chains.cs	99	91	+	-	killed	driver pass 1: corpus: differs
+ChainEngine.Chains.cs	104	28	>=	>	equivalent	penalty == previous gives candidate = length, which is never above best (best starts at length): the match is skipped either way
+ChainEngine.Chains.cs	121	21	0	1	killed	driver pass 1: args: differs
+ChainEngine.Chains.cs	126	25	>	>=	equivalent	total == long.MaxValue - length: total + length is long.MaxValue, the saturated value
+ChainEngine.Chains.cs	139	28	0	1	equivalent	previousEnd1 is read only for the second match onward (the first match has gaps 0 by n == 0) and is assigned before
+ChainEngine.Chains.cs	141	21	0	1	killed	driver pass 1: args: differs
+ChainEngine.Chains.cs	141	36	++	+= 2	killed	rewritten after the analyzers rejected the first text, driver pass 2: fwd: differs
+ChainEngine.Chains.cs	141	36	++	--	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S225 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainEngine.Chains.cs	143	27	continue;	break;	killed	driver pass 1: cases: differs
+ChainEngine.Chains.cs	148	60	-	+	killed	driver pass 1: corpus: differs
+ChainEngine.Chains.cs	148	75	==	!=	killed	driver pass 1: corpus: differs
+ChainEngine.Chains.cs	148	82	0	1	killed	driver pass 1: corpus: differs
+ChainEngine.Chains.cs	148	118	0	1	killed	driver pass 1: corpus: differs
+ChainEngine.Chains.cs	149	35	+	-	killed	driver pass 1: corpus: differs
+ChainEngine.Chains.cs	161	21	0	1	killed	driver pass 1: cases: differs
+ChainEngine.Chains.cs	161	25	<	<=	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Chains.cs	164	23	++	--	killed	driver pass 1: cases: differs
+ChainEngine.Chains.cs	183	19	0	1	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	187	25	+	-	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	188	21	<	<=	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	190	32	<	<=	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	190	116	-	+	killed	driver pass 1: cases: differs
+ChainEngine.Chains.cs	200	49	0	1	equivalent	the starts of the pooled text are strictly increasing (a document adds its length and one separator) and every position lies in [0, total): the window without index 0 gives ~1 for position 0, and ~1 - 1 = 0 is the record the exact hit gives
+ChainEngine.Chains.cs	200	67	-	+	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	201	24	0	1	killed	driver pass 1: limits: differs
+ChainEngine.Chains.cs	201	42	-	+	killed	driver pass 1: limits: differs
+ChainEngine.Mgaps.cs	6	32	1	0	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	6	32	1	2	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	7	34	2	1	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	13	25	<	<=	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Mgaps.cs	13	42	++	+= 2	killed	rewritten after the analyzers rejected the first text, driver pass 2: dense: differs
+ChainEngine.Mgaps.cs	13	42	++	--	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S2251 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainEngine.Mgaps.cs	15	54	0	1	killed	driver pass 1: corpus: differs
+ChainEngine.Mgaps.cs	31	36	++	+= 2	killed	rewritten after the analyzers rejected the first text, driver pass 2: dense: differs
+ChainEngine.Mgaps.cs	31	36	++	--	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S2251 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainEngine.Mgaps.cs	34	37	!=	==	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	38	16	0	1	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Mgaps.cs	39	32	++	+= 2	killed	rewritten after the analyzers rejected the first text, driver pass 2: fwd: differs
+ChainEngine.Mgaps.cs	39	32	++	--	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S2251 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainEngine.Mgaps.cs	41	40	0	1	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Mgaps.cs	51	34	-	+	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	53	22	+	-	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Mgaps.cs	53	29	<	<=	killed	driver pass 1: args: differs
+ChainEngine.Mgaps.cs	53	34	&&	||	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Mgaps.cs	55	40	0	1	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	59	48	-	+	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	60	26	>	>=	equivalent	on an equal extent the assignments write the values the fields already hold
+ChainEngine.Mgaps.cs	63	36	+	-	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	68	31	==	!=	killed	driver pass 1: corpus: differs
+ChainEngine.Mgaps.cs	70	72	+	-	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	70	96	break;	continue;	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S3626 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainEngine.Mgaps.cs	70	96	break;	flags[i] |= 0;	killed	rewritten after the analyzers rejected the first text, driver pass 2: dense: differs
+ChainEngine.Mgaps.cs	72	31	==	!=	killed	driver pass 1: corpus: differs
+ChainEngine.Mgaps.cs	72	108	-	+	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	74	16	break;	continue;	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S3626 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainEngine.Mgaps.cs	74	16	break;	flags[i] |= 0;	killed	rewritten after the analyzers rejected the first text, driver pass 2: dense: differs
+ChainEngine.Mgaps.cs	84	23	<	<=	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	84	32	/	*	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	84	35	2	1	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	91	33	/	*	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	91	36	2	3	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	95	31	2	1	killed	driver pass 1: e2e: differs
+ChainEngine.Mgaps.cs	99	15	true	false	killed	driver pass 2 (extended probes): dense: differs
+ChainEngine.Mgaps.cs	107	24	>=	>	equivalent	no parent entry is 0 (see Chains.cs:25), so the loop stops at the same root
+ChainEngine.Mgaps.cs	107	27	0	1	equivalent	the same
+ChainEngine.Mgaps.cs	109	21	!=	==	equivalent	the compression of the path changes the speed of the next Find, never the root it returns
+ChainEngine.Mgaps.cs	123	17	<	<=	killed	driver pass 1: cases: differs
+ChainEngine.Mgaps.cs	139	40	*	+	killed	driver pass 1: corpus: differs
+ChainEngine.Mgaps.cs	145	113	-	+	killed	driver pass 1: corpus: differs
+ChainEngine.Mgaps.cs	151	24	1	0	killed	driver pass 1: args: timeout (hang)
+ChainEngine.Mgaps.cs	151	24	1	2	killed	driver pass 1: limits: differs
+ChainEngine.Mgaps.cs	152	21	0	1	killed	driver pass 1: limits: differs
+ChainEngine.Mgaps.cs	152	25	<	<=	equivalent	the last record has no later one: the inner loop of Link runs over j = n .. n - 1, empty; only the check of the token (every 1024) differs
+ChainEngine.Mgaps.cs	152	29	-	+	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Mgaps.cs	152	32	1	0	equivalent	the same
+ChainEngine.Mgaps.cs	152	32	1	2	killed	driver pass 1: corpus: differs
+ChainEngine.Mgaps.cs	154	28	==	!=	equivalent	the cadence of the token check inside Link: it changes how soon a token that another thread cancels is seen, not a result; a single-threaded cancel (before the call, by a sink) is seen by the checks before Order and before every cluster
+ChainEngine.Mgaps.cs	154	31	0	1	equivalent	the same
+ChainEngine.Mgaps.cs	156	43	-	+	killed	driver pass 1: limits: differs
+ChainEngine.Mgaps.cs	157	29	1	2	killed	driver pass 1: corpus: differs
+ChainEngine.Mgaps.cs	161	73	<=	<	killed	driver pass 1: corpus: differs
+ChainEngine.Mgaps.cs	175	23	>=	>	equivalent	no entry is 0 (see Chains.cs:25)
+ChainEngine.Mgaps.cs	175	26	0	1	equivalent	the same
+ChainEngine.Mgaps.cs	176	22	Math.Max(	Math.Min(	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Mgaps.cs	180	26	-	+	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Mgaps.cs	180	29	1	0	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Mgaps.cs	180	29	1	2	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Mgaps.cs	180	34	>=	>	killed	driver pass 1: args: differs rc=-6
+ChainEngine.Mgaps.cs	180	41	--	-= 2	killed	rewritten after the analyzers rejected the first text, driver pass 2: fwd: differs
+ChainEngine.Mgaps.cs	180	41	--	++	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S2251 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainEngine.cs	21	64	1	0	killed	driver pass 1: corpus: differs
+ChainEngine.cs	21	64	1	2	equivalent	the result of the comparison is used by its sign only
+ChainEngine.cs	22	21	!=	==	killed	driver pass 1: cases: differs
+ChainEngine.cs	77	17	<=	<	killed	driver pass 1: limits: differs
+ChainEngine.cs	79	30	>=	>	killed	driver pass 2 (extended probes): edge: differs
+ChainEngine.cs	79	33	0	1	killed	driver pass 2 (extended probes): edge: differs
+ChainEngine.cs	84	11	+	-	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: CS0019 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainEngine.cs	94	28	==	!=	killed	driver pass 1: args: differs rc=-6
+ChainEngine.cs	97	21	0	1	killed	driver pass 1: args: differs rc=-6
+ChainEngine.cs	97	46	++	+= 2	killed	rewritten after the analyzers rejected the first text, driver pass 2: fwd: differs
+ChainEngine.cs	97	46	++	--	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S2251 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainEngine.cs	101	41	+	-	killed	driver pass 1: args: differs rc=-6
+ChainEngine.cs	111	21	0	1	killed	driver pass 1: args: differs rc=-6
+ChainEngine.cs	111	25	<	<=	killed	driver pass 1: args: differs rc=-6
+ChainEngine.cs	111	42	++	+= 2	killed	rewritten after the analyzers rejected the first text, driver pass 2: fwd: differs
+ChainEngine.cs	111	42	++	--	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S2251 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainEngine.cs	115	63	+	-	killed	driver pass 1: limits: differs
+ChainOptions.cs	18	32	65	66	killed	driver pass 2 (extended probes): edge: differs
+ChainOptions.cs	19	22	90	89	killed	driver pass 2 (extended probes): edge: differs
+ChainOptions.cs	19	22	90	91	killed	driver pass 2 (extended probes): edge: differs
+ChainOptions.cs	24	70	1	0	killed	driver pass 1: args: differs
+ChainOptions.cs	26	45	||	&&	killed	driver pass 1: args: differs
+ChainOptions.cs	26	62	<	<=	killed	driver pass 1: args: differs
+ChainPlan.cs	53	25	<	<=	killed	driver pass 1: cases: differs
+ChainPlan.cs	54	32	0	1	killed	driver pass 1: args: differs rc=-6
+ChainPlan.cs	56	33	0	1	killed	driver pass 1: args: differs rc=-6
+ChainPlan.cs	58	50	-	+	killed	driver pass 1: args: differs rc=-6
+ChainPlan.cs	59	30	>	>=	killed	driver pass 2 (extended probes): edge: differs
+ChainPlan.cs	59	46	-	+	killed	driver pass 1: args: differs rc=-6
+ChainPlan.cs	61	46	-	+	killed	driver pass 1: args: differs
+ChainPlan.cs	62	49	1	0	killed	driver pass 1: args: differs
+ChainPlan.cs	62	79	-	+	killed	driver pass 1: args: differs
+ChainPlan.cs	63	50	>	>=	killed	driver pass 1: args: differs
+ChainPlan.cs	75	24	1	2	equivalent	lastSlot is only used as >= 0
+ChainPlan.cs	76	21	0	1	killed	driver pass 1: args: differs rc=-6
+ChainPlan.cs	76	45	++	+= 2	killed	rewritten after the analyzers rejected the first text, driver pass 2: fwd: differs
+ChainPlan.cs	76	45	++	--	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S2251 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainPlan.cs	78	29	==	!=	equivalent	the same as ChainPlan.cs:161
+ChainPlan.cs	81	53	0	1	killed	driver pass 1: limits: differs
+ChainPlan.cs	93	43	16	15	killed	driver pass 2 (extended probes): many: differs
+ChainPlan.cs	97	35	1	0	equivalent	the shortcut also needs previous >= 0, which the first anchor does not have
+ChainPlan.cs	103	25	>=	>	equivalent	the shortcut of the slot 0 is skipped and the dictionary gives the same slot (speed only)
+ChainPlan.cs	103	35	==	!=	killed	driver pass 1: limits: differs
+ChainPlan.cs	103	62	==	!=	killed	driver pass 1: cases: differs
+ChainPlan.cs	108	23	==	!=	killed	driver pass 1: args: differs rc=-6
+ChainPlan.cs	110	33	*	+	equivalent	the arrays grow by 2 slots instead of doubling: the same content, more copies
+ChainPlan.cs	110	36	2	1	killed	driver pass 2 (extended probes): many: differs
+ChainPlan.cs	123	58	++	--	killed	driver pass 1: args: differs rc=-6
+ChainPlan.cs	129	23	==	!=	killed	driver pass 1: args: differs rc=-6
+ChainPlan.cs	131	25	0	1	equivalent	order[0] is 0 by default
+ChainPlan.cs	133	41	1	0	killed	driver pass 1: args: differs rc=-6
+ChainPlan.cs	138	25	0	1	killed	driver pass 1: args: differs rc=-6
+ChainPlan.cs	138	41	++	+= 2	killed	rewritten after the analyzers rejected the first text, driver pass 2: fwd: differs rc=-6
+ChainPlan.cs	138	41	++	--	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S2251 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainPlan.cs	144	23	+	-	killed	driver pass 1: args: differs rc=-6
+ChainPlan.cs	144	26	1	0	killed	driver pass 1: args: differs rc=-6
+ChainPlan.cs	144	26	1	2	killed	driver pass 1: args: differs rc=-6
+ChainPlan.cs	145	26	Math.Max(	Math.Min(	killed	driver pass 1: args: differs rc=-6
+ChainPlan.cs	148	50	1	2	killed	driver pass 1: args: differs rc=-6
+ChainPlan.cs	159	25	0	1	equivalent	the first anchor is not placed: its place keeps 0, its own index, so a group is rotated and the groups are sorted by a total order afterwards
+ChainPlan.cs	159	49	++	+= 2	killed	rewritten after the analyzers rejected the first text, driver pass 2: fwd: differs
+ChainPlan.cs	159	49	++	--	analyzer-rejected (rewritten or dropped)	rejected by the analyzers or the compiler: S2251 (a rewritten text was judged instead, or the mutant is a string concatenation)
+ChainPlan.cs	161	33	==	!=	equivalent	the cadence of the token check while the groups are placed: latency of a token that another thread cancels; the token is checked before the plan
+ChainPlan.cs	163	47	0	1	killed	driver pass 1: limits: differs
+ChainPlan.cs	164	46	++	--	killed	driver pass 1: limits: differs
+MatchChaining.cs	128	24	8	9	killed	driver pass 1: limits: differs
+MatchChaining.cs	128	25	*	+	killed	driver pass 1: limits: differs
+MatchChaining.cs	128	38	4	5	killed	driver pass 1: args: differs
+MatchChaining.cs	128	50	+	-	killed	driver pass 1: args: differs
+MatchChaining.cs	141	12	8	7	killed	driver pass 1: args: differs
+MatchChaining.cs	142	62	/	*	killed	driver pass 1: args: differs
+MatchChaining.cs	142	65	32	33	killed	driver pass 1: limits: differs
+MatchChaining.cs	148	52	+	-	killed	driver pass 1: args: differs
+MatchChaining.cs	148	55	1	2	killed	driver pass 1: args: differs
+MatchChaining.cs	149	18	0	1	killed	driver pass 2 (extended probes): edge: differs
+MatchChaining.cs	153	22	<	<=	killed	driver pass 1: cases: differs
+MatchChaining.cs	153	25	0	1	killed	driver pass 1: cases: differs
+MatchChaining.cs	154	23	>=	>	killed	driver pass 2 (extended probes): edge: differs
+MatchChaining.cs	154	39	-	+	killed	driver pass 1: args: differs
+MatchChaining.cs	156	27	1	0	killed	driver pass 1: args: differs
+MatchChaining.cs	169	20	Math.Min(	Math.Max(	killed	driver pass 1: limits: differs
+MatchChaining.cs	170	93	Math.Min(	Math.Max(	killed	driver pass 1: limits: differs
+MatchChaining.cs	170	117	0	1	equivalent	the initial capacity of the buffer
+MatchChaining.cs	173	43	0	1	killed	driver pass 2 (extended probes): cancelbuf: differs
+MatchChaining.cs	174	44	+	-	killed	driver pass 1: limits: differs
+MatchChaining.cs	174	47	1	0	killed	driver pass 1: limits: differs
+MatchChaining.cs	174	49	*	+	killed	driver pass 1: limits: differs
+MatchChaining.cs	175	29	>=	>	equivalent	buffer.Count >= Array.MaxLength needs 2,147,483,591 anchors (86 GB): not reachable here; the budget test next to it refuses first at the default budget
+MatchChaining.cs	175	48	||	&&	killed	driver pass 1: limits: differs
