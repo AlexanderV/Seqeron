@@ -2,7 +2,7 @@
 
 MCP server — **K-mer, motif, repeat, complexity, RNA-structure and comparative-genomics analysis.**
 
-Exposes **181 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
+Exposes **185 tools** — the same validated `Seqeron.Genomics` algorithms as the C# API, callable over
 MCP. Every tool carries an explicit JSON input/output schema and a Schema+Binding test, with a
 per-tool doc under [`docs/mcp/tools/analysis/`](../../../../docs/mcp/tools/analysis). Rollout status:
 [`docs/mcp/MCP_STATUS.md`](../../../../docs/mcp/MCP_STATUS.md).
@@ -196,6 +196,10 @@ Register it in any MCP client as a stdio server (`command: dotnet`, `args: ["run
 | `predict_isunstruct` | IsUnstruct 2.02 Ising-model probability that each residue is unstructured (pattern option all / hisTagOnly / none). |
 | `predict_dynamine` | DynaMine backbone / side-chain S2 order parameters and PPII, coil, sheet, helix propensities from the sequence alone (b2bTools 3.0.9 additive window models; type all / one). |
 | `predict_ronn` | RONN (BioJava JRONN numerics, ten bio-basis-function networks): per-residue probability of disorder, call and regions; prior default 0.53. |
+| `predict_efoldmine` | EFoldMine (Raimondi 2017) per-residue early-folding probability from the sequence alone (DynaMine tracks through the b2bTools SVC) with the 0.169 threshold calls; bundled GPL-3 tables. |
+| `predict_psipred_single` | PSIPRED 4.1 secondary structure of one sequence (seq2mtx + psipred + psipass2): states C / H / E and probabilities; needs the caller's PSIPRED data/ directory (`psipredDirectory` or `SEQERON_PSIPRED_DATA`). |
+| `predict_disomine` | DisoMine (Orlando 2022) per-residue disorder probability: DynaMine + EFoldMine + PSIPRED features through the b2bTools GRU; needs the PSIPRED data/ directory. |
+| `predict_disopred3` | DISOPRED 3.1 disorder score / call and protein-binding residues from a PSI-BLAST profile or a single-sequence profile; needs the caller's DISOPRED data/ and dso_lib (`dataDirectory` / `SEQERON_DISOPRED_DATA`, `libraryDirectory` / `SEQERON_DISOPRED_LIB`). |
 | `predict_metapredict_all` | metapredict predict_all: disorder V1-V3 and pLDDT V1-V2 of one sequence from the caller's metapredict install (SEQERON_METAPREDICT_DATA). |
 | `percent_disorder` | metapredict percent_disorder: percentage of disordered residues by threshold or by the IDRs of the domain decomposition. |
 | `predict_disorder_metapredict_fasta` | metapredict predict_disorder_fasta: per-residue disorder of every FASTA record (protfasta invalid-sequence handling). |

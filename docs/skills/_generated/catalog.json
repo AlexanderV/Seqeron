@@ -1603,6 +1603,20 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.MobiDbLiteMembers.cs#L470"
   },
   {
+    "tool": "predict_disomine",
+    "server": "Analysis",
+    "methodId": "DisorderPredictor.PredictDisoMine",
+    "docPath": "docs/mcp/tools/analysis/predict_disomine.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.DisoMine.cs#L262"
+  },
+  {
+    "tool": "predict_disopred3",
+    "server": "Analysis",
+    "methodId": "DisorderPredictor.PredictDisopred3",
+    "docPath": "docs/mcp/tools/analysis/predict_disopred3.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.Disopred3Programs.cs#L236"
+  },
+  {
     "tool": "predict_disorder",
     "server": "Analysis",
     "methodId": "DisorderPredictor.PredictDisorder",
@@ -1636,6 +1650,13 @@
     "methodId": "DisorderPredictor.PredictDynaMine",
     "docPath": "docs/mcp/tools/analysis/predict_dynamine.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.DynaMine.cs#L108"
+  },
+  {
+    "tool": "predict_efoldmine",
+    "server": "Analysis",
+    "methodId": "DisorderPredictor.PredictEFoldMine",
+    "docPath": "docs/mcp/tools/analysis/predict_efoldmine.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.DisoMine.cs#L103"
   },
   {
     "tool": "predict_espritz",
@@ -1769,6 +1790,13 @@
     "methodId": "DisorderPredictor.PredictPlddtFasta",
     "docPath": "docs/mcp/tools/analysis/predict_plddt_fasta.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.Metapredict.Batch.cs#L198"
+  },
+  {
+    "tool": "predict_psipred_single",
+    "server": "Analysis",
+    "methodId": "DisorderPredictor.PredictPsipred",
+    "docPath": "docs/mcp/tools/analysis/predict_psipred_single.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Analysis/DisorderPredictor.Psipred.cs#L198"
   },
   {
     "tool": "predict_replication_origin",

@@ -1263,6 +1263,16 @@ public record MetapredictFastaResult(MetapredictFastaItem[] Records, string Scal
 /// <summary>Result of <c>predict_espritz</c>: per-residue ESpritz scores, the MobiDB-lite threshold of the flavour and the states (score above the threshold).</summary>
 public record EspritzResult(string Flavor, double[] Scores, double Threshold, bool[] States);
 
+/// <summary>Result of <c>predict_efoldmine</c>: per-residue early-folding probability, the threshold of the reference and the calls (probability at or above the threshold).</summary>
+public record EFoldMineToolResult(double[] Scores, double Threshold, bool[] EarlyFolding);
+
+/// <summary>Result of <c>predict_psipred_single</c>: the states (C / H / E) and the three class probabilities per residue.</summary>
+public record PsipredToolResult(string Sequence, string States, double[] Coil, double[] Helix, double[] Strand);
+
+/// <summary>Result of <c>predict_disopred3</c>: the DISOPRED 3.1 components and final disorder / protein-binding calls per residue (see <c>DisorderPredictor.Disopred3Result</c>).</summary>
+public record Disopred3ToolResult(string Sequence, double[] Disopred2Score, double[] Disopred2SmoothedScore, bool[] Disopred2Disordered, double[] NeuralNetworkScore,
+    int[] NearestNeighbourScore, double[] DisorderScore, bool[] Disordered, double?[] ProteinBindingScore, string ProteinBindingStates);
+
 /// <summary>Result of <c>predict_iupred2_glob</c> / <c>predict_iupred3_glob</c>: scores and globular domains (0-based inclusive).</summary>
 public record IupredGlobToolResult(double[] Scores, DisorderSpanItem[] Domains);
 

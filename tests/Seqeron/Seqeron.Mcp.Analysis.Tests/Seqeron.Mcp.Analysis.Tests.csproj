@@ -32,6 +32,11 @@
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\dynamine_oracle.tsv" Link="TestData\Disorder\dynamine_oracle.tsv" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\ronn_oracle.tsv" Link="TestData\Disorder\ronn_oracle.tsv" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\foldindex_sherlocc_oracle.tsv" Link="TestData\Disorder\foldindex_sherlocc_oracle.tsv" />
+    <!-- DISORDER-PRED-001 (B15 R6-A7): synthetic PSIPRED weights writer, synthetic DISOPRED 3.1 data directory and the oracles of the b2bTools / PSIPRED / DISOPRED programs -->
+    <Compile Include="..\Seqeron.Genomics.Tests\Unit\Analysis\PsipredSyntheticWeights.cs" Link="Helpers\PsipredSyntheticWeights.cs" />
+    <None Include="..\Seqeron.Genomics.Tests\TestData\Disorder\Disopred3\**\*" Link="TestData\Disorder\Disopred3\%(RecursiveDir)%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Seqeron.Genomics.Tests\TestData\Disorder\disomine_oracle.tsv" Link="TestData\Disorder\disomine_oracle.tsv" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="..\Seqeron.Genomics.Tests\TestData\Disorder\psipred_oracle.tsv" Link="TestData\Disorder\psipred_oracle.tsv" CopyToOutputDirectory="PreserveNewest" />
     <!-- synthetic ESpritz ensemble (random-weight BRNN 3.01 networks) and the library driver's scores -->
     <None Include="..\Seqeron.Genomics.Tests\TestData\Disorder\espritz\synA.model" Link="TestData\Disorder\espritz\synA.model" CopyToOutputDirectory="PreserveNewest" />
     <None Include="..\Seqeron.Genomics.Tests\TestData\Disorder\espritz\synB.model" Link="TestData\Disorder\espritz\synB.model" CopyToOutputDirectory="PreserveNewest" />
