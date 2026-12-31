@@ -511,7 +511,9 @@ public partial class ChromosomeTools
         [Description("Merge pass merge_unit_step (default 1, 1..255).")] int mergeUnitStep = 1,
         [Description("Discontiguous unit mask, e.g. '1101' (1 = base used, 0 = skipped; NCBI CSeqMaskerWindowPattern with inverted bits): unit size = number of 1s, window unit span = mask length; kmerSize is then ignored (default none = contiguous k-mers). With the merge pass and mergeUnitStep > 1 an interval near the sequence end can make the toolkit's pattern window loop forever: this is reported as an error.")] string? pattern = null,
         [Description("windowmasker -ustat: a precomputed unit-counts file as text (ascii or oascii format, e.g. from windowmasker_counts or the real windowmasker -mk_counts). The sequences are masked with the table's counts instead of their own: kmerSize/bothStrands are ignored (unit size from the table), T_threshold/T_extend/T_low/T_high default to the table's header (-t_thres/-t_extend = minCopies/extendCopies, -t_high = highCount, -t_low = lowCount drops ascii units below it, -set_t_low/-set_t_high = useMinCount/useMaxCount); percentile options are rejected. Default null = count the input itself.")] string? countsText = null,
-        [Description("Like countsText for any format as base64 of the file bytes (binary / obinary included); exclusive with countsText.")] string? countsBase64 = null)
+        [Description("Like countsText for any format as base64 of the file bytes (binary / obinary included); exclusive with countsText.")] string? countsBase64 = null,
+        [Description("windowmasker -dust true (default false): symmetric DUST (window 64, linker 1) on the parts not covered by WindowMasker intervals longer than 64, merged with them (overlapping and adjacent intervals join); sequences shorter than the window are dusted too; a dust-only interval shorter than the unit has copies 0. N is replaced by the toolkit's pseudo-random bases.")] bool dust = false,
+        [Description("windowmasker -dust_level (default 20 = score threshold 2.0), 2..64; used with dust = true.")] int dustLevel = 20)
     {
         if (sequences is null)
             throw new ArgumentException("Sequences cannot be null", nameof(sequences));
@@ -525,7 +527,7 @@ public partial class ChromosomeTools
         var counts = ParseCountsInput(countsText, countsBase64);
         bool anyOption = thresholdPercentile is not null || extendPercentile is not null || lowCount is not null
             || lowPercentile is not null || highCount is not null || highPercentile is not null
-            || useMinCount is not null || useMaxCount is not null || mergePass || pattern is not null;
+            || useMinCount is not null || useMaxCount is not null || mergePass || pattern is not null || dust;
         SourceGa.WindowMaskerOptions? options = anyOption
             ? new SourceGa.WindowMaskerOptions
             {
@@ -543,6 +545,8 @@ public partial class ChromosomeTools
                 MeanMergeCutoffDistance = meanMergeCutoffDistance,
                 MergeUnitStep = mergeUnitStep,
                 Pattern = pattern,
+                Dust = dust,
+                DustLevel = dustLevel,
             }
             : null;
 

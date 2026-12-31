@@ -38,11 +38,13 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 
 **Several libraries (B10 R27a).** `type: "single"` entries are libraries of their own (`--s<i>`), each mapped and extended separately. A dataset of mate-pair libraries only (e.g. `--hqmp1-*` alone) maps the reads of every library with an estimated insert size as single reads as well and extends with them (`HasOnlyMP`).
 
-**Not modelled here:** the `prelim_gapcloser` of `two_step_rr` (metaSPAdes only; the preliminary simplification it follows is not modelled), the `nbr`/`rcec_cb`/`mmm` condition tokens, the `a-domain` restricted edge set that `cbr` and `br` receive only from the metagenomic `SmartEdgeSet` graph-pack member (absent in the isolate pipeline).
+**Contig and long-read libraries, corrector (B10 R39):** `contigLibraries` (`--trusted-contigs`, `--untrusted-contigs`, `--pacbio`, `--nanopore`, `--sanger`, `--fl-rna` in rna mode) go through the whole pipeline, also with `disableRepeatResolution` (`HybridLibrariesAligning` runs before the final output either way). `careful` runs the mismatch corrector on the contigs; `mismatchCorrection` switches the corrector on or off independently. The corrector aligns only the read libraries, as `spades-corrector-core`.
+
+**Scope:** the two-step pipeline of `meta` (preliminary simplification with its `mmm` tip condition, `prelim_gapcloser`, first repeat resolution) and the `rcec_cb` erroneous-connection condition of `rna` are ported. The `nbr` condition token (only in a commented-out line of `rna_mode.info`) and `rcec_cb` are not accepted in the user condition strings. The `a-domain` restricted edge set of `cbr` / `br` is never filled by SPAdes 3.15.5 (`DomainMatcher` writes `restricted_edges.fasta` to the K directory, `RestrictedEdgesFilling` reads `temp_anti/restricted_edges.fasta`).
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L280](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L280)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L283](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L283)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.4)
 
 **RNA mode (B10 R34c, F3450-F3459).** `mode: rna` is `spades.py --rna` (rnaSPAdes): `mda_mode.info` + `rna_mode.info`, k list from the read length, no BayesHammer; the dedicated tool `assemble_spades_rna` returns the gene / isoform names, the filtered transcript sets and takes `--ss`.
@@ -140,6 +142,8 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 | `coverageCutoff` | string | No | spades.py `--cov-cutoff`: `off` (default, omitted), `auto` (the low threshold of the k-mer coverage model) or a positive coverage value; overrides `useCoverageThreshold` / `coverageThreshold`. |
 | `disableRepeatResolution` | boolean | No | spades.py --disable-rr (default false): skip repeat resolution (pair info, distance estimation, PathExtend) and return the simplified graph edges (before_rr.fasta) instead of contigs.fasta. |
 | `pairedSeparateSingleReads` | boolean | No | The reads of no library are a library of their own (`--s1` next to `--pe1`) instead of the single reads of the first paired-end library (`-s`, default false). |
+| `mismatchCorrection` | boolean | No | spades.py --mismatch-correction: the mismatch corrector on / off independently of `careful` (default: as `careful`); not in isolate, meta, metaplasmid, metaviral or rnaviral modes |
+| `contigLibraries` | array | No | `{ contigs, type? }`; `type` trusted-contigs (default), untrusted-contigs, pacbio, nanopore, sanger, fl-rna (mode rna): the `spades.py` contig / long-read libraries. Not accepted without reads |
 | `systemNloptStopRule` | boolean | No | Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ. |
 
 ## Output Schema

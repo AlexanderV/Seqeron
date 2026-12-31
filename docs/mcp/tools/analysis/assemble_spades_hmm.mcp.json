@@ -16,7 +16,7 @@
           "type": "string"
         },
         "minItems": 1,
-        "description": "Reads of one library: consecutive mates when insertSize is given, unpaired otherwise"
+        "description": "Reads of one library: consecutive mates (read 2i, read 2i + 1) when insertSize is given, unpaired reads otherwise."
       },
       "hmmText": {
         "type": [
@@ -66,7 +66,7 @@
       },
       "careful": {
         "type": "boolean",
-        "description": "spades.py --careful",
+        "description": "spades.py --careful (not in isolate, meta, metaplasmid, metaviral, rnaviral or rna modes): the careful configuration and then the mismatch corrector on contigs and scaffolds; the domain search, gene clusters, statistics and graph are those of the uncorrected assembly, as in spades.py.",
         "default": false
       },
       "proteinQueries": {
@@ -84,6 +84,84 @@
         ],
         "description": "DNA query sequences in FASTA (.fa / .fna file of --custom-hmms)",
         "default": null
+      },
+      "libraries": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "insertSize": {
+              "type": "number"
+            },
+            "insertSizeDeviation": {
+              "type": "number"
+            },
+            "orientation": {
+              "type": "string",
+              "description": "fr (default), rf, ff or rr"
+            },
+            "readIndices": {
+              "type": "array",
+              "items": {
+                "type": "integer"
+              }
+            },
+            "type": {
+              "type": "string",
+              "description": "paired-end (default), hq-mate-pairs, mate-pairs or single (readIndices = its reads)"
+            },
+            "separateSingleReads": {
+              "type": "boolean"
+            }
+          }
+        },
+        "description": "Read libraries over reads, instead of insertSize: {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of all reads), type? (paired-end default|hq-mate-pairs|mate-pairs|single, with readIndices = its reads), separateSingleReads?}; reads of no library are unpaired (-s).",
+        "default": null
+      },
+      "coverageCutoff": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "default": null,
+        "description": "spades.py --cov-cutoff: off (default, omitted), auto or a positive coverage value (not in meta, rnaviral or rna modes)."
+      },
+      "contigLibraries": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "contigs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "description": "trusted-contigs (default), untrusted-contigs, pacbio, nanopore, sanger or fl-rna (mode rna)"
+            }
+          },
+          "required": [
+            "contigs"
+          ]
+        },
+        "description": "Contig and long-read libraries {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger, fl-rna in rna mode)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger / --fl-rna (contigs = the sequences, also for long reads). Not accepted without reads.",
+        "default": null
+      },
+      "mismatchCorrection": {
+        "type": [
+          "boolean",
+          "null"
+        ],
+        "default": null,
+        "description": "spades.py --mismatch-correction: the corrector without the careful configuration (true), or --careful's configuration alone (false); omitted = as careful."
       }
     },
     "required": [

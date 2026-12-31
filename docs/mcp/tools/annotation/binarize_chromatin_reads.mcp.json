@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "EpigeneticsAnalyzer.BinarizeReads",
-  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L194",
+  "docRef": "Seqeron.Genomics.Annotation/EpigeneticsAnalyzer.ChromHmm.Preprocessing.cs#L213",
   "description": "ChromHMM BinarizeBed / BinarizeBam (v1.28): bins aligned reads (BED text, SAM text with format 'sam', or binary BAM files with format 'bam': each file gives its bytes as base64 and is processed as the SAM text samtools view -h prints for it) and calls a mark present when the bin read count reaches the Poisson threshold (tail probability p, lambda = mean count, or the control-scaled local mean), reproducing ChromHMM.jar byte for byte. Input: the chromosome-length table, the cell-mark-file table text (cell TAB mark TAB file [TAB controlfile]) and the files (name, text). Returns, per cell type and chromosome, the 0/1/2 matrix (2 = mark without data), the read counts and the control counts.",
   "inputSchema": {
     "type": "object",

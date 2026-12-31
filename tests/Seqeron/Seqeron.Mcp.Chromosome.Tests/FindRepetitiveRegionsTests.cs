@@ -13,6 +13,21 @@ public class FindRepetitiveRegionsTests
 {
     private static string Rep(string u, int n) => string.Concat(Enumerable.Repeat(u, n));
 
+    // F4710: windowmasker -dust / -dust_level
+    [Test]
+    public void FindRepetitiveRegions_Dust_MasksLowComplexityBeyondWindowMasker()
+    {
+        var seqs = new List<NamedSequence> { new("s", new string('A', 10)) };
+        var dusted = ChromosomeTools.FindRepetitiveRegions(seqs, dust: true).Items;
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChromosomeTools.FindRepetitiveRegions(seqs).Items, Is.Empty);
+            Assert.That(dusted.Select(r => (r.Start, r.End, r.Copies)), Is.EqualTo(new[] { (0, 9, 0) }));
+            Assert.Throws<ArgumentOutOfRangeException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, dust: true, dustLevel: 65));
+        });
+    }
+
     [Test]
     public void FindRepetitiveRegions_Schema_ValidatesCorrectly()
     {

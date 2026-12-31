@@ -67,7 +67,7 @@ Annotations are walked per sequence in `_sortByNameBeginEndrevSWrev` order (star
 **Location:** [GenomeAssemblyAnalyzer.cs](../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs), region "Repeat Analysis". MCP: `find_repetitive_regions`, `find_tandem_repeats`, `repeat_content`.
 
 **Declared deviations.**
-1. By default the genome-wide counts are those of the input itself; WindowMasker builds them in a separate `-mk_counts` run, normally on a whole genome. **Since R4-WP4 (F500–F505)** a precomputed table (`GenerateWindowMaskerCounts` / `ParseWindowMaskerCounts` → `FindRepetitiveRegions(counts: …)`, MCP `windowmasker_counts` + `countsText`/`countsBase64`) reproduces the real two-step workflow, byte- and interval-identical to the BLAST+ 2.12.0 binary. Defaults T_threshold 3 / T_extend = T_threshold are counts, not percentiles (percentiles are opt-in).
+1. By default the genome-wide counts are those of the input itself; WindowMasker builds them in a separate `-mk_counts` run, normally on a whole genome. **Since R4-WP4 (F500–F505)** a precomputed table (`GenerateWindowMaskerCounts` / `ParseWindowMaskerCounts` → `FindRepetitiveRegions(counts: …)`, MCP `windowmasker_counts` + `countsText`/`countsBase64`) reproduces the real two-step workflow, byte- and interval-identical to the BLAST+ 2.12.0 binary. The default thresholds are the tool's percentile set (deviation 5).
 2. Discontiguous units have no toolkit count generator and no command-line option: `windowmasker` 2.12.0 `-help` lists no `-pattern`, and `win_mask_config.cpp` fixes `pattern( 0 )` / `discontig( false )` (R4-WP4, F504). The library `CSeqMasker` pattern ctor looks the kept bases up in an ordinary contiguous counts table of that unit size; this is what `FindRepetitiveRegions(counts:, options.Pattern)` does. The counting rule for pattern units (strand-pooled window counts, one distribution entry per observed unit) is Seqeron's extension. With the merge pass and `MergeUnitStep` > 1 the toolkit's `CSeqMaskerWindowPatternAmbig` never terminates; that case throws `InvalidOperationException`.
 3. `FindTandemRepeats` defaults are TRF's (A20-6): TRF 4.10 has no built-in parameter defaults (`trf.c` usage text lines 36–45, MaxPeriod 1..2000 checked at lines 254–257); the README (line 213) recommends `2 7 7 80 10 50 500`, so periods 1..500, Minscore 50, and no copy-number filter (TRF reports copy numbers down to about 1.9). `minCopies` is an opt-in library filter (default 0).
 4. `windowSize` defaults to the WindowMasker rule (A20-7): `seq_masker.cpp:119` `if( window_size == 0 ) window_size = ustat->UnitSize() + 4;` (19 for k = 15; pattern span + 4 with a discontiguous pattern). 
@@ -80,6 +80,8 @@ Annotations are walked per sequence in `_sortByNameBeginEndrevSWrev` order (star
 
 **Offset + key length = 32 bits (F4150, unit 16 only).** `CSeqMaskerUtil::hash_code` computes the secondary key from `unit >> (roff + k)` on a 32-bit unit. At `roff + k = 32` this is undefined in C++, and the x86 binary shifts by 0: the secondary key is the low byte of `(unit << roff) + (unit & mask)`. The library does the same (writer, reader and unit enumeration), so the files are identical; this happens at any `-smem`, including the default 512. A consequence of the tool, kept: in a collision bucket only 7 bits of the secondary key are stored, so such a unit whose 8th bit is set is not found again (`-convert` drops it).
 
+**DUST in the masking stage (B10 R39, F4710; `WindowMaskerOptions.Dust` / `DustLevel`, MCP `dust` / `dustLevel`; `windowmasker -dust` / `-dust_level`).** `win_mask_app.cpp` builds `CSDustMasker(64, dust_level, 1)`: `CSymDustMasker` (the port of `SequenceComplexity`'s dustmasker engine, not a copy) runs on the parts of each sequence outside the WindowMasker intervals longer than 64 bases, entering them by up to 64 (`win_mask_sdust_masker.cpp`), and `CSeqMasker::MergeMaskInfo` joins the two lists (overlapping and adjacent). The random bases that replace `N` continue from sequence to sequence. `DustLevel` outside 2..64 is rejected (the tool silently uses 20). Real binary: `windowmasker_dust_real.py`, 400 generated inputs (1399 sequences, 302 rows where DUST changes the mask), intervals identical.
+
 ## 6. Edge Cases and Limitations
 
 | Case | Behaviour |
@@ -87,12 +89,12 @@ Annotations are walked per sequence in `_sortByNameBeginEndrevSWrev` order (star
 | `(CAG)×200`, k 6, T 3, W 60 | `[0, 599]`, copies 199 |
 | `ACGTACGT×100`, k 8, W 50 | `[0, 799]`, copies 398 (self-complementary unit counted on both strands) |
 | `(AT)×30` tandem | `[0,59]`, unit `AT`, 30 copies, purity 1, score 120 |
-| Sequence shorter than the window | no regions |
+| Sequence shorter than the window | no regions (with `Dust`: its DUST intervals) |
 | No countable k-mer (all N) | no regions; `ComputeWindowMaskerThresholds` throws `InvalidOperationException` |
 | Overlapping annotations of two classes | the one starting first (at equal starts the longer) is credited with the overlap |
 | Annotations cover more than the genome | `ArgumentOutOfRangeException` |
 
-**Limitations.** Regions are k-mer-frequency masks of the input; there is no library of known repeats (no RepeatMasker/Dfam/RepBase family search, no divergence estimate, no interspersed-repeat classification) — `RepeatContent` only aggregates annotations the caller supplies. WindowMasker percentile statistics from a separate whole-genome count database are not read (no `-ustat` file import; R4-WP4). TRF binary-level parity is not demonstrated (§5); TRF's narrow-band WDP differs from the full DP for consensus sizes above 20 in rare arrays.
+**Limitations.** Regions are k-mer-frequency masks of the input; there is no library of known repeats (no RepeatMasker/Dfam/RepBase family search, no divergence estimate, no interspersed-repeat classification) — `RepeatContent` only aggregates annotations the caller supplies. TRF binary-level parity is not demonstrated (§5); TRF's narrow-band WDP differs from the full DP for consensus sizes above 20 in rare arrays.
 
 ## 7. Examples and Related Material
 

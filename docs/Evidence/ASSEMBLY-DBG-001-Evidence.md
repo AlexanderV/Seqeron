@@ -1527,3 +1527,9 @@ Sources read as text: ablab/spades v3.15.5 `domain_matcher.cpp`, `domain_graph.c
 - **Real runs** (`spades_hmm_real.py`, `SPADES_QUERY=`; contigs, scaffolds, statistics, clusters, DOT, GFA all identical): `aa` 37/37, `fa` 37/37, `dna` 37/37, `mix` 37/37, `tandem` 37/37 (seeds 200-239; 3 seeds per kind end in SPAdes' own "Invalid kmer coverage histogram" error), `rng` 25/25. The `rng` inputs (`spades_hmm_rng_cases.txt`) were chosen so that a re-seeding and a never re-seeding search disagree (25 of 211 candidates); with re-seeding switched on in the port 8 of the 25 runs differ from SPAdes.
 - `ALPH RNA` profiles (the `dna` sweep with `hmmbuild --rna`, seeds 200-211, not frozen): 11/11 identical.
 - Frozen: `spades_f4521_hmm_query_real.jsonl.gz` (22 runs), `hmm_single_builder_real.jsonl.gz` (150 queries), `spades_f4500_hmm_real.jsonl.gz` (+ `corona_132`, `corona_139`).
+
+## F4700 - `--careful` with `--custom-hmms`; contig / long-read libraries (B10 R39)
+
+Sources (ablab/spades v3.15.5, read as text): `spades_pipeline/stages/correction_stage.py`, `projects/spades/pipeline.cpp`, `projects/corrector/dataset_processor.cpp`.
+Oracle: apt `spades.py` 3.15.5 (`-t 1`), `tools/review/oracles/B10/spades_r39_careful_libs_real.py`: 12 `--careful --custom-hmms` rows (default, `--sc`, `--plasmid`; only rows where the corrector changes
+contigs or scaffolds) and 20 contig / long-read library rows (`--careful`, `--disable-rr`). Corpus `spades_f4700_careful_libs_real.jsonl.gz`. Before the fix the HMM path returned `misc/assembled_contigs.fasta` under `--careful`.

@@ -1146,3 +1146,13 @@ Test class `SequenceAssembler_SpadesHmmQueries_F4521_Tests` (+ MCP `AssembleSpad
 | F452-05 | `FromPath_ChoosesByExtensionAsDomainMatcher` | `.aa` / `.fa` / `.fna` / `.gz` selection, `.fasta` not listed |
 | F452-06 | `NucleotideProfiles_NeedTheOptIn_AndTakeOneCutoffValue` | DNA profile opt-in, single GA value |
 | F45-01 (extended) | `SequenceAssembler_SpadesHmm_F4500_Tests` rows `corona_132`, `corona_139` | edge ids of the `Edge order` text (F4520) |
+
+## F4700 - `--careful` in the HMM path; contig libraries in the main pipeline (B10 R39)
+
+| ID | Test | Expectation |
+|----|------|-------------|
+| F470-01 | `SequenceAssembler_SpadesCarefulLibs_F4700_Tests.HmmCareful_*` (12 rows: default, sc, plasmid) | `raw_contigs` / `raw_scaffolds` corrected, `misc/assembled_*` with `mismatchCorrection: false`, `gene_clusters` of the uncorrected assembly |
+| F470-02 | `ContigLibraries_ThroughTheMainPipeline_EqualRealSpades` (20 rows: trusted, untrusted, pacbio, nanopore, sanger x careful x disable-rr) | `contigs.fasta` |
+| F470-03 | `Refusals_EqualSpadesPy` | no reads; careful in isolate / meta / rnaviral / rna |
+| F470-04 | `AssemblyToolsR39Tests`, `AssembleSpadesHmmTests.CarefulAndTypedLibraries_EqualRealSpades` (MCP) | the new tool parameters |
+| F470-05 | `StdioStreamTests` (Analysis server) | stdout carries only JSON-RPC |

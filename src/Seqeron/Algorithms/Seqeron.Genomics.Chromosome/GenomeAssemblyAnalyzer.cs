@@ -120,6 +120,17 @@ public static partial class GenomeAssemblyAnalyzer
         public int MergeUnitStep { get; init; } = 1;
 
         /// <summary>
+        /// windowmasker <c>-dust true</c> (off by default): symmetric DUST (window 64, level <see cref="DustLevel"/>, linker 1) is run on each sequence outside the WindowMasker intervals longer than
+        /// 64 bases (entering them by up to 64) and its intervals are merged with the WindowMasker ones (<c>CSeqMasker::MergeMaskInfo</c>: overlapping and adjacent intervals join), after the merge pass.
+        /// Sequences shorter than the window are dusted too. A dust-only interval shorter than the unit span has <c>Copies</c> 0. <c>N</c> is replaced by the toolkit's pseudo-random bases, so
+        /// <c>N</c> runs can be masked, as in the tool.
+        /// </summary>
+        public bool Dust { get; init; }
+
+        /// <summary>windowmasker <c>-dust_level</c> (default 20 = score threshold 2.0), 2..64 (the range of symdust; the tool silently replaces other values by 20); used with <see cref="Dust"/>.</summary>
+        public int DustLevel { get; init; } = 20;
+
+        /// <summary>
         /// Discontiguous (spaced) unit mask, one character per genome position of the unit span: <c>1</c> = the base
         /// is part of the unit, <c>0</c> = the base is skipped (e.g. <c>"1101"</c>: span 4, unit size 3 = bases 0, 1, 3).
         /// Null (default) = contiguous units of <c>kmerSize</c> bases. When given, the unit size is the number of
@@ -1596,6 +1607,9 @@ public static partial class GenomeAssemblyAnalyzer
             scoring = scoring with { Merge = options, AmbiguousUnitScore = scoring.Score(model.MinCount()) };
         }
 
+        if (options is { Dust: true })
+            scoring = scoring with { DustLevel = options.DustLevel };
+
         return FindRepetitiveRegionsCore(seqs, window, model, scoring);
     }
 
@@ -1727,6 +1741,8 @@ public static partial class GenomeAssemblyAnalyzer
     private static void ValidateWindowMaskerOptions(WindowMaskerOptions? o)
     {
         if (o is null) return;
+        if (o.Dust && o.DustLevel is < 2 or > 64)
+            throw new ArgumentOutOfRangeException(nameof(o), o.DustLevel, "DustLevel must be in 2..64.");
         foreach (var (name, p) in new (string, double?)[]
                  {
                      ("LowPercentile", o.LowPercentile), ("ExtendPercentile", o.ExtendPercentile),
@@ -1767,7 +1783,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// <summary>Resolved masking parameters: T_threshold, T_extend and the optional unit-score cut-offs.</summary>
     private readonly record struct MaskScoring(
         int Threshold, int Extend, bool ClampUnits, int TLow, int THigh, int UseMin, int UseMax,
-        WindowMaskerOptions? Merge = null, int AmbiguousUnitScore = 0)
+        WindowMaskerOptions? Merge = null, int AmbiguousUnitScore = 0, int? DustLevel = null)
     {
         /// <summary><c>CSeqMaskerIstatAscii::at</c> for a unit count.</summary>
         public int Score(int count)
@@ -1881,13 +1897,14 @@ public static partial class GenomeAssemblyAnalyzer
         int k = model.Span; // unit span (CSeqMasker::DoMask unit_size = UnitSize() + BitCount(pattern))
         int cutoff = scoring.Threshold, textend = scoring.Extend;
         int numUnits = windowSize - k + 1;
+        var duster = scoring.DustLevel is { } dustLevel ? new SequenceComplexity.WindowMaskerDuster(dustLevel) : null;
         foreach (var (id, seq) in sequences)
         {
             int n = seq.Length;
-            if (n < windowSize) continue;
+            if (n == 0 || (n < windowSize && duster is null)) continue;
 
             // unit[j] = score of the k-mer starting at j (-1 when it contains a non-ACGT symbol).
-            int[] unit = model.Scores(seq);
+            int[] unit = n < k ? [] : model.Scores(seq);        // a record shorter than the unit is only dusted
             if (scoring.ClampUnits)
             {
                 for (int j = 0; j < unit.Length; j++)
@@ -1908,7 +1925,7 @@ public static partial class GenomeAssemblyAnalyzer
             var mask = new List<(int Start, int End)>();
             int start = 0, end = 0, cend = 0;
             // obinary counts with a cache bit array: CSeqMaskerCacheBoost (see CacheBoostAdvance).
-            bool[]? cacheBits = model.CacheBits?.Invoke(seq);
+            bool[]? cacheBits = n < windowSize ? null : model.CacheBits?.Invoke(seq);
             int lastChecked = 0, skipTo = 0;
             for (int s = 0; s + windowSize <= n; s++)
             {
@@ -1973,6 +1990,9 @@ public static partial class GenomeAssemblyAnalyzer
 
             if (scoring.Merge is not null && mask.Count >= 2)
                 mask = MergeMaskedIntervals(mask, unit, k, windowSize, scoring, model.Patterned);
+
+            if (duster is not null)
+                mask = MergeMaskInfo(mask, duster.Dust(seq, mask));
 
             foreach (var (a, b) in mask)
                 yield return (id, a, b, MaxUnit(unit, a, b, k));
@@ -2408,6 +2428,35 @@ public static partial class GenomeAssemblyAnalyzer
         }
 
         return unit;
+    }
+
+    /// <summary><c>CSeqMasker::MergeMaskInfo</c> (<c>seq_masker.cpp</c>): the two interval lists (sorted by start, closed) as one, overlapping and adjacent intervals joined.</summary>
+    private static List<(int Start, int End)> MergeMaskInfo(List<(int Start, int End)> dest, List<(int Start, int End)> src)
+    {
+        if (src.Count == 0) return dest;
+        var result = new List<(int Start, int End)>();
+        int si = 0, di = 0;
+        var seg = dest.Count > 0 && dest[0].Start < src[0].Start ? dest[di++] : src[si++];
+        while (true)
+        {
+            (int Start, int End) next;
+            if (si < src.Count) next = di < dest.Count && src[si].Start >= dest[di].Start ? dest[di++] : src[si++];
+            else if (di < dest.Count) next = dest[di++];
+            else break;
+
+            if (seg.End + 1 < next.Start)
+            {
+                result.Add(seg);
+                seg = next;
+            }
+            else if (seg.End < next.End)
+            {
+                seg.End = next.End;
+            }
+        }
+
+        result.Add(seg);
+        return result;
     }
 
     private static int MaxUnit(int[] unit, int start, int end, int k)

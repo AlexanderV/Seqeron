@@ -187,3 +187,9 @@ Oracle: installed `/usr/bin/windowmasker` (BLAST+ 2.12.0); source read as text: 
 - 31 -> 31 bits (run 2026-12-30, machine otherwise idle, 6 GB temporary swap for the tool): `-convert -sformat obinary -smem 8192` and `-sformat oascii -smem 8192` of the 31-bit obinary file, output streamed to `sha256sum`: identical (`b17501234685064326b120efddc72199784fdd85dea7863cda8cd90994ca88af` obinary, `65041cd64e42974abffdbccdeac929402042438ae52b6587a4e25663aa460ab1` oascii). Real tool 116 s / 198 s with 13.4 / 12.2 GiB resident-plus-swap peak; library 92 s / 74 s (working set about 9 GB, no swap needed) when the caller drops the input table before writing (`DOTNET_TieredCompilation=0` and a not-inlined loader in the harness; while the input stays referenced, both 8 GiB tables are needed and the 15 GB machine runs out of memory). The tool's `-convert` output contains the cache bit array, i.e. it equals the library's `bitArray: true` (the default).
 - Memory: the writer now shrinks the first table when the key length drops, instead of allocating a second one (8 + 4 GiB).
 - Tests: `OffsetPlusKeyOf32Bits_SmallSmem_MatchesWindowMasker` (real-tool SHA-256, 89 units written, 88 read back) and `[Explicit] OffsetPlusKeyOf32Bits_DefaultSmem_MatchesWindowMasker`.
+
+## F4710 - WindowMasker `-dust` (B10 R39)
+
+Sources (ncbi-cxx-toolkit, read as text): `app/winmasker/win_mask_app.cpp`, `app/winmasker/win_mask_sdust_masker.cpp`, `algo/winmask/win_mask_config.cpp` (window 64, linker 1, `dust_level` 20),
+`algo/winmask/seq_masker.cpp` (`MergeMaskInfo`), `algo/dustmask/symdust.cpp`. Oracle: apt `windowmasker` 2.12.0, `tools/review/oracles/B10/windowmasker_dust_real.py`:
+400 rows, 1399 sequences, unit 7-10, `-dust_level` default / 2 / 10 / 15 / 30 / 40 / 64, `-window` default / unit+4 / unit+20 / 90; 302 rows differ between with and without `-dust`; the port equals the binary on all, both ways.
