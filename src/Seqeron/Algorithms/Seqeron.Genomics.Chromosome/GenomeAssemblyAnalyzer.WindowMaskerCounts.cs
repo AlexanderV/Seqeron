@@ -985,6 +985,8 @@ public static partial class GenomeAssemblyAnalyzer
             counts.CacheBits is { } cba ? seq => TableUnitBits(seq, span, shape?.Kept, us, cba) : null);
         if (options is { MergePass: true } && model.HasUnits)
             scoring = scoring with { Merge = options, AmbiguousUnitScore = scoring.Score(ambigCount) };
+        if (options is { Dust: true })
+            scoring = scoring with { DustLevel = options.DustLevel };
         return FindRepetitiveRegionsCore(seqs, window, model, scoring);
     }
 

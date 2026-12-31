@@ -254,8 +254,8 @@ public static partial class SequenceAssembler
     /// <para>Landed after the first version of this text (R4-R7, R9-R10): <c>GapClosing</c> (<see cref="SpadesSimplificationOptions.GapCloser"/>, several libraries), <c>MismatchCorrection</c> (<c>correct_mismatches</c>), the <c>rcc</c>, <c>cbr</c> and <c>mfec</c> removers and the topology family,
     /// the per-k configuration of <c>spades.py</c> (<see cref="SpadesSimplificationOptions.DriverIterationSettings"/>) and the <c>PairInfoCount</c> stage (<see cref="AssembleDeBruijnSpadesPairInfo"/>). The result is <c>contigs.fasta</c> of <c>spades.py</c>: after the graph stages <c>PairInfoCount</c>, <c>DistanceEstimation</c> and
     /// <c>RepeatResolution</c>/<c>PathExtend</c> run for the paired libraries and, for unpaired reads without a paired-end library, the single-read extender of <c>spades.py -s</c>; <paramref name="disableRepeatResolution"/> returns the
-    /// simplified graph's edges (<c>before_rr.fasta</c>). <b>Not modelled</b> (exact reference pieces): the <c>prelim_gapcloser</c> of <c>two_step_rr</c> (metaSPAdes only),
-    /// read filtering; <c>rcc</c>, <c>cbr</c>, <c>mfec</c>, the topology and hidden-EC removers are opt-in options (off by default as in SPAdes' simplification.info).
+    /// simplified graph's edges (<c>before_rr.fasta</c>). The two-step pipeline of <c>--meta</c> (preliminary simplification, <c>prelim_gapcloser</c> under <c>gap_closer.after_simplify</c>, first repeat resolution) is part of
+    /// <see cref="SpadesAssemblyMode.Meta"/>. <c>rcc</c>, <c>cbr</c>, <c>mfec</c>, the topology and hidden-EC removers are opt-in options (off by default as in SPAdes' simplification.info).
     /// Edge and vertex ids are those of the reference (<see cref="SpadesEdgeIdOrder.KmerIndex"/>, vertices made by the simplification included), and ties the reference resolves by id follow them.</para>
     /// </summary>
     /// <param name="reads">Reads. Like SPAdes, each read is cut to its longest stretch of A/C/G/T (the first of equal length; any other symbol, e.g. N, ends a stretch).</param>
@@ -274,6 +274,9 @@ public static partial class SequenceAssembler
     /// <param name="disableRepeatResolution"><c>--disable-rr</c>: no pair info, distance estimation or path extension; the result is <c>before_rr.fasta</c>.</param>
     /// <param name="mismatchCorrection"><c>--mismatch-correction</c>: run the BWA-based corrector of <see cref="CorrectSpadesContigMismatches"/> on the contigs; <c>null</c> = as <paramref name="careful"/>
     /// (<c>spades.py --careful</c> runs it); <c>false</c> = the output of <c>spades-core</c> alone.</param>
+    /// <param name="contigLibraries"><c>--trusted-contigs</c>, <c>--untrusted-contigs</c>, <c>--pacbio</c>, <c>--nanopore</c>, <c>--sanger</c> (<c>--fl-rna</c> in <see cref="SpadesAssemblyMode.Rna"/>) libraries (<see cref="SpadesContigLibrary"/>):
+    /// trusted contigs join the graph of every k and drive their own extenders, the other kinds are aligned to the final graph, close its gaps (also with <paramref name="disableRepeatResolution"/>) and drive long-read extenders.
+    /// The mismatch corrector does not use them (as <c>spades-corrector-core</c>). Not accepted without reads.</param>
     /// <exception cref="ArgumentNullException"><paramref name="kSizes"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">No k, an even or &lt; 3 k, k sizes not strictly increasing, a negative bound or length.</exception>
     /// <exception cref="InvalidOperationException">The k-mer coverage model cannot be fitted where SPAdes aborts ("Invalid kmer coverage histogram": no (k+1)-mer occurs more than 10 times in a k iteration; not in <c>--sc</c>, <c>--meta</c>, <c>--rna</c>), or a <c>VERIFY</c> of the reference fails.</exception>
@@ -281,9 +284,9 @@ public static partial class SequenceAssembler
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound = null, double? meanCoverage = null,
         bool careful = false, int minContigLength = 0, SpadesSimplificationOptions? options = null, SpadesPairedLibrary? pairedLibrary = null,
         IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
-        bool disableRepeatResolution = false, bool? mismatchCorrection = null)
+        bool disableRepeatResolution = false, bool? mismatchCorrection = null, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null)
         => AssembleSpadesPipeline(reads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff,
-            disableRepeatResolution, mismatchCorrection, null);
+            disableRepeatResolution, mismatchCorrection, null, contigLibraries);
 
     /// <summary>The dataset of the mismatch corrector when it is not the dataset of the assembly: <c>spades.py</c> gives <c>spades-corrector-core</c> the input dataset (<c>input_dataset.yaml</c>),
     /// also after BayesHammer (<c>correction_stage.py</c>: <c>cfg["dataset"].yaml_filename</c>), so the raw reads and every raw pair (F2703).</summary>
@@ -292,8 +295,10 @@ public static partial class SequenceAssembler
     private static AssemblyResult AssembleSpadesPipeline(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, double? coverageBound, double? meanCoverage, bool careful, int minContigLength, SpadesSimplificationOptions? options,
         SpadesPairedLibrary? pairedLibrary, IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries, SpadesAssemblyMode mode, SpadesCoverageCutoff? coverageCutoff,
-        bool disableRepeatResolution, bool? mismatchCorrection, SpadesCorrectorDataset? correctorDataset)
+        bool disableRepeatResolution, bool? mismatchCorrection, SpadesCorrectorDataset? correctorDataset, IReadOnlyList<SpadesContigLibrary>? contigLibraries)
     {
+        if (contigLibraries is { Count: > 0 } && reads is { Count: 0 })
+            throw new ArgumentException("spades.py: you should specify at least one unpaired, paired-end, or high-quality mate-pairs library (contig and long-read libraries alone are refused).", nameof(reads));
         // spades.py: --careful switches the mismatch corrector on (options_parser.py: args.mismatch_corrector = args.careful); it rejects --mismatch-correction in isolate mode
         bool correct = mismatchCorrection ?? careful;
         if (correct && mode == SpadesAssemblyMode.Isolate)
@@ -301,9 +306,10 @@ public static partial class SequenceAssembler
         if (correct && mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.RnaViral or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral)
             throw new ArgumentException("spades.py: you cannot specify --careful, --mismatch-correction or --cov-cutoff in metagenomic mode.", nameof(mismatchCorrection));
 
-        if (disableRepeatResolution && !IsSpadesMetaPlasmid(mode))
+        // HybridLibrariesAligning runs also with --disable-rr (pipeline.cpp) and closes gaps of the graph, so long-read / untrusted libraries take the pair-info route below
+        if (disableRepeatResolution && !IsSpadesMetaPlasmid(mode) && !(contigLibraries?.Any(l => l != null && l.Type != SpadesContigLibraryType.Trusted) ?? false))
         {
-            var core = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, correct ? 0 : minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff);
+            var core = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, correct ? 0 : minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff, contigLibraries);
             if (!correct || core.Run == null) return core.Result;
             var corrected = CorrectSpadesContigMismatches(core.Run.Contigs, correctorDataset?.Reads ?? reads,
                 correctorDataset?.Libraries ?? CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads.Count));
@@ -313,9 +319,10 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegative(minContigLength);
         var libraries = CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads?.Count ?? 0);
         if (reads == null || reads.Count == 0)
-            return AssembleSpadesCore(reads!, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff).Result;
+            return AssembleSpadesCore(reads!, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, pairedLibrary, additionalPairedLibraries, mode, coverageCutoff, contigLibraries).Result;
 
-        var extended = AssembleDeBruijnSpadesPathExtend(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, mode: mode, coverageCutoff: coverageCutoff, disableRepeatResolution: disableRepeatResolution);
+        var extended = AssembleDeBruijnSpadesPathExtend(reads, kSizes, libraries, coverageBound, meanCoverage, careful, options, mode: mode, coverageCutoff: coverageCutoff,
+            disableRepeatResolution: disableRepeatResolution, contigLibraries: contigLibraries);
         var kSizesUsed = SpadesIterationKSizes(kSizes ?? ResolveSpadesKSizes(null, reads, libraries, mode), reads, libraries,
             ResolveSpadesOptions(options, mode, coverageCutoff, careful), mode);
         if (kSizesUsed.Count == 0) return CalculateStats(new List<string>(), reads.Count, 0);        // no K stage ran

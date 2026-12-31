@@ -26,16 +26,33 @@ public static partial class SequenceAssembler
     /// <param name="careful"><c>--careful</c>.</param>
     /// <param name="coverageCutoff"><c>--cov-cutoff</c>.</param>
     /// <param name="contigLibraries">Long-read and contig libraries.</param>
+    /// <param name="mismatchCorrection"><c>--mismatch-correction</c>: the mismatch corrector (<see cref="CorrectSpadesContigMismatches"/>) on contigs and scaffolds; <c>null</c> = as <paramref name="careful"/>.
+    /// The domain search runs before it (<c>spades-core</c>), so <see cref="SpadesHmmAssembly.Domains"/> (gene clusters, matches, statistics, graph) is that of the uncorrected assembly, as in <c>spades.py</c>.</param>
+    /// <exception cref="ArgumentException"><c>--careful</c> / <c>--mismatch-correction</c> in a mode that <c>spades.py</c> refuses them in (isolate, metagenomic, RNA).</exception>
     public static SpadesHmmAssembly AssembleDeBruijnSpadesHmm(
         IReadOnlyList<string> reads, IReadOnlyList<SpadesPairedLibrary> libraries, ISpadesDomainMatcher matcher, IReadOnlyList<int>? kSizes = null,
         SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesDomainOptions? domainOptions = null, bool careful = false,
-        SpadesCoverageCutoff? coverageCutoff = null, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null)
+        SpadesCoverageCutoff? coverageCutoff = null, IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool? mismatchCorrection = null)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(libraries);
         ArgumentNullException.ThrowIfNull(matcher);
+        bool correct = mismatchCorrection ?? careful;
+        if (correct && mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Meta or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral or SpadesAssemblyMode.RnaViral or SpadesAssemblyMode.Rna)
+            throw new ArgumentException("spades.py: you cannot specify --careful or --mismatch-correction in isolate, metagenomic or RNA mode.", nameof(mismatchCorrection));
         var assembly = AssembleDeBruijnSpadesPathExtend(reads, kSizes, libraries, careful: careful, mode: mode, coverageCutoff: coverageCutoff, contigLibraries: contigLibraries);
-        return new SpadesHmmAssembly(assembly, AnalyzeSpadesDomains(assembly, matcher, domainOptions));
+        var domains = AnalyzeSpadesDomains(assembly, matcher, domainOptions);       // spades-core: before the corrector of spades.py
+        if (correct)
+            assembly = assembly with { Scaffolds = CorrectSpadesPaths(assembly.Scaffolds, reads, libraries), Contigs = CorrectSpadesPaths(assembly.Contigs, reads, libraries) };
+        return new SpadesHmmAssembly(assembly, domains);
+    }
+
+    /// <summary><c>correction_stage.py</c>: <c>contigs.fasta</c> and <c>scaffolds.fasta</c> are each corrected against all reads; names, order and coverage stay.</summary>
+    private static IReadOnlyList<SpadesPathExtendPath> CorrectSpadesPaths(IReadOnlyList<SpadesPathExtendPath> paths, IReadOnlyList<string> reads, IReadOnlyList<SpadesPairedLibrary> libraries)
+    {
+        if (paths.Count == 0) return paths;
+        var corrected = CorrectSpadesContigMismatches(paths.Select(p => p.Sequence).ToList(), reads, libraries);
+        return paths.Select((p, i) => p with { Sequence = corrected[i] }).ToList();
     }
 
     /// <summary>The <c>DomainGraphConstruction</c> stage over the final paths of an assembly made by this port.</summary>

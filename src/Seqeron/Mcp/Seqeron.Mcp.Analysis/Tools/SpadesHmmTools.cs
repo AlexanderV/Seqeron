@@ -2,6 +2,8 @@ using System.ComponentModel;
 using ModelContextProtocol.Server;
 using Seqeron.Genomics.Alignment;
 using Seqeron.Genomics.Analysis;
+using Seqeron.Mcp.Alignment.Tools;
+using static Seqeron.Mcp.Alignment.Tools.SpadesInputs;
 
 namespace Seqeron.Mcp.Analysis.Tools;
 
@@ -26,14 +28,20 @@ public partial class AnalysisTools
         [Description("custom (default, --custom-hmms), corona (--corona: rnaSPAdes-viral assembly, --rnaviral) or bio (--bio: metaSPAdes assembly; component_size_part 1, copy numbers from coverage, orderings start at tips).")] string hmmMode = "custom",
         [Description("Assembly mode for hmmMode custom: default, sc, isolate, meta, plasmid, metaplasmid, metaviral, rnaviral or rna. Not with corona or bio.")] string? assemblyMode = null,
         [Description("Strictly increasing odd k sizes (each >= 3); omitted = the choice of spades.py for the mode.")] int[]? kSizes = null,
-        [Description("spades.py --careful (not in meta, rnaviral or rna modes).")] bool careful = false,
+        [Description("spades.py --careful (not in isolate, meta, metaplasmid, metaviral, rnaviral or rna modes): the careful configuration and then the mismatch corrector on contigs and scaffolds; the domain search, gene clusters, statistics and graph are those of the uncorrected assembly, as in spades.py.")] bool careful = false,
         [Description("Protein query sequences in FASTA (a --custom-hmms .aa file): each record becomes a single-sequence model (BLOSUM62, gap open 0.1, extend 0.4).")] string? proteinQueries = null,
-        [Description("DNA query sequences in FASTA (a --custom-hmms .fa / .fna file): each record becomes a single-sequence DNA model (DNA1) searched on both strands.")] string? dnaQueries = null)
+        [Description("DNA query sequences in FASTA (a --custom-hmms .fa / .fna file): each record becomes a single-sequence DNA model (DNA1) searched on both strands.")] string? dnaQueries = null,
+        [Description("Read libraries over reads, instead of insertSize: {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of all reads), type? (paired-end default|hq-mate-pairs|mate-pairs|single, with readIndices = its reads), separateSingleReads?}; reads of no library are unpaired (-s).")] SpadesLibraryInput[]? libraries = null,
+        [Description("spades.py --cov-cutoff: off (default, omitted), auto or a positive coverage value (not in meta, rnaviral or rna modes).")] string? coverageCutoff = null,
+        [Description("Contig and long-read libraries {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger, fl-rna in rna mode)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger / --fl-rna (contigs = the sequences, also for long reads). Not accepted without reads.")] SpadesContigLibraryInput[]? contigLibraries = null,
+        [Description("spades.py --mismatch-correction: the corrector without the careful configuration (true), or --careful's configuration alone (false); omitted = as careful.")] bool? mismatchCorrection = null)
     {
         if (reads is null || reads.Length == 0)
             throw new ArgumentException("At least one read is required", nameof(reads));
         if (string.IsNullOrWhiteSpace(hmmText) && string.IsNullOrWhiteSpace(proteinQueries) && string.IsNullOrWhiteSpace(dnaQueries))
             throw new ArgumentException("Profile text cannot be null or empty", nameof(hmmText));
+        if (insertSize is not null && libraries is not null)
+            throw new ArgumentException("Give insertSize (one library of consecutive mates) or libraries, not both", nameof(libraries));
         if (insertSize is { } size && (!double.IsFinite(size) || size <= 0 || reads.Length % 2 != 0))
             throw new ArgumentException("insertSize must be positive and paired reads must come as consecutive mates", nameof(insertSize));
 
@@ -48,13 +56,17 @@ public partial class AnalysisTools
             "BIO" => SpadesAssemblyMode.Meta,
             _ => ParseHmmAssemblyMode(assemblyMode),
         };
-        var libraries = insertSize is { } insert ? new List<SpadesPairedLibrary> { new(insert) } : new List<SpadesPairedLibrary>();
+        var libs = libraries is not null
+            ? libraries.Select(l => ToSpadesLibrary(l.InsertSize, l.InsertSizeDeviation, l.Orientation, l.ReadIndices, l.Type, nameof(libraries), l.SeparateSingleReads)).ToList()
+            : insertSize is { } insert ? new List<SpadesPairedLibrary> { new(insert) } : new List<SpadesPairedLibrary>();
+        var cutoff = ParseCoverageCutoff(coverageCutoff);
+        var contigs = ToContigLibraries(contigLibraries);
 
         try
         {
             var matcher = BuildSpadesMatcher(hmmText, proteinQueries, dnaQueries);
-            var result = SequenceAssembler.AssembleDeBruijnSpadesHmm(reads, libraries, matcher, kSizes, mode,
-                kind == "BIO" ? SpadesDomainOptions.Bio : SpadesDomainOptions.Default, careful);
+            var result = SequenceAssembler.AssembleDeBruijnSpadesHmm(reads, libs, matcher, kSizes, mode,
+                kind == "BIO" ? SpadesDomainOptions.Bio : SpadesDomainOptions.Default, careful, cutoff, contigs, mismatchCorrection);
             var domains = result.Domains;
             return new SpadesHmmToolResult(
                 result.Assembly.Contigs.Select(c => c.Sequence).ToArray(),

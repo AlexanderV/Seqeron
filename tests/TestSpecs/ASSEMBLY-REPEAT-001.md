@@ -210,3 +210,11 @@ Evidence: `docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md` (R4-WP4 addendum).
 ## F4150 (2026-12-30): unit 16, offset + key = 32 bits
 
 `GenomeAssemblyAnalyzer_WindowMaskerLargeUnits_Tests`: `OffsetPlusKeyOf32Bits_SmallSmem_MatchesWindowMasker` (`-smem 129`, 128 MiB table: real-binary SHA-256 of the oascii file, unit counts, `-ustat` interval), `OffsetPlusKeyOf32Bits_DefaultSmem_MatchesWindowMasker` ([Explicit], `-smem 512`). Keys of 30-31 bits: `windowmasker_large_units.py --huge` only. Evidence: `docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md` (F4150).
+
+## F4710 - WindowMasker `-dust` / `-dust_level` (B10 R39)
+
+| ID | Test | Expectation |
+|----|------|-------------|
+| F471-01 | `GenomeAssemblyAnalyzer_WindowMaskerDust_F4710_Tests.FindRepetitiveRegions_WithDust_EqualsRealWindowmasker` | 400 rows of apt `windowmasker` 2.12.0, with and without `-dust`: identical intervals |
+| F471-02 | `Dust_ShortSequenceAndInvalidLevel` | a sequence shorter than the window is dusted (copies 0); level 1 / 65 refused |
+| F471-03 | `FindRepetitiveRegions_Dust_MasksLowComplexityBeyondWindowMasker` (MCP) | the `dust` parameter |

@@ -685,6 +685,8 @@ public static partial class SequenceAssembler
     /// <param name="mode"><c>--sc</c> / <c>--isolate</c>: see <see cref="AssembleDeBruijnSpades"/>; <paramref name="pathExtendOptions"/>, <paramref name="distanceOptions"/> and <paramref name="pairOptions"/> default to the presets of the mode.</param>
     /// <param name="coverageCutoff"><c>--cov-cutoff</c>: see <see cref="AssembleDeBruijnSpades"/>.</param>
     /// <param name="disableRepeatResolution"><c>--disable-rr</c>.</param>
+    /// <remarks>The sequences are those of <c>spades-core</c>: with <paramref name="careful"/> only the careful configuration applies. <c>spades.py --careful</c> then corrects contigs and scaffolds with its mismatch corrector
+    /// (<see cref="CorrectSpadesContigMismatches"/>; <see cref="AssembleDeBruijnSpades"/>, <see cref="AssembleDeBruijnSpadesPlasmid"/> and <see cref="AssembleDeBruijnSpadesHmm"/> run it).</remarks>
     public static SpadesPathExtendResult AssembleDeBruijnSpadesPathExtend(
         IReadOnlyList<string> reads, IReadOnlyList<int>? kSizes, IReadOnlyList<SpadesPairedLibrary> libraries,
         double? coverageBound = null, double? meanCoverage = null, bool careful = false,

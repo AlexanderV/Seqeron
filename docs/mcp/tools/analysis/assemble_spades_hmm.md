@@ -28,6 +28,10 @@ Hits that cover less than a tenth of the model are skipped.
 - The library ships no profiles. A SPAdes installation has its own under `share/spades/coronaspades_hmms` and
   `share/spades/biosynthetic_spades_hmms`; pass the texts concatenated (old `HMMER3/b` files must be converted with
   `hmmconvert` first).
+- `careful` / `mismatchCorrection`: the mismatch corrector of `spades.py` runs on contigs and scaffolds; `geneClusters`, `matches`, `hmmStatistics` and
+  `domainGraphDot` come from the uncorrected assembly, as in `spades.py` (`correction_stage.py` runs after `spades-core`).
+- `libraries` (typed / oriented paired, mate-pair and single-read libraries, as in `assemble_de_bruijn_spades`) replaces `insertSize`;
+  `contigLibraries` and `coverageCutoff` are `--trusted-contigs` / `--untrusted-contigs` / `--pacbio` / `--nanopore` / `--sanger` / `--fl-rna` and `--cov-cutoff`.
 - `domainGraphDot` vertex names are `path_frame_n`; the path numbers are this implementation's, not those of SPAdes.
 - With `assemblyMode` `metaplasmid` the last repeat resolution runs on the graph emptied by the coverage cut-offs, so SPAdes
   (and this tool) finds no domains.
@@ -41,15 +45,19 @@ Hits that cover less than a tenth of the model are skipped.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `reads` | array of string | Yes | Reads of one library: consecutive mates when `insertSize` is given, unpaired otherwise |
+| `reads` | array of string | Yes | All reads: with `insertSize` consecutive mates of one library; with `libraries` the reads the libraries index; unpaired otherwise |
 | `hmmText` | string | No | HMMER3 ASCII profiles (amino acids or DNA, calibrated), each ending with `//`; needed unless queries are given |
 | `insertSize` | number | No | Insert size of the paired library (checked only; SPAdes estimates it) |
 | `hmmMode` | string | No | `custom` (default), `corona` or `bio` |
 | `assemblyMode` | string | No | For `custom`: `default`, `sc`, `isolate`, `meta`, `plasmid`, `metaplasmid`, `metaviral`, `rnaviral`, `rna` |
 | `kSizes` | array of integer | No | Odd k sizes; default as `spades.py` for the mode |
-| `careful` | boolean | No | `spades.py --careful` (default false) |
+| `careful` | boolean | No | `spades.py --careful` (default false): careful configuration and mismatch corrector; refused in isolate, meta, metaplasmid, metaviral, rnaviral and rna modes |
 | `proteinQueries` | string | No | Protein query sequences in FASTA (`.aa` file of `--custom-hmms`) |
 | `dnaQueries` | string | No | DNA query sequences in FASTA (`.fa` / `.fna` file of `--custom-hmms`) |
+| `libraries` | array | No | `{ insertSize, insertSizeDeviation?, orientation?, readIndices?, type?, separateSingleReads? }`; `type` paired-end (default), hq-mate-pairs, mate-pairs, single. Not with `insertSize` |
+| `coverageCutoff` | string | No | `--cov-cutoff`: off (default), auto or a positive value |
+| `contigLibraries` | array | No | `{ contigs, type? }`; `type` trusted-contigs (default), untrusted-contigs, pacbio, nanopore, sanger, fl-rna |
+| `mismatchCorrection` | boolean | No | The corrector on / off independently of `careful` (default: as `careful`) |
 
 ## Output Schema
 
@@ -72,3 +80,4 @@ Hits that cover less than a tenth of the model are skipped.
 | 1005 | assemblyMode applies to hmmMode custom only |
 | 1006 | assemblyMode must be default, sc, isolate, meta, plasmid, metaplasmid, metaviral, rnaviral or rna |
 | 1007 | Not a valid HMMER3 profile or query FASTA, or a refusal of the assembly (as `spades.py`) |
+| 1008 | Give insertSize (one library of consecutive mates) or libraries, not both |

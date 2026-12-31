@@ -138,6 +138,18 @@
       "countsBase64": {
         "type": "string",
         "description": "Like countsText for any format (ascii, binary, oascii, obinary) as base64 of the file bytes; exclusive with countsText."
+      },
+      "dust": {
+        "type": "boolean",
+        "default": false,
+        "description": "windowmasker -dust true (default false): symmetric DUST (window 64, linker 1) on the parts not covered by WindowMasker intervals longer than 64, merged with them (overlapping and adjacent intervals join); sequences shorter than the window are dusted too; a dust-only interval shorter than the unit has copies 0. N is replaced by the toolkit's pseudo-random bases."
+      },
+      "dustLevel": {
+        "type": "integer",
+        "default": 20,
+        "minimum": 2,
+        "maximum": 64,
+        "description": "windowmasker -dust_level (default 20 = score threshold 2.0), 2..64; used with dust = true."
       }
     },
     "required": [

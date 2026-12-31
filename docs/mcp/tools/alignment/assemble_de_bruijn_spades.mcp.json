@@ -490,6 +490,40 @@
         "type": "boolean",
         "description": "Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ.",
         "default": false
+      },
+      "mismatchCorrection": {
+        "type": [
+          "boolean",
+          "null"
+        ],
+        "default": null,
+        "description": "spades.py --mismatch-correction: the mismatch corrector without the careful configuration (true), or --careful's configuration without the corrector (false); omitted = as careful. Not in isolate, meta, metaplasmid, metaviral or rnaviral modes."
+      },
+      "contigLibraries": {
+        "type": [
+          "array",
+          "null"
+        ],
+        "items": {
+          "type": "object",
+          "properties": {
+            "contigs": {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            "type": {
+              "type": "string",
+              "description": "trusted-contigs (default), untrusted-contigs, pacbio, nanopore, sanger or fl-rna (mode rna)"
+            }
+          },
+          "required": [
+            "contigs"
+          ]
+        },
+        "description": "Contig and long-read libraries {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger, fl-rna in mode rna)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger / --fl-rna (contigs = the sequences, also for long reads). Trusted contigs join the graph of every k and drive their own extenders; the other kinds are aligned to the final graph (GAligner), close its gaps (also with disableRepeatResolution) and drive long-read extenders. The mismatch corrector does not use them. Not accepted without reads.",
+        "default": null
       }
     },
     "required": [

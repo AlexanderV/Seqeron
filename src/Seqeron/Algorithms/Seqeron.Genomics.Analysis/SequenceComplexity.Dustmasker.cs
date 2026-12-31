@@ -76,6 +76,47 @@ public static partial class SequenceComplexity
     }
 
     /// <summary>
+    /// <c>CSDustMasker</c> of <c>windowmasker -dust true</c> (ncbi-cxx-toolkit <c>app/winmasker/win_mask_sdust_masker.cpp</c>, read as text): <c>CSymDustMasker</c> (window 64, the given level, linker 1)
+    /// over the parts of the sequence not covered by WindowMasker intervals longer than the window (each part entering the neighbouring interval by up to one window).
+    /// One instance per run: the random bases that replace <c>N</c> continue from sequence to sequence, as in the tool. Used by the WindowMasker masking stage of the Chromosome library.
+    /// </summary>
+    internal sealed class WindowMaskerDuster
+    {
+        private const int Window = 64, Linker = 1;
+        private readonly SymDustMasker _duster;
+
+        public WindowMaskerDuster(int level) => _duster = new SymDustMasker((uint)level, Window, Linker);
+
+        /// <summary>The dust intervals (closed, 0-based, in the order of the parts; they may overlap) of an upper-case sequence, given the sorted closed WindowMasker intervals.</summary>
+        public List<(int Start, int End)> Dust(string sequence, IReadOnlyList<(int Start, int End)> masked)
+        {
+            var result = new List<(int Start, int End)>();
+            int n = masked.Count, i = 0, length = sequence.Length, current = 0, end;
+            if (n > 0 && masked[0].Start == 0 && masked[0].End + 1 > Window)
+            {
+                current = masked[0].End - Window + 2;
+                i = 1;
+            }
+
+            do
+            {
+                int start = current;
+                while (i < n && masked[i].End - masked[i].Start + 1 <= Window) i++;
+                end = i == n ? length : (int)Math.Min(length, (long)masked[i].Start + Window);        // the CSeqVector iterator stops at end()
+                foreach (var (a, b) in _duster.Mask(sequence, start, end)) result.Add(((int)a, (int)b));
+                if (i < n)
+                {
+                    current = masked[i].End - Window + 2;
+                    i++;
+                }
+            }
+            while (end != length);
+
+            return result;
+        }
+    }
+
+    /// <summary>
     /// Line-by-line port of NCBI C++ Toolkit <c>CSymDustMasker</c> (algo/dustmask/symdust.cpp, symdust.hpp)
     /// and of <c>s_FindSegmentWithLongNs</c> / <c>s_InsertMerge</c> / <c>GetDustMasks_SkipNs</c>
     /// (app/dustmasker/dust_mask_app.cpp). US-Government work, public domain. Unsigned C++ arithmetic is kept
@@ -92,7 +133,7 @@ public static partial class SequenceComplexity
         private readonly List<Perfect> _p = new();
         private readonly NcbiRandom _random = new(); // convert_t::m_Random (default CRandom = LFG, Reset())
 
-        private SymDustMasker(uint level, long window, long linker)
+        internal SymDustMasker(uint level, long window, long linker)
         {
             _window = window;
             _linker = linker;
@@ -212,7 +253,7 @@ public static partial class SequenceComplexity
         }
 
         /// <summary>symdust.cpp <c>operator()(seq, start, stop)</c>.</summary>
-        private List<(long First, long Second)> Mask(string seq, long start, long stop)
+        internal List<(long First, long Second)> Mask(string seq, long start, long stop)
         {
             var res = new List<(long First, long Second)>();
             if (seq.Length == 0) return res;
