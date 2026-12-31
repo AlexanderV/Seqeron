@@ -106,4 +106,13 @@ public sealed record SpadesDomainAnalysis(
 }
 
 /// <summary>Assembly plus the HMM stage (<c>spades.py --corona</c> / <c>--custom-hmms</c> / <c>--bio</c>).</summary>
-public sealed record SpadesHmmAssembly(SpadesPathExtendResult Assembly, SpadesDomainAnalysis Domains);
+public sealed record SpadesHmmAssembly(SpadesPathExtendResult Assembly, SpadesDomainAnalysis Domains)
+{
+    /// <summary>
+    /// The files of the <c>spades.py</c> output directory (with <c>outputFiles</c>): as <see cref="SpadesOutputFiles"/>, renamed as <c>spades.py</c> does in the HMM modes - the assembly is
+    /// <c>raw_contigs.fasta</c>, <c>raw_scaffolds.fasta</c> and <c>raw_scaffolds.paths</c> and <c>scaffolds.fasta</c> holds the gene clusters (<c>gene_clusters.fasta</c>) - with
+    /// <c>hmm_statistics.txt</c>, <c>domain_graph.dot</c> and the component graphs <c>bgc_in_gfa/&lt;cluster&gt;_&lt;candidate&gt;.gfa</c> (which <c>spades.py</c> leaves in the <c>K&lt;k&gt;</c> directory).
+    /// Null without <c>outputFiles</c> or when no k stage ran.
+    /// </summary>
+    public SpadesOutputFiles? Files { get; init; }
+}

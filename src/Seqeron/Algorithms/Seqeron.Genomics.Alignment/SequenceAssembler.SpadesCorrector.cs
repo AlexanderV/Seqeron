@@ -12,7 +12,8 @@ public static partial class SequenceAssembler
     /// records: per base the votes A/C/G/T/N, deletion and insertion of the aligned reads, and at polymorphic ("interesting") positions a second, read-linked weighted vote over the couples of a
     /// paired-end library. Behaviour of the reference that is reproduced on purpose: the unpaired file of a paired-end (or high-quality mate-pair) library is split over the contigs as if
     /// consecutive SAM lines were couples, supplementary records shift that coupling, and hard-clipped supplementary records are placed shifted by the clipped length.
-    /// Libraries of type <see cref="SpadesLibraryType.MatePairs"/> are not used (as the reference).
+    /// Libraries of type <see cref="SpadesLibraryType.MatePairs"/> are not used (as the reference), and neither are merged reads (<see cref="SpadesPairedLibrary.MergedReadIndices"/>:
+    /// <c>DatasetProcessor::ProcessDataset</c> aligns the paired, interlaced and single files only).
     /// </summary>
     /// <param name="contigs">The sequences to correct (<c>contigs.fasta</c> or <c>scaffolds.fasta</c>), in file order.</param>
     /// <param name="reads">All reads, as given to the assembler (not trimmed; after BayesHammer the corrected ones).</param>
@@ -29,6 +30,9 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfLessThan(threads, 1);
         var sequences = contigs.ToList();
         if (sequences.Contains(null!)) throw new ArgumentNullException(nameof(contigs));
+        if (libraries != null && libraries.Any(l => l == null || (l.Pairs?.Any(p => p.Read1 < 0 || p.Read2 < 0 || p.Read1 >= reads.Count || p.Read2 >= reads.Count) ?? false)
+                || (l.SingleReadIndices?.Any(i => i < 0 || i >= reads.Count) ?? false) || (l.MergedReadIndices?.Any(i => i < 0 || i >= reads.Count) ?? false)))
+            throw new ArgumentOutOfRangeException(nameof(libraries), "A library index refers to a read that does not exist.");
         var used = sequences.Select((s, i) => (s, i)).Where(x => x.s.Length > 0).ToList();
         if (used.Count == 0) return sequences;
 

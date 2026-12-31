@@ -87,7 +87,7 @@ public static partial class SequenceAssembler
     {
         var empty = new SpadesExtrachromosomalAssembly(Array.Empty<SpadesExtrachromosomalContig>(), Array.Empty<string>(), kSizes ?? Array.Empty<int>());
         if (reads.Count == 0) return (empty, null);
-        ValidateSpadesMeta(reads, libraries, contigLibraries, careful, coverageCutoff);
+        ValidateSpadesMeta(reads, libraries, contigLibraries, careful, coverageCutoff, mode);
         var k = kSizes ?? ResolveSpadesKSizes(null, reads, libraries, mode);
         var (assembly, run) = AssembleSpadesCore(reads, k, null, null, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries);
         if (run?.Graph == null) return (empty with { KSizes = k }, null);

@@ -70,7 +70,14 @@ public sealed record BayesHammerOptions
 /// <summary>One input library of <see cref="SequenceAssembler.CorrectReadsBayesHammerLibraries"/>: mate files in pair order plus unpaired reads.</summary>
 public sealed record BayesHammerLibrary(
     IReadOnlyList<string> LeftReads, IReadOnlyList<string?>? LeftQualities, IReadOnlyList<string> RightReads, IReadOnlyList<string?>? RightQualities,
-    IReadOnlyList<string>? SingleReads = null, IReadOnlyList<string?>? SingleQualities = null);
+    IReadOnlyList<string>? SingleReads = null, IReadOnlyList<string?>? SingleQualities = null)
+{
+    /// <summary>Merged reads of the library (<c>--merged</c> / <c>--pe&lt;#&gt;-m</c>): corrected one by one like single reads and kept as merged reads (<c>hammer_tools.cpp</c> <c>CorrectAllReads</c>).</summary>
+    public IReadOnlyList<string>? MergedReads { get; init; }
+
+    /// <summary>Phred strings of <see cref="MergedReads"/>.</summary>
+    public IReadOnlyList<string?>? MergedQualities { get; init; }
+}
 
 /// <summary>A library of <see cref="SequenceAssembler.AssembleDeBruijnSpadesCorrectedLibraries"/>: its reads and, for a paired-end library, its insert-size layout (<c>null</c> = single-end).</summary>
 public sealed record SpadesHammerLibrary(BayesHammerLibrary Reads, SpadesPairedLibrary? Library = null);
@@ -89,11 +96,20 @@ public sealed record BayesHammerResult(
     IReadOnlyList<string> LeftReads, IReadOnlyList<string> RightReads, IReadOnlyList<string> SingleReads,
     IReadOnlyList<int> PairIndices, BayesHammerStatistics Statistics)
 {
-    /// <summary>All reads in SPAdes dataset order (left, right, single), trimmed.</summary>
-    public IReadOnlyList<string> GetAllReads() => LeftReads.Concat(RightReads).Concat(SingleReads).ToList();
+    /// <summary>Left, right, single and then merged reads, trimmed.</summary>
+    public IReadOnlyList<string> GetAllReads() => LeftReads.Concat(RightReads).Concat(SingleReads).Concat(MergedReads).ToList();
+
+    /// <summary>The corrected merged reads of the library (<see cref="BayesHammerLibrary.MergedReads"/>).</summary>
+    public IReadOnlyList<string> MergedReads { get; init; } = Array.Empty<string>();
+
+    /// <summary>Merged reads as hammer writes them (N-padded to the input length).</summary>
+    public IReadOnlyList<string> PaddedMergedReads { get; init; } = Array.Empty<string>();
+
+    /// <summary>Quality lines of <see cref="PaddedMergedReads"/>.</summary>
+    public IReadOnlyList<string> PaddedMergedQualities { get; init; } = Array.Empty<string>();
 
     /// <summary>All reads in SPAdes dataset order as hammer writes them (N-padded): the input of the assembly stage, where the position of a base in its read counts for the pair information (F2704).</summary>
-    internal IReadOnlyList<string> GetAllPaddedReads() => PaddedLeftReads.Concat(PaddedRightReads).Concat(PaddedSingleReads).ToList();
+    internal IReadOnlyList<string> GetAllPaddedReads() => PaddedLeftReads.Concat(PaddedRightReads).Concat(PaddedSingleReads).Concat(PaddedMergedReads).ToList();
 
     /// <summary>Left mates as hammer writes them (<c>Read::print</c>): the trimmed bases come back as 'N' so that every read keeps its input length; empty when not recorded.</summary>
     public IReadOnlyList<string> PaddedLeftReads { get; init; } = Array.Empty<string>();
@@ -217,9 +233,12 @@ public static partial class SequenceAssembler
         BayesHammerOptions? hammerOptions = null, double? coverageBound = null, double? meanCoverage = null, bool careful = false, int minContigLength = 0,
         SpadesSimplificationOptions? options = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, SpadesCoverageCutoff? coverageCutoff = null,
         bool disableRepeatResolution = false,
-        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool? mismatchCorrection = null, bool outputFiles = false)
+        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool? mismatchCorrection = null, bool outputFiles = false,
+        IReadOnlyList<string>? mergedReads = null, IReadOnlyList<string?>? mergedQualities = null)
     {
         ArgumentNullException.ThrowIfNull(library);
+        if (library.MergedReadIndices != null)
+            throw new ArgumentException("The merged reads of a corrected library are passed as mergedReads: MergedReadIndices must be null.", nameof(library));
         if (library.Pairs != null)
             throw new ArgumentException("The pairs of a corrected library are its surviving mates: Pairs must be null.", nameof(library));
         ArgumentNullException.ThrowIfNull(leftReads);
@@ -227,23 +246,29 @@ public static partial class SequenceAssembler
         if (leftReads.Count != rightReads.Count)
             throw new ArgumentException("Pair of read files contain unequal amount of reads.", nameof(rightReads));
         // the input dataset: what the assembler gets with --isolate (= --only-assembler), and what the mismatch corrector always gets
-        var input = leftReads.Concat(rightReads).Concat(singleReads ?? Array.Empty<string>()).ToList();
+        var input = leftReads.Concat(rightReads).Concat(singleReads ?? Array.Empty<string>()).Concat(mergedReads ?? Array.Empty<string>()).ToList();
+        int inputMerged = mergedReads?.Count ?? 0;
         var inputLibrary = library with
         {
             Pairs = Enumerable.Range(0, leftReads.Count).Select(i => (i, leftReads.Count + i)).ToList(),
-            SingleReadIndices = Enumerable.Range(2 * leftReads.Count, input.Count - 2 * leftReads.Count).ToList(),
+            SingleReadIndices = Enumerable.Range(2 * leftReads.Count, input.Count - 2 * leftReads.Count - inputMerged).ToList(),
+            MergedReadIndices = inputMerged > 0 ? Enumerable.Range(input.Count - inputMerged, inputMerged).ToList() : null,
         };
         if (mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral)
             return AssembleDeBruijnSpades(input, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, inputLibrary, null, mode, coverageCutoff, disableRepeatResolution,
                 mismatchCorrection, contigLibraries, outputFiles);
 
-        var corrected = CorrectReadsBayesHammer(leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities, SpadesHammerOptionsFor(mode, hammerOptions));
+        var corrected = CorrectReadsBayesHammerLibraries(new[]
+        {
+            new BayesHammerLibrary(leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities) { MergedReads = mergedReads, MergedQualities = mergedQualities },
+        }, SpadesHammerOptionsFor(mode, hammerOptions))[0];
         int pairCount = corrected.LeftReads.Count;
         var pairs = Enumerable.Range(0, pairCount).Select(i => (i, pairCount + i)).ToList();
         var all = corrected.GetAllPaddedReads();
-        var orphans = Enumerable.Range(2 * pairCount, all.Count - 2 * pairCount).ToList();
+        int keptMerged = corrected.MergedReads.Count;
+        var orphans = Enumerable.Range(2 * pairCount, all.Count - 2 * pairCount - keptMerged).ToList();
         return AssembleSpadesPipeline(all, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
-            library with { Pairs = pairs, SingleReadIndices = orphans }, null, mode, coverageCutoff, disableRepeatResolution, mismatchCorrection,
+            library with { Pairs = pairs, SingleReadIndices = orphans, MergedReadIndices = keptMerged > 0 ? Enumerable.Range(all.Count - keptMerged, keptMerged).ToList() : null }, null, mode, coverageCutoff, disableRepeatResolution, mismatchCorrection,
             new SpadesCorrectorDataset(input, new[] { inputLibrary }), contigLibraries, outputFiles);
     }
 
@@ -268,6 +293,10 @@ public static partial class SequenceAssembler
             ArgumentNullException.ThrowIfNull(l);
             if (l.Library?.Pairs != null)
                 throw new ArgumentException("The pairs of a corrected library are its surviving mates: Pairs must be null.", nameof(libraries));
+            if (l.Library?.MergedReadIndices != null)
+                throw new ArgumentException("The merged reads of a corrected library are BayesHammerLibrary.MergedReads: MergedReadIndices must be null.", nameof(libraries));
+            if ((l.Library == null || l.Library.Type != SpadesLibraryType.PairedEnd) && l.Reads.MergedReads is { Count: > 0 })
+                throw new ArgumentException("spades.py: merged reads (--merged / --pe<#>-m) belong to a paired-end library.", nameof(libraries));
             if ((l.Library == null || l.Library.Type == SpadesLibraryType.SingleReads) && l.Reads.LeftReads.Count > 0)
                 throw new ArgumentException("A library with mate reads needs a SpadesPairedLibrary.", nameof(libraries));
         }
@@ -281,10 +310,12 @@ public static partial class SequenceAssembler
                 throw new ArgumentException("Pair of read files contain unequal amount of reads.", nameof(libraries));
             int start = input.Count, n = l.Reads.LeftReads.Count;
             input.AddRange(l.Reads.LeftReads); input.AddRange(l.Reads.RightReads); input.AddRange(l.Reads.SingleReads ?? Array.Empty<string>());
+            int singleEnd = input.Count;
+            input.AddRange(l.Reads.MergedReads ?? Array.Empty<string>());
             if (l.Library?.Type == SpadesLibraryType.SingleReads)
                 inputLibraries.Add(SpadesPairedLibrary.Unpaired(Enumerable.Range(start, input.Count - start).ToList()));
             else if (l.Library != null)
-                inputLibraries.Add(l.Library with { Pairs = Enumerable.Range(0, n).Select(j => (start + j, start + n + j)).ToList(), SingleReadIndices = Enumerable.Range(start + 2 * n, input.Count - start - 2 * n).ToList() });
+                inputLibraries.Add(l.Library with { Pairs = Enumerable.Range(0, n).Select(j => (start + j, start + n + j)).ToList(), SingleReadIndices = Enumerable.Range(start + 2 * n, singleEnd - start - 2 * n).ToList(), MergedReadIndices = input.Count > singleEnd ? Enumerable.Range(singleEnd, input.Count - singleEnd).ToList() : null });
         }
 
         if (mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral)
@@ -302,7 +333,15 @@ public static partial class SequenceAssembler
             if (libraries[i].Library?.Type == SpadesLibraryType.SingleReads)
                 paired.Add(SpadesPairedLibrary.Unpaired(Enumerable.Range(start, all.Count - start).ToList()));
             else if (libraries[i].Library != null)
-                paired.Add(libraries[i].Library! with { Pairs = Enumerable.Range(0, n).Select(j => (start + j, start + n + j)).ToList(), SingleReadIndices = Enumerable.Range(start + 2 * n, all.Count - start - 2 * n).ToList() });
+            {
+                int kept = corrected[i].MergedReads.Count;
+                paired.Add(libraries[i].Library! with
+                {
+                    Pairs = Enumerable.Range(0, n).Select(j => (start + j, start + n + j)).ToList(),
+                    SingleReadIndices = Enumerable.Range(start + 2 * n, all.Count - start - 2 * n - kept).ToList(),
+                    MergedReadIndices = kept > 0 ? Enumerable.Range(all.Count - kept, kept).ToList() : null,
+                });
+            }
         }
 
         return AssembleSpadesPipeline(all, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
@@ -1392,7 +1431,7 @@ public static partial class SequenceAssembler
 
     private sealed class HammerLibState
     {
-        public List<HammerRead> Left = new(), Right = new(), Single = new();
+        public List<HammerRead> Left = new(), Right = new(), Single = new(), Merged = new();
         public List<int> LeftIdx = new();
     }
 
@@ -1418,9 +1457,13 @@ public static partial class SequenceAssembler
         else
         {
             // the offset of the first library with reads (its first file: left mates, else single reads)
-            var firstLib = libraries.FirstOrDefault(l => l.LeftReads.Count > 0 || (l.SingleReads?.Count ?? 0) > 0);
+            var firstLib = libraries.FirstOrDefault(l => l.LeftReads.Count > 0 || (l.MergedReads?.Count ?? 0) > 0 || (l.SingleReads?.Count ?? 0) > 0);
             IReadOnlyList<string?>? first = null;
-            if (firstLib is not null) first = firstLib.LeftReads.Count > 0 ? firstLib.LeftQualities : firstLib.SingleQualities;
+            if (firstLib is not null)
+            {
+                var unpaired = (firstLib.MergedReads?.Count ?? 0) > 0 ? firstLib.MergedQualities : firstLib.SingleQualities;
+                first = firstLib.LeftReads.Count > 0 ? firstLib.LeftQualities : unpaired;
+            }
             offset = HammerDetermineOffset(first);
             if (offset == -1) throw new ArgumentException("Failed to determine the PHRED offset; specify QualityOffset.", nameof(options));
             if (offset == -2) offset = 33;
@@ -1434,6 +1477,7 @@ public static partial class SequenceAssembler
                 Left = HammerMakeReads(l.LeftReads, l.LeftQualities, offset, o, nameof(l.LeftQualities)),
                 Right = HammerMakeReads(l.RightReads, l.RightQualities, offset, o, nameof(l.RightQualities)),
                 Single = HammerMakeReads(l.SingleReads ?? Array.Empty<string>(), l.SingleQualities, offset, o, nameof(l.SingleQualities)),
+                Merged = HammerMakeReads(l.MergedReads ?? Array.Empty<string>(), l.MergedQualities, offset, o, nameof(l.MergedQualities)),
             };
             st.LeftIdx = Enumerable.Range(0, st.Left.Count).ToList();
             libs.Add(st);
@@ -1449,11 +1493,12 @@ public static partial class SequenceAssembler
                     l.Left = l.Left.Select(r => r.Reread()).ToList();
                     l.Right = l.Right.Select(r => r.Reread()).ToList();
                     l.Single = l.Single.Select(r => r.Reread()).ToList();
+                    l.Merged = l.Merged.Select(r => r.Reread()).ToList();
                 }
             }
 
             var flat = new List<HammerRead>();
-            foreach (var l in libs) { flat.AddRange(l.Left); flat.AddRange(l.Right); flat.AddRange(l.Single); }
+            foreach (var l in libs) { flat.AddRange(l.Left); flat.AddRange(l.Right); flat.AddRange(l.Merged); flat.AddRange(l.Single); }        // dataset.reads() order
             // BuildKMerIndex
             ulong[] sorted;
             if (o.FilterSingletons)
@@ -1551,6 +1596,7 @@ public static partial class SequenceAssembler
                     }
                 }
 
+                l.Merged = Run(l.Merged).Where(x => x.Ok).Select(x => x.Read).ToList();
                 var sres = Run(l.Single).Where(x => x.Ok).Select(x => x.Read).ToList();
                 l.Left = newLeft;
                 l.Right = newRight;
@@ -1571,6 +1617,9 @@ public static partial class SequenceAssembler
             PaddedLeftQualities = l.Left.Select(r => r.PaddedQuality(offset)).ToList(),
             PaddedRightQualities = l.Right.Select(r => r.PaddedQuality(offset)).ToList(),
             PaddedSingleQualities = l.Single.Select(r => r.PaddedQuality(offset)).ToList(),
+            MergedReads = l.Merged.Select(r => r.Seq).ToList(),
+            PaddedMergedReads = l.Merged.Select(r => r.Padded()).ToList(),
+            PaddedMergedQualities = l.Merged.Select(r => r.PaddedQuality(offset)).ToList(),
         }).ToList();
     }
 

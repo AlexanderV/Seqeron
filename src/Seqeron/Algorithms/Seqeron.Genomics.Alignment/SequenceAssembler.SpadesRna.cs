@@ -36,7 +36,11 @@ public sealed record SpadesTranscript(string Name, string Sequence, int Gene, in
 /// <param name="HardFilteredTranscripts"><c>hard_filtered_transcripts.fasta</c> (<c>hard_path_cleaning</c>).</param>
 /// <param name="KSizes">The k values that were used.</param>
 public sealed record SpadesRnaResult(
-    IReadOnlyList<SpadesTranscript> Transcripts, IReadOnlyList<SpadesTranscript> SoftFilteredTranscripts, IReadOnlyList<SpadesTranscript> HardFilteredTranscripts, IReadOnlyList<int> KSizes);
+    IReadOnlyList<SpadesTranscript> Transcripts, IReadOnlyList<SpadesTranscript> SoftFilteredTranscripts, IReadOnlyList<SpadesTranscript> HardFilteredTranscripts, IReadOnlyList<int> KSizes)
+{
+    /// <summary>The files of the run (<c>transcripts.fasta</c>, <c>.paths</c>, the filtered sets, graphs); null without <c>outputFiles</c> or when no k stage ran.</summary>
+    public SpadesOutputFiles? Files { get; init; }
+}
 
 public static partial class SequenceAssembler
 {
@@ -99,6 +103,8 @@ public static partial class SequenceAssembler
             IEnumerable<(int, int)> pairs = library.Pairs ?? Enumerable.Range(0, reads.Count / 2).Select(i => (2 * i, 2 * i + 1));
             var list = pairs.Where(p => p.Item1 >= 0 && p.Item2 >= 0 && p.Item1 < reads.Count && p.Item2 < reads.Count).ToList();
             foreach (var (a, b) in list) { inLibrary[a] = true; inLibrary[b] = true; }
+            foreach (int i in library.MergedReadIndices ?? Array.Empty<int>())        // rna_k_values: get_reads_length ignores "merged reads"
+                if (i >= 0 && i < reads.Count) inLibrary[i] = true;
             Sample(list.Select(p => p.Item1));
             Sample(list.Select(p => p.Item2));
         }
@@ -153,6 +159,16 @@ public static partial class SequenceAssembler
         PathFiltrations = new[] { SpadesPathFiltration.Default, SpadesPathFiltration.Soft, SpadesPathFiltration.Hard },
     };
 
+    /// <summary>The pair-info options of a call that gives none: those of the mode; with <c>--rna</c> the strand specificity (<c>--ss</c>) of the simplification options
+    /// (<c>spades_iteration_stage.py</c> writes <c>ss { ss_enabled, antisense }</c> into the one config every stage reads). PathExtend takes it from the pair-info result.</summary>
+    private static SpadesPairInfoOptions SpadesDefaultPairOptions(SpadesAssemblyMode mode, SpadesSimplificationOptions? options)
+    {
+        var preset = SpadesPairInfoOptions.ForMode(mode);
+        return mode == SpadesAssemblyMode.Rna && options is { StrandSpecificity: not SpadesStrandSpecificity.None }
+            ? preset with { StrandSpecificity = options.StrandSpecificity }
+            : preset;
+    }
+
     /// <summary>The input restrictions of <c>spades.py --rna</c>: paired-end and unpaired reads, trusted / untrusted contigs, PacBio and Nanopore; no mate pairs, no Sanger reads, no <c>--careful</c>.</summary>
     private static void ValidateSpadesRna(IReadOnlyList<SpadesPairedLibrary> libraries, IReadOnlyList<SpadesContigLibrary>? contigLibraries, bool careful)
     {
@@ -172,13 +188,14 @@ public static partial class SequenceAssembler
     /// <param name="strandSpecificity"><c>--ss fr</c> / <c>--ss rf</c>.</param>
     /// <param name="coverageCutoff"><c>--cov-cutoff</c>.</param>
     /// <param name="contigLibraries"><c>--trusted-contigs</c> / <c>--untrusted-contigs</c> libraries.</param>
+    /// <param name="outputFiles">Also return the files <c>spades.py</c> writes (<see cref="SpadesRnaResult.Files"/>).</param>
     /// <exception cref="ArgumentNullException"><paramref name="reads"/> is null.</exception>
     /// <exception cref="ArgumentException">A library type that RNA mode refuses.</exception>
     /// <exception cref="ArgumentOutOfRangeException">Invalid k sizes, libraries or strand specificity.</exception>
     public static SpadesRnaResult AssembleDeBruijnSpadesRna(
         IReadOnlyList<string> reads, IReadOnlyList<SpadesPairedLibrary>? libraries = null, IReadOnlyList<int>? kSizes = null,
         SpadesStrandSpecificity strandSpecificity = SpadesStrandSpecificity.None, SpadesCoverageCutoff? coverageCutoff = null,
-        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null)
+        IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool outputFiles = false)
     {
         ArgumentNullException.ThrowIfNull(reads);
         if (!Enum.IsDefined(strandSpecificity)) throw new ArgumentOutOfRangeException(nameof(strandSpecificity), strandSpecificity, "Unknown strand specificity.");
@@ -197,7 +214,10 @@ public static partial class SequenceAssembler
         var soft = extended.FilteredPaths.TryGetValue("soft", out var s) ? s : (IReadOnlyList<SpadesPathExtendPath>)Array.Empty<SpadesPathExtendPath>();
         var hard = extended.FilteredPaths.TryGetValue("hard", out var h) ? h : (IReadOnlyList<SpadesPathExtendPath>)Array.Empty<SpadesPathExtendPath>();
         return new SpadesRnaResult(SpadesTranscriptNames(g, extended.Scaffolds.Count > 0 ? extended.Scaffolds : extended.Contigs),
-            SpadesTranscriptNames(g, soft), SpadesTranscriptNames(g, hard), k);
+            SpadesTranscriptNames(g, soft), SpadesTranscriptNames(g, hard), k)
+        {
+            Files = outputFiles && extended.Distances.PairInfo.Edges.Count > 0 ? SpadesOutput(extended, mode, false, reads, libraries) : null,
+        };
     }
 
     /// <summary>

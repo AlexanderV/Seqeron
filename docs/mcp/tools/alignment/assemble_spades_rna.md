@@ -14,7 +14,7 @@ De novo transcriptome assembly of RNA-Seq reads as rnaSPAdes of SPAdes 3.15.5 (`
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L178](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L178)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L195](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L195)
 - Algorithm: [De Bruijn graph assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md)
 
 ## Input Schema
@@ -27,6 +27,7 @@ De novo transcriptome assembly of RNA-Seq reads as rnaSPAdes of SPAdes 3.15.5 (`
 | `strandSpecificity` | string | No | spades.py --ss: none (default), fr (first read in the transcript orientation) or rf (first read antisense): splits edges by strand coverage and orients every transcript. |
 | `coverageCutoff` | string | No | spades.py --cov-cutoff: off (default, omitted), auto or a positive coverage value. |
 | `contigLibraries` | array | No | Further sequences {contigs, type (trusted-contigs default; untrusted-contigs, pacbio, nanopore, fl-rna)}: --trusted-contigs, --untrusted-contigs, --pacbio, --nanopore, --fl-rna (full-length transcripts, also added to the output). |
+| `outputFiles` | boolean | No | Also return the files spades.py --rna writes (default false): 'files' [{name, content}]: transcripts.fasta, transcripts.paths, soft_filtered_transcripts.fasta, hard_filtered_transcripts.fasta, before_rr.fasta, assembly_graph.fastg, assembly_graph_with_scaffolds.gfa and assembly_graph_after_simplification.gfa; with strandSpecificity they are those of spades.py --ss. |
 
 ## Output Schema
 
@@ -36,6 +37,7 @@ De novo transcriptome assembly of RNA-Seq reads as rnaSPAdes of SPAdes 3.15.5 (`
 | `softFilteredTranscripts` | array | `soft_filtered_transcripts.fasta` (milder path cleaning). |
 | `hardFilteredTranscripts` | array | `hard_filtered_transcripts.fasta` (stricter path cleaning). |
 | `kSizes` | array | The k values that were used. |
+| `files` | array | With `outputFiles`: `[{name, content}]` of the files `spades.py --rna` writes. |
 
 ## Errors
 

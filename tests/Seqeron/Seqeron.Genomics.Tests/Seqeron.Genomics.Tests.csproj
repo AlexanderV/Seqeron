@@ -565,6 +565,7 @@
     <EmbeddedResource Include="TestData\Assembly\blast_long_words_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\blast_special_residues_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\tblastn_subject_set_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_f5100_completeness_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_tr_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_genome_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\StringGraph\string_graph_cleanup_oracle.jsonl.gz" />

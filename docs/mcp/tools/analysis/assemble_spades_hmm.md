@@ -58,6 +58,7 @@ Hits that cover less than a tenth of the model are skipped.
 | `coverageCutoff` | string | No | `--cov-cutoff`: off (default), auto or a positive value |
 | `contigLibraries` | array | No | `{ contigs, type? }`; `type` trusted-contigs (default), untrusted-contigs, pacbio, nanopore, sanger, fl-rna |
 | `mismatchCorrection` | boolean | No | The corrector on / off independently of `careful` (default: as `careful`) |
+| `outputFiles` | boolean | No | Also return the spades.py output directory (default false): 'files' [{name, content}]: raw_contigs.fasta, raw_scaffolds.fasta, raw_scaffolds.paths, contigs.paths, scaffolds.fasta (the gene clusters, as spades.py names them in this mode), hmm_statistics.txt, domain_graph.dot, before_rr.fasta, assembly_graph.fastg, assembly_graph_with_scaffolds.gfa, assembly_graph_after_simplification.gfa (meta / bio: first_pe_contigs.fasta and strain_graph.gfa; rna: the transcript files keep their names) and bgc_in_gfa/<cluster>_<candidate>.gfa. |
 
 ## Output Schema
 
@@ -68,6 +69,7 @@ Hits that cover less than a tenth of the model are skipped.
 | `hmmStatistics` | string | `hmm_statistics.txt` |
 | `domainGraphDot` | string | `domain_graph.dot` |
 | `matches` | array | `{ contig, model, start, end }` per accepted domain alignment |
+| `files` | array | With `outputFiles`: `[{name, content}]` of the `spades.py` output directory (HMM-mode names). |
 
 ## Errors
 

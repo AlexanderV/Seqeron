@@ -1562,3 +1562,18 @@ Times (idle 4-core machine, median of 3 alternating runs, call time without inpu
 apt `spades.py --only-assembler -t 4` on the same reads: 11.4 s wall (median of 3, whole process), so default is 1.9x slower (2.9x before). Edge sequences stay `string`s: the constructed graph holds 5.6-12.4 million characters per k (both strands, 11-25 MB), under 1 % of the 6.5 GB allocated, so 2-bit packing them was not done.
 
 Per change (default mode, a second series of 3 alternating runs; absolute times vary between series): previous build 28.9 s / 9.8 GB; slice-keyed indexes 26.9 s / 8.1 GB; plus leaner construction walk and vertex objects 21.7 s / 6.7 GB; plus perfect-hash placement in place 20.8 s / 6.5 GB (the time difference of this last change is within run-to-run noise).
+
+## F5100 - SPAdes completeness (merged reads, further --meta libraries, --ss, simplification GFA, --large-genome, output files, corrector tool)
+
+Oracle: apt `spades` 3.15.5 `-t 1` (`spades_r43_completeness_real.py` -> `spades_f5100_completeness_real.jsonl.gz`). Sweeps run during the work (simulators seeded, all byte identical):
+
+| Sweep | Runs |
+|-------|------|
+| default / careful / disable-rr / sc / isolate / plasmid / rnaviral / metaplasmid / meta / meta+trusted, untrusted, sanger / large-genome / rna --ss rf, fr | 60 |
+| merged reads (default, careful, meta, rna, sc, -k 33,55,77), 12 datasets | 72 |
+| merged reads and large-genome through BayesHammer (FASTQ), 6 datasets | 24 |
+| HMM modes (custom, careful, bio, corona, meta; dot normalised) and dedicated rna entry with and without --ss rf | 56 |
+| meta with one further library (none, trusted, untrusted, sanger, --s1, mp, hqmp, pacbio, nanopore), 8 datasets | 72 |
+
+Sensitivity of the merged-read data (36 runs): counting merged reads in the k estimate, dropping the unmerged pairs, or treating merged reads as single reads loses 10, 3 and 1 identical runs.
+Defects found by the sweeps: `--meta` preliminary resolution without the further library (contig order of `first_pe_contigs.fasta`), single reads mapped in `--meta`.

@@ -89,28 +89,31 @@ public static partial class SequenceAssembler
             : main;
     }
 
-    /// <summary>The BayesHammer options of <paramref name="mode"/>: <c>spades.py</c> sets <c>count_filter_singletons</c> for <c>--meta</c> (<c>options_parser.py</c>).</summary>
+    /// <summary>The BayesHammer options of <paramref name="mode"/>: <c>spades.py</c> sets <c>count_filter_singletons</c> for <c>--meta</c> and <c>--large-genome</c> (<c>options_parser.py</c>).</summary>
     private static BayesHammerOptions? SpadesHammerOptionsFor(SpadesAssemblyMode mode, BayesHammerOptions? options)
-        => mode is SpadesAssemblyMode.Meta or SpadesAssemblyMode.RnaViral or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral ? (options ?? new BayesHammerOptions()) with { FilterSingletons = true } : options;
+        => mode is SpadesAssemblyMode.LargeGenome or SpadesAssemblyMode.Meta or SpadesAssemblyMode.RnaViral or SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral ? (options ?? new BayesHammerOptions()) with { FilterSingletons = true } : options;
 
     /// <summary>
-    /// The input restrictions of <c>spades.py --meta</c> / <c>MetaCompatibleLibraries</c>: exactly one paired-end library (its own single reads included), optionally one PacBio or Nanopore library;
-    /// no <c>--careful</c>, <c>--mismatch-correction</c> or <c>--cov-cutoff</c>.
+    /// The input restrictions of <c>spades.py --meta</c>: exactly one paired-end library (its own single reads included) and at most one further library of any kind (mate pairs, high-quality
+    /// mate pairs, an <c>--s</c> single-read library, trusted or untrusted contigs, Sanger, PacBio or Nanopore reads): <c>options_parser.py</c> counts the libraries and
+    /// <c>MetaCompatibleLibraries</c> of <c>spades-core</c> refuses more than two. <c>--metaplasmid</c> / <c>--metaviral</c> have only the <c>spades.py</c> count (one further library of any kind
+    /// besides one long-read library, or two when there are two long-read libraries). No <c>--careful</c>, <c>--mismatch-correction</c> or <c>--cov-cutoff</c>.
     /// </summary>
     private static void ValidateSpadesMeta(IReadOnlyList<string>? reads, IReadOnlyList<SpadesPairedLibrary> libraries, IReadOnlyList<SpadesContigLibrary>? contigLibraries,
-        bool careful, SpadesCoverageCutoff? coverageCutoff)
+        bool careful, SpadesCoverageCutoff? coverageCutoff, SpadesAssemblyMode mode)
     {
-        const string Libraries = "spades.py: you cannot specify any data types except a single paired-end library (optionally accompanied by a single library of PacBio reads or Nanopore reads) in metaSPAdes mode.";
+        const string Libraries = "spades.py: you cannot specify any data types except a single paired-end library (optionally accompanied by a single library of PacBio reads or Nanopore reads) in metaSPAdes mode" +
+            " (one further library of another kind is accepted as well).";
         if (careful) throw new ArgumentException("spades.py: you cannot specify --careful, --mismatch-correction or --cov-cutoff in metagenomic mode.", nameof(careful));
         if (coverageCutoff is { Enabled: true })
             throw new ArgumentException("spades.py: you cannot specify --careful, --mismatch-correction or --cov-cutoff in metagenomic mode.", nameof(coverageCutoff));
-        if (libraries.Count != 1 || libraries[0].Type != SpadesLibraryType.PairedEnd)
+        if (libraries.Count(l => l.Type == SpadesLibraryType.PairedEnd) != 1)
             throw new ArgumentException(Libraries, nameof(libraries));
-        if (contigLibraries != null && (contigLibraries.Count > 1
-                || contigLibraries.Any(l => l == null || l.Type is not (SpadesContigLibraryType.PacBio or SpadesContigLibraryType.Nanopore))))
-            throw new ArgumentException(Libraries, nameof(contigLibraries));
-        if (reads is { Count: > 0 } && SpadesUnpairedReads(reads, libraries).Single.Count > 0)
-            throw new ArgumentException(Libraries + " Some reads belong to no library (spades.py -s); list unpaired reads of the paired-end library in SingleReadIndices.", nameof(reads));
+        int longReads = contigLibraries?.Count(l => l?.Type is SpadesContigLibraryType.PacBio or SpadesContigLibraryType.Nanopore) ?? 0;
+        int further = libraries.Count - 1 + (contigLibraries?.Count ?? 0)
+            + (reads is { Count: > 0 } && SpadesUnpairedReads(reads, libraries).Single.Count > 0 ? 1 : 0);
+        if (further > (mode == SpadesAssemblyMode.Meta ? 1 : 1 + Math.Max(1, longReads)))
+            throw new ArgumentException(Libraries, contigLibraries is { Count: > 0 } ? nameof(contigLibraries) : nameof(libraries));
     }
 
     /// <summary>
@@ -118,11 +121,15 @@ public static partial class SequenceAssembler
     /// parameters; the contigs (<c>first_pe_contigs.fasta</c>) become the <c>PathExtendContigs</c> library of the second phase (<see cref="SpadesContigLibraryPaths.FirstPhaseContigs"/>).
     /// </summary>
     private static IReadOnlyList<string> SpadesMetaFirstPhase(SpadesRun run, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesPairInfoOptions pairOptions,
-        List<IReadOnlyDictionary<int, long>?> insertSizeDistributions, List<SpadesPathExtendResult> firstAssembly)
+        List<IReadOnlyDictionary<int, long>?> insertSizeDistributions, List<SpadesPathExtendResult> firstAssembly, IReadOnlyList<SpadesContigLibrary>? contigLibraries)
     {
         var assembly = new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0);
         var info = SpadesPairInfoOfRun(run, assembly, libraries, pairOptions, contigLibraries: null);
         insertSizeDistributions.AddRange(info.Libraries.Select(l => l.Estimate?.Distribution));
+        // the contig and long-read libraries are in the dataset but HybridLibrariesAligning has not run: PairInfoCount skips them ("was mapped earlier"), so they have no paths, yet they
+        // make RepeatResolution::HasValidLibs true and get their (empty) extenders
+        if (contigLibraries is { Count: > 0 })
+            info = info with { ContigLibraries = contigLibraries.Select((l, i) => new SpadesContigLibraryPaths(info.Libraries.Count + i, l.Type, Array.Empty<SpadesContigPath>())).ToList() };
         var distances = EstimateSpadesDistances(info, SpadesDistanceEstimationOptions.ForMode(SpadesAssemblyMode.Meta));
         var first = ExtendSpadesPaths(distances, SpadesMetaPathExtend(preliminary: true));
         firstAssembly.Add(first);        // first_pe_contigs.fasta and strain_graph.gfa

@@ -559,9 +559,9 @@
 | fit_spades_coverage_model | Alignment | SequenceAssembler.FitSpadesKmerCoverageModel | Alignment/SequenceAssembler.SpadesCoverageModel.cs | 0/0 | – | – | Build-Ready |
 | assemble_idba_ud | Alignment | SequenceAssembler.AssembleIdbaUd | Alignment/SequenceAssembler.IdbaScaffold.cs | 0/0 | – | – | Build-Ready |
 | correct_reads_bayes_hammer | Alignment | SequenceAssembler.CorrectReadsBayesHammer | Alignment/SequenceAssembler.BayesHammer.cs | 0/0 | – | – | Build-Ready |
-| estimate_spades_pair_info | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPairInfo | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L183 | 0/0 | – | – | Build-Ready |
+| estimate_spades_pair_info | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPairInfo | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L185 | 0/0 | – | – | Build-Ready |
 | estimate_spades_distances | Alignment | SequenceAssembler.AssembleDeBruijnSpadesDistances | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDistanceEstimation.cs#L129 | 0/0 | – | – | Build-Ready |
-| estimate_spades_paths | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPathExtend | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L690 | 0/0 | – | – | Build-Ready |
+| estimate_spades_paths | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPathExtend | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L692 | 0/0 | – | – | Build-Ready |
 | process_sga_string_graph | Alignment | SequenceAssembler.ProcessSgaStringGraph | Alignment/SequenceAssembler.StringGraphRemodel.cs | 0/0 | – | – | Build-Ready |
 | process_sga_asqg | Alignment | SequenceAssembler.ProcessSgaAsqg | SequenceAssembler.Asqg.cs#L176 | 0/0 | – | – | Build-Ready |
 | assemble_sga_asqg | Alignment | SequenceAssembler.AssembleSgaAsqg | SequenceAssembler.Asqg.cs#L212 | 0/0 | – | – | Build-Ready |
@@ -609,7 +609,8 @@
 | sga_scaffold | Alignment | SequenceAssembler.SgaScaffold | Seqeron.Genomics.Alignment/SequenceAssembler.SgaScaffold.cs#L172 | 0/0 | – | – | Build-Ready |
 | sga_scaffold2fasta | Alignment | SequenceAssembler.SgaScaffoldToFasta | Seqeron.Genomics.Alignment/SequenceAssembler.SgaScaffold2Fasta.cs#L72 | 0/0 | – | – | Build-Ready |
 | sga_preqc | Alignment | SequenceAssembler.SgaPreqc | Seqeron.Genomics.Alignment/SequenceAssembler.SgaPreqc.cs#L38 | 0/0 | – | – | Build-Ready |
-| assemble_spades_rna | Alignment | SequenceAssembler.AssembleDeBruijnSpadesRna | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L178 | 0/0 | – | – | Build-Ready |
+| assemble_spades_rna | Alignment | SequenceAssembler.AssembleDeBruijnSpadesRna | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L195 | 0/0 | – | – | Build-Ready |
+| correct_spades_contigs | Alignment | SequenceAssembler.CorrectSpadesContigMismatches | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCorrector.cs#L25 | 0/0 | – | – | Build-Ready |
 | allele_frequencies | Population | PopulationGeneticsAnalyzer.CalculateAlleleFrequencies | Population/PopulationGeneticsAnalyzer.cs | 0/0 | – | – | Build-Ready |
 | diversity_statistics | Population | PopulationGeneticsAnalyzer.CalculateDiversityStatistics | Population/PopulationGeneticsAnalyzer.cs | 0/0 | – | – | Build-Ready |
 | estimate_ancestry | Population | PopulationGeneticsAnalyzer.EstimateAncestry | Population/PopulationGeneticsAnalyzer.cs | 0/0 | – | – | Build-Ready |

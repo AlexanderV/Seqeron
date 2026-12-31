@@ -45,6 +45,10 @@ public enum SpadesAssemblyMode
 
     /// <summary><c>--metaviral</c> (metaviralSPAdes): as <see cref="MetaPlasmid"/> with <c>metaviral_mode.info</c> (<c>subspecies_br</c> at <c>min_identity</c> 0.7, linear and linear-with-repeat sequences).</summary>
     MetaViral = 9,
+
+    /// <summary><c>--large-genome</c> (hidden option of <c>spades.py</c>): <c>large_genome_mode.info</c> only sets <c>scaffolding_mode old_pe_2015</c>, the value <c>pe_params.info</c> already has, so the
+    /// assembly stages equal <see cref="Default"/>; BayesHammer runs with <c>count_filter_singletons</c> (<c>options_parser.py</c>), as with <c>--meta</c>. Not combinable with another mode.</summary>
+    LargeGenome = 10,
 }
 
 /// <summary>The <c>--cov-cutoff</c> option of <c>spades.py</c>: <c>off</c> (default), <c>auto</c> (the low threshold of the k-mer coverage model) or a positive coverage value.</summary>
@@ -165,7 +169,7 @@ public static partial class SequenceAssembler
 
     /// <summary>
     /// The read length <c>spades.py</c> estimates before choosing the k list (<c>support.get_primary_max_reads_length</c>): the maximum over the files of the paired-end, single and mate-pair libraries of the
-    /// longest of the first 10,000 reads of each file. A library contributes its two mate files (the first mates, the second mates); the reads that belong to no library are one single-read file.
+    /// longest of the first 10,000 reads of each file; files of merged reads are ignored (<see cref="SpadesPairedLibrary.MergedReadIndices"/>). A library contributes its two mate files (the first mates, the second mates); the reads that belong to no library are one single-read file.
     /// </summary>
     /// <param name="reads">The reads (consecutive mates for a library without explicit pairs).</param>
     /// <param name="libraries">The paired libraries over <paramref name="reads"/> (may be empty or null).</param>
@@ -195,6 +199,9 @@ public static partial class SequenceAssembler
             IEnumerable<(int, int)> pairs = library.Pairs ?? Enumerable.Range(0, reads.Count / 2).Select(i => (2 * i, 2 * i + 1));
             var list = pairs.Where(p => p.Item1 >= 0 && p.Item2 >= 0 && p.Item1 < reads.Count && p.Item2 < reads.Count).ToList();
             foreach (var (a, b) in list) { inLibrary[a] = true; inLibrary[b] = true; }
+            // spades_stage.generateK: get_primary_max_reads_length ignores the "merged reads" files
+            foreach (int i in library.MergedReadIndices ?? Array.Empty<int>())
+                if (i >= 0 && i < reads.Count) inLibrary[i] = true;
             best = Math.Max(best, Math.Max(Sample(list.Select(p => p.Item1)), Sample(list.Select(p => p.Item2))));
         }
 

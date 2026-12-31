@@ -148,6 +148,8 @@ public sealed record SpadesPairInfoResult(
 
     /// <summary><c>--meta</c>: the preliminary repeat resolution (its contigs are <c>first_pe_contigs.fasta</c>, its graph <c>strain_graph.gfa</c>); null in the other modes.</summary>
     internal SpadesPathExtendResult? FirstPhaseAssembly { get; init; }
+
+    internal (IReadOnlyList<SpadesGraphEdge> Edges, IReadOnlyDictionary<string, int>? VertexPositions)? SimplifiedGraph { get; init; }
 }
 
 public static partial class SequenceAssembler
@@ -188,7 +190,7 @@ public static partial class SequenceAssembler
         IReadOnlyList<SpadesContigLibrary>? contigLibraries = null)
     {
         ArgumentNullException.ThrowIfNull(libraries);
-        pairOptions ??= SpadesPairInfoOptions.ForMode(mode);
+        pairOptions ??= SpadesDefaultPairOptions(mode, options);
         ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.MinEdgeLengthForInsertSize);
         ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.RawFilterThreshold);
         ArgumentOutOfRangeException.ThrowIfNegative(pairOptions.MaxDistanceCoefficient);
@@ -207,7 +209,7 @@ public static partial class SequenceAssembler
     {
         var firstDistributions = new List<IReadOnlyDictionary<int, long>?>();
         var firstAssembly = new List<SpadesPathExtendResult>();
-        Func<SpadesRun, IReadOnlyList<string>>? firstPhase = repeatResolution && mode == SpadesAssemblyMode.Meta ? r => SpadesMetaFirstPhase(r, libraries, pairOptions, firstDistributions, firstAssembly) : null;
+        Func<SpadesRun, IReadOnlyList<string>>? firstPhase = repeatResolution && mode == SpadesAssemblyMode.Meta ? r => SpadesMetaFirstPhase(r, libraries, pairOptions, firstDistributions, firstAssembly, contigLibraries) : null;
         var (assembly, run) = AssembleSpadesCore(reads, kSizes, coverageBound, meanCoverage, careful, 0, options, libraries.Count > 0 ? libraries[0] : null, libraries.Skip(1).ToList(), mode, coverageCutoff, contigLibraries, firstPhase);
         if (run == null)
         {
@@ -251,13 +253,21 @@ public static partial class SequenceAssembler
             }
 
             if (pairOptions.LibraryStrandCoverage)
-                info = info with { StrandCoverage = graph.StrandCoverage(run.ReadPairs![li].Pairs.SelectMany(p => new[] { p.First, p.Second }).Concat(run.ReadPairs[li].Singles), pairOptions.StrandSpecificity == SpadesStrandSpecificity.None) };
+                info = info with { StrandCoverage = graph.StrandCoverage(run.ReadPairs![li].Pairs.SelectMany(p => new[] { p.First, p.Second }).Concat(run.ReadPairs[li].Singles).Concat(run.ReadPairs[li].Merged.Select(m => m.Read)), pairOptions.StrandSpecificity == SpadesStrandSpecificity.None) };
             infos.Add(info);
         }
 
-        var singles = run.SingleLibraries.Select((l, i) => pairOptions.LibraryStrandCoverage && paired.Count == 0 && i == 0
-            ? graph.MapSingleReads(l) with { StrandCoverage = graph.StrandCoverage(l, pairOptions.StrandSpecificity == SpadesStrandSpecificity.None) }
-            : graph.MapSingleReads(l)).ToList();
+        SpadesSingleReadLibrary SingleLibrary(IReadOnlyList<string> l, int i)
+        {
+            if (run.Metagenomic)
+                return new SpadesSingleReadLibrary(Array.Empty<SpadesReadPath>(), l.Sum(r => (long)r.Length), l.Count == 0 ? 0 : l.Max(r => r.Length)) { Mapped = false };
+            var library = graph.MapSingleReads(l);
+            return pairOptions.LibraryStrandCoverage && paired.Count == 0 && i == 0
+                ? library with { StrandCoverage = graph.StrandCoverage(l, pairOptions.StrandSpecificity == SpadesStrandSpecificity.None) }
+                : library;
+        }
+
+        var singles = run.SingleLibraries.Select(SingleLibrary).ToList();
         var contigPaths = new List<SpadesContigLibraryPaths>();
         for (int ci = 0; contigLibraries != null && ci < contigLibraries.Count; ci++)
         {
@@ -274,7 +284,7 @@ public static partial class SequenceAssembler
         if (run.FirstPhaseContigs is { } firstContigs)
             contigPaths.Add(new SpadesContigLibraryPaths(paired.Count + contigPaths.Count, SpadesContigLibraryType.Untrusted, graph.MapFirstPhaseContigs(firstContigs)) { FirstPhaseContigs = true });
 
-        return new SpadesPairInfoResult(assembly, edges, threshold, infos) { ContigLibraries = contigPaths, SingleReads = singles.Count > 0 ? singles[0] : null, AdditionalSingleReads = singles.Skip(1).ToList(), VertexPositions = graph.ReferenceVertexPositions(), ChromosomeRemoval = run.ChromosomeRemoval, FirstPhaseContigs = run.FirstPhaseContigs ?? Array.Empty<string>() };
+        return new SpadesPairInfoResult(assembly, edges, threshold, infos) { ContigLibraries = contigPaths, SingleReads = singles.Count > 0 ? singles[0] : null, AdditionalSingleReads = singles.Skip(1).ToList(), VertexPositions = graph.ReferenceVertexPositions(), ChromosomeRemoval = run.ChromosomeRemoval, FirstPhaseContigs = run.FirstPhaseContigs ?? Array.Empty<string>(), SimplifiedGraph = run.SimplifiedGraph };
     }
 
     private sealed partial class SpadesGraph
@@ -312,20 +322,22 @@ public static partial class SequenceAssembler
             int k1 = _k + 1;
             // data.unmerged_read_length / total_nucls of the read converter: the pairs and the library's single reads
             int maxReadLength = Math.Max(readPairs.SingleMaxLength, readPairs.Pairs.Count == 0 ? 0 : readPairs.Pairs.Max(p => Math.Max(p.First.Length, p.Second.Length)));
-            long totalNucleotides = readPairs.SingleNucleotides + readPairs.Pairs.Sum(p => (long)p.First.Length + p.Second.Length);
+            long totalNucleotides = readPairs.SingleNucleotides + readPairs.Pairs.Sum(p => (long)p.First.Length + p.Second.Length) + readPairs.Merged.Sum(m => (long)m.Read.Length);
+            // maxReadLength is the unmerged read length; the merged reads join the pairs of every PairInfoCount pass as unmerged pairs
+            var (pairs, trimOffsets) = readPairs.WithUnmerged(maxReadLength);
             // ChooseProperMapper: mate-pair libraries and paired-end libraries of reads shorter than k are mapped with the BWA-mem mapper (the SPAdes pass over the library maps every pair again for each stage)
             bool useBwa = library.Type == SpadesLibraryType.MatePairs || (maxReadLength < _k && library.Type == SpadesLibraryType.PairedEnd);
             var index = BuildEdgeIndex();
             NormalizeKmerMap();
             (List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P1, List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P2, int Read2Length, int TrimOffset)[] MapPairs()
             {
-                var list = new (List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P1, List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P2, int Read2Length, int TrimOffset)[readPairs.Pairs.Count];
+                var list = new (List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P1, List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> P2, int Read2Length, int TrimOffset)[pairs.Count];
                 void Map(int i)
                 {
-                    var (r1, r2) = readPairs.Pairs[i];
+                    var (r1, r2) = pairs[i];
                     var p1 = useBwa ? bwaMapper.Value.AlignSequence(r1) : MapSequence(r1, k1, index);
                     var p2 = useBwa ? bwaMapper.Value.AlignSequence(r2) : MapSequence(r2, k1, index);
-                    list[i] = (p1, p2, r2.Length, readPairs.TrimOffsets?[i] ?? 0);
+                    list[i] = (p1, p2, r2.Length, trimOffsets?[i] ?? 0);
                 }
 
                 // BasicSequenceMapper only reads the graph, so the pairs are mapped in parallel; the BWA mapper is used by one thread

@@ -1166,3 +1166,14 @@ Test class `SequenceAssembler_SpadesHmmQueries_F4521_Tests` (+ MCP `AssembleSpad
 | F480-03 | `NoReadsOrNoKStage_WritesNoFiles` | no reads / no k < read length: no files |
 | F480-04 | `IsolateThroughTheBayesHammerEntryPoints_KeepsContigLibrariesAndRefusesTheCorrector` | contig libraries reach the assembly; `--mismatch-correction` refused |
 | F480-05 | `SpadesOutputFilesToolsTests` (MCP) | `outputFiles` returns the real files and scaffolds; without it the JSON has neither key |
+
+## F5100 - SPAdes completeness
+
+| ID | Test | Expectation |
+|----|------|-------------|
+| F510-01 | `SequenceAssembler_SpadesCompleteness_F5100_Tests.OutputFiles_EqualRealSpades` (28 rows) | same file names, every file equal to the real run (`domain_graph.dot` up to path numbers and line order) |
+| F510-02 | `RnaEntry_WithStrandAndOutputFiles_EqualsRealSpades` | dedicated RNA entry returns the same files; none without `outputFiles` |
+| F510-03 | `Meta_RefusesASecondFurtherLibrary_AsSpadesCore` | two further libraries: `ArgumentException` |
+| F510-04 | `MergedReads_DoNotCountInTheEstimatedReadLength`, `MergedReads_LibraryValidation` | read lengths ignore merged reads; refused inputs |
+| F510-05 | `Corrector_DoesNotAlignMergedReads`, `BayesHammer_KeepsMergedReadsApart` | merged reads do not vote; corrected merged reads stay separate |
+| F510-06 | `R43SpadesCompletenessToolsTests`, `AssembleSpadesHmmOutputFilesTests` (MCP) | merged, large-genome, RNA / HMM output files and `correct_spades_contigs` equal the real runs |
