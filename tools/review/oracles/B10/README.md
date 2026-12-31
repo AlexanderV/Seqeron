@@ -138,3 +138,5 @@ R25b: `cutadapt44_demux_oracle.py SEED RUNS OUT` (demultiplexing, side outputs, 
 - `spades_hmm_real.py` (F4500-): the SPAdes HMM stage (`--custom-hmms`, `--corona`, `--bio` and `--custom-hmms` with other modes), apt `spades` + `hmmbuild`; corpus `spades_f4500_hmm_real.jsonl.gz`.
 - `spades_hmm_real.py` with `SPADES_QUERY=aa|fa|dna|mix|tandem|rng` (F4521-): query files, DNA profiles, `bgc_in_gfa`, the never re-seeded generator (`rng` reads `spades_hmm_rng_cases.txt`); corpus `spades_f4521_hmm_query_real.jsonl.gz`.
 - `hmm_single_builder_real.py` (F4521): HMMER 3.4 `hmmbuild --singlemx` (BLOSUM62 / DNA1); corpus `hmm_single_builder_real.jsonl.gz`.
+
+- `spades_r43_completeness_real.py` (F5100-): `--ss` output files, `--meta` with a further library, `--merged` (also through BayesHammer), the simplification GFA, `--large-genome`, the HMM-mode output directory and the corrector's input/output; apt `spades` + `hmmbuild`; corpus `spades_f5100_completeness_real.jsonl.gz`.

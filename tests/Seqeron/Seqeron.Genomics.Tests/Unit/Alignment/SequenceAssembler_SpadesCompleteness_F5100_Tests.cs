@@ -180,12 +180,13 @@ public class SequenceAssembler_SpadesCompleteness_F5100_Tests
         for (int p = 210; p <= 290; p++) reads.Add(new string(variant, p, 100));
         var merged = Enumerable.Range(single.Count, reads.Count - single.Count).ToList();
         var library = new SpadesPairedLibrary(300) { Pairs = Array.Empty<(int, int)>(), SingleReadIndices = single, MergedReadIndices = merged };
-        var draft = new[] { new string(variant) };
+        var draft = new[] { genome };
+        var onlyVariant = new SpadesPairedLibrary(300) { Pairs = Array.Empty<(int, int)>(), SingleReadIndices = merged };
         Assert.Multiple(() =>
         {
-            Assert.That(CorrectSpadesContigMismatches(draft, reads, new[] { library })[0], Is.EqualTo(genome), "only the single reads vote");
-            Assert.That(CorrectSpadesContigMismatches(draft, reads, new[] { library with { SingleReadIndices = single.Concat(merged).ToList(), MergedReadIndices = null } })[0],
-                Is.EqualTo(new string(variant)), "as single reads the variant wins");
+            Assert.That(CorrectSpadesContigMismatches(draft, reads, new[] { library })[0], Is.EqualTo(genome), "merged reads do not vote");
+            Assert.That(CorrectSpadesContigMismatches(new[] { new string(variant) }, reads, new[] { library })[0], Is.EqualTo(genome), "only the single reads vote");
+            Assert.That(CorrectSpadesContigMismatches(draft, reads, new[] { onlyVariant })[0], Is.EqualTo(new string(variant)), "the same reads as single reads do vote");
         });
     }
 

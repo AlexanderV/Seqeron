@@ -25,6 +25,7 @@
     <Compile Include="..\Seqeron.Genomics.Tests\Helpers\Mc2SyntheticFiles.cs" Link="Helpers\Mc2SyntheticFiles.cs" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\spades_f4500_hmm_real.jsonl.gz" Link="TestData\Assembly\spades_f4500_hmm_real.jsonl.gz" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\spades_f4521_hmm_query_real.jsonl.gz" Link="TestData\Assembly\spades_f4521_hmm_query_real.jsonl.gz" />
+    <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\spades_f5100_completeness_real.jsonl.gz" Link="TestData\Assembly\spades_f5100_completeness_real.jsonl.gz" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Assembly\spades_f4700_careful_libs_real.jsonl.gz" Link="TestData\Assembly\spades_f4700_careful_libs_real.jsonl.gz" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\mc2_synth_data.pkl" Link="TestData\Disorder\mc2_synth_data.pkl" />
     <EmbeddedResource Include="..\Seqeron.Genomics.Tests\TestData\Disorder\mc2_synth_oracle.tsv" Link="TestData\Disorder\mc2_synth_oracle.tsv" />

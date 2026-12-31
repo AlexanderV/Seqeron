@@ -610,6 +610,7 @@
 | sga_scaffold2fasta | Alignment | SequenceAssembler.SgaScaffoldToFasta | Seqeron.Genomics.Alignment/SequenceAssembler.SgaScaffold2Fasta.cs#L72 | 0/0 | – | – | Build-Ready |
 | sga_preqc | Alignment | SequenceAssembler.SgaPreqc | Seqeron.Genomics.Alignment/SequenceAssembler.SgaPreqc.cs#L38 | 0/0 | – | – | Build-Ready |
 | assemble_spades_rna | Alignment | SequenceAssembler.AssembleDeBruijnSpadesRna | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L177 | 0/0 | – | – | Build-Ready |
+| correct_spades_contigs | Alignment | SequenceAssembler.CorrectSpadesContigMismatches | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCorrector.cs#L25 | 0/0 | – | – | Build-Ready |
 | allele_frequencies | Population | PopulationGeneticsAnalyzer.CalculateAlleleFrequencies | Population/PopulationGeneticsAnalyzer.cs | 0/0 | – | – | Build-Ready |
 | diversity_statistics | Population | PopulationGeneticsAnalyzer.CalculateDiversityStatistics | Population/PopulationGeneticsAnalyzer.cs | 0/0 | – | – | Build-Ready |
 | estimate_ancestry | Population | PopulationGeneticsAnalyzer.EstimateAncestry | Population/PopulationGeneticsAnalyzer.cs | 0/0 | – | – | Build-Ready |

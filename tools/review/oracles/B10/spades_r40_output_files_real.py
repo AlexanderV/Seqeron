@@ -7,7 +7,7 @@ usage:  python3 -I spades_r40_output_files_real.py OUT.jsonl.gz
 """
 import gzip, json, os, random, shutil, subprocess, sys, tempfile
 
-FILES = ['contigs.fasta', 'scaffolds.fasta', 'before_rr.fasta', 'assembly_graph.fastg', 'assembly_graph_with_scaffolds.gfa', 'contigs.paths', 'scaffolds.paths',
+FILES = ['contigs.fasta', 'scaffolds.fasta', 'before_rr.fasta', 'assembly_graph.fastg', 'assembly_graph_with_scaffolds.gfa', 'assembly_graph_after_simplification.gfa', 'contigs.paths', 'scaffolds.paths',
          'transcripts.fasta', 'transcripts.paths', 'soft_filtered_transcripts.fasta', 'hard_filtered_transcripts.fasta', 'first_pe_contigs.fasta', 'strain_graph.gfa']
 
 
