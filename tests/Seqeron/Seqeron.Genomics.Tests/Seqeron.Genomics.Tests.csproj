@@ -401,6 +401,9 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r16_modes_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r34d_hammer_filter_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\quake_int_correct.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\sga_gapfill_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\sga_bamtools_real_oracle.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\sga_filterbam_real_oracle.jsonl.gz" />
     <!-- ASSEMBLY-TRIM-001 (B10 R3-WP5): cutadapt adapter-trimming oracle rows (tools/review/oracles/B10/adapter_trim_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\cbs_matrix_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\blast_helpers_oracle.jsonl.gz" />

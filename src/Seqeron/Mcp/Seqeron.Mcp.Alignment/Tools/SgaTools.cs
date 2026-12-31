@@ -20,6 +20,20 @@ public record SgaScaffoldToolResult(string Scaffolds, int ScaffoldCount, int Con
 /// <summary>Result of <c>sga_scaffold2fasta</c>.</summary>
 public record SgaScaffoldFastaToolResult(string Fasta, int ScaffoldCount, int GapsAttempted, int GapsResolved);
 
+/// <summary>Result of <c>sga_gapfill</c>.</summary>
+public record SgaGapFillToolResult(
+    string Output, int GapsAttempted, int GapsFilled, int FailedNoAnchor, int FailedNoPath, int FailedSearchAborted, int FailedWalk, int FailedSize);
+
+/// <summary>Result of <c>sga_astat</c>: the <c>.astat</c> text and the estimates used.</summary>
+public record SgaAStatToolResult(string AStat, double ArrivalRate, long GenomeSize);
+
+/// <summary>Result of <c>sga_bam2de</c>: the <c>.de</c> and <c>.hist</c> files.</summary>
+public record SgaBamToDeToolResult(string De, string Histogram);
+
+/// <summary>Result of <c>sga_filter_bam</c>: the kept records as SAM and the counters of the program.</summary>
+public record SgaFilterBamToolResult(
+    string[] SamLines, int TotalPairs, int PairsWritten, int Unmapped, int ByDistance, int ByErrorRate, int ByQuality, int ByDepth, int ByOrientation, int CloseToEnd);
+
 /// <summary>Result of <c>sga_preqc</c>: the JSON report the program prints.</summary>
 public record SgaPreqcToolResult(string Json);
 
@@ -174,6 +188,99 @@ public partial class AlignmentTools
         };
         var r = SgaRun(() => SequenceAssembler.SgaScaffoldToFasta(scaffolds, input, asqg, options));
         return new SgaScaffoldFastaToolResult(r.Fasta, r.ScaffoldCount, r.GapsAttempted, r.GapsResolved);
+    }
+
+    [McpServerTool(Name = "sga_gapfill", Title = "Assembly — sga gapfill (close scaffold gaps with read de Bruijn walks)", ReadOnly = true)]
+    [Description("sga gapfill of SGA 0.10.15: closes the runs of N in scaffolds (e.g. the output of sga_scaffold2fasta) with walks through the de Bruijn graph of the reads. For k = startKmer, startKmer - 10, ... down to endKmer, the nearest k-mer (within 50 bases) seen more than 3 times on each side of a gap anchors the search over k-mers seen at least 3 times; the walk closest to the gap estimate is used when within 100 bases. Returns the output file (FASTA, or FASTQ for FASTQ input) and the program's counters. Fails where the program crashes (a gap still open and the next k below zero).")]
+    public static SgaGapFillToolResult SgaGapFill(
+        [Description("Text of the scaffold file (FASTA or FASTQ); gaps are upper-case N runs; the file must end with a newline.")] string scaffolds,
+        [Description("Reads of the FM-index (A, C, G, T).")] string[] reads,
+        [Description("-s first k-mer size (default 91).")] int startKmer = 91,
+        [Description("-e last k-mer size (default 51).")] int endKmer = 51)
+    {
+        ArgumentNullException.ThrowIfNull(scaffolds);
+        ArgumentNullException.ThrowIfNull(reads);
+        if (reads.Any(r => r is null))
+            throw new ArgumentException("A read is null", nameof(reads));
+        var r = SgaRun(() => SequenceAssembler.SgaGapFill(scaffolds, reads, new SgaGapFillOptions { StartKmer = startKmer, EndKmer = endKmer }));
+        return new SgaGapFillToolResult(
+            r.Output, r.GapsAttempted, r.GapsFilled, r.FailedNoAnchor, r.FailedNoPath, r.FailedSearchAborted, r.FailedWalk, r.FailedSize);
+    }
+
+    [McpServerTool(Name = "sga_astat", Title = "Assembly — sga-astat (Myers A-statistic of contigs)", ReadOnly = true)]
+    [Description("sga-astat.py of SGA 0.10.15: Myers' A-statistic and copy number of every contig from the reads aligned to it (SAM; the script reads the same from BAM). The arrival rate comes from the longest contigs and is re-estimated from contigs with an A-statistic above 30. Returns the .astat text sga_scaffold reads. Fails where the script divides by zero.")]
+    public static SgaAStatToolResult SgaAStat(
+        [Description("SAM lines: @SQ header lines and alignment records in file order.")] string[] samLines,
+        [Description("-m: only contigs at least this long are written and re-estimate the rate (default 0).")] int minLength = 0,
+        [Description("-b: longest contigs of the initial estimate (default 20).")] int bootstrapContigs = 20,
+        [Description("-n: bootstrap iterations (default 3).")] int iterations = 3,
+        [Description("-g: genome size; 0 (default) estimates it.")] long genomeSize = 0,
+        [Description("--no-duplicates: count consecutive alignments at one position once.")] bool noDuplicates = false)
+    {
+        ArgumentNullException.ThrowIfNull(samLines);
+        var options = new SgaAStatOptions
+        {
+            MinLength = minLength, BootstrapContigs = bootstrapContigs, Iterations = iterations, GenomeSize = genomeSize, NoDuplicates = noDuplicates,
+        };
+        var r = SgaRun(() => SequenceAssembler.SgaAStat(samLines, options));
+        return new SgaAStatToolResult(r.AStat, r.ArrivalRate, r.GenomeSize);
+    }
+
+    [McpServerTool(Name = "sga_bam2de", Title = "Assembly — sga-bam2de (distance estimates from read pairs on contigs)", ReadOnly = true)]
+    [Description("sga-bam2de.pl of SGA 0.10.15: distance estimates between contigs for sga_scaffold from read pairs aligned to the contigs (SAM, e.g. bwa_aln with reads2, maxGapOpens 0 and noSmithWaterman, as sga-align does). It runs abyss-fixmate, drops fragment sizes seen fewer than 3 times and runs DistanceEst. Returns the .de and .hist texts. Alignments shorter than minAlign (100) are ignored: lower it for short reads.")]
+    public static SgaBamToDeToolResult SgaBamToDe(
+        [Description("SAM lines: @SQ header lines and alignment records.")] string[] samLines,
+        [Description("-n: minimum pairs linking two contigs (default 5).")] int minPairs = 5,
+        [Description("-m: minimum contig length (default 200).")] int minContigLength = 200,
+        [Description("--mind: smallest distance tested (default -99).")] int minDistance = -99,
+        [Description("--mina: minimum alignment length (default 100).")] int minAlign = 100,
+        [Description("-k passed to DistanceEst (default 99).")] int kmer = 99)
+    {
+        ArgumentNullException.ThrowIfNull(samLines);
+        var options = new SgaBamToDeOptions
+        {
+            MinPairs = minPairs, MinContigLength = minContigLength, MinDistance = minDistance, MinAlign = minAlign, Kmer = kmer,
+        };
+        var r = SgaRun(() => SequenceAssembler.SgaBamToDe(samLines, options));
+        return new SgaBamToDeToolResult(r.De, r.Histogram);
+    }
+
+    [McpServerTool(Name = "sga_filter_bam", Title = "Assembly — sga filterBAM (remove erroneous mate pairs before scaffolding)", ReadOnly = true)]
+    [Description("sga filterBAM of SGA 0.10.15: removes mate-pair alignments before scaffolding. Consecutive primary records form a pair; dropped are pairs with an unmapped read, mapping quality below minQuality, forward-reverse orientation on one contig, or a read within 500 bases of a contig end when on two contigs; optionally a too-deep 31-mer (indexReads with maxKmerDepth). With asqg only pairs joined by a fragment shorter than maxDistance are kept (as the program does, although its help says discarded). maxErrorRate works only on BAM NM tags of signed types, never on samtools BAM. Give samLines or bamFile; returns the kept records as SAM and the counters (totalPairs is the pair count plus 1, as printed).")]
+    public static SgaFilterBamToolResult SgaFilterBam(
+        [Description("SAM lines (header and records, mates adjacent); converted to BAM as samtools view -b does.")] string[]? samLines = null,
+        [Description("BAM file on the server (instead of samLines).")] string? bamFile = null,
+        [Description("-a: text of the ASQG contig graph.")] string? asqg = null,
+        [Description("-d: longest short fragment (default 700).")] int maxDistance = 700,
+        [Description("-e: largest NM / read length (default 1).")] double maxErrorRate = 1.0,
+        [Description("-q: smallest mapping quality (default 10).")] int minQuality = 10,
+        [Description("-p: reads of the FM-index for the depth filter.")] string[]? indexReads = null,
+        [Description("-x: largest 31-mer depth (default -1 = off).")] int maxKmerDepth = -1)
+    {
+        if ((samLines is null) == string.IsNullOrEmpty(bamFile))
+            throw new ArgumentException("Give exactly one of samLines and bamFile.", nameof(samLines));
+        if (indexReads is not null && indexReads.Any(r => r is null))
+            throw new ArgumentException("A read is null", nameof(indexReads));
+        var options = new SgaFilterBamOptions
+        {
+            Asqg = asqg, MaxDistance = maxDistance, MaxErrorRate = maxErrorRate, MinQuality = minQuality, IndexReads = indexReads, MaxKmerDepth = maxKmerDepth,
+        };
+        var (result, lines) = SgaRun(() =>
+        {
+            try
+            {
+                var bam = samLines is null ? File.ReadAllBytes(bamFile!) : global::Seqeron.Genomics.IO.BamWriter.FromSamLines(samLines);
+                var filtered = SequenceAssembler.SgaFilterBam(bam, options);
+                return (filtered, global::Seqeron.Genomics.IO.BamReader.Read(filtered.Bam).ToSamLines());
+            }
+            catch (Exception e) when (e is IOException or InvalidDataException or UnauthorizedAccessException)
+            {
+                throw new ArgumentException(e.Message, e);
+            }
+        });
+        return new SgaFilterBamToolResult(
+            [.. lines], result.TotalPairs, result.PairsWritten, result.Unmapped, result.ByDistance, result.ByErrorRate, result.ByQuality, result.ByDepth,
+            result.ByOrientation, result.CloseToEnd);
     }
 
     [McpServerTool(Name = "sga_preqc", Title = "Assembly — sga preqc (pre-assembly quality report)", ReadOnly = true)]

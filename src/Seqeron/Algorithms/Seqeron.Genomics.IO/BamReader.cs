@@ -101,6 +101,19 @@ public static class BamReader
     /// <summary>Reads a BAM stream from its current position to the end.</summary>
     public static BamFile Read(Stream stream)
     {
+        var raw = ReadRaw(stream);
+        string text = Encoding.UTF8.GetString(raw.HeaderText).TrimEnd('\0');
+        var references = raw.References.ToList();
+        return new BamFile(text, references, raw.Records.Select(block => DecodeRecord(block, references)).ToList());
+    }
+
+    /// <summary>
+    /// Reads a BAM stream without decoding the records: the header text bytes, the reference list and every record block
+    /// (the <c>block_size</c> bytes after the size word), for tools that must keep the stored field and tag types.
+    /// </summary>
+    /// <exception cref="InvalidDataException">The stream is not BGZF-compressed BAM or is truncated or malformed.</exception>
+    public static (byte[] HeaderText, IReadOnlyList<BamReference> References, IReadOnlyList<byte[]> Records) ReadRaw(Stream stream)
+    {
         ArgumentNullException.ThrowIfNull(stream);
         using var bgzf = new BgzfReader(stream, leaveOpen: true);
         var magic = Exact(bgzf, 4);
@@ -109,7 +122,7 @@ public static class BamReader
         int headerLength = Int32(bgzf);
         if (headerLength < 0)
             throw new InvalidDataException("Malformed BAM header (negative l_text).");
-        string text = Encoding.UTF8.GetString(Exact(bgzf, headerLength)).TrimEnd('\0');
+        byte[] text = Exact(bgzf, headerLength);
         int referenceCount = Int32(bgzf);
         if (referenceCount < 0)
             throw new InvalidDataException("Malformed BAM header (negative n_ref).");
@@ -123,7 +136,7 @@ public static class BamReader
             references.Add(new BamReference(Encoding.UTF8.GetString(name, 0, nameLength - 1), Int32(bgzf)));
         }
 
-        var records = new List<SequenceIO.SamRecord>();
+        var records = new List<byte[]>();
         Span<byte> size = stackalloc byte[4];
         while (true)
         {
@@ -135,10 +148,10 @@ public static class BamReader
             int blockSize = BinaryPrimitives.ReadInt32LittleEndian(size);
             if (blockSize < 32)
                 throw new InvalidDataException("Malformed BAM record (block_size < 32).");
-            records.Add(DecodeRecord(Exact(bgzf, blockSize), references));
+            records.Add(Exact(bgzf, blockSize));
         }
 
-        return new BamFile(text, references, records);
+        return (text, references, records);
     }
 
     private static byte[] Exact(Stream stream, int count)

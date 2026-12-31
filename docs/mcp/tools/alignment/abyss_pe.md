@@ -28,7 +28,7 @@ Not ported: `aligner=dida` (no DIDA binary: `dida-wrapper` is not installed and 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L371](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L371)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L379](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L379)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md) (sections 5.16-5.20)
 
 ## Input Schema

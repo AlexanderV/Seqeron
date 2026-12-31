@@ -1,0 +1,77 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sga_gapfill",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.SgaGapFill",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SgaGapFill.cs#L85",
+  "description": "sga gapfill of SGA 0.10.15: closes the runs of N in scaffolds (e.g. the output of sga_scaffold2fasta) with walks through the de Bruijn graph of the reads. For k = startKmer, startKmer - 10, ... down to endKmer, the nearest k-mer (within 50 bases) seen more than 3 times on each side of a gap anchors the search over k-mers seen at least 3 times; the walk closest to the gap estimate is used when within 100 bases. Returns the output file (FASTA, or FASTQ for FASTQ input) and the program's counters. Fails where the program crashes (a gap still open and the next k below zero).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "scaffolds": {
+        "description": "Text of the scaffold file (FASTA or FASTQ); gaps are upper-case N runs; the file must end with a newline.",
+        "type": "string"
+      },
+      "reads": {
+        "description": "Reads of the FM-index (A, C, G, T).",
+        "type": "array",
+        "items": {
+          "type": "string"
+        }
+      },
+      "startKmer": {
+        "description": "-s first k-mer size (default 91).",
+        "type": "integer",
+        "default": 91
+      },
+      "endKmer": {
+        "description": "-e last k-mer size (default 51).",
+        "type": "integer",
+        "default": 51
+      }
+    },
+    "required": [
+      "scaffolds",
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "output": {
+        "type": "string",
+        "description": "The file the program writes (FASTA, or FASTQ for FASTQ records)."
+      },
+      "gapsAttempted": {
+        "type": "integer",
+        "description": "Num gaps attempted."
+      },
+      "gapsFilled": {
+        "type": "integer",
+        "description": "Num gaps filled."
+      },
+      "failedNoAnchor": {
+        "type": "integer",
+        "description": "Failed -- no anchor."
+      },
+      "failedNoPath": {
+        "type": "integer",
+        "description": "Failed -- no haplotype path."
+      },
+      "failedSearchAborted": {
+        "type": "integer",
+        "description": "Failed -- no haplotype, search aborted."
+      },
+      "failedWalk": {
+        "type": "integer",
+        "description": "Failed -- no haplotype, walk failed."
+      },
+      "failedSize": {
+        "type": "integer",
+        "description": "Failed -- assembled size differs from estimate."
+      }
+    }
+  }
+}

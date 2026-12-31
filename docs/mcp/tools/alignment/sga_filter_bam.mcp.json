@@ -1,0 +1,107 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "sga_filter_bam",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.SgaFilterBam",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SgaFilterBam.cs#L74",
+  "description": "sga filterBAM of SGA 0.10.15: removes mate-pair alignments before scaffolding. Consecutive primary records form a pair; dropped are pairs with an unmapped read, mapping quality below minQuality, forward-reverse orientation on one contig, or a read within 500 bases of a contig end when on two contigs; optionally a too-deep 31-mer (indexReads with maxKmerDepth). With asqg only pairs joined by a fragment shorter than maxDistance are kept (as the program does, although its help says discarded). maxErrorRate works only on BAM NM tags of signed types, never on samtools BAM. Give samLines or bamFile; returns the kept records as SAM and the counters (totalPairs is the pair count plus 1, as printed).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "samLines": {
+        "description": "SAM lines (header and records, mates adjacent); converted to BAM as samtools view -b does.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": null
+      },
+      "bamFile": {
+        "description": "BAM file on the server (instead of samLines).",
+        "type": "string",
+        "default": null
+      },
+      "asqg": {
+        "description": "-a: text of the ASQG contig graph.",
+        "type": "string",
+        "default": null
+      },
+      "maxDistance": {
+        "description": "-d: longest short fragment (default 700).",
+        "type": "integer",
+        "default": 700
+      },
+      "maxErrorRate": {
+        "description": "-e: largest NM / read length (default 1).",
+        "type": "number",
+        "default": 1
+      },
+      "minQuality": {
+        "description": "-q: smallest mapping quality (default 10).",
+        "type": "integer",
+        "default": 10
+      },
+      "indexReads": {
+        "description": "-p: reads of the FM-index for the depth filter.",
+        "type": "array",
+        "items": {
+          "type": "string"
+        },
+        "default": null
+      },
+      "maxKmerDepth": {
+        "description": "-x: largest 31-mer depth (default -1 = off).",
+        "type": "integer",
+        "default": -1
+      }
+    },
+    "required": []
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "samLines": {
+        "type": "array",
+        "description": "Header and kept records as SAM."
+      },
+      "totalPairs": {
+        "type": "integer",
+        "description": "Total pairs (pairs + 1, as printed)."
+      },
+      "pairsWritten": {
+        "type": "integer",
+        "description": "Total pairs output."
+      },
+      "unmapped": {
+        "type": "integer",
+        "description": "Filtered because one pair is unmapped."
+      },
+      "byDistance": {
+        "type": "integer",
+        "description": "Filtered by distance (with a graph, every mapped pair)."
+      },
+      "byErrorRate": {
+        "type": "integer",
+        "description": "Filtered by error rate."
+      },
+      "byQuality": {
+        "type": "integer",
+        "description": "Filtered by quality."
+      },
+      "byDepth": {
+        "type": "integer",
+        "description": "Filtered by depth."
+      },
+      "byOrientation": {
+        "type": "integer",
+        "description": "Filtered by FR orientation."
+      },
+      "closeToEnd": {
+        "type": "integer",
+        "description": "Filtered by alignment too close to contig end."
+      }
+    }
+  }
+}
