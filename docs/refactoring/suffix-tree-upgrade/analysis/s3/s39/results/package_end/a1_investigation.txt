@@ -1,0 +1,22 @@
+# S3.9, row R16: the five red cases of BuildThreadsTests.ATextThatFillsTheBudget_GivesOneContainerWhateverTheThreads_AndThreadsUsedIsWithinThem (S2, "A1": the anonymous resident memory of the test host during the build <= 320 MB), 2026-12-31, machine clock UTC
+# The test reads RssAnonPeakMb of the build: the peak of the whole test host process, not of the build alone. Nothing of this package is edited; the fixture is not touched.
+
+stage default, final head cce88090f (full stage, no filter, alone), 16:20 - 17:12:  cases 6, 8, 16, 64, 256 red: 326.6, 330.4, 328.4, 328.3, 331.4 MB (cases 1, 2, 4, 5 green)
+stage default, same head, second full run (no filter, alone, stopped by its PID after the A1 cases, 01:36 - 01:44): the same five red: 325.5, 323.9, 326.8, 326.0, 323.9 MB
+stage checked (the build with -p:EsaBounds=true), same head: all nine cases green (15,804 passed, 1 failed = the Dispose race of S2)
+the fixture alone (28 tests), same head, 3 runs: 28 of 28 green each time (external sampler of the host: max RssAnon 174.0, 202.7, 180.3 MB)
+the namespaces that run before and with it (Analysis, Api, Bench, Builder: 407 tests, filtered run), 2 runs each: final head 407 of 407 green, start head 407 of 407 green (external max RssAnon 283.5, 286.6 against 281.1, 289.2 MB)
+
+the whole stage without a filter, stopped by its PID once the nine A1 cases had a result (each variant built in a scratch worktree, one run):
+  start head 3a8a605d7 (the S3.8 head of the start of this package)                                                          9 of 9 green
+  final head, folder S3/Chaining removed and the project reference to Genomics removed                                       9 of 9 green
+  final head, folder S3/Chaining removed, project reference to Genomics kept                                                 9 of 9 green
+  final head, half of the folder kept (ChainingSupport, MatchChainingTests, the cost and memory tests and their probes)      8 of 9 green, case 64 red at 320.26 MB
+  final head, the whole folder                                                                                               5 of 9 red (two full runs, above)
+
+the host's anonymous resident memory after the discovery of the 17,243 tests (no filter, external sampler every 0.25 s, first 100 s; the discovery peak is 427 - 458 MB, then the host settles):
+  start head:  180 - 244 MB between 17 s and 95 s;  final head, two runs: 181 - 237 MB between 17 s and 95 s  (no systematic difference at this resolution)
+
+What this shows and does not show: the five cases are red at the final head in both full runs of the default stage and green at the start head, and they turn red with the test folder of this package present (not with the project reference alone); the margin of the fixture is a few MB (S3.5 and S3.6 verifications already carried it as "the marginal BuildThreadsTests A1 fixture of S2": red at 320.2 - 321.7 MB under load). I did not find the mechanism (no test of this folder runs before the A1 cases: the trx order puts the first S3.Chaining test at result 14,016 of 15,786 and the A1 cases at 298 - 306); the size of the host's heap after the discovery is the same within the noise of the sampler. I did not touch the fixture ("an existing test is not weakened"). R16 is therefore reported NOT MET as registered. The fixture should measure the build against its own baseline (RssAnonPeakMb minus the host's RssAnon before the call) or run the build in a child process; that is a decision for the orchestrator or the owner.
+
+the Dispose race of S2 (FacadeDisposeRaceTests.ReadsRacingDispose_OfAFileBackedTree_CompleteOrThrowObjectDisposed_AndNeverTouchTheUnmappedView): red in the default stage and in the checked stage ("the child process of the Dispose race did not finish within 20 minutes"); rerun alone at the final head: 1 of 1 green in 5 m 59 s (the known flake of S2, not edited)
