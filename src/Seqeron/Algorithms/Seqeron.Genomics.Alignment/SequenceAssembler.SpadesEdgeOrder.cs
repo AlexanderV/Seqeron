@@ -254,38 +254,40 @@ public static partial class SequenceAssembler
             int n = hashes.Length;
             var result = new (int, ulong)[n];
             if (n == 0) return result;
-            var pending = new List<(int Key, ulong S0, ulong S1, ulong Hash)>(n);
-            for (int i = 0; i < n; i++) pending.Add((i, hashes[i].High, hashes[i].Low, hashes[i].High));
+            // the keys not placed yet, in their order; each level compacts them in place
+            var pending = new (int Key, ulong S0, ulong S1, ulong Hash)[n];
+            for (int i = 0; i < n; i++) pending[i] = (i, hashes[i].High, hashes[i].Low, hashes[i].High);
+            int count = n;
 
-            for (int level = 0; level < MphfLevels && pending.Count > 0; level++)
+            for (int level = 0; level < MphfLevels && count > 0; level++)
             {
                 ulong size = MphfLevelSize(n, level);
                 var seen = new System.Collections.BitArray(checked((int)size));
                 var collided = new System.Collections.BitArray(seen.Length);
-                for (int i = 0; i < pending.Count; i++)
+                for (int i = 0; i < count; i++)
                 {
-                    var p = pending[i];
+                    ref var p = ref pending[i];
                     if (level == 1) p.Hash = p.S1;
                     else if (level > 1) p.Hash = XorshiftNext(ref p.S0, ref p.S1);
 
-                    pending[i] = p;
                     int bit = (int)Math.BigMul(p.Hash, size, out _);
                     if (seen[bit]) collided[bit] = true;
                     else seen[bit] = true;
                 }
 
-                var next = new List<(int, ulong, ulong, ulong)>();
-                foreach (var p in pending)
+                int kept = 0;
+                for (int i = 0; i < count; i++)
                 {
+                    var p = pending[i];
                     ulong bit = Math.BigMul(p.Hash, size, out _);
                     if (!collided[(int)bit]) result[p.Key] = (level, bit);
-                    else next.Add(p);
+                    else pending[kept++] = p;
                 }
 
-                pending = next;
+                count = kept;
             }
 
-            foreach (var p in pending) result[p.Key] = (MphfLevels, 0);       // the final hash (in practice only keys given twice)
+            for (int i = 0; i < count; i++) result[pending[i].Key] = (MphfLevels, 0);       // the final hash (in practice only keys given twice)
             return result;
         }
 

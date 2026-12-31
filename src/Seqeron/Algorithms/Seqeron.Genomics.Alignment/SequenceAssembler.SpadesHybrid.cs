@@ -250,20 +250,23 @@ public static partial class SequenceAssembler
                     }
                 });
 
-            var segments = new Dictionary<int, List<int>>();
-            for (int x = 0; x < placement.Length; x++)
-            {
-                if (!segments.TryGetValue(placement[x].Segment, out var keys)) segments[placement[x].Segment] = keys = new List<int>();
-                keys.Add(x);
-            }
+            // the k-mers of every segment, in their order
+            var segmentStart = new int[count + 1];
+            foreach (var p in placement) segmentStart[p.Segment + 1]++;
+            for (int s = 0; s < count; s++) segmentStart[s + 1] += segmentStart[s];
+            var bySegment = new int[indexedCount];
+            var filled = segmentStart.AsSpan(0, count).ToArray();
+            for (int x = 0; x < placement.Length; x++) bySegment[filled[placement[x].Segment]++] = x;
 
             var placed = new (int Level, ulong Bit)[indexedCount];
-            Parallel.ForEach(segments.Values, keys =>
+            Parallel.For(0, count, s =>
             {
-                var hashes = new (ulong High, ulong Low)[keys.Count];
-                for (int i = 0; i < keys.Count; i++) hashes[i] = placement[keys[i]].Hash;
+                var keys = bySegment.AsSpan(segmentStart[s], segmentStart[s + 1] - segmentStart[s]);
+                if (keys.Length == 0) return;
+                var hashes = new (ulong High, ulong Low)[keys.Length];
+                for (int i = 0; i < keys.Length; i++) hashes[i] = placement[keys[i]].Hash;
                 var result = SpadesKmerIndexOrder.MphfPositions(hashes);
-                for (int i = 0; i < keys.Count; i++) placed[keys[i]] = result[i];
+                for (int i = 0; i < keys.Length; i++) placed[keys[i]] = result[i];
             });
 
             // only the positions of the vertices are looked up
