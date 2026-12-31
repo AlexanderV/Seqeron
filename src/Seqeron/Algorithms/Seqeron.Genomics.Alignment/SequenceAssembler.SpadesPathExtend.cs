@@ -306,7 +306,8 @@ public static partial class SequenceAssembler
         var components = componentNames ? SpadesConnectedComponents(pairInfo.Edges, pairInfo.VertexPositions) : null;
         double covSum = 0.0, lenSum = 0.0;
         foreach (int e in g.Edges) { covSum += g.Coverage(e) * g.Length(e); lenSum += g.Length(e); }
-        double avgCoverage = covSum / lenSum;
+        // cfg.ds.average_coverage is set by the Simplification and ChromosomeRemoval stages only: with --assembly-graph (no Simplification) and without chromosome removal it stays 0
+        double avgCoverage = pairInfo.AssemblyGraphInput && !plasmid ? 0.0 : covSum / lenSum;
         // TotalNuclsInGraph / dataset RL: the graph-constructable libraries (mate-pair libraries `--mp` are not)
         long totalNucl = pairInfo.Libraries.Where(l => l.Type != SpadesLibraryType.MatePairs).Sum(l => l.TotalNucleotides);
         // cfg.ds.RL is set by the Construction stage; with --assembly-graph it stays 0

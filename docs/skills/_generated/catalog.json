@@ -151,7 +151,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AnalyzeSpadesSeries",
     "docPath": "docs/mcp/tools/alignment/analyze_spades_series.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesSeriesAnalysis.cs"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesSeriesAnalysis.cs#L291"
   },
   {
     "tool": "assemble_de_bruijn",

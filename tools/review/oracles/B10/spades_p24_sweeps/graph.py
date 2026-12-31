@@ -1,4 +1,4 @@
-import sys, os, subprocess, random
+import sys, os, subprocess, random, shutil
 from gen import *
 H=os.environ['P24_DRIVER']
 def perturb(rnd, gfa):
@@ -25,6 +25,7 @@ for seed in range(lo,hi):
     for mode,flag in (('MetaPlasmid','--metaplasmid'),('MetaViral','--metaviral')):
         ref=f'{d}/ref_{mode}'
         code=spades(d,[flag,'-1',f'{d}/r1.fq','-2',f'{d}/r2.fq','-k',str(k),'--assembly-graph',gfa],ref)
+        shutil.rmtree(f'{d}/my_{mode}',ignore_errors=True)      # the driver writes no file for an empty result
         cmds.append(f'{d}/my_{mode} {mode} {k} {gfa} 0 {d}/r1.fq {d}/r2.fq')
         cases.append((seed,mode,ref,f'{d}/my_{mode}',code))
 open(f'g/cmds{lo}','w').write('\n'.join(cmds)+'\n')
@@ -45,6 +46,7 @@ for seed,mode,ref,my,code in cases:
         k=int(re.search(r'\t-k\t(\d+)',open(ref+'/spades.log').readline()).group(1))
         spades(d,[flag,'-1',f'{d}/r1.fq','-2',f'{d}/r2.fq','-k',str(k)],f'{d}/plain_{mode}')
         open(f'{d}/c','w').write(f'{d}/myplain_{mode} {mode} {k} - 0 {d}/r1.fq {d}/r2.fq\n')
+        shutil.rmtree(f'{d}/myplain_{mode}',ignore_errors=True)
         subprocess.run(['dotnet',H,f'{d}/c'],capture_output=True)
         pa=records(f'{d}/plain_{mode}/contigs.fasta'); pb=records(f'{d}/myplain_{mode}/contigs.fasta')
         same_plain = sorted(pa or [])==sorted(pb or [])
