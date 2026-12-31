@@ -1,0 +1,94 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "predict_disomine",
+  "serverName": "Analysis",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "DisorderPredictor.PredictDisoMine",
+  "docRef": "Seqeron.Genomics.Analysis/DisorderPredictor.DisoMine.cs#L262",
+  "description": "DisoMine (Orlando et al. 2022) per-residue disorder probability: for every residue the 54 values of a +-4 window of DynaMine backbone and side-chain, EFoldMine and PSIPRED (single sequence) features through the bidirectional GRU of the b2bTools 3.0.9 wheel, clipped to [0,1] (higher = more disordered). At least 20 letters A-Z. The network and EFoldMine tables are bundled (GPL-3); PSIPRED needs the caller's data/ directory (weights.dat, .dat2, .dat3, weights_p2.dat).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "sequence": {
+        "type": "string",
+        "description": "Protein sequence of at least 20 letters A-Z (case-insensitive)."
+      },
+      "psipredDirectory": {
+        "type": [
+          "string",
+          "null"
+        ],
+        "description": "Server-side PSIPRED data directory; default: environment variable SEQERON_PSIPRED_DATA."
+      }
+    },
+    "required": [
+      "sequence"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scores": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        }
+      }
+    },
+    "required": [
+      "scores"
+    ]
+  },
+  "errors": [
+    {
+      "code": 1001,
+      "message": "Sequence cannot be null or empty"
+    },
+    {
+      "code": 1001,
+      "message": "DisoMine needs at least 20 residues"
+    },
+    {
+      "code": 1001,
+      "message": "PSIPRED weight files are third-party licensed and not bundled: give psipredDirectory or set SEQERON_PSIPRED_DATA"
+    },
+    {
+      "code": 1001,
+      "message": "PSIPRED weight files not usable under the directory"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Twenty residues (synthetic PSIPRED networks of the test suite)",
+      "input": {
+        "sequence": "MKTAYIAKQRQISFVKSHFS",
+        "psipredDirectory": "/opt/psipred/data"
+      },
+      "output": {
+        "scores": [
+          0.8800239998079251,
+          0.9351199888792033,
+          0.9436374321149478,
+          0.9444086437863091,
+          0.9503415316244875,
+          0.9503429721567588,
+          0.9484667097056335,
+          0.9487020660635922,
+          0.9505399779729595,
+          0.9490398495564374,
+          0.9545589883889751,
+          0.9607734259194218,
+          0.9658366271717274,
+          0.9741251911664935,
+          0.9796831059289809,
+          0.9819004319951602,
+          0.9848290149491434,
+          0.9884268626742018,
+          0.9889136532587648,
+          0.98649746034965
+        ]
+      }
+    }
+  ]
+}

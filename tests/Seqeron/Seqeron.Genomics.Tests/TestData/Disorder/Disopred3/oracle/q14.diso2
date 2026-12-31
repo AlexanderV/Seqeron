@@ -1,0 +1,19 @@
+       -----DISOPRED version 2-----
+Disordered residues are marked with asterisks (*)
+   Ordered residues are marked with dots (.)
+Predictions at a false positive rate threshold of: 5%
+
+    1 M .    0.023   0.023
+    2 K .    0.140   0.140
+    3 T .    0.185   0.185
+    4 A .    0.264   0.264
+    5 Y .    0.018   0.018
+    6 I .    0.443   0.443
+    7 A .    0.180   0.180
+    8 K *    0.972   0.972
+    9 Q *    0.988   0.988
+   10 R *    0.996   0.996
+   11 Q *    1.000   1.000
+   12 I *    0.985   0.985
+   13 S *    1.000   1.000
+   14 F *    0.990   0.990

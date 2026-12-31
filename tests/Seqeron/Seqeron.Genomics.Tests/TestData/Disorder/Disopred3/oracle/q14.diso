@@ -1,0 +1,17 @@
+#         ----- DISOPRED version 3.1 -----
+# Disordered residues are marked with asterisks (*)
+#    Ordered residues are marked with dots (.)
+    1 M * 0.85
+    2 K * 0.92
+    3 T * 0.87
+    4 A * 0.75
+    5 Y * 0.69
+    6 I * 0.75
+    7 A * 0.77
+    8 K * 0.84
+    9 Q * 0.86
+   10 R * 0.62
+   11 Q * 0.57
+   12 I * 0.57
+   13 S * 0.52
+   14 F * 0.68

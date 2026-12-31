@@ -53,6 +53,9 @@
     <EmbeddedResource Include="Resources\DynaMine\dynamine_models.txt" />
     <EmbeddedResource Include="Resources\Ronn\model*.rec" />
     <None Include="Resources\DynaMine\NOTICE.md" Pack="true" PackagePath="third-party\DynaMine\" />
+    <EmbeddedResource Include="Resources\DisoMine\efoldmine_svc.txt" />
+    <EmbeddedResource Include="Resources\DisoMine\disomine_gru.txt" />
+    <None Include="Resources\DisoMine\NOTICE.md" Pack="true" PackagePath="third-party\DisoMine\" />
     <None Include="Resources\Ronn\NOTICE.md" Pack="true" PackagePath="third-party\Ronn\" />
   </ItemGroup>
 
