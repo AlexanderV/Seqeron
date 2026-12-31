@@ -132,11 +132,7 @@ public static partial class SequenceAssembler
             return new AbyssFilterGraphResult(graph, stdout.ToString());
         }
 
-        private string NodeName(int node)
-        {
-            if (node < 0) return $"{-node}N";
-            return _g.ContigNames[node / 2] + (((node & 1) == 1) ? "-" : "+");
-        }
+        private string NodeName(int node) => AbyssNodeName(_g.ContigNames, node);
 
         /// <summary><c>markSeenInPath</c>: a line <c>id TAB path</c> marks the contigs of the path (the seed id itself only when the path is empty).</summary>
         private void MarkSeenInPath(string text)
@@ -288,33 +284,15 @@ public static partial class SequenceAssembler
 
         private void ReadContigs(string fastaText)
         {
-            string? name = null;
-            var seq = new StringBuilder();
-            void Flush()
+            AbyssReadContigRecords(fastaText, (name, sequence) =>
             {
-                if (name == null) return;
                 int id = _g.ContigNames.IndexOf(name);
                 if (id >= 0)
                 {
                     if (_contigs.Count != id) throw Assertion("contigs.size() == get(g_contigNames, rec.id)");
-                    _contigs.Add(seq.ToString());
+                    _contigs.Add(sequence);
                 }
-
-                seq.Clear();
-            }
-
-            foreach (string raw in fastaText.Split('\n'))
-            {
-                string line = raw.TrimEnd('\r');
-                if (line.StartsWith('>'))
-                {
-                    Flush();
-                    name = line[1..].Split([' ', '\t'], 2)[0];
-                }
-                else if (name != null) seq.Append(line.Trim());
-            }
-
-            Flush();
+            });
         }
 
         private string GetSequence(int u)

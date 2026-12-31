@@ -582,12 +582,17 @@ public static partial class GenomeAssemblyAnalyzer
         }
     }
 
-    private sealed class PostnucAlignment
+    /// <summary>An alignment under construction of <c>postnuc.cc</c> (nucmer) and <c>postpro</c> (promer): coordinates, delta and error counts.</summary>
+    private abstract class PostnucExtent
     {
-        public sbyte DirB;
         public long SA, SB, EA, EB;
         public List<long> Delta = new();
         public long DeltaApos, Errors, SimErrors, NonAlphas;
+    }
+
+    private sealed class PostnucAlignment : PostnucExtent
+    {
+        public sbyte DirB;
     }
 
     /// <summary>1-based sequence (index 0 and Length+1 are '\0'), lower-case letters as nucmer reads them.</summary>
@@ -620,6 +625,119 @@ public static partial class GenomeAssemblyAnalyzer
         }
 
         private static char Complement(char ch) => IupacComplementLower(ch);
+    }
+
+    /// <summary><c>extendBackward</c> of <c>postnuc.cc</c>, identical in promer's <c>postpro</c> (<paramref name="program"/> only names the failure message).</summary>
+    private static bool PostnucExtendBackward<T>(SwAligner aligner, bool toSeqEnd, string program, List<T> alignments, int currAp, int targetAp, char[] a, char[] b)
+        where T : PostnucExtent
+    {
+        bool targetReached;
+        bool overflow = false, dbl = false;
+        uint m_o = SwAligner.BackwardSearch;
+        long targetA, targetB;
+        var cur = alignments[currAp];
+
+        if (targetAp != alignments.Count)
+        {
+            targetA = alignments[targetAp].EA;
+            targetB = alignments[targetAp].EB;
+        }
+        else
+        {
+            targetA = 1;
+            targetB = 1;
+            m_o |= SwAligner.OptimalBit;
+        }
+
+        if (cur.SA - targetA + 1 > SwAligner.MaxAlignmentLength)
+        {
+            targetA = cur.SA - SwAligner.MaxAlignmentLength + 1;
+            overflow = true;
+            m_o |= SwAligner.OptimalBit;
+        }
+        if (cur.SB - targetB + 1 > SwAligner.MaxAlignmentLength)
+        {
+            targetB = cur.SB - SwAligner.MaxAlignmentLength + 1;
+            if (overflow)
+                dbl = true;
+            else
+                overflow = true;
+            m_o |= SwAligner.OptimalBit;
+        }
+
+        if (toSeqEnd && !dbl)
+            m_o |= SwAligner.SeqEndBit;
+
+        targetReached = aligner.Engine(a, cur.SA, ref targetA, b, cur.SB, ref targetB, null, m_o);
+
+        if (overflow || targetAp == alignments.Count)
+            targetReached = false;
+
+        if (targetReached)
+        {
+            PostnucExtendForward(aligner, program, alignments[targetAp], a, cur.SA, b, cur.SB, SwAligner.ForcedForwardAlign);
+            alignments[targetAp].EA = cur.EA;
+            alignments[targetAp].EB = cur.EB;
+            alignments.RemoveAt(alignments.Count - 1);
+        }
+        else
+        {
+            long endA = cur.SA, endB = cur.SB;
+            aligner.Engine(a, targetA, ref endA, b, targetB, ref endB, cur.Delta, SwAligner.ForcedForwardAlign);
+            cur.SA = targetA;
+            cur.SB = targetB;
+            foreach (long d in cur.Delta)
+                cur.DeltaApos += d > 0 ? d : Math.Abs(d) - 1;
+        }
+        return targetReached;
+    }
+
+    /// <summary><c>extendForward</c> of <c>postnuc.cc</c>, identical in promer's <c>postpro</c>.</summary>
+    private static bool PostnucExtendForward(SwAligner aligner, string program, PostnucExtent cur, char[] a, long targetA, char[] b, long targetB, uint m_o)
+    {
+        bool overflow = false, dbl = false;
+        int di = cur.Delta.Count;
+
+        long valA = targetA - cur.EA + 1;
+        long valB = targetB - cur.EB + 1;
+
+        if (valA > SwAligner.MaxAlignmentLength)
+        {
+            targetA = cur.EA + SwAligner.MaxAlignmentLength - 1;
+            overflow = true;
+            m_o |= SwAligner.OptimalBit;
+        }
+        if (valB > SwAligner.MaxAlignmentLength)
+        {
+            targetB = cur.EB + SwAligner.MaxAlignmentLength - 1;
+            if (overflow)
+                dbl = true;
+            else
+                overflow = true;
+            m_o |= SwAligner.OptimalBit;
+        }
+
+        if (dbl)
+            m_o &= ~SwAligner.SeqEndBit;
+
+        bool targetReached = aligner.Engine(a, cur.EA, ref targetA, b, cur.EB, ref targetB, cur.Delta, m_o);
+
+        if (targetReached && overflow)
+            targetReached = false;
+
+        if (di < cur.Delta.Count)
+        {
+            valA = (cur.EA - cur.SA + 1) - cur.DeltaApos - 1;
+            cur.Delta[di] += cur.Delta[di] > 0 ? valA : -valA;
+            if (cur.Delta[di] == 0 || valA < 0)
+                throw new InvalidOperationException($"{program}: failed to merge alignments at position {cur.EA}.");
+            for (int k = di; k < cur.Delta.Count; k++)
+                cur.DeltaApos += cur.Delta[k] > 0 ? cur.Delta[k] : Math.Abs(cur.Delta[k]) - 1;
+        }
+
+        cur.EA = targetA;
+        cur.EB = targetB;
+        return targetReached;
     }
 
     private sealed class PostnucMerger
@@ -692,7 +810,7 @@ public static partial class GenomeAssemblyAnalyzer
                         if (_extend || mp != 0)
                         {
                             int targetAp = GetReverseTargetAlignment(alignments, currAp);
-                            if (ExtendBackward(alignments, currAp, targetAp, a, b))
+                            if (PostnucExtendBackward(_aligner, _toSeqEnd, "nucmer", alignments, currAp, targetAp, a, b))
                                 currAp = targetAp;
                         }
                     }
@@ -702,7 +820,7 @@ public static partial class GenomeAssemblyAnalyzer
                     {
                         targetA = cur.Matches[mp + 1].SA;
                         targetB = cur.Matches[mp + 1].SB;
-                        targetReached = ExtendForward(alignments[currAp], a, targetA, b, targetB, (uint)m_o);
+                        targetReached = PostnucExtendForward(_aligner, "nucmer", alignments[currAp], a, targetA, b, targetB, (uint)m_o);
                     }
                     else if (_extend)
                     {
@@ -715,7 +833,7 @@ public static partial class GenomeAssemblyAnalyzer
                             if (_toSeqEnd)
                                 m_o |= SwAligner.SeqEndBit;
                         }
-                        targetReached = ExtendForward(alignments[currAp], a, targetA, b, targetB, (uint)m_o);
+                        targetReached = PostnucExtendForward(_aligner, "nucmer", alignments[currAp], a, targetA, b, targetB, (uint)m_o);
                     }
                 }
 
@@ -750,116 +868,6 @@ public static partial class GenomeAssemblyAnalyzer
                 }
             }
             return false;
-        }
-
-        private bool ExtendBackward(List<PostnucAlignment> alignments, int currAp, int targetAp, char[] a, char[] b)
-        {
-            bool targetReached;
-            bool overflow = false, dbl = false;
-            uint m_o = SwAligner.BackwardSearch;
-            long targetA, targetB;
-            var cur = alignments[currAp];
-
-            if (targetAp != alignments.Count)
-            {
-                targetA = alignments[targetAp].EA;
-                targetB = alignments[targetAp].EB;
-            }
-            else
-            {
-                targetA = 1;
-                targetB = 1;
-                m_o |= SwAligner.OptimalBit;
-            }
-
-            if (cur.SA - targetA + 1 > SwAligner.MaxAlignmentLength)
-            {
-                targetA = cur.SA - SwAligner.MaxAlignmentLength + 1;
-                overflow = true;
-                m_o |= SwAligner.OptimalBit;
-            }
-            if (cur.SB - targetB + 1 > SwAligner.MaxAlignmentLength)
-            {
-                targetB = cur.SB - SwAligner.MaxAlignmentLength + 1;
-                if (overflow)
-                    dbl = true;
-                else
-                    overflow = true;
-                m_o |= SwAligner.OptimalBit;
-            }
-
-            if (_toSeqEnd && !dbl)
-                m_o |= SwAligner.SeqEndBit;
-
-            targetReached = _aligner.Engine(a, cur.SA, ref targetA, b, cur.SB, ref targetB, null, m_o);
-
-            if (overflow || targetAp == alignments.Count)
-                targetReached = false;
-
-            if (targetReached)
-            {
-                ExtendForward(alignments[targetAp], a, cur.SA, b, cur.SB, SwAligner.ForcedForwardAlign);
-                alignments[targetAp].EA = cur.EA;
-                alignments[targetAp].EB = cur.EB;
-                alignments.RemoveAt(alignments.Count - 1);
-            }
-            else
-            {
-                long endA = cur.SA, endB = cur.SB;
-                _aligner.Engine(a, targetA, ref endA, b, targetB, ref endB, cur.Delta, SwAligner.ForcedForwardAlign);
-                cur.SA = targetA;
-                cur.SB = targetB;
-                foreach (long d in cur.Delta)
-                    cur.DeltaApos += d > 0 ? d : Math.Abs(d) - 1;
-            }
-            return targetReached;
-        }
-
-        private bool ExtendForward(PostnucAlignment cur, char[] a, long targetA, char[] b, long targetB, uint m_o)
-        {
-            bool overflow = false, dbl = false;
-            int di = cur.Delta.Count;
-
-            long valA = targetA - cur.EA + 1;
-            long valB = targetB - cur.EB + 1;
-
-            if (valA > SwAligner.MaxAlignmentLength)
-            {
-                targetA = cur.EA + SwAligner.MaxAlignmentLength - 1;
-                overflow = true;
-                m_o |= SwAligner.OptimalBit;
-            }
-            if (valB > SwAligner.MaxAlignmentLength)
-            {
-                targetB = cur.EB + SwAligner.MaxAlignmentLength - 1;
-                if (overflow)
-                    dbl = true;
-                else
-                    overflow = true;
-                m_o |= SwAligner.OptimalBit;
-            }
-
-            if (dbl)
-                m_o &= ~SwAligner.SeqEndBit;
-
-            bool targetReached = _aligner.Engine(a, cur.EA, ref targetA, b, cur.EB, ref targetB, cur.Delta, m_o);
-
-            if (targetReached && overflow)
-                targetReached = false;
-
-            if (di < cur.Delta.Count)
-            {
-                valA = (cur.EA - cur.SA + 1) - cur.DeltaApos - 1;
-                cur.Delta[di] += cur.Delta[di] > 0 ? valA : -valA;
-                if (cur.Delta[di] == 0 || valA < 0)
-                    throw new InvalidOperationException($"nucmer: failed to merge alignments at position {cur.EA}.");
-                for (int k = di; k < cur.Delta.Count; k++)
-                    cur.DeltaApos += cur.Delta[k] > 0 ? cur.Delta[k] : Math.Abs(cur.Delta[k]) - 1;
-            }
-
-            cur.EA = targetA;
-            cur.EB = targetB;
-            return targetReached;
         }
 
         /// <summary><c>getForwardTargetCluster</c>; returns clusters.Count (= end()) when none; updates the targets.</summary>

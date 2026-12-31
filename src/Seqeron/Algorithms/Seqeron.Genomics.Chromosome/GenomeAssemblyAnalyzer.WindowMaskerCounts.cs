@@ -501,11 +501,6 @@ public static partial class GenomeAssemblyAnalyzer
         return result;
     }
 
-    private static int LetterCode(char c) => c switch
-    {
-        'A' or 'a' => 0, 'C' or 'c' => 1, 'G' or 'g' => 2, 'T' or 't' => 3, _ => -1,
-    };
-
     /// <summary>
     /// <c>windowmasker -mk_counts</c> (<c>CWinMaskCountsGenerator</c>): counts every canonical unit of the genome (both
     /// strands pooled; a unit window containing a non-ACGT base is skipped), derives <c>t_low</c>, <c>t_extend</c>,
@@ -570,7 +565,7 @@ public static partial class GenomeAssemblyAnalyzer
             ulong unit = 0;
             foreach (char ch in s)
             {
-                int c = LetterCode(ch);
+                int c = SequenceComplexity.AcgtCode(ch);
                 if (c < 0) { run = 0; unit = 0; continue; }
                 unit = ((unit << 2) & unitMask) + (uint)c;
                 if (run >= us - 1)
@@ -1000,7 +995,7 @@ public static partial class GenomeAssemblyAnalyzer
             bool ok = true;
             for (int i = 0; i < us; i++)
             {
-                int c = LetterCode(seq[j + (kept is null ? i : kept[i])]);
+                int c = SequenceComplexity.AcgtCode(seq[j + (kept is null ? i : kept[i])]);
                 if (c < 0) { ok = false; break; }
                 code = (code << 2) | (uint)c;
             }
@@ -1021,7 +1016,7 @@ public static partial class GenomeAssemblyAnalyzer
             bool ok = true;
             for (int i = 0; i < us; i++)
             {
-                int c = LetterCode(seq[j + (kept is null ? i : kept[i])]);
+                int c = SequenceComplexity.AcgtCode(seq[j + (kept is null ? i : kept[i])]);
                 if (c < 0) { ok = false; break; }
                 code = (code << 2) | (uint)c;
             }

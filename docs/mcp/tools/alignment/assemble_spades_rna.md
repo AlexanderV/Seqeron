@@ -14,7 +14,7 @@ De novo transcriptome assembly of RNA-Seq reads as rnaSPAdes of SPAdes 3.15.5 (`
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L177](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L177)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L178](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L178)
 - Algorithm: [De Bruijn graph assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md)
 
 ## Input Schema

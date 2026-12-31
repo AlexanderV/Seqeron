@@ -136,33 +136,13 @@ public static partial class SequenceAssembler
             if (u != (v ^ 1)) AddDirected(v ^ 1, u ^ 1, ep);
         }
 
-        private void RemoveDirected(int u, int v)
-        {
-            for (int i = Out[u].Count - 1; i >= 0; i--)
-            {
-                if (Out[u][i] != v) continue;
-                Out[u].RemoveAt(i);
-                Ep[u].RemoveAt(i);
-            }
-        }
-
         public void RemoveEdge(int u, int v)
         {
-            RemoveDirected(u, v);
-            if (u != (v ^ 1)) RemoveDirected(v ^ 1, u ^ 1);
+            AbyssRemoveDirectedEdges(Out, Ep, u, v);
+            if (u != (v ^ 1)) AbyssRemoveDirectedEdges(Out, Ep, v ^ 1, u ^ 1);
         }
 
-        public void ClearOutEdges(int u)
-        {
-            foreach (int v in Out[u].ToList())
-            {
-                int vc = v ^ 1;
-                if (vc != u) RemoveDirected(vc, u ^ 1);
-            }
-
-            Out[u].Clear();
-            Ep[u].Clear();
-        }
+        public void ClearOutEdges(int u) => AbyssClearOutEdges(Out, Ep, u);
 
         public void ClearVertex(int v)
         {
@@ -579,7 +559,7 @@ public static partial class SequenceAssembler
             if (_opt.MaxGap >= 0) RemoveLongEdges(g);
 
             var contigPaths = SequenceAssembler.AssembleDfs(g, _opt.StrandSpecific);
-            contigPaths.Sort(ComparePaths);
+            contigPaths.Sort(AbyssComparePaths);
             if (output)
             {
                 foreach (var p in contigPaths)
@@ -610,22 +590,11 @@ public static partial class SequenceAssembler
             return new ScaffoldRes(minEdgeWeight, minContigLength, (uint)c.N50, metrics);
         }
 
-        private static int ComparePaths(List<int> a, List<int> b)
-        {
-            int n = Math.Min(a.Count, b.Count);
-            for (int i = 0; i < n; i++)
-                if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
-            return a.Count.CompareTo(b.Count);
-        }
-
         private string CreateContigName()
         {
             if (_nextName == 0)
             {
-                long max = 0;
-                foreach (string n in _g0.Names)
-                    if (uint.TryParse(n, NumberStyles.None, CultureInfo.InvariantCulture, out uint v) && v > max) max = v;
-                _nextName = _g0.Names.Count == 0 ? 0 : 1 + max;
+                _nextName = _g0.Names.Count == 0 ? 0 : 1 + (long)AbyssMaxNumericName(_g0.Names);
             }
 
             return (_nextName++).ToString(CultureInfo.InvariantCulture);

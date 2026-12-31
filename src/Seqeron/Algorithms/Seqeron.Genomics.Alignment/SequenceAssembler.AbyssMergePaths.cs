@@ -128,27 +128,9 @@ public static partial class SequenceAssembler
             if (_lengths.Count == 0) throw Assertion("!lengths.empty()");
         }
 
-        private int ParseNode(string t)
-        {
-            char c = t[^1];
-            string name = t[..^1];
-            if (name.Length == 0) throw new ArgumentException($"invalid path node '{t}'.");
-            if (c == 'N')
-            {
-                if (!uint.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out uint n) || n == 0) throw Assertion("n > 0");
-                return -(int)n;
-            }
+        private int ParseNode(string t) => AbyssParsePathNode(t, name => _ids.TryGetValue(name, out int id) ? id : -1, Assertion);
 
-            if (c is not ('+' or '-')) throw Assertion("c == '+' || c == '-' || c == 'N'");
-            if (!_ids.TryGetValue(name, out int id)) throw new ArgumentException($"error: unexpected ID: `{name}'");
-            return 2 * id + (c == '-' ? 1 : 0);
-        }
-
-        private string NodeName(int node)
-        {
-            if (node < 0) return $"{-node}N";
-            return _names[node / 2] + (((node & 1) == 1) ? "-" : "+");
-        }
+        private string NodeName(int node) => AbyssNodeName(_names, node);
 
         private PathMap ReadPaths(string text)
         {
@@ -174,11 +156,8 @@ public static partial class SequenceAssembler
         {
             // outputSortedPaths
             var sorted = paths.Values.ToList();
-            sorted.Sort(ComparePaths);
-            long max = 0;
-            foreach (string n in _names)
-                if (long.TryParse(n, NumberStyles.None, CultureInfo.InvariantCulture, out long v) && v <= uint.MaxValue && v > max) max = v;
-            long next = max + 1; // createContigName -> setNextContigName
+            sorted.Sort(AbyssComparePaths);
+            long next = 1 + (long)AbyssMaxNumericName(_names); // createContigName -> setNextContigName
             var outPaths = new List<(string, string)>();
             foreach (var p in sorted)
             {
@@ -206,14 +185,6 @@ public static partial class SequenceAssembler
                 if (!used[i]) hist.Add(_lengths[i]);
             var c = CalculateAbyssContiguityFromLengths(hist, _opt.SeedLength, _opt.GenomeSize);
             return new AbyssMergePathsResult(outPaths, _stdout.ToString(), FormatAbyssContiguity(c, _opt.SeedLength, _opt.OutName), dot);
-        }
-
-        private static int ComparePaths(List<int> a, List<int> b)
-        {
-            int n = Math.Min(a.Count, b.Count);
-            for (int i = 0; i < n; i++)
-                if (a[i] != b[i]) return a[i] < b[i] ? -1 : 1;
-            return a.Count.CompareTo(b.Count);
         }
 
         private string WriteDot(PoGraph g)

@@ -65,30 +65,11 @@ public static partial class SequenceAssembler
 
         private static InvalidOperationException Assertion(string what) => new($"PathConsensus assertion failed: {what}");
 
-        private string NodeName(int node)
-        {
-            if (node < 0) return $"{-node}N";
-            return _names[node / 2] + (((node & 1) == 1) ? "-" : "+");
-        }
+        private string NodeName(int node) => AbyssNodeName(_names, node);
 
         private string PathName(IEnumerable<int> path) => string.Join(' ', path.Select(NodeName));
 
-        private int ParseNode(string t)
-        {
-            char c = t[^1];
-            string name = t[..^1];
-            if (name.Length == 0) throw new ArgumentException($"invalid path node '{t}'.");
-            if (c == 'N')
-            {
-                if (!uint.TryParse(name, NumberStyles.None, CultureInfo.InvariantCulture, out uint n) || n == 0) throw Assertion("n > 0");
-                return -(int)n;
-            }
-
-            if (c is not ('+' or '-')) throw Assertion("c == '+' || c == '-' || c == 'N'");
-            int id = _names.IndexOf(name);
-            if (id < 0) throw new ArgumentException($"error: unexpected ID: `{name}'");
-            return 2 * id + (c == '-' ? 1 : 0);
-        }
+        private int ParseNode(string t) => AbyssParsePathNode(t, _names.IndexOf, Assertion);
 
         public AbyssPathConsensusResult Run(string fastaText, string adjText, string pathText)
         {
@@ -198,30 +179,13 @@ public static partial class SequenceAssembler
 
         private void ReadContigs(string fastaText)
         {
-            string? name = null;
-            var seq = new StringBuilder();
-            void Flush()
+            AbyssReadContigRecords(fastaText, (name, sequence) =>
             {
-                if (name == null) return;
                 int id = _names.IndexOf(name);
                 if (id < 0) throw new ArgumentException($"error: unexpected ID: `{name}'");
                 if (_contigs.Count != id) throw Assertion("contigs.size() == get(g_contigNames, rec.id)");
-                _contigs.Add(seq.ToString());
-                seq.Clear();
-            }
-
-            foreach (string raw in fastaText.Split('\n'))
-            {
-                string line = raw.TrimEnd('\r');
-                if (line.StartsWith('>'))
-                {
-                    Flush();
-                    name = line[1..].Split([' ', '\t'], 2)[0];
-                }
-                else if (name != null) seq.Append(line.Trim());
-            }
-
-            Flush();
+                _contigs.Add(sequence);
+            });
             if (_contigs.Count == 0) throw Assertion("!contigs.empty()");
         }
 
@@ -234,10 +198,7 @@ public static partial class SequenceAssembler
         {
             if (_nextName == 0)
             {
-                uint max = 0;
-                foreach (string n in _names)
-                    if (uint.TryParse(n, NumberStyles.None, CultureInfo.InvariantCulture, out uint v) && v > max) max = v;
-                _nextName = _names.Count == 0 ? 0 : 1 + max;
+                _nextName = _names.Count == 0 ? 0 : 1 + AbyssMaxNumericName(_names);
             }
 
             return (_nextName++).ToString(CultureInfo.InvariantCulture);

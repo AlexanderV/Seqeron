@@ -179,13 +179,7 @@ public static partial class SequenceAssembler
         return new AbyssAssemblyResult(contigs, loaded, erode, erodeStrand, effectiveCoverage, stats) { Bubbles = g.Bubbles, CoverageHistogram = g.Histogram, Graph = graph };
     }
 
-    private static string ReverseComplementAbyss(string s)
-    {
-        var a = new char[s.Length];
-        for (int i = 0; i < s.Length; i++)
-            a[s.Length - 1 - i] = s[i] switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', 'T' => 'A', var c => c };
-        return new string(a);
-    }
+    private static string ReverseComplementAbyss(string s) => SequenceExtensions.ReverseComplementAcgt(s);
 
     private sealed class AbyssGraph
     {

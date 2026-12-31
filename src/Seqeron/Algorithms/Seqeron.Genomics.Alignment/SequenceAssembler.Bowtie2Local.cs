@@ -126,6 +126,14 @@ public static partial class SequenceAssembler
     /// <summary>Read character code (A 0, C 1, G 2, T 3, N 4).</summary>
     private static int BowtieReadCode(char c) => c switch { 'A' => 0, 'C' => 1, 'G' => 2, 'T' => 3, _ => 4 };
 
+    /// <summary>Score of read row <paramref name="row"/> against reference character <paramref name="fc"/> (−n-penalty for any ambiguous base).</summary>
+    private static int BowtieSubstitution(string read, int[] penalties, ReadPlacementOptions options, int matchBonus, int row, char fc)
+    {
+        char rc = read[row];
+        if (!IsUnambiguousBase(rc) || !IsUnambiguousBase(fc)) return -options.NPenalty;
+        return rc == fc ? matchBonus : -penalties[row];
+    }
+
     /// <summary>Full-matrix local DP of one framed rectangle (rows = read characters, columns = reference [ws, we)) with the semantics of the SSE kernels.</summary>
     private sealed class BowtieLocalDp
     {
@@ -146,12 +154,7 @@ public static partial class SequenceAssembler
             Fill();
         }
 
-        private int Sub(int row, char fc)
-        {
-            char rc = _read[row];
-            if (!IsUnambiguousBase(rc) || !IsUnambiguousBase(fc)) return -_o.NPenalty;
-            return rc == fc ? _ma : -_pen[row];
-        }
+        private int Sub(int row, char fc) => BowtieSubstitution(_read, _pen, _o, _ma, row, fc);
 
         /// <summary><c>buildQueryProfileLocalSseU8</c>: bias = −(the most negative score of the profile over the reference characters A C G T N).</summary>
         private int ComputeBias() => LocalBias(_read, _pen, _o);

@@ -91,21 +91,6 @@ public static partial class GenomeAssemblyAnalyzer
         _ => [0, 0, 0, 0, 0, 0],
     };
 
-    private static float NsLog2(float x)
-    {
-        uint zi = (uint)BitConverter.SingleToInt32Bits(x);
-        float log2 = (int)((zi >> 23) & 255) - 128;
-        zi &= ~(255u << 23);
-        zi += 127u << 23;
-        float zf = BitConverter.Int32BitsToSingle((int)zi);
-        float p = -0.34484843f * zf;
-        p += 2.02466578f;
-        p *= zf;
-        p -= 0.67487759f;
-        log2 += p;
-        return log2;
-    }
-
     private static short NsAdds(short a, short b) { int s = a + b; return (short)(s > 32767 ? 32767 : s < -32768 ? -32768 : s); }
     private static short NsSubs(short a, short b) { int s = a - b; return (short)(s > 32767 ? 32767 : s < -32768 ? -32768 : s); }
 
@@ -447,7 +432,7 @@ public static partial class GenomeAssemblyAnalyzer
                 for (int l = 0; l < vsize; l++) tmpSc = Math.Max(tmpSc, mx[l]);
                 int endSc = mem[(h + (al - 1) % slen) * vsize + (al - 1) / slen] + opt.EndBonus;
                 tmpSc = Math.Max(tmpSc, endSc);
-                int tmpScLog = tmpSc - (i - penLen < 2 ? 0 : (int)(opt.IeCoef * NsLog2(i - penLen) + .5f));
+                int tmpScLog = tmpSc - (i - penLen < 2 ? 0 : (int)(opt.IeCoef * MiniprotLog2(i - penLen) + .5f));
                 if (tmpScLog > maxScLog)
                 {
                     maxSc = tmpSc; maxScLog = tmpScLog; maxI = i;

@@ -111,9 +111,8 @@ public sealed partial class BwaMemIndex
 
             if ((flag & 0x10) != 0)
             {
-                Array.Reverse(bases);
+                bases = SequenceExtensions.ReverseComplementAcgt(bases, 'N').ToCharArray();
                 Array.Reverse(quality);
-                for (int i = 0; i < length; i++) bases[i] = bases[i] switch { 'A' => 'T', 'C' => 'G', 'G' => 'C', 'T' => 'A', _ => 'N' };
             }
 
             reads.Add(new BwaMemRead(System.Text.Encoding.UTF8.GetString(block, 32, nameLength - 1), new string(bases), new string(quality)));

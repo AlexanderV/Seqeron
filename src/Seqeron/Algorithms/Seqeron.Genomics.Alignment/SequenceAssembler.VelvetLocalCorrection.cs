@@ -122,21 +122,8 @@ public static partial class SequenceAssembler
             {
                 _dheapNodes[Ix(currentNode)] = null;
                 TourBusNodeLocal(currentNode);
-                currentNode = RemoveNextNodeFromDHeap();
+                currentNode = RemoveNextVelvetNode(_dheap, _graph, _n);
             }
-        }
-
-        private Node? RemoveNextNodeFromDHeap()
-        {
-            int data;
-            while ((data = _dheap.ExtractMin()) >= 0)
-            {
-                var node = _graph.GetNode(data - _n);
-                if (node != null)
-                    return node;
-            }
-
-            return null;
         }
 
         private void TourBusNodeLocal(Node node)
@@ -203,19 +190,8 @@ public static partial class SequenceAssembler
 
         private void DestroyPaths()
         {
-            while (_slowPath != null)
-            {
-                var marker = _slowPath;
-                _slowPath = GetNextInSequence(marker);
-                DestroyPassageMarker(marker);
-            }
-
-            while (_fastPath != null)
-            {
-                var marker = _fastPath;
-                _fastPath = GetNextInSequence(marker);
-                DestroyPassageMarker(marker);
-            }
+            DestroyVelvetPath(ref _slowPath);
+            DestroyVelvetPath(ref _fastPath);
         }
 
         private void ComparePathsLocal(Node destination, Node origin)
@@ -309,7 +285,7 @@ public static partial class SequenceAssembler
                 _slowPath = marker;
             }
 
-            if (!ExtractSequence(_fastPath, out string fastSequence) || !ExtractSequence(_slowPath, out string slowSequence))
+            if (!TryExtractVelvetSequence(_fastPath, _maxReadLength, out string fastSequence) || !TryExtractVelvetSequence(_slowPath, _maxReadLength, out string slowSequence))
             {
                 DestroyPaths();
                 return;
@@ -325,21 +301,6 @@ public static partial class SequenceAssembler
             }
 
             DestroyPaths();
-        }
-
-        private bool ExtractSequence(Marker path, out string sequence)
-        {
-            sequence = "";
-            long seqLength = 0;
-            for (var marker = GetNextInSequence(path); marker != null && !IsTerminal(marker); marker = GetNextInSequence(marker))
-                seqLength += marker.Node!.Length;
-            if (seqLength > _maxReadLength)
-                return false;
-            var sb = new System.Text.StringBuilder();
-            for (var marker = GetNextInSequence(path); marker != null && !IsTerminal(marker); marker = GetNextInSequence(marker))
-                sb.Append(marker.Node!.Descriptor);
-            sequence = sb.ToString();
-            return true;
         }
 
         private bool CompareSequences(string sequence1, string sequence2)

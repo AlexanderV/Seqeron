@@ -62,12 +62,7 @@ public static partial class SequenceAssembler
             Fill();
         }
 
-        private int Sub(int row, char fc)
-        {
-            char rc = _read[row];
-            if (!IsUnambiguousBase(rc) || !IsUnambiguousBase(fc)) return -_o.NPenalty;
-            return rc == fc ? _ma : -_pen[row];
-        }
+        private int Sub(int row, char fc) => BowtieSubstitution(_read, _pen, _o, _ma, row, fc);
 
         private void Fill()
         {

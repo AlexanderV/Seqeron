@@ -691,24 +691,24 @@ public static partial class SequenceAssembler
         return new(a.RefStart, a.RefEnd, a.Reverse, a.Cigar, a.Score, xs, mapq, tlen, flag);
     }
 
+    /// <summary>XS:i of a paired mate: the best other unpaired alignment of that mate with a different coordinate.</summary>
+    private static int? MateSecondBest(List<GappedHit> unp, GappedHit chosen)
+    {
+        int? best = null;
+        foreach (var a in unp)
+        {
+            if (a.RefStart == chosen.RefStart && a.Reverse == chosen.Reverse) continue;
+            if (best is null || a.Score > best) best = a.Score;
+        }
+
+        return best;
+    }
+
     private static PairAlignment? FinishPair(HeuristicPair pair, Bowtie2RandomSource rnd, ReadPlacementOptions o, Bowtie2PairedEndPolicy pe, string reference)
     {
         var sts = pair.Sts;
         int scMin = (int)(o.EffectiveScoreMin.Truncate(sts[0].L) + o.EffectiveScoreMin.Truncate(sts[1].L));
         int lengthSum = sts[0].L + sts[1].L;
-        // XS:i of a paired mate: best other unpaired alignment of that mate with a different coordinate.
-        static int? Xs(List<GappedHit> unp, GappedHit chosen)
-        {
-            int? best = null;
-            foreach (var a in unp)
-            {
-                if (a.RefStart == chosen.RefStart && a.Reverse == chosen.Reverse) continue;
-                if (best is null || a.Score > best) best = a.Score;
-            }
-
-            return best;
-        }
-
         PairAlignment Build(GappedHit a1, GappedHit a2, PairAlignmentKind kind, int? second)
         {
             int best = a1.Score + a2.Score;
@@ -724,7 +724,7 @@ public static partial class SequenceAssembler
             int t1 = up1 ? frag : -frag, t2 = up2 ? frag : -frag;
             int f1 = 0x1 | 0x40 | (kind == PairAlignmentKind.Concordant ? 0x2 : 0) | (a1.Reverse ? 0x10 : 0) | (a2.Reverse ? 0x20 : 0);
             int f2 = 0x1 | 0x80 | (kind == PairAlignmentKind.Concordant ? 0x2 : 0) | (a2.Reverse ? 0x10 : 0) | (a1.Reverse ? 0x20 : 0);
-            return new PairAlignment(kind, ToMate(a1, sts[0], reference, Xs(pair.Unp[0], a1), mq, t1, f1), ToMate(a2, sts[1], reference, Xs(pair.Unp[1], a2), mq, t2, f2), best, second);
+            return new PairAlignment(kind, ToMate(a1, sts[0], reference, MateSecondBest(pair.Unp[0], a1), mq, t1, f1), ToMate(a2, sts[1], reference, MateSecondBest(pair.Unp[1], a2), mq, t2, f2), best, second);
         }
 
         if (pair.Pairs.Count > 0)
