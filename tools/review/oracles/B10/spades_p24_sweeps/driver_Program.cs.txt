@@ -1,0 +1,68 @@
+using Seqeron.Genomics.Alignment;
+using Seqeron.Genomics.Analysis;
+// usage: h cmd-file ; each line: out mode k graph rct r1 r2 [hmm]
+static List<string> Fq(string p) => File.ReadLines(p).Where((_, i) => i % 4 == 1).ToList();
+foreach (var line in File.ReadLines(args[0]))
+{
+    var a = line.Split(' ');
+    if (a[0] == "series")
+    {
+        // series outDir k r1 r2 sampleK nsamples minLen fragSize prefix s1.txt s2.txt ...
+        var (od, sk, ns, minLen, frag, prefix) = (a[1], int.Parse(a[5]), int.Parse(a[6]), int.Parse(a[7]), int.Parse(a[8]), a[9]);
+        Directory.CreateDirectory(od);
+        try
+        {
+            if (!File.Exists(prefix + ".kmm"))
+            {
+                var samples = new List<IReadOnlyDictionary<string, long>>();
+                for (int s = 0; s < ns; s++) samples.Add(File.ReadLines(a[10 + s]).Select(l => l.Split(' ')).ToDictionary(p => p[0], p => long.Parse(p[1])));
+                var built = SpadesKmerProfiles.Combine(samples, sk, 1, 0);
+                var (kmm, bpr) = built.Write();
+                File.WriteAllBytes(prefix + ".kmm", kmm); File.WriteAllBytes(prefix + ".bpr", bpr);
+            }
+            else
+            {
+                var q1 = Fq(a[3]); var q2 = Fq(a[4]); var rd = new List<string>(); for (int i = 0; i < q1.Count; i++) { rd.Add(q1[i]); rd.Add(q2[i]); }
+                var profiles = SpadesKmerProfiles.Read(File.ReadAllBytes(prefix + ".kmm"), File.ReadAllBytes(prefix + ".bpr"), sk, ns);
+                var info = SequenceAssembler.AssembleDeBruijnSpadesPairInfo(rd, new[] { int.Parse(a[2]) }, new[] { new SpadesPairedLibrary(250) }, mode: SpadesAssemblyMode.Meta);
+                var res = SequenceAssembler.AnalyzeSpadesSeries(info, profiles, minLen, frag);
+                File.WriteAllText(od + "/edges_sqn", res.EdgesFasta); File.WriteAllText(od + "/edges_mpl", res.EdgeProfiles); File.WriteAllText(od + "/edge_fragments_mpl", res.EdgeFragmentProfiles);
+            }
+            Console.WriteLine("ok " + od);
+        }
+        catch (Exception e) { Console.WriteLine($"error {od} {e}"); }
+        continue;
+    }
+    var (outDir, mode, ks, graphPath, rct) = (a[0], Enum.Parse<SpadesAssemblyMode>(a[1]), a[2], a[3], int.Parse(a[4]));
+    Directory.CreateDirectory(outDir);
+    var r1 = Fq(a[5]); var reads = new List<string>(); List<SpadesPairedLibrary> libs = new();
+    if (a[6] != "-") { var r2 = Fq(a[6]); for (int i = 0; i < r1.Count; i++) { reads.Add(r1[i]); reads.Add(r2[i]); } libs.Add(new SpadesPairedLibrary(250)); }
+    else reads = r1;
+    int[]? k = ks == "-" ? null : ks.Split(',').Select(int.Parse).ToArray();
+    string? graph = graphPath == "-" ? null : File.ReadAllText(graphPath);
+    var o = SpadesSimplificationOptions.ForMode(mode) with { ReadCoverageThreshold = rct };
+    try
+    {
+        IReadOnlyDictionary<string, string>? files;
+        if (a.Length > 7)
+        {
+            var matcher = new Plan7SpadesDomainMatcher(Plan7SpadesDomainMatcher.BuildQueryProfiles(File.ReadAllText(a[7]), nucleotide: a[7].EndsWith(".fa")));
+            files = SequenceAssembler.AssembleDeBruijnSpadesHmm(reads, libs, matcher, k, mode, SpadesDomainOptions.Default,
+                outputFiles: true, assemblyGraph: graph).Files?.Files;
+        }
+        else if (mode is SpadesAssemblyMode.MetaPlasmid or SpadesAssemblyMode.MetaViral)
+        {
+            var r = SequenceAssembler.AssembleDeBruijnSpadesMetaPlasmid(reads, libs, k, mode == SpadesAssemblyMode.MetaViral, o, assemblyGraph: graph);
+            var text = string.Concat(r.Contigs.Select(c => ">" + c.Name + "\n" + string.Concat(Enumerable.Range(0, (c.Sequence.Length + 59) / 60).Select(i => c.Sequence.Substring(60 * i, Math.Min(60, c.Sequence.Length - 60 * i)) + "\n"))));
+            files = text.Length == 0 ? new Dictionary<string, string>() : new Dictionary<string, string> { ["contigs.fasta"] = text };
+        }
+        else
+            files = SequenceAssembler.AssembleDeBruijnSpades(reads, k, options: o, pairedLibrary: libs.Count > 0 ? libs[0] : null, mode: mode, outputFiles: true).SpadesFiles?.Files;
+        foreach (var f in files ?? new Dictionary<string, string>())
+        {
+            var p = Path.Combine(outDir, f.Key); Directory.CreateDirectory(Path.GetDirectoryName(p)!); File.WriteAllText(p, f.Value);
+        }
+        Console.WriteLine($"ok {outDir}");
+    }
+    catch (Exception e) { Console.WriteLine($"error {outDir} {e.GetType().Name}: {e.Message}"); File.WriteAllText(Path.Combine(outDir, "error.txt"), e.Message); }
+}

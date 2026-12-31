@@ -1577,3 +1577,20 @@ Oracle: apt `spades` 3.15.5 `-t 1` (`spades_r43_completeness_real.py` -> `spades
 
 Sensitivity of the merged-read data (36 runs): counting merged reads in the k estimate, dropping the unmerged pairs, or treating merged reads as single reads loses 10, 3 and 1 identical runs.
 Defects found by the sweeps: `--meta` preliminary resolution without the further library (contig order of `first_pe_contigs.fasta`), single reads mapped in `--meta`.
+
+## F5300 - SPAdes `--assembly-graph`, `--read-cov-threshold`, `--series-analysis`
+
+Oracle: apt `spades` 3.15.5 `-t 1`, `tools/review/oracles/B10/spades_p24_real.py` -> `spades_f5300_real.jsonl.gz` (50 rows: 5 refusals, 13 coverage, 8 series, 24 graph). The series `.kmm` / `.bpr` input is written by the oracle script itself (BooPHF serialization with every key in the final hash, XXH3 from the system libxxhash).
+
+Sweeps during the work (`spades_p24_sweeps/`, seeded generators):
+
+| Sweep | Result |
+|-------|--------|
+| `--metaviral --assembly-graph` (k 21/33/55, asis and perturbed graphs) | 25/25 identical record sets |
+| `--metaplasmid --assembly-graph` | 18/25; 5 differences also without the graph, 2 only with it (F5305) |
+| `--custom-hmms --assembly-graph` (default, meta, sc, isolate, plasmid) | 39/40, every file (`domain_graph.dot` without the path counter); seed 14 open (F5306) |
+| `--read-cov-threshold` 1..100 (default, meta, isolate, sc; single and paired; 1-3 k) | 9/9 identical; 2 further `--sc` runs where the tool aborts on an emptied read set |
+| `--series-analysis` (k of the index 21/31/33/55, 1-5 samples, multiplicities above 65535) | 36/36, three files byte for byte (1702 profile lines) |
+| run management: `--checkpoints all`, `--continue`, `--restart-from`, `--save-gp`, `--tmp-dir`, `--debug`, `--trace-time`, gzip | identical result files |
+
+Defect found on the way: with `--plasmid --custom-hmms`, a graph emptied by chromosome removal gave no output files in the port; the tool writes empty ones (F5304).
