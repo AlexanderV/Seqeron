@@ -38,7 +38,7 @@
       },
       "minIdentity": {
         "type": "number",
-        "description": "QUAST --min-identity in percent (metaQUAST default 90).",
+        "description": "QUAST --min-identity in percent, in [80, 100] (metaQUAST default 90).",
         "default": 90.0
       },
       "minContig": {
@@ -53,12 +53,12 @@
       },
       "extensiveMisassemblySize": {
         "type": "integer",
-        "description": "QUAST --extensive-mis-size (default 1000).",
+        "description": "QUAST --extensive-mis-size (default 1000); must be at least localMisassemblySize (and 200, the fragmented-max-indent).",
         "default": 1000
       },
       "localMisassemblySize": {
         "type": "integer",
-        "description": "QUAST --local-mis-size (default 200).",
+        "description": "QUAST --local-mis-size (default 200); above 5 and at most extensiveMisassemblySize.",
         "default": 200
       },
       "scaffoldGapMaxSize": {

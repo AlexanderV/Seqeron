@@ -15,14 +15,14 @@
         "items": {
           "type": "string"
         },
-        "description": "Reads of all libraries. Paired library: consecutive mates (read 2i, read 2i + 1) unless libraries gives readIndices. Every read is cut to its longest stretch of A/C/G/T."
+        "description": "Reads of all libraries. Paired library: consecutive mates (read 2i, read 2i + 1; an even number of reads, as spades.py) unless libraries gives readIndices. Every read is cut to its longest stretch of A/C/G/T."
       },
       "libraries": {
         "type": "array",
         "items": {
           "type": "object"
         },
-        "description": "Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (paired-end; single with readIndices)}; insertSize is only checked (SPAdes estimates it). Omitted or empty = all reads are unpaired (spades.py -s). Mate-pair libraries are refused, as by spades.py --rna.",
+        "description": "Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list, an even number of reads), type? (paired-end; single with readIndices)}; insertSize is only checked (SPAdes estimates it). Omitted or empty = all reads are unpaired (spades.py -s). Mate-pair libraries are refused, as by spades.py --rna.",
         "default": null
       },
       "kSizes": {

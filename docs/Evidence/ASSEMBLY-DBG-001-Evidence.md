@@ -1724,3 +1724,9 @@ Reference: apt spades 3.15.5, `-t 1` (`tools/review/oracles/B10/spades_invalid_i
 | one file given twice | "specified at least twice" | - | not applicable: identical content in two files is accepted (exit 0), and an index-based API has no path |
 
 Doc examples (`spades_doc_examples_p38.py`): the server equals `rnaspades.py`, `spades-corrector-core` and `spades.py --meta --series-analysis` on the same inputs.
+
+
+## B10 P39 addendum: unequal mate counts (SPAdes)
+
+Oracle: spades.py 3.15.5 (distro), `tools/review/oracles/B10/spades_unequal_mates.sh` (599 reads of 100 bp, insert 300): `-1 r1 -2 r2` and `--rna` exit 2 with `paired_readers.cpp: Unequal number of read-pairs detected`; `--12 inter.fa` (odd) exit 245, `spades-core` crashes (OS return value -11). The library accepted the input and left the last read unpaired; it now throws `ArgumentException`.
+Series analysis: a negative `sampleKmerCounts` count (k-mer counter output cannot hold one) was silently skipped; it now throws `ArgumentException`.

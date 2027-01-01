@@ -16,7 +16,7 @@
           "type": "string"
         },
         "minItems": 1,
-        "description": "Reads of one library: consecutive mates (read 2i, read 2i + 1) when insertSize is given, unpaired reads otherwise."
+        "description": "Reads of one library: consecutive mates (read 2i, read 2i + 1; an even number of reads, as spades.py) when insertSize is given, unpaired reads otherwise."
       },
       "hmmText": {
         "type": [
@@ -118,7 +118,7 @@
             }
           }
         },
-        "description": "Read libraries over reads, instead of insertSize: {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of all reads), type? (paired-end default|hq-mate-pairs|mate-pairs|single, with readIndices = its reads), separateSingleReads?}; reads of no library are unpaired (-s).",
+        "description": "Read libraries over reads, instead of insertSize: {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of all reads, an even number of reads), type? (paired-end default|hq-mate-pairs|mate-pairs|single, with readIndices = its reads), separateSingleReads?}; reads of no library are unpaired (-s).",
         "default": null
       },
       "coverageCutoff": {

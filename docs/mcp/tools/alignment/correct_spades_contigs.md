@@ -23,7 +23,7 @@ Correct substitutions and short indels of contigs or scaffolds with the reads, a
 |-----------|------|----------|-------------|
 | `contigs` | array | Yes | The sequences to correct, in order (e.g. contigs.fasta or scaffolds.fasta). |
 | `reads` | array | Yes | The reads of all libraries (as sequenced; not reverse-complemented). |
-| `libraries` | array | No | Read libraries over reads {insertSize (> 0; only checked, bwa estimates it), insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of all reads), type? (paired-end default\|hq-mate-pairs\|mate-pairs\|single, with readIndices = its reads), separateSingleReads?, mergedReadIndices?}; reads of no library are the unpaired reads (-s). Omitted = all reads are unpaired. |
+| `libraries` | array | No | Read libraries over reads {insertSize (> 0; only checked, bwa estimates it), insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of all reads, an even number of reads), type? (paired-end default\|hq-mate-pairs\|mate-pairs\|single, with readIndices = its reads), separateSingleReads?, mergedReadIndices?}; reads of no library are the unpaired reads (-s). Omitted = all reads are unpaired. |
 | `threads` | integer | No | spades.py -t (default 16): sets the bwa mem batch size (10,000,000 bases per thread) and so the reads of one insert-size estimate; the computation itself is not parallelised by it. |
 
 ## Output Schema

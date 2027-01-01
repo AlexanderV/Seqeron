@@ -24,12 +24,11 @@
       },
       "extensiveMisassemblySize": {
         "type": "integer",
-        "description": "QUAST --extensive-mis-size.",
-        "default": 1000
+        "description": "QUAST --extensive-mis-size (default 1000; 7000 with large); must be at least localMisassemblySize and fragmentedMaxIndent."
       },
       "localMisassemblySize": {
         "type": "integer",
-        "description": "QUAST --local-mis-size.",
+        "description": "QUAST --local-mis-size (default 200); above 5 and at most extensiveMisassemblySize.",
         "default": 200
       },
       "scaffoldGapMaxSize": {
@@ -39,12 +38,11 @@
       },
       "minAlignment": {
         "type": "integer",
-        "description": "QUAST --min-alignment.",
-        "default": 65
+        "description": "QUAST --min-alignment (default 65; 500 with large)."
       },
       "minIdentity": {
         "type": "number",
-        "description": "QUAST --min-identity in percent.",
+        "description": "QUAST --min-identity in percent, in [80, 100] (default 95).",
         "default": 95.0
       },
       "circularReference": {
@@ -74,21 +72,20 @@
       },
       "ambiguityUsage": {
         "type": "string",
-        "description": "QUAST --ambiguity-usage none|one|all.",
+        "description": "QUAST --ambiguity-usage none, one or all (default one; all whenever ambiguityScore is given): contigs with several equally good alignments/sets are skipped, use only the best, or use all of them.",
         "default": "one"
       },
       "ambiguityScore": {
         "type": "number",
-        "description": "QUAST --ambiguity-score in [0, 1].",
-        "default": 0.99
+        "description": "QUAST --ambiguity-score in [0.8, 1] (default 0.99). As in QUAST (options_parser.py), giving it, with any value, sets the ambiguity usage to all (see keepAmbiguityUsage)."
       },
       "large": {
         "type": "boolean",
-        "description": "QUAST --large (QUAST-LG preset, qconfig.large_genome): extensive size 7000 (LARGE_EXTENSIVE_MIS_THRESHOLD), min alignment 500 (LARGE_MIN_ALIGNMENT), min contig 3000 (LARGE_MIN_CONTIG), linear references (prokaryote = False) and the possible-transposable-element rule (detect_potential_mge); a parameter given a non-default value overrides the preset."
+        "description": "QUAST --large (QUAST-LG preset, qconfig.large_genome): extensive size 7000 (LARGE_EXTENSIVE_MIS_THRESHOLD), min alignment 500 (LARGE_MIN_ALIGNMENT), min contig 3000 (LARGE_MIN_CONTIG), linear references (prokaryote = False) and the possible-transposable-element rule (detect_potential_mge); a parameter that is given overrides the preset."
       },
       "minContig": {
         "type": "integer",
-        "description": "QUAST --min-contig: contigs shorter than this are dropped before the analysis (default 0 = none; QUAST 500, large 3000)."
+        "description": "QUAST --min-contig: contigs shorter than this are dropped before the analysis (default 0 = none, 3000 with large; QUAST 500)."
       },
       "fragmented": {
         "type": "boolean",
@@ -117,6 +114,11 @@
       "featureMinOverlap": {
         "type": "integer",
         "description": "QUAST min_gene_overlap (default 100): minimum overlap of a partially covered feature."
+      },
+      "keepAmbiguityUsage": {
+        "type": "boolean",
+        "description": "Non-QUAST mode: a given ambiguityScore leaves ambiguityUsage as requested (default false = QUAST).",
+        "default": false
       }
     },
     "required": [

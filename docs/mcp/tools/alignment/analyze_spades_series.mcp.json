@@ -11,7 +11,7 @@
     "type": "object",
     "properties": {
       "reads": {
-        "description": "Reads of the assembled sample: consecutive mates (read 2i, read 2i + 1) of one paired library unless libraries gives readIndices.",
+        "description": "Reads of the assembled sample: consecutive mates (read 2i, read 2i + 1; an even number of reads, as spades.py) of one paired library unless libraries gives readIndices.",
         "type": "array",
         "items": {
           "type": "string"
@@ -30,7 +30,7 @@
         "type": "integer"
       },
       "sampleKmerCounts": {
-        "description": "One object per sample {kmer: count} (both strands are added up). Give this or kmmBase64 + bprBase64.",
+        "description": "One object per sample {kmer: count} (counts >= 0; both strands are added up). Give this or kmmBase64 + bprBase64.",
         "type": [
           "array",
           "null"

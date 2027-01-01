@@ -355,7 +355,7 @@
       },
       "pairedInsertSize": {
         "type": "number",
-        "description": "Paired-end library over the reads (SPAdes library insert size, > 0): the reads are consecutive mates (read 2i, read 2i + 1) unless `pairedReadIndices` is given. Omitted = no paired library, the SPAdes GapClosing stage skips itself. With `bayesHammer` the mates are corrected and the surviving pairs assembled (a read must not appear twice in pairedReadIndices then)."
+        "description": "Paired-end library over the reads (SPAdes library insert size, > 0): the reads are consecutive mates (read 2i, read 2i + 1; an even number of reads, as spades.py) unless `pairedReadIndices` is given. Omitted = no paired library, the SPAdes GapClosing stage skips itself. With `bayesHammer` the mates are corrected and the surviving pairs assembled (a read must not appear twice in pairedReadIndices then)."
       },
       "pairedInsertSizeDeviation": {
         "type": "number",

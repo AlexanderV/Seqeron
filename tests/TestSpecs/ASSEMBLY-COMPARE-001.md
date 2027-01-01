@@ -240,3 +240,13 @@ Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R20b).
 ## B10 P31: delta-filter input checks
 
 - `GenomeAssemblyAnalyzer_InputValidation_Tests.DeltaFilter_AlignmentPastDeclaredLength_RejectedOnlyByMinUnique`, `DeltaFilter_CoordinateBelowOne_ArgumentException`.
+
+## B10 P39 addendum: QUAST option bounds and array-argument validation
+
+| ID | Case | Expected | Test |
+|----|------|----------|------|
+| P39-1 | ambiguityScore given | usage all (also 0.99); keepAmbiguityUsage keeps usage | `QuastOptionBoundsTests.AmbiguityScore_Given_ForcesUsageAll_AsQuast` |
+| P39-2 | ambiguityScore outside [0.8, 1] | ArgumentOutOfRangeException | `AmbiguityScore_OutsideQuastRange_IsRejected`, `_RangeEnds_AreAccepted` |
+| P39-3 | minIdentity / local / extensive bounds | as options_parser.py | `IdentityAndMisassemblySizes_FollowQuastBounds` |
+| P39-4 | large with explicit extensive 1000 | kept | `LargePreset_DoesNotOverrideExplicitValues` |
+| P39-5 | null item / null record field in any array argument of a Chromosome tool | ArgumentException naming it | `NullArrayItemTests` (every tool, by reflection) |

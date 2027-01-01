@@ -21,11 +21,11 @@ Per-edge abundance profiles across a series of samples, as the SeriesAnalysis st
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `reads` | array | Yes | Reads of the assembled sample: consecutive mates (read 2i, read 2i + 1) of one paired library unless libraries gives readIndices. |
+| `reads` | array | Yes | Reads of the assembled sample: consecutive mates (read 2i, read 2i + 1; an even number of reads, as spades.py) of one paired library unless libraries gives readIndices. |
 | `profileK` | integer | Yes | k of the multiplicity index (2..128; independent of the assembly k). |
 | `minLength` | integer | Yes | min_len of the config: shorter edges and trailing pieces are skipped. |
 | `fragmentSize` | integer | Yes | frag_size of the config (> 0). |
-| `sampleKmerCounts` | array | No | One object per sample {kmer: count} (both strands are added up). Give this or kmmBase64 + bprBase64. |
+| `sampleKmerCounts` | array | No | One object per sample {kmer: count} (counts >= 0; both strands are added up). Give this or kmmBase64 + bprBase64. |
 | `kmmBase64` | string | No | <kmer_mult>.kmm, base64. |
 | `bprBase64` | string | No | <kmer_mult>.bpr, base64. |
 | `sampleCount` | integer | No | sample_cnt of the config; required with kmmBase64. |
