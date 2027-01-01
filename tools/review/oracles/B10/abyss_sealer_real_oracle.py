@@ -142,11 +142,11 @@ def bubbly(rng, o):
         o.pop(key, None)
 
 
-def run(rng, work, profile):
+def run(rng, work, profile, longest):
     o = options(rng)
     if profile == "bubbly":
         bubbly(rng, o)
-    sources = [genome(rng, rng.randint(600, 2200)) for _ in range(rng.choice([1, 1, 2, 3]))]
+    sources = [genome(rng, rng.randint(600, longest)) for _ in range(rng.choice([1, 1, 2, 3]))]
     variants = []
     if profile == "bubbly":
         for g in sources:
@@ -210,21 +210,47 @@ def run(rng, work, profile):
     return row
 
 
+def bloom(rng, work):
+    """abyss-bloom build -t konnector: the file itself."""
+    import hashlib
+    k, levels, seed = rng.randint(1, 192), rng.choice([1, 1, 2, 3, 4]), rng.choice([0, 7, 12345])
+    size = rng.choice(["4000", "5k", "64k", "100001"])
+    reads = [r for r in make_reads(rng, [genome(rng, 600)], False)][:80]
+    reads.append(["A" * 250, None, False])
+    with open(os.path.join(work, "r.fa"), "w") as f:
+        for i, (s, _, _) in enumerate(reads):
+            f.write(">r%d\n%s\n" % (i, s))
+    subprocess.run([LIB + "abyss-bloom", "build", "-k%d" % k, "-b", size, "-l%d" % levels, "-h%d" % seed, "f.bloom", "r.fa"],
+                   cwd=work, check=True, capture_output=True)
+    data = open(os.path.join(work, "f.bloom"), "rb").read()
+    return {"kind": "bloom", "k": k, "levels": levels, "seed": seed, "b": size, "reads": reads,
+            "sha": hashlib.sha256(data).hexdigest(), "header": data[:80].decode("latin1").rsplit("\n", 1)[0]}
+
+
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("out")
-    ap.add_argument("--cases", type=int, default=120)
+    ap.add_argument("--cases", type=int, default=75, help="mixed-profile cases")
+    ap.add_argument("--bubbly", type=int, default=35, help="cases with many variant copies and a high -P")
+    ap.add_argument("--blooms", type=int, default=24, help="abyss-bloom build files")
     ap.add_argument("--seed", type=int, default=1)
-    ap.add_argument("--profile", choices=["mixed", "bubbly"], default="mixed")
+    ap.add_argument("--max-length", type=int, default=1100, help="longest random genome")
     a = ap.parse_args()
     opener = gzip.open if a.out.endswith(".gz") else open
     with opener(a.out, "wt") as out:
-        for c in range(a.cases):
+        for c in range(a.cases + a.bubbly):
+            profile = "mixed" if c < a.cases else "bubbly"
             work = tempfile.mkdtemp(prefix="sealer")
             try:
-                row = run(random.Random(a.seed * 100003 + c), work, a.profile)
+                row = run(random.Random(a.seed * 100003 + c), work, profile, a.max_length)
                 row["case"] = c
                 out.write(json.dumps(row, separators=(",", ":")) + "\n")
+            finally:
+                shutil.rmtree(work)
+        for c in range(a.blooms):
+            work = tempfile.mkdtemp(prefix="sealer")
+            try:
+                out.write(json.dumps(bloom(random.Random(a.seed * 31 + c), work), separators=(",", ":")) + "\n")
             finally:
                 shutil.rmtree(work)
 

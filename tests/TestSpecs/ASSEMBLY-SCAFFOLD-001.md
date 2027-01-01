@@ -462,3 +462,16 @@ MCP: `BwaSwToolTests` (`bwa_bwasw`: a line of the real binary, pairs and options
 | F6104 | `SequenceAssembler_AssemblerOptions_F6104_Tests.AbyssPe_XTipAndSimpleGraphMaxCost_EveryOutputFileEqualsRealAbyssPe` | every output file of real `abyss-pe` (4 `xtip=1`, 4 `--max-cost` runs) |
 | F6105 | `...AbyssSimpleGraph_MaxCost_EqualsRealSimpleGraph` (33 rows) | paths and stdout of `SimpleGraph --max-cost` |
 | F6104/5 MCP | `AssemblyOptionsF6104ToolsTests.Binding_MaxCostAndXTip_AreValidatedAndReachTheCore` | `abyss_pe`, `abyss_simple_graph` parameters; values outside `unsigned` throw |
+
+## B10 P35: `abyss-sealer`, `abyss-fatoagp`, abyss-pe goals `seal-scaffolds` / `scaftigs`
+
+Test files: `Unit/Alignment/SequenceAssembler_AbyssSealer_P35_Tests.cs`, `Seqeron.Mcp.Alignment.Tests/AbyssSealer_P35_ToolsTests.cs`.
+
+| ID | Test | Expected (source) |
+|----|------|-------------------|
+| P35-1 | `AbyssSealer_MatchesRealAbyssSealer_AllOutputFiles` | 110 runs: scaffold, merged, log, flanks, gaps and trace files of the real binary |
+| P35-2 | `AbyssBuildKonnectorBloom_MatchesRealAbyssBloomBuild` | SHA-256 of 24 real filter files (k 1-192, 1-4 levels, seeds) |
+| P35-3 | `AbyssFatoAgp_MatchesRealAbyssFatoAgp`, `AbyssFatoAgp_ShortScaftigBecomesGap_KeepsAbyssNamesAndPartNumbers` | 150 runs of the real script and the three-row example |
+| P35-4 | `AbyssPe_ScaftigsAndSealScaffolds_MatchRealAbyssPe` | 24 real pipeline runs |
+| P35-5 | `AbyssSealer_RejectsWhatTheBinaryRejects` | missing -b / -k / reads, filter under 2000 B, over-large -P, `-nan%` without gaps |
+| P35-6 | `AbyssSealerToolsTests` | MCP wrappers; the 64-bp gap closed as by the binary |
