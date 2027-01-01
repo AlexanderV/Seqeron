@@ -398,7 +398,7 @@
       },
       "gapCloserBeforeRawSimplify": {
         "type": "boolean",
-        "description": "`gap_closer.before_raw_simplify` (default true): early_gapcloser before the initial cleaning; exclusive with `gapCloserBeforeSimplify`.",
+        "description": "`gap_closer.before_raw_simplify` (default true): early_gapcloser before the initial cleaning; with `gapCloserBeforeSimplify` also true both stages run (release SPAdes compiles out the pipeline.cpp check).",
         "default": true
       },
       "gapCloserBeforeSimplify": {

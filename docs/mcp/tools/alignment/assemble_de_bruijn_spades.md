@@ -135,7 +135,7 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 | `gapCloserWeightThreshold` | number | No | `gap_closer.weight_threshold` (default 2.0): minimal number of read pairs between two tips. |
 | `gapCloserMaxDistToTip` | integer | No | `gap_closer.max_dist_to_tip` (default 5000): depth of the tip neighbourhood. |
 | `avoidRcConnections` | boolean | No | `avoid_rc_connections` (default true): a tip is not joined to itself or its own conjugate. |
-| `gapCloserBeforeRawSimplify` | boolean | No | `gap_closer.before_raw_simplify` (default true): early_gapcloser before the initial cleaning; exclusive with `gapCloserBeforeSimplify`. |
+| `gapCloserBeforeRawSimplify` | boolean | No | `gap_closer.before_raw_simplify` (default true): early_gapcloser before the initial cleaning; with `gapCloserBeforeSimplify` also true both stages run (release SPAdes compiles out the pipeline.cpp check). |
 | `gapCloserBeforeSimplify` | boolean | No | `gap_closer.before_simplify` (default false): early_gapcloser between the initial cleaning and the simplification cycle. |
 | `gapCloserAfterSimplify` | boolean | No | `gap_closer.after_simplify` (default true): late_gapcloser after the simplification cycle. |
 | `additionalLibraries` | array<object> | No | Further libraries `{insertSize, insertSizeDeviation?, orientation? (fr\|rf\|ff\|rr), readIndices?, type? (paired-end\|hq-mate-pairs\|mate-pairs\|single), separateSingleReads?}` (`--pe2`, ..., `single` = `--s1`, `--s2`, ...). Needs `pairedInsertSize` unless every entry is `single`. With BayesHammer on, the libraries are corrected jointly and must not share a read (give `readIndices`). |

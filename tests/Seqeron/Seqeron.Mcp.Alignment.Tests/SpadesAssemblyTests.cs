@@ -228,7 +228,8 @@ public class SpadesAssemblyTests
         Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 150, bayesHammer: true, pairedReadIndices: [0, 1, 1, 2]), "a read twice");
         Assert.Throws<ArgumentException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 150, bayesHammer: true, pairedReadIndices: [0, 9999]), "index out of range");
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 0));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], pairedInsertSize: 150, gapCloserBeforeSimplify: true));
+        Assert.That(AlignmentTools.AssembleDeBruijnSpades(arr, [15], 0.0, 0.0, correctMismatches: false, pairedInsertSize: 150, gapCloserBeforeSimplify: true).Contigs, Is.EqualTo(core.Contigs),
+            "F5803: both early gap closers run (the pipeline.cpp VERIFY is compiled out of release SPAdes)");
     }
 
     [Test]
