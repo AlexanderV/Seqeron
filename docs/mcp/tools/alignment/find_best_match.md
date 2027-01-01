@@ -31,7 +31,7 @@ Return the single best (minimum Hamming distance) fixed-length window of pattern
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `match` | object|null | Best match (position, matchedSequence, distance, mismatchPositions, mismatchType), or null if pattern is longer than sequence. |
+| `match` | object\|null | Best match (position, matchedSequence, distance, mismatchPositions, mismatchType), or null if pattern is longer than sequence. |
 
 ## Errors
 

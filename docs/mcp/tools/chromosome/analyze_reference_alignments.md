@@ -34,7 +34,7 @@ QUAST reference-based analysis (ca_utils/analyze_contigs.py, analyze_misassembli
 | `unalignedPartSize` | integer | No | QUAST `--unaligned-part-size` (`qconfig.unaligned_part_size`, default 500): a contig with an unaligned non-N part of at least this length is partially unaligned. |
 | `unalignedMisassemblyThreshold` | number | No | QUAST `unaligned_mis_threshold` (default 0.5, in [0, 1]): a misassembled contig aligned below this fraction counts as unaligned, not misassembled. |
 | `nsBreakThreshold` | integer | No | QUAST `Ns_break_threshold` (default 10): an N run of at least this length is a scaffold gap. |
-| `ambiguityUsage` | string | No | QUAST --ambiguity-usage none|one|all. (default: one) |
+| `ambiguityUsage` | string | No | QUAST --ambiguity-usage none\|one\|all. (default: one) |
 | `ambiguityScore` | number | No | QUAST --ambiguity-score in [0, 1]. (default: 0.99) |
 | `large` | boolean | No | QUAST `--large` (QUAST-LG preset, `qconfig.large_genome`): extensive size 7000 (`LARGE_EXTENSIVE_MIS_THRESHOLD`), min alignment 500 (`LARGE_MIN_ALIGNMENT`), min contig 3000 (`LARGE_MIN_CONTIG`), linear references (`prokaryote = False`) and the possible-transposable-element rule (`detect_potential_mge`); a parameter given a non-default value overrides the preset. |
 | `minContig` | integer | No | QUAST `--min-contig`: contigs shorter than this are dropped before the analysis (default 0 = none; QUAST 500, large 3000). |

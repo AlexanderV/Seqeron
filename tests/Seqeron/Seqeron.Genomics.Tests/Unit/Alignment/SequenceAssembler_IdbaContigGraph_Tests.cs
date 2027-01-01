@@ -124,12 +124,12 @@ public class SequenceAssembler_IdbaContigGraph_Tests
                 if (!trace[i].Graph.SequenceEqual(trace[i].Contigs)) graphDiffers++;
             }
 
-            string[] canon = contigs.Select(x => string.CompareOrdinal(x, Rc(x)) <= 0 ? x : Rc(x)).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToArray();
-            Assert.That(canon, Is.EqualTo(Strings(c.GetProperty("exp"))), $"case {cases} final contigs");
+            // contig.fa order and strand (B10 R49): the oracle follows IDBA's hash table
+            Assert.That(contigs, Is.EqualTo(Strings(c.GetProperty("exp"))), $"case {cases} final contigs");
 
             var viaPublic = AssembleDeBruijnMultiK(reads, ks, c.GetProperty("minLen").GetInt32(), c.GetProperty("minSupport").GetInt32(), true,
                 correctReads: c.GetProperty("correct").GetBoolean(), correctionOptions: opts, minCount: c.GetProperty("minCount").GetInt32(), contigGraph: cg);
-            Assert.That(viaPublic.Contigs.Select(x => string.CompareOrdinal(x, Rc(x)) <= 0 ? x : Rc(x)).Distinct().OrderBy(x => x, StringComparer.Ordinal), Is.EqualTo(canon), $"case {cases} public API");
+            Assert.That(viaPublic.Contigs, Is.EqualTo(contigs), $"case {cases} public API");
             cases++;
         }
 

@@ -143,7 +143,7 @@ The first three reads are the reverse complement of `GATTACAGGCTTC`. With canoni
 }
 ```
 
-The 4-mer histogram valley gives cut-off 5 (Musket `findWatershed`); read 3 (`CGCCAAGTTATGGAGTCTACA`) becomes `CTCCAAGTTATGGAGTCTACC`, whereas the fixed cut-off 3 gives `CGCCAAGTTATGGAGTCTACC` (oracle `musket_cutoff_oracle.py`).
+The 4-mer histogram valley gives cut-off 5 (Musket `findWatershed`); read 3 (`CGCCAAGTTATGGAGTCTACA`) becomes `CTCCAAGTTATGGAGTCTACC`, and read 11 (`GCCAAGTTATGGAGTCTACCCA`) becomes `CCCAAGTTATGGAGTCTACCCA`, whereas the fixed cut-off 3 gives `CGCCAAGTTATGGAGTCTACC` for read 3 (oracle `musket_cutoff_oracle.py`).
 
 ## Worked Example
 

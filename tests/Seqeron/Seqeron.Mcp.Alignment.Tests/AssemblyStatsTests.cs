@@ -13,6 +13,8 @@ public class AssemblyStatsTests
         var empty = AlignmentTools.AssemblyStats(Array.Empty<string>(), 3);
         Assert.That(empty.Contigs, Is.Empty);
         Assert.That(empty.TotalReads, Is.EqualTo(3));
+        // no contigs, no assembled reads (Velvet "using 0/3 reads"; CalculateStats(contigs, totalReads))
+        Assert.That(empty.AssembledReads, Is.EqualTo(0));
         Assert.That(empty.TotalLength, Is.EqualTo(0));
     }
 

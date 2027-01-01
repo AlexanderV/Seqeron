@@ -968,7 +968,7 @@ public partial class AlignmentTools
             throw new ArgumentException("Contigs cannot be null", nameof(contigs));
 
         var r = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(
-            contigs, totalReads, assembledReads ?? totalReads);
+            contigs, totalReads, assembledReads ?? (contigs.Length > 0 ? totalReads : 0));
         return ToAssemblyDto(r);
     }
 

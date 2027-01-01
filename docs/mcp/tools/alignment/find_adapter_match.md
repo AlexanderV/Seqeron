@@ -26,7 +26,7 @@ Finds the best-matching adapter in one read without trimming (cutadapt MultipleA
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `read` | string | Yes | The read sequence. |
-| `adapters` | array | Yes | Adapters {sequence, type (back|front|anywhere|noninternal_back|noninternal_front|anchored_back|anchored_front, default back), errorRate?, minOverlap?, rightmost?}. |
+| `adapters` | array | Yes | Adapters {sequence, type (back\|front\|anywhere\|noninternal_back\|noninternal_front\|anchored_back\|anchored_front, default back), errorRate?, minOverlap?, rightmost?}. |
 | `errorRate` | number | No | Maximum error rate (cutadapt -e, default 0.1). |
 | `minOverlap` | integer | No | Minimum overlap between read and adapter (cutadapt -O, default 3, >= 1). |
 | `indels` | boolean | No | Allow insertions and deletions (default true). |

@@ -46,7 +46,7 @@ The cutadapt read-processing pipeline (5.2 reference; 4.4 behaviours opt-in) for
 | `qualityCutoff1` | string | No | cutadapt -q for read 1: 'BACK' or 'FRONT,BACK'. |
 | `qualityCutoff2` | string | No | cutadapt -Q for read 2 (default: the same as -q). |
 | `qualityBase` | integer | No | cutadapt --quality-base. (default: 33) |
-| `length` | integer | No | cutadapt -l: keep the first N bases of every read (negative: the last |N|). |
+| `length` | integer | No | cutadapt -l: keep the first N bases of every read (negative: the last \|N\|). |
 | `trimN` | boolean | No | cutadapt --trim-n: remove flanking N. (default: false) |
 | `minLength` | string | No | cutadapt -m: minimum length, 'LEN' (both reads) or 'LEN1:LEN2' (either part may be empty). |
 | `maxLength` | string | No | cutadapt -M: maximum length, same notation as minLength. |

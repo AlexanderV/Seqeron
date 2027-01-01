@@ -82,8 +82,7 @@ public class SequenceAssembler_IdbaScaffold_R6WP2_Tests
                 c.GetProperty("correct").GetBoolean(), opts, cg, scaffold ? new IdbaScaffoldOptions(c.GetProperty("minPairs").GetInt32(), c.GetProperty("minLen").GetInt32(), opts) : null,
                 libs, longReads);
 
-            string[] canon = got.Assembly.Contigs.Select(x => string.CompareOrdinal(x, Rc(x)) <= 0 ? x : Rc(x)).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToArray();
-            Assert.That(canon, Is.EqualTo(Strings(c.GetProperty("exp"))), $"case {cases} contigs");
+            Assert.That(got.Assembly.Contigs, Is.EqualTo(Strings(c.GetProperty("exp"))), $"case {cases} contigs");
             if (scaffold)
             {
                 var exp = c.GetProperty("expScaffold").EnumerateArray().ToList();

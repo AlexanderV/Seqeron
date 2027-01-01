@@ -38,7 +38,7 @@ Splits each scaffold at every maximal run of gap symbols (`N`/`n` and, by defaul
 |-------|------|-------------|
 | `items[].scaffoldId` | string | Scaffold id. |
 | `items[].contigs[]` | array | `{ contigId, start, end }` (end inclusive). |
-| `items[].gaps[]` | array | `{ sequenceId, start, end, length, gapType }`. |
+| `items[].gaps[]` | array | `{ sequenceId, start, end, length, agpComponentType }`. |
 | `items[].totalLength` | integer | Scaffold sequence length. |
 | `items[].contigLength` | integer | Sum of contig lengths (short N-runs inside contigs included). |
 | `items[].gapLength` | integer | Sum of gap lengths. |
@@ -63,7 +63,7 @@ Scaffold `AAAAA` + 10×`N` + `TTTTT` with `minGapLength = 10`:
         { "contigId": "scaf1_contig1", "start": 0, "end": 4 },
         { "contigId": "scaf1_contig2", "start": 15, "end": 19 }
       ],
-      "gaps": [ { "start": 5, "end": 14, "length": 10, "gapType": "Medium" } ],
+      "gaps": [ { "sequenceId": "scaf1", "start": 5, "end": 14, "length": 10, "agpComponentType": "N" } ],
       "totalLength": 20,
       "contigLength": 10,
       "gapLength": 10

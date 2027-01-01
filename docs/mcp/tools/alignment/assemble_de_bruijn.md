@@ -31,7 +31,7 @@ Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (
 | `clipTips` | boolean | No | Velvet tip clipping (clipTips_pg + clipTipsHard; default true). False keeps every unitig (textbook contigs). (default: true) |
 | `minTipLength` | integer | No | Tip length cut-off in k-mers; 0 = Velvet's 2 * kmerSize. A dead-end chain shorter than this is a tip. (default: 0) |
 | `coverageCutoff` | number | No | Velvet -cov_cutoff: remove unitigs whose integer quotient (total k-mer coverage / length in k-mers) is below this value; 0 = off. (default: 0) |
-| `autoCoverageCutoff` | boolean | No | Velvet -cov_cutoff auto: cut-off = length-weighted median unitig coverage / 2 (used only when coverageCutoff is 0). (default: true) |
+| `autoCoverageCutoff` | boolean | No | Velvet -cov_cutoff auto: cut-off = length-weighted median unitig coverage / 2 (used only when coverageCutoff is 0). (default: false) |
 | `removeBubbles` | boolean | No | Velvet Tour Bus bubble removal (correctGraph; default true - velvetg always runs it). False keeps every bubble branch. (default: true) |
 | `maxBubbleLength` | integer | No | Velvet -max_branch_length: longest bubble branch (sum of the node lengths after the divergence node, in k-mers = bp), default 100; the Dijkstra walk gives up after 2x this many nodes. (default: 100) |
 | `maxBubbleDivergence` | number | No | Velvet -max_divergence: maximum divergence 1 - LCS/length between the two branches of a bubble, in [0, 1], default 0.2. (default: 0.2) |
@@ -104,7 +104,8 @@ Assemble reads using a de Bruijn graph: shred reads into their distinct k-mers (
 
 ### Example 1b: Branching graph yields unitigs (single strand)
 
-`AAACCC`, `AACCCG` at k = 3 with `includeReverseComplement: false`: the nodes AA and CC carry self-loops
+`AAACCC`, `AACCCG` at k = 3 with `includeReverseComplement: false`, `clipTips: false` and `arcsFromReadAdjacencyOnly: false`
+(textbook k-mer-composition arcs; with the default read-consecutive arcs the result is the single contig `AAACCCG`): the nodes AA and CC carry self-loops
 (not 1-in-1-out), so the contigs are `AAA`, `AACC`, `CCC`, `CCG` (totalLength 13, longestContig 4, n50 3).
 
 ### Example 1c: Double-stranded default

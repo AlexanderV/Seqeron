@@ -36,7 +36,7 @@ metaQUAST with supplied references (metaquast.py -R): the references are combine
 | `localMisassemblySize` | integer | No | QUAST --local-mis-size (default 200). |
 | `scaffoldGapMaxSize` | integer | No | QUAST --scaffold-gap-max-size (default 10000). |
 | `unalignedPartSize` | integer | No | QUAST --unaligned-part-size (default 500). |
-| `ambiguityUsage` | string | No | QUAST --ambiguity-usage none|one|all of the per-reference runs (and of the combined run with uniqueMapping); default one. |
+| `ambiguityUsage` | string | No | QUAST --ambiguity-usage none\|one\|all of the per-reference runs (and of the combined run with uniqueMapping); default one. |
 | `circularReference` | boolean | No | Treat references as circular (QUAST prokaryote default true). |
 | `strictNA` | boolean | No | QUAST --strict-NA. |
 | `fragmented` | boolean | No | QUAST --fragmented: a translocation between sequences of the SAME genome near their ends is no misassembly. |
