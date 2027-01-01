@@ -14,11 +14,11 @@ NCBI WindowMasker unit-counts database of a genome (windowmasker -mk_counts): co
 
 ## Description
 
-NCBI WindowMasker unit-counts database of a genome (windowmasker -mk_counts): counts every canonical unit (both strands pooled; windows with non-ACGT bases skipped), derives t_low / t_extend / t_threshold / t_high from the distribution percentiles (-th 90,99,99.5,99.8) and writes the file in -sformat ascii (text), oascii (text hash table, -smem), binary or obinary (base64 of the bytes). Output is byte-identical to the BLAST+ 2.12.0 windowmasker. Feed ascii/oascii text to find_repetitive_regions(countsText) (windowmasker -ustat) to mask other sequences with the genome's counts. -checkdup (log-only warnings in the toolkit) and -mem do not change the counts. The toolkit has no discontiguous-pattern counts.
+NCBI WindowMasker unit-counts database of a genome (windowmasker -mk_counts): counts every canonical unit (both strands pooled; windows with non-ACGT bases skipped), derives t_low / t_extend / t_threshold / t_high from the distribution percentiles (-th 90,99,99.5,99.8) and writes the file in -sformat ascii (text), oascii (text hash table, -smem), binary or obinary (base64 of the bytes). Output is byte-identical to the BLAST+ 2.12.0 windowmasker. Feed ascii/oascii text to find_repetitive_regions(countsText) (windowmasker -ustat) to mask other sequences with the genome's counts. -checkdup (log-only warnings in the toolkit) and -mem do not change the counts. The toolkit has no discontiguous-pattern counts. A genome with residues but no countable unit (records shorter than the unit, all N) gives the tool's table without units and with all four thresholds 0.
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L525](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L525)
+- Source: [GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L526](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L526)
 - Algorithm: [Assembly Repeat Analysis](../../../algorithms/Assembly/Assembly_Repeat_Analysis.md)
 
 ## Input Schema
@@ -57,7 +57,7 @@ NCBI WindowMasker unit-counts database of a genome (windowmasker -mk_counts): co
 | Code | Message |
 |------|---------|
 | 1001 | Sequences cannot be null |
-| 1002 | Unit size must be 1..16 / empty genome / no countable unit / format must be ascii, binary, oascii or obinary |
+| 1002 | Unit size must be 1..16 / empty genome (no residues) / format must be ascii, binary, oascii or obinary |
 
 ## Examples
 

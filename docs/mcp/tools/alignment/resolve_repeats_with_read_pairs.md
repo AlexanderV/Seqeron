@@ -20,7 +20,7 @@ Defaults are those of `velvetg` 1.2.10 (R24a): every parameter left out behaves 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L102](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L102)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L114](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L114)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.2; R4-WP13: read-start annotation, `-ins_length` estimation, `-exp_cov auto`, `correctGraphLocally`)
 
 ## Input Schema
@@ -64,6 +64,9 @@ Defaults are those of `velvetg` 1.2.10 (R24a): every parameter left out behaves 
 | `kStep` | integer | No | Step s of the multi-k driver (needs `kMax`): default 2, a non-positive step is replaced by 2, an odd one incremented. |
 | `runReport` | boolean | No | `velvetg -exportFiltered yes` and `-unused_reads yes` (F1192; node graph only, not with `kMax`): the result carries `report` with the sequences of the nodes the low- / high-coverage cut-offs removed (`lowCoverageContigs.fa`, `highCoverageContigs.fa`; nodes longer than the minimum contig k-mer length, gaps as N, node orientation) and the read usage (`usedReadCount` of the "using u/n reads" line, the 1-based ids of `UnusedReads.fa`). Default false. |
 | `emulatePackagedVelvetgUnguardedRead` | boolean | No | The packaged velvetg 1.2.10 binary (F1190): `cleanUpRedundancy` indexes `slowToFastMapping[finish - 1]` without the published `finish != 0` guard and reads the malloc header at index -1 for a slow node that is empty at the front (reads starting with an `A^k` stretch, F1068). Default true (the real binary); false = the published guarded text. |
+| `maxBranchLength` | integer | No | `-max_branch_length` (default 100, >= 0): longest bubble branch in bases that Tour Bus compares, in the pre-cleaning (`correctGraph`) and in `correctGraphLocally`. |
+| `maxDivergence` | number | No | `-max_divergence` (default 0.2, 0..1): maximum divergence rate between two merged bubble branches (both Tour Bus passes). |
+| `maxGapCount` | integer | No | `-max_gap_count` (default 3, >= 0): maximum number of gaps in the alignment of two merged bubble branches (both Tour Bus passes). |
 | `strandSpecific` | boolean | No | `velveth -strand_specific` (F1250; node graph only): no k-mer is canonicalised (`splayTable.c`, `double_strand = false`), the second read of every pair is hashed as its reverse complement under the negated id, the reference k-mer table and velvetg's node k-mer table keep the strand as written. Default false. |
 | `samLines` | array | No | `velveth -sam` input (F1251; node graph only, needs `references` and `referenceNames`): the lines of a SAM file read as `readSAMFile` does (names with /1 /2 from the flags, 0x10 records reverse-complemented, pairing by name, CIGAR-walked `M` lines that let a read pick among several reference occurrences of a k-mer). The SAM reads are the first reads and library 1 (its pairs when `samPaired`; `insertLength` / `insertStdDev` apply); `pairs` must then be empty. |
 | `bamBase64` | string | No | `velveth -bam` input (F1251): the BAM file as base64, read as `readBAMFile` does; see `samLines` (not both). |
@@ -93,7 +96,7 @@ Defaults are those of `velvetg` 1.2.10 (R24a): every parameter left out behaves 
 | - | ArgumentException: `samLines` / `bamBase64` with a non-empty `pairs`; both of them; `exportFiles` without `runReport` |
 | - | ArgumentOutOfRangeException: `kMax` not above the first hash length (velveth: hashLengthMin < hashLengthMax is required) |
 | - | ArgumentOutOfRangeException: an even k with `velvethHashLength = false`; `longPairs` without long reads is allowed (they are the long reads) |
-| - | ArgumentOutOfRangeException: k < 2, a given insertLength / insertStdDev / expectedCoverage <= 0, a given insertLength2 / insertStdDev2 <= 0, negative minPairCount / pairedExpFraction / minContigLength / coverageCutoff / maxCoverage, a given longInsertLength / longInsertStdDev <= 0 |
+| - | ArgumentOutOfRangeException: k < 2, a given insertLength / insertStdDev / expectedCoverage <= 0, a given insertLength2 / insertStdDev2 <= 0, negative minPairCount / pairedExpFraction / minContigLength / coverageCutoff / maxCoverage / maxBranchLength / maxGapCount, maxDivergence outside [0, 1], a given longInsertLength / longInsertStdDev <= 0 |
 
 ## Examples
 

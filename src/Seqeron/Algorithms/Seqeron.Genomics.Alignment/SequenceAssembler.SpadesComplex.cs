@@ -281,7 +281,7 @@ public static partial class SequenceAssembler
         }
 
         private bool AnyHighlyCovered(IEnumerable<int> edges, SpadesVertex v, double baseCoverage, double gap)
-            => SpadesGr(MaxLocalCoverage(edges, v), baseCoverage * gap);
+            => XMath.Gr(MaxLocalCoverage(edges, v), baseCoverage * gap);
 
         private IEnumerable<int> Incident(SpadesVertex v) => Ins(v).Concat(Outs(v));
 
@@ -417,7 +417,7 @@ public static partial class SequenceAssembler
 
             if (c.Inner.Count > p.VertexCountLimit) return null;
             foreach (int x in c.Edges)
-                if (SpadesGr(Cov(x), p.MaxCoverage)) return null;
+                if (XMath.Gr(Cov(x), p.MaxCoverage)) return null;
             return c.Edges.ToList();
         }
 
@@ -455,7 +455,7 @@ public static partial class SequenceAssembler
                 (long)((double)readLength * o.RelativeCoverageComponentLengthCoefficient),
                 (long)((double)readLength * o.RelativeCoverageComponentLengthWithTipsCoefficient),
                 _k + o.RelativeCoverageComponentMaxEcLengthCoefficient,
-                SpadesGe(o.RelativeCoverageComponentMaxCoverageCoefficient, 0.0) ? ecBound * o.RelativeCoverageComponentMaxCoverageCoefficient : double.MaxValue,
+                XMath.Ge(o.RelativeCoverageComponentMaxCoverageCoefficient, 0.0) ? ecBound * o.RelativeCoverageComponentMaxCoverageCoefficient : double.MaxValue,
                 o.RelativeCoverageComponentMaxVertexCount));
 
         // ------------------------------------------------------------ cbr (complex_bulge_remover.hpp, dominated_set_finder.hpp)

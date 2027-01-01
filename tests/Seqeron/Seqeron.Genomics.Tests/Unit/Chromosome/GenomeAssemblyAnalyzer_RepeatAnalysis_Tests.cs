@@ -166,7 +166,8 @@ public class GenomeAssemblyAnalyzer_RepeatAnalysis_Tests
         Assert.Throws<ArgumentOutOfRangeException>(() => FindRepetitiveRegions(seqs, minCopies: 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => FindRepetitiveRegions(seqs, kmerSize: 15, windowSize: 14));
         Assert.Throws<ArgumentOutOfRangeException>(() => FindRepetitiveRegions(seqs, minCopies: 3, extendCopies: 4));
-        Assert.Throws<ArgumentOutOfRangeException>(() => FindRepetitiveRegions(seqs, extendCopies: 0));
+        // F5702: windowmasker accepts -t_extend 0 (= not given) and rejects negative values
+        Assert.Throws<ArgumentOutOfRangeException>(() => FindRepetitiveRegions(seqs, extendCopies: -1));
     }
 
     [Test]

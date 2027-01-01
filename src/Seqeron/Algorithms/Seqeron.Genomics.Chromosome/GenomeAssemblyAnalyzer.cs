@@ -1550,7 +1550,8 @@ public static partial class GenomeAssemblyAnalyzer
     /// <c>if( window_size == 0 ) window_size = ustat-&gt;UnitSize() + 4;</c> (k + 4 = 19 for the default k = 15; the pattern
     /// span + 4 for a discontiguous unit).</param>
     /// <param name="bothStrands">Count units on both strands (WindowMasker default).</param>
-    /// <param name="extendCopies">T_extend (1..T_threshold); null = T_threshold. Ignored when
+    /// <param name="extendCopies">T_extend (1..T_threshold); null or 0 (windowmasker <c>-t_extend 0</c>) = not given: T_threshold (the table's T_extend with
+    /// <paramref name="counts"/>). Ignored when
     /// <see cref="WindowMaskerOptions.ExtendPercentile"/> is given.</param>
     /// <param name="counts">A precomputed unit-counts database (<see cref="GenerateWindowMaskerCounts"/> /
     /// <see cref="ParseWindowMaskerCounts(string)"/>; <c>windowmasker -ustat</c>): the sequences are masked with the table's
@@ -1577,6 +1578,9 @@ public static partial class GenomeAssemblyAnalyzer
         WindowMaskerCounts? counts = null)
     {
         ArgumentNullException.ThrowIfNull(sequences);
+        // windowmasker -t_extend 0 (the argument's lowest value) is the same as leaving the option out (CSeqMaskerIstat keeps its own t_extend).
+        if (extendCopies == 0)
+            extendCopies = null;
         if (counts is not null)
             return FindRepetitiveRegionsFromCounts(sequences, counts, minCopies, windowSize, extendCopies, options);
         // Count mode (fixed T_threshold / T_extend) is explicit: minCopies or extendCopies given. Otherwise the
@@ -1647,7 +1651,8 @@ public static partial class GenomeAssemblyAnalyzer
     /// <exception cref="ArgumentNullException"><paramref name="sequences"/> is null.</exception>
     /// <exception cref="ArgumentOutOfRangeException">k &lt; 1 or a percentile outside (0, 100].</exception>
     /// <exception cref="ArgumentException">The percentiles are not ordered low ≤ extend ≤ threshold ≤ high.</exception>
-    /// <exception cref="InvalidOperationException">The input has no countable (all-ACGT) k-mer.</exception>
+    /// <exception cref="InvalidOperationException">The input has no residues. Residues without a countable (all-ACGT) k-mer give all four
+    /// thresholds 0, as windowmasker <c>-mk_counts</c> writes them.</exception>
     /// <remarks>With a discontiguous <c>pattern</c> (<see cref="WindowMaskerOptions.Pattern"/>; <c>kmerSize</c> is then
     /// ignored) the units are the pattern units counted over both strands and each distinct observed unit is one
     /// entry of the distribution.</remarks>
@@ -1667,6 +1672,9 @@ public static partial class GenomeAssemblyAnalyzer
         ValidatePercentiles(lowPercentile, extendPercentile, thresholdPercentile, highPercentile);
         var seqs = sequences.Select(s => (s.Id, Sequence: SequenceCase.ToUpperAscii(s.Sequence ?? string.Empty))).ToList();
         var histogram = BuildUnitModel(seqs, shape, kmerSize, bothStrands: true).Histogram();
+        // windowmasker -mk_counts writes all four thresholds as 0 for a genome with residues but no countable unit
+        if (histogram.Count == 0 && seqs.Any(s => s.Sequence.Length > 0))
+            return new WindowMaskerThresholds(0, 0, 0, 0);
         return ComputeWindowMaskerThresholds(histogram, lowPercentile, extendPercentile, thresholdPercentile, highPercentile);
     }
 

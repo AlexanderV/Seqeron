@@ -26,6 +26,28 @@ public class ResolveRepeatsPebbleExtensionsToolsTests
         return (pairs.ToArray(), genome);
     }
 
+    // F5701: -max_branch_length / -max_divergence / -max_gap_count reach both entry points
+    [Test]
+    public void Binding_BubbleOptions_ReachTheCore()
+    {
+        var rng = new Random(5);
+        string left = Rand(rng, 200), right = Rand(rng, 200);
+        string a = left + "A" + right, b = left + "C" + right;   // one SNP: a bubble of two 21 bp branches
+        var reads = Enumerable.Range(0, (a.Length - 60) / 3).SelectMany(i => new[] { a.Substring(3 * i, 60), a.Substring(3 * i, 60), b.Substring(3 * i, 60) }).ToArray();
+
+        var popped = AlignmentTools.ResolveRepeatsWithLongReads([], 21, 20, shortReads: reads);
+        var kept = AlignmentTools.ResolveRepeatsWithLongReads([], 21, 20, shortReads: reads, maxBranchLength: 0);
+        var pairsKept = AlignmentTools.ResolveRepeatsWithReadPairs([], 21, 200, 20, 20, extraReads: reads, maxDivergence: 0, maxGapCount: 0);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(popped.Contigs, Is.EqualTo(SequenceAssembler.ResolveRepeatsWithLongReads(reads, [], 21, 20)));
+            Assert.That(kept.Contigs, Is.EqualTo(SequenceAssembler.ResolveRepeatsWithLongReads(reads, [], 21, 20, maxBranchLength: 0)));
+            Assert.That(kept.Contigs, Is.Not.EqualTo(popped.Contigs));
+            Assert.That(pairsKept.Contigs, Is.EqualTo(SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 21, 20, maxDivergence: 0, maxGapCount: 0)));
+        });
+    }
+
     [Test]
     public void Binding_SecondLibraryAndOptions_DelegateToCore_AndJumpMakesAGap()
     {

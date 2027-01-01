@@ -271,8 +271,8 @@
       },
       "systemNloptStopRule": {
         "type": "boolean",
-        "description": "Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ.",
-        "default": false
+        "description": "x-tolerance test of the k-mer coverage model fit: true (default) = NLopt 2.7.1 as linked by the Debian/Ubuntu spades 3.15.5 build; false = the NLopt bundled with the SPAdes sources. On flat likelihoods the fitted coverage bound can differ.",
+        "default": true
       },
       "keepPreliminarySettings": {
         "type": "boolean",

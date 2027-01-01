@@ -64,6 +64,15 @@ public static partial class SequenceAssembler
     /// <summary>Velvet <c>CATEGORIES</c> (default build): number of short-read libraries.</summary>
     public const int PebbleMaxLibraries = 2;
 
+    /// <summary><c>velvetg -max_branch_length</c> default (<c>MAXREADLENGTH</c>): longest bubble branch, in bases.</summary>
+    public const int VelvetDefaultMaxBranchLength = 100;
+
+    /// <summary><c>velvetg -max_divergence</c> default (<c>MAXDIVERGENCE</c>).</summary>
+    public const double VelvetDefaultMaxDivergence = 0.2;
+
+    /// <summary><c>velvetg -max_gap_count</c> default (<c>MAXGAPS</c>).</summary>
+    public const int VelvetDefaultMaxGapCount = 3;
+
     /// <summary>
     /// Resolves repeats of the de Bruijn graph with paired reads after Velvet's <b>Pebble</b> (Zerbino 2009; Velvet 1.2.10
     /// <c>shortReadPairs.c</c> <c>exploitShortReadPairs</c>, <c>scaffold.c</c> <c>buildScaffold</c>, <c>readCoherentGraph.c</c>
@@ -77,7 +86,7 @@ public static partial class SequenceAssembler
     /// </list>
     /// Mates are FR pairs (read 1 forward, read 2 on the opposite strand, as sequenced) unless the library says <see cref="ReadPairOrientation.SameStrand"/>; <paramref name="insertLength"/> is the fragment length (Velvet <c>-ins_length</c>).
     /// <para><b>Defaults (R24a).</b> Every option not given takes the value <c>velvetg</c> 1.2.10 gives it: the graph is always cleaned, <c>-exp_cov auto</c> (<paramref name="expectedCoverage"/> null) implies <c>-cov_cutoff auto</c>, a numeric <c>-exp_cov</c> implies no <c>-cov_cutoff</c>, <c>-coverage_mask</c> is 1 (contigs carry lower-case letters where no read position covers them), <c>-min_pair_count</c> 5, <c>-paired_exp_fraction</c> 0.1, <c>-scaffolding yes</c>, <c>-long_mult_cutoff</c> 2, no <c>-long_cov_cutoff</c> / <c>-max_coverage</c>, <c>-conserveLong no</c>, and the packaged binary's <c>cleanUpRedundancy</c> read. The one thing these methods always pass is <c>-exp_cov</c> (without it <c>velvetg</c> resolves no repeats at all: <see cref="AssembleDeBruijn(IReadOnlyList{string}, AssemblyParameters?)"/>).</para>
-    /// <para><b>Model.</b> Since R21a (A23-11 a, D5) the only model is Velvet's node/arc graph (<see cref="VelvetPebble"/>, <c>VelvetPebbleRun</c>; F760-F761): <c>correctGraphLocally</c>, dubious-read denouncing, the incremental recentering of the local scaffold (<c>recenterNode</c>, <c>absorbExtensionInScaffold</c>), long reads, references and the other <c>velvetg</c> options are modelled there. Connection / arc iteration order follows Velvet's splay-tree lists. Velvet 1.2.10 has no <c>-max_gap</c>/<c>MAX_GAP</c> parameter (<c>-max_gap_count</c> belongs to Tour Bus).</para>
+    /// <para><b>Model.</b> Since R21a (A23-11 a, D5) the only model is Velvet's node/arc graph (<see cref="VelvetPebble"/>, <c>VelvetPebbleRun</c>; F760-F761): <c>correctGraphLocally</c>, dubious-read denouncing, the incremental recentering of the local scaffold (<c>recenterNode</c>, <c>absorbExtensionInScaffold</c>), long reads, references and the other <c>velvetg</c> options are modelled there. Connection / arc iteration order follows Velvet's splay-tree lists. Velvet 1.2.10 has no <c>-max_gap</c>/<c>MAX_GAP</c> parameter (<c>-max_gap_count</c> belongs to Tour Bus and is <c>maxGapCount</c>).</para>
     /// </summary>
     /// <param name="reads">Reads (non-ACGT folded to A).</param>
     /// <param name="pairs">Index pairs into <paramref name="reads"/> (mate 1, mate 2).</param>
@@ -97,6 +106,9 @@ public static partial class SequenceAssembler
     /// <param name="coverageMask">Velvet <c>-coverage_mask</c> (<c>graphStats.c</c> <c>exportLongNodeSequence</c>, <see cref="VelvetCoverageMask"/>): on the Velvet node graph the regions of a contig that fewer than this many read positions cover are written in lower case (default 1 since R24a, as <c>velvetg</c>; 0 = off, all upper case). A contig is oriented by its upper-case text.</param>
     /// <param name="velvethHashLength"><c>velveth</c> hash length (<see cref="VelvethHashLength"/>), default true since R21a: k above 31 is reduced to 31, an even k is decremented (a requested k = 2 stays 2). false = k as given; an even k then throws <see cref="ArgumentOutOfRangeException"/> (the node graph needs an odd k).</param>
     /// <param name="maxCoverage">Velvet <c>-max_coverage</c> (<c>removeHighCoverageNodes</c>, node graph only): nodes whose coverage per k-mer (integer quotient) is above it are removed after the low-coverage removals; null (default) = off.</param>
+    /// <param name="maxBranchLength">Velvet <c>-max_branch_length</c> (default 100, ≥ 0): longest sequence in bases of a bubble branch that Tour Bus compares, in the pre-cleaning (<c>correctGraph</c>) and in <c>correctGraphLocally</c>; a path is followed for at most twice as many k-mers.</param>
+    /// <param name="maxDivergence">Velvet <c>-max_divergence</c> (default 0.2, in [0, 1]): maximum divergence rate of two merged branches (both Tour Bus passes).</param>
+    /// <param name="maxGapCount">Velvet <c>-max_gap_count</c> (default 3, ≥ 0): maximum number of gaps in the alignment of two merged branches (both Tour Bus passes).</param>
     /// <param name="conserveLong">Velvet <c>-conserveLong yes</c> (node graph only): <c>clipTips_pg</c> is skipped and <c>clipTipsHard</c> keeps every node that carries a passage marker (long read or reference). Default false.</param>
     /// <returns>Contigs (strand-canonical, longest first).</returns>
     public static IReadOnlyList<string> ResolveRepeatsWithReadPairs(
@@ -104,7 +116,8 @@ public static partial class SequenceAssembler
         double insertStdDev, double? expectedCoverage, int minPairCount = 5, double pairedExpFraction = 0.1,
         int minContigLength = 0, bool singleReadConnections = true, bool scaffolding = true, bool cleanGraph = true, double? coverageCutoff = null,
         bool localCorrection = true, bool? autoCoverageCutoff = null, int coverageMask = 1, bool velvethHashLength = true,
-        double? maxCoverage = null, bool conserveLong = false)
+        double? maxCoverage = null, bool conserveLong = false,
+        int maxBranchLength = VelvetDefaultMaxBranchLength, double maxDivergence = VelvetDefaultMaxDivergence, int maxGapCount = VelvetDefaultMaxGapCount)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(pairs);
@@ -115,7 +128,8 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegativeOrZero(insertStdDev);
         return ResolveRepeatsWithLibraries(reads, [new PebbleLibrary(pairs, insertLength, insertStdDev)], k, expectedCoverage,
             minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection, autoCoverageCutoff, coverageMask,
-            velvethHashLength: velvethHashLength, maxCoverage: maxCoverage, conserveLong: conserveLong);
+            velvethHashLength: velvethHashLength, maxCoverage: maxCoverage, conserveLong: conserveLong,
+            maxBranchLength: maxBranchLength, maxDivergence: maxDivergence, maxGapCount: maxGapCount);
     }
 
     /// <summary>
@@ -141,11 +155,17 @@ public static partial class SequenceAssembler
         IReadOnlyList<string>? longReads = null, int longMultCutoff = 2, double longCoverageCutoff = -1, IReadOnlyList<string>? references = null,
         PebbleLongReadLibrary? longReadLibrary = null, double? maxCoverage = null, bool conserveLong = false, VelvetRunReport? report = null,
         bool emulatePackagedVelvetgUnguardedRead = true, bool strandSpecific = false, IReadOnlyList<IReadOnlyList<(int ReferenceId, long Position)>?>? readMappings = null,
-        IReadOnlyList<VelvetReadKind>? readOrder = null)
+        IReadOnlyList<VelvetReadKind>? readOrder = null,
+        int maxBranchLength = VelvetDefaultMaxBranchLength, double maxDivergence = VelvetDefaultMaxDivergence, int maxGapCount = VelvetDefaultMaxGapCount)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(libraries);
         ArgumentOutOfRangeException.ThrowIfNegative(longMultCutoff);
+        // setMaxReadLength / setMaxGaps / setMaxDivergence (correctedGraph.c) exit on these values
+        ArgumentOutOfRangeException.ThrowIfNegative(maxBranchLength);
+        ArgumentOutOfRangeException.ThrowIfNegative(maxGapCount);
+        if (!(maxDivergence >= 0 && maxDivergence <= 1))
+            throw new ArgumentOutOfRangeException(nameof(maxDivergence), maxDivergence, "The maximum divergence rate of two bubble branches must be in [0, 1].");
         if (double.IsNaN(longCoverageCutoff))
             throw new ArgumentOutOfRangeException(nameof(longCoverageCutoff), longCoverageCutoff, "The long-read coverage cut-off must be a number (negative = off).");
         ArgumentOutOfRangeException.ThrowIfNegative(coverageMask);
@@ -276,7 +296,8 @@ public static partial class SequenceAssembler
         if (k % 2 == 0)
             throw new ArgumentOutOfRangeException(nameof(k), k, "The Velvet node graph needs an odd k (a palindromic k-mer would be its own reverse complement); velveth itself decrements an even k (run.c) - leave velvethHashLength at its default (true) for that.");
         return RunVelvetPebble(folded, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding,
-            cleanGraph, coverageCutoff ?? 0, autoCutoff, localCorrection, coverageMask, longReadStart, longMultCutoff, longCoverageCutoff, velvetReferences, longReadLibrary, maxCoverage ?? -1, conserveLong, report, emulatePackagedVelvetgUnguardedRead, readOptions, shortSlot, longSlot);
+            cleanGraph, coverageCutoff ?? 0, autoCutoff, localCorrection, coverageMask, longReadStart, longMultCutoff, longCoverageCutoff, velvetReferences, longReadLibrary, maxCoverage ?? -1, conserveLong, report, emulatePackagedVelvetgUnguardedRead, readOptions, shortSlot, longSlot,
+            maxBranchLength, maxDivergence, maxGapCount);
     }
 
     /// <summary>The <see cref="VelvetReadOptions"/> of a read set: second reads of the pairs (<paramref name="strandSpecific"/>) and the mappings shifted behind the <paramref name="referenceCount"/> references.</summary>

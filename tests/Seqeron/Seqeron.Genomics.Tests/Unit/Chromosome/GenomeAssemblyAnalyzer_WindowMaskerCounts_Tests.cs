@@ -171,7 +171,8 @@ public class GenomeAssemblyAnalyzer_WindowMaskerCounts_Tests
         Assert.Multiple(() =>
         {
             Assert.Throws<ArgumentOutOfRangeException>(() => GenerateWindowMaskerCounts([("a", "ACGTACGT")], unitSize: 17));
-            Assert.Throws<ArgumentException>(() => GenerateWindowMaskerCounts([("a", "NNNNNNNN")], unitSize: 4));
+            // F5702: all-N is not bad input (windowmasker writes a table without units); no residue at all is
+            Assert.Throws<ArgumentException>(() => GenerateWindowMaskerCounts([("a", "")], unitSize: 4));
             Assert.Throws<ArgumentException>(() => GenerateWindowMaskerCounts([("a", "ACGTACGT")], unitSize: 3, percentiles: [1.0, 2.0]));
             Assert.Throws<ArgumentException>(() => GenerateWindowMaskerCounts(Array.Empty<(string, string)>()));
         });
@@ -183,7 +184,8 @@ public class GenomeAssemblyAnalyzer_WindowMaskerCounts_Tests
         Assert.Multiple(() =>
         {
             Assert.Throws<InvalidDataException>(() => ParseWindowMaskerCounts(new byte[] { 1, 2 }));
-            Assert.Throws<InvalidDataException>(() => ParseWindowMaskerCounts("##a\n3\n1 2\n"), "no >t_* parameters");
+            // CSeqMaskerIstatAscii checks the parameters after the command-line overrides, i.e. when the table is used (F5702)
+            Assert.Throws<InvalidDataException>(() => FindRepetitiveRegions([("a", "ACGTACGTAC")], counts: ParseWindowMaskerCounts("##a\n3\n1 2\n")), "no >t_* parameters");
             Assert.Throws<InvalidDataException>(() => ParseWindowMaskerCounts("17\n1 2\n>t_low 1\n>t_extend 1\n>t_threshold 1\n>t_high 1\n"), "unit size 17");
         });
     }

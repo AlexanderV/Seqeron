@@ -18,7 +18,7 @@ Nodes are the unitigs of the double-stranded k-mer graph of `shortReads` + `long
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L37](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L37)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L40](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L40)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.3)
 
 ## Input Schema
@@ -39,6 +39,9 @@ Nodes are the unitigs of the double-stranded k-mer graph of `shortReads` + `long
 | `coverageMask` | integer | No | `-coverage_mask` (default 1 as `velvetg`; 0 = off): regions covered by fewer read positions are lower case; long-read markers count. |
 | `velvethHashLength` | boolean | No | The hash length `velveth` uses (`run.c`): k above 31 -> 31, even k -> k-1 (default true since R21a, as `velveth` always does; false = k as given, an even k is then an error). |
 | `emulatePackagedVelvetgUnguardedRead` | boolean | No | The packaged velvetg 1.2.10 binary's `cleanUpRedundancy` read (F1190). Default true (the real binary); false = the published guarded text. |
+| `maxBranchLength` | integer | No | `-max_branch_length` (default 100, >= 0): longest bubble branch in bases that Tour Bus compares, in the pre-cleaning (`correctGraph`) and in `correctGraphLocally`. |
+| `maxDivergence` | number | No | `-max_divergence` (default 0.2, 0..1): maximum divergence rate between two merged bubble branches (both Tour Bus passes). |
+| `maxGapCount` | integer | No | `-max_gap_count` (default 3, >= 0): maximum number of gaps in the alignment of two merged bubble branches (both Tour Bus passes). |
 
 ## Output Schema
 
@@ -49,7 +52,7 @@ Nodes are the unitigs of the double-stranded k-mer graph of `shortReads` + `long
 | Code | Message |
 |------|---------|
 | - | ArgumentException: longReads is null |
-| - | ArgumentOutOfRangeException: k < 2, expectedCoverage <= 0, negative longMultCutoff / minContigLength / coverageCutoff, NaN longCoverageCutoff |
+| - | ArgumentOutOfRangeException: k < 2, expectedCoverage <= 0, negative longMultCutoff / minContigLength / coverageCutoff / maxBranchLength / maxGapCount, maxDivergence outside [0, 1], NaN longCoverageCutoff |
 
 ## Examples
 

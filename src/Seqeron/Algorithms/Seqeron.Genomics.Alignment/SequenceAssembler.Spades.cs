@@ -67,7 +67,7 @@ public sealed record SpadesSimplificationOptions
     public double CoverageThreshold { get; init; } = 10.0;
 
     /// <summary>The x-tolerance test of the NLopt Nelder-Mead that fits the k-mer coverage model; see <see cref="SpadesNloptStopRule"/>.</summary>
-    public SpadesNloptStopRule CoverageModelStopRule { get; init; }
+    public SpadesNloptStopRule CoverageModelStopRule { get; init; } = SpadesNloptStopRule.System27;
 
     /// <summary>
     /// True (default, reference): a k iteration whose k-mer coverage model cannot be fitted where <c>spades-core</c> aborts ("Invalid kmer coverage histogram": no (k+1)-mer occurs more than 10 times)
@@ -784,13 +784,10 @@ public static partial class SequenceAssembler
         }
     }
 
-    private const double SpadesEps = 1e-10;
+    private const double SpadesEps = 1e-10;        // math::eps<double>(): math::floor / round only; math::eq / ls / gr / ge / le are the 4-ULP comparisons of XMath
     /// <summary><c>flanking_range</c> of <c>config.info</c>.</summary>
     private const int SpadesFlankRange = 55;        // meta_mode.info: 30
     private static int SpadesRound(double x) => (int)Math.Floor(x + 0.5 + SpadesEps);
-    private static bool SpadesLe(double a, double b) => !(a - b > SpadesEps);
-    private static bool SpadesGe(double a, double b) => !(b - a > SpadesEps);
-    private static bool SpadesGr(double a, double b) => a - b > SpadesEps;
 
     /// <summary><c>LengthThresholdFinder::MaxTipLength</c>.</summary>
     private static int SpadesMaxTipLength(int readLength, int k, double coeff)
@@ -1702,7 +1699,7 @@ public static partial class SequenceAssembler
             double best = 0;
             foreach (int x in Outs(s).Concat(Ins(t)))
                 if (x != e && St(x) != En(x)) best = Math.Max(best, Cov(x));
-            return SpadesLe(Cov(e), rel * (best + 1));
+            return XMath.Le(Cov(e), rel * (best + 1));
         }
 
         // ------------------------------------------------------------ SelfConjugateDisruptor
@@ -1884,14 +1881,14 @@ public static partial class SequenceAssembler
                 {
                     if (!HiddenEcSuspicious(v, o.HiddenEcUniquenessLength)) continue;
                     var edges = Outs(v).ToList();
-                    if (SpadesGr(FlankCov(edges[0]), FlankCov(edges[^1]))) edges.Reverse();
+                    if (XMath.Gr(FlankCov(edges[0]), FlankCov(edges[^1]))) edges.Reverse();
                     double c1 = FlankCov(edges[0]), c2 = FlankCov(edges[^1]);
-                    if (SpadesGr(unreliability, c2))
+                    if (XMath.Gr(unreliability, c2))
                     {
                         while (OutCount(v) > 0) Disconnect(v.Out!.First(), trim, false);
                         triggered++;
                     }
-                    else if (SpadesGr(c2, c1 * o.HiddenEcRelativeThreshold) && SpadesGr(ecBound, c1))
+                    else if (XMath.Gr(c2, c1 * o.HiddenEcRelativeThreshold) && XMath.Gr(ecBound, c1))
                     {
                         Disconnect(edges[0], trim, true);
                         triggered++;
@@ -1977,7 +1974,7 @@ public static partial class SequenceAssembler
             {
                 if (!G.TipCondition(e)) return false;
                 foreach (var (ml, mc, rel) in _conds)
-                    if (G.Length(e) <= ml && SpadesLe(G.Cov(e), mc) && (rel is null || G.RelativeCoverageTip(e, rel.Value)))
+                    if (G.Length(e) <= ml && XMath.Le(G.Cov(e), mc) && (rel is null || G.RelativeCoverageTip(e, rel.Value)))
                         return true;
                 return false;
             }
@@ -2009,11 +2006,11 @@ public static partial class SequenceAssembler
             }
 
             protected override void Prepare(double progress) => _cur = _iterative ? _bound * progress : _bound;
-            private bool Cond(int e, double b) => G.HasAlt(e) && G.Length(e) <= _maxLen && SpadesLe(G.Cov(e), b);
+            private bool Cond(int e, double b) => G.HasAlt(e) && G.Length(e) <= _maxLen && XMath.Le(G.Cov(e), b);
             // the interest finder holds the whole condition, "rcec_cb" included
             protected override bool Interesting(int e) => Cond(e, _bound) && (_relative == null || _relative.LowRelativeCoverage(e));
             protected override double Key(int e) => G.Cov(e);
-            protected override bool Proceed(int e) => SpadesLe(G.Cov(e), _cur);
+            protected override bool Proceed(int e) => XMath.Le(G.Cov(e), _cur);
 
             protected override bool Process(int e)
             {
@@ -2042,7 +2039,7 @@ public static partial class SequenceAssembler
             }
 
             /// <summary><c>RelativeCoverageECCondition</c>: <c>cov ≤ ratio · (average competitor coverage + 1)</c>.</summary>
-            public bool LowRelativeCoverage(int e) => SpadesLe(G.Cov(e), _ratio * (AvgLocalityCoverage(e) + 1));
+            public bool LowRelativeCoverage(int e) => XMath.Le(G.Cov(e), _ratio * (AvgLocalityCoverage(e) + 1));
 
             private bool Cond(int e) => LowRelativeCoverage(e) && G.HasAlt(e) && G.Length(e) <= _maxLen;
             protected override bool Interesting(int e) => Cond(e);
@@ -2084,7 +2081,7 @@ public static partial class SequenceAssembler
             }
 
             /// <summary><c>NecessaryBulgeCondition</c>: alternatives present, length and coverage bounds.</summary>
-            protected override bool Interesting(int e) => G.HasAlt(e) && G.Length(e) <= _maxLen && SpadesLe(G.Cov(e), Cfg.BrMaxCoverage);
+            protected override bool Interesting(int e) => G.HasAlt(e) && G.Length(e) <= _maxLen && XMath.Le(G.Cov(e), Cfg.BrMaxCoverage);
             protected override double Key(int e) => G.Cov(e);
 
             protected override bool Process(int e)
@@ -2130,9 +2127,9 @@ public static partial class SequenceAssembler
             /// <summary><c>AlternativesAnalyzer::operator()</c> (without the <c>HasAlternatives</c> pre-check, as called from the buffer processing).</summary>
             protected List<int> Analyze(int e)
             {
-                if (G.Length(e) > _maxLen || SpadesGr(G.Cov(e), Cfg.BrMaxCoverage)) return new List<int>();
+                if (G.Length(e) > _maxLen || XMath.Gr(G.Cov(e), Cfg.BrMaxCoverage)) return new List<int>();
                 var (pc, path) = FindBestPath(e);
-                if (SpadesGr(pc, 0.0) && SpadesGe(pc * Cfg.BrRelativeCoverage, G.Cov(e)) && IdentityCondition(e, path)) return path;
+                if (XMath.Gr(pc, 0.0) && XMath.Ge(pc * Cfg.BrRelativeCoverage, G.Cov(e)) && IdentityCondition(e, path)) return path;
                 return new List<int>();
             }
 
@@ -2140,13 +2137,13 @@ public static partial class SequenceAssembler
             private bool IdentityCondition(int e, List<int> path)
             {
                 double minIdentity = Cfg.Options.BulgeMinIdentity;
-                if (Math.Abs(minIdentity) <= SpadesEps) return true;
+                if (XMath.Eq(minIdentity, 0.0)) return true;
                 string seq1 = G._edges[e].Seq;
                 var sb = new StringBuilder(G._edges[path[0]].Seq);
                 for (int i = 1; i < path.Count; i++) sb.Append(G._edges[path[i]].Seq.AsSpan(G._k));
                 string seq2 = sb.ToString();
                 double identity = Math.Max(0.0, 1 - SpadesRelativeAlignment(seq1, seq2));
-                return SpadesGe(identity, minIdentity);
+                return XMath.Ge(identity, minIdentity);
             }
 
             private bool SimplePath(int e, List<int> path)
@@ -2287,7 +2284,7 @@ public static partial class SequenceAssembler
                     double cov = G.Cov(e);
                     if (buffer.Count == 0)
                         maxCov = cov + Math.Max(_o.BulgeBufferCoverageDifference, _o.BulgeBufferRelativeCoverageDifference * cov);
-                    if (SpadesGr(cov, maxCov)) break;
+                    if (XMath.Gr(cov, maxCov)) break;
                     buffer.Add(e);
                     Queue.Erase(e);
                 }
@@ -2393,7 +2390,7 @@ public static partial class SequenceAssembler
 
         /// <summary><c>LowCoverageEdgeRemoverInstance</c>: <c>ParallelEdgeRemovingAlgorithm(CoverageUpperBound)</c> in coverage order.</summary>
         private PersistentAlgo NewLowCoverageEdgeRemover(double threshold)
-            => new OneShot(this, e => SpadesLe(Cov(e), threshold), e => Cov(e));
+            => new OneShot(this, e => XMath.Le(Cov(e), threshold), e => Cov(e));
 
         private static void LoopedRun(Func<bool, double, int> algo, int minIterations, int maxIterations, bool allPrimary, bool firstPrimary)
         {
@@ -2467,7 +2464,8 @@ public static partial class SequenceAssembler
                 return a;
             }
 
-            bool initial = !cfg.Rna && !(cfg.InitEarlyOnly && mainIteration) && (cfg.InitActivation < 0 || meanCoverage >= cfg.InitActivation);
+            // PerformInitCleaning: disabled when math::ge(activation_cov, 0) and math::ls(detected_mean_coverage, activation_cov); a fitted mean within 4 ULPs below it activates
+            bool initial = !cfg.Rna && !(cfg.InitEarlyOnly && mainIteration) && !(XMath.Ge(cfg.InitActivation, 0.0) && XMath.Ls(meanCoverage, cfg.InitActivation));
             // two_step_rr (--meta, last k with repeat resolution): RawSimplification and the first Simplification run with preliminary_simp
             var first = preliminaryRepeatResolution != null && cfg.Preliminary is { } preliminary ? preliminary : cfg;
             if (gapCloser is { } early && early.Options.BeforeRawSimplify)
@@ -2482,17 +2480,17 @@ public static partial class SequenceAssembler
             if (cfg.RnaViral)
                 InitialCleaningRna(ecBound, 3.0);                   // her.relative_threshold of meta_mode.info
             if (!cfg.Rna)
-                Track(new OneShot(this, e => Conj(e) == e && Length(e) <= k + 100 && SpadesLe(Cov(e), 1.0))).Run(true);
+                Track(new OneShot(this, e => Conj(e) == e && Length(e) <= k + 100 && XMath.Le(Cov(e), 1.0))).Run(true);
             if (initial)
             {
                 if (first.InitTipCondition is { } initCondition) NewStringTipClipper(initCondition, rl, ecBound)!(true, 1.0);
                 else if (first.InitTipClipper) Track(new TipClipper(this, (SpadesMaxTipLength(rl, k, 3.5), ecBound, null))).Run(true);
                 if (first.InitEcRemover) Track(new EcRemover(this, k + first.InitEcLengthBonus, first.InitEcBound, false)).Run(true);
-                if (first.DisconnectFlankCoverage >= 0) Track(NewLowFlankDisconnector(first.DisconnectFlankCoverage)).Run(true);
+                if (XMath.Ge(first.DisconnectFlankCoverage, 0.0)) Track(NewLowFlankDisconnector(first.DisconnectFlankCoverage)).Run(true);
                 if (cfg.InitIer)
                 {
                     int ml = Math.Max(rl, 0);
-                    Track(new OneShot(this, e => IsIsolated(e) && (Length(e) <= ml || (Length(e) <= 0 && SpadesLe(Cov(e), 0))))).Run(true);
+                    Track(new OneShot(this, e => IsIsolated(e) && (Length(e) <= ml || (Length(e) <= 0 && XMath.Le(Cov(e), 0))))).Run(true);
                 }
             }
 
@@ -2584,9 +2582,9 @@ public static partial class SequenceAssembler
             int maxIsolated = Math.Max(rl, 150);
             // rna_mode.info ier: max_length max(read length + 2, 80) with coverage <= 2, max_length_any_cov 0
             int maxAnyCoverage = cfg.Rna ? 0 : maxIsolated, maxLowCoverage = cfg.Rna ? Math.Max(rl + 2, 80) : 0;
-            Track(new OneShot(this, e => IsIsolated(e) && (Length(e) <= maxAnyCoverage || (Length(e) <= maxLowCoverage && SpadesLe(Cov(e), 2.0))))).Run();
-            if (SpadesGr(trustedBound, 0.0))
-                Track(new OneShot(this, e => SpadesLe(Cov(e), trustedBound), e => Cov(e))).Run();
+            Track(new OneShot(this, e => IsIsolated(e) && (Length(e) <= maxAnyCoverage || (Length(e) <= maxLowCoverage && XMath.Le(Cov(e), 2.0))))).Run();
+            if (XMath.Gr(trustedBound, 0.0))
+                Track(new OneShot(this, e => XMath.Le(Cov(e), trustedBound), e => Cov(e))).Run();
             DetachAll();
         }
     }

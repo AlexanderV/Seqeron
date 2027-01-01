@@ -302,7 +302,7 @@ public static partial class SequenceAssembler
             var firstBin = new Dictionary<int, int>();
             foreach (int e in EdgeIds)
             {
-                if (e == Conj(e) || Length(e) < SsMinEdgeLength || !SpadesGe(Cov(e), SsMinEdgeCoverage)) continue;
+                if (e == Conj(e) || Length(e) < SsMinEdgeLength || !XMath.Ge(Cov(e), SsMinEdgeCoverage)) continue;
                 bins[e] = new long[Length(e) / SsBinSize + 1];
                 firstBin[e] = e < Conj(e) ? SsBinSize : Length(e) % SsBinSize;
             }
@@ -388,7 +388,7 @@ public static partial class SequenceAssembler
             Span<int> counts = stackalloc int[4];
             for (int i = start; i < end; i++) counts["ACGT".IndexOf(seq[i])]++;
             int max = Math.Max(Math.Max(counts[0], counts[1]), Math.Max(counts[2], counts[3]));
-            return SpadesGr(max, 0.8 * (end - start));
+            return XMath.Gr(max, 0.8 * (end - start));
         }
 
         /// <summary><c>LowComplexityTipClipperInstance</c>: tips of at most 200 (k+1)-mers that are mostly one nucleotide.</summary>

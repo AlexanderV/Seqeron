@@ -46,6 +46,11 @@
       "averageReadLength": {
         "type": "number",
         "description": "Average read length (only with useCoverageThreshold)."
+      },
+      "systemNloptStopRule": {
+        "type": "boolean",
+        "description": "x-tolerance test of the Nelder-Mead fit: true (default) = NLopt 2.7.1 as linked by the Debian/Ubuntu spades 3.15.5 build; false = the NLopt bundled with the SPAdes sources.",
+        "default": true
       }
     },
     "required": []

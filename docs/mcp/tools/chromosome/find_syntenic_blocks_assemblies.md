@@ -29,7 +29,7 @@ No Smith–Waterman extension between anchors is done (a block spans first ancho
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L2740](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2740)
+- Source: [GenomeAssemblyAnalyzer.cs#L2748](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2748)
 
 ## Input Schema
 
@@ -66,5 +66,5 @@ Two identical 5 kb sequences (`minBlockSize` 1000, `kmerSize` 21 given explicitl
 
 ## References
 
-- [GenomeAssemblyAnalyzer.FindSyntenicBlocks](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2740)
+- [GenomeAssemblyAnalyzer.FindSyntenicBlocks](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2748)
 - [compare_assemblies](compare_assemblies.md)

@@ -13,13 +13,14 @@ public static partial class SequenceAssembler
     internal static VelvetPebbleInput PrepareVelvetPebbleGraph(
         IReadOnlyList<string> folded, int k, double? expectedCoverage, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff,
         int longReadStart = int.MaxValue, int longMultCutoff = 2, double longCoverageCutoff = -1, VelvetReferences? references = null,
-        double maxCoverage = -1, bool conserveLong = false, VelvetRunReport? report = null, int minKmers = 0, bool emulatePackagedVelvetgUnguardedRead = false, VelvetReadOptions? options = null)
+        double maxCoverage = -1, bool conserveLong = false, VelvetRunReport? report = null, int minKmers = 0, bool emulatePackagedVelvetgUnguardedRead = false, VelvetReadOptions? options = null,
+        int maxBranchLength = VelvetDefaultMaxBranchLength, double maxDivergence = VelvetDefaultMaxDivergence, int maxGapCount = VelvetDefaultMaxGapCount)
     {
         var graph = VelvetReadGraphBuilder.Build(folded, k, cleanGraph && !conserveLong, 2L * k, out _, out _, readTracking: true, longReadStart: longReadStart, references: references, options: options);
         graph.EmulatePackagedUnguardedRead = emulatePackagedVelvetgUnguardedRead;
         if (cleanGraph)
         {
-            var tourBus = new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true, ConserveLong = conserveLong };
+            var tourBus = new VelvetCorrectedGraph(graph, maxBranchLength, maxDivergence, maxGapCount) { RenumberOnConcatenate = true, ConserveLong = conserveLong };
             tourBus.RunTourBus();
             graph.ConcatenateGraph(true);
             new VelvetCorrectedGraph(graph) { RenumberOnConcatenate = true, ConserveLong = conserveLong }.ClipTipsHard(2L * k);
@@ -61,10 +62,12 @@ public static partial class SequenceAssembler
         int minContigLength, bool singleReadConnections, bool scaffolding, bool cleanGraph, double coverageCutoff, bool autoCoverageCutoff, bool localCorrection,
         int coverageMask = 0, int longReadStart = int.MaxValue, int longMultCutoff = 2, double longCoverageCutoff = -1, VelvetReferences? references = null,
         PebbleLongReadLibrary? longLibrary = null, double maxCoverage = -1, bool conserveLong = false, VelvetRunReport? report = null, bool emulatePackagedVelvetgUnguardedRead = false, VelvetReadOptions? options = null,
-        int[]? shortSlot = null, int[]? longSlot = null)
+        int[]? shortSlot = null, int[]? longSlot = null,
+        int maxBranchLength = VelvetDefaultMaxBranchLength, double maxDivergence = VelvetDefaultMaxDivergence, int maxGapCount = VelvetDefaultMaxGapCount)
     {
         int minKmers = minContigLength < 2 * k ? k : minContigLength - k + 1;
-        var input = PrepareVelvetPebbleGraph(folded, k, expectedCoverage, cleanGraph, coverageCutoff, autoCoverageCutoff, longReadStart, longMultCutoff, longCoverageCutoff, references, maxCoverage, conserveLong, report, minKmers, emulatePackagedVelvetgUnguardedRead, options);
+        var input = PrepareVelvetPebbleGraph(folded, k, expectedCoverage, cleanGraph, coverageCutoff, autoCoverageCutoff, longReadStart, longMultCutoff, longCoverageCutoff, references, maxCoverage, conserveLong, report, minKmers, emulatePackagedVelvetgUnguardedRead, options,
+            maxBranchLength, maxDivergence, maxGapCount);
         var graph = input.Graph;
         VelvetPebble.Setup? setup = null;
         if (input.ExpectedCoverage > 0)
@@ -84,6 +87,10 @@ public static partial class SequenceAssembler
 
             graph.ActivateGapMarkers();
             int rounds = 1 + libraries.Count(l => l.Pairs.Count > 0) + (longLibrary is { Pairs.Count: > 0 } ? 1 : 0);   // run2.c: pebbleRounds += pairedCategories
+            // run2.c: -max_branch_length / -max_divergence / -max_gap_count also set the local correction (setLocalMax*)
+            setup.MaxBranchLength = maxBranchLength;
+            setup.MaxDivergence = maxDivergence;
+            setup.MaxGapCount = maxGapCount;
             var pebble = new VelvetPebble(graph, setup);
             for (; rounds > 0; rounds--)
                 pebble.ExploitShortReadPairs();

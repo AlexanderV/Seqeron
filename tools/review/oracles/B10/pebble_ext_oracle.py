@@ -462,8 +462,9 @@ def pebble(reads, libs, k, exp_cov, min_pair=5, frac=0.1, min_len=0, single=True
             return (math.erf(0.7 * y) - math.erf(0.7 * x)) / 2
 
         def expected(a, b, c, lib):
-            mu = ins_l[lib]
-            sigma = sd_l[lib]
+            # testConnection passes the library index as `cat`, getInsertLength(graph, cat) reads insertLengths[cat / 2] (graph.c): both libraries get library 1's values
+            mu = ins_l[lib // 2]
+            sigma = sd_l[lib // 2]
             if mu <= 0:
                 return 0
             if L(a) < L(b):

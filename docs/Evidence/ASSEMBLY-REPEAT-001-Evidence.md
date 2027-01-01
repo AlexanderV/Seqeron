@@ -193,3 +193,12 @@ Oracle: installed `/usr/bin/windowmasker` (BLAST+ 2.12.0); source read as text: 
 Sources (ncbi-cxx-toolkit, read as text): `app/winmasker/win_mask_app.cpp`, `app/winmasker/win_mask_sdust_masker.cpp`, `algo/winmask/win_mask_config.cpp` (window 64, linker 1, `dust_level` 20),
 `algo/winmask/seq_masker.cpp` (`MergeMaskInfo`), `algo/dustmask/symdust.cpp`. Oracle: apt `windowmasker` 2.12.0, `tools/review/oracles/B10/windowmasker_dust_real.py`:
 400 rows, 1399 sequences, unit 7-10, `-dust_level` default / 2 / 10 / 15 / 30 / 40 / 64, `-window` default / unit+4 / unit+20 / 90; 302 rows differ between with and without `-dust`; the port equals the binary on all, both ways.
+
+## F5702 - `windowmasker -t_extend 0` and a counts genome without a countable unit
+
+Oracle: apt `windowmasker` 2.12.0, `tools/review/oracles/B10/windowmasker_zero_real_oracle.py` (38 rows, `windowmasker_zero_f5702_real.jsonl.gz`).
+
+- `-t_extend 0` gives the same mask as leaving the option out; negative values are rejected by the argument parser. The port threw for 0.
+- `-mk_counts` on records without a countable unit (all N, shorter than the unit) writes a table without units and t_low = t_extend = t_threshold = t_high = 0 (`0 ecodes`, percentages `-nan`); without any residue it stops ("No residues given"). The port threw.
+- `-ustat` / `-convert` with that table: ascii - "bad parameter value" for every threshold still 0 after `-t_thres` / `-t_extend` / `-t_high` / `-t_low`; binary - used as it is (no option: the whole sequence is masked); oascii / obinary - the tool cannot read its own file ("shift must be in [1, 32 - hash_key_size]"). The port now does the same; the empty tables are byte-identical in all four formats and the four `-convert` targets of the binary one too.
+- Differential: 1000 random `-mk_counts` + `-ustat` jobs, 500 with `-t_extend 0`, 1500 with an uncountable counts genome: no mismatch.

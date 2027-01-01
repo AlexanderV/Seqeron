@@ -655,8 +655,9 @@ class Pebble:
     def expected(self, ida, c, counts, lib):
         a = self.g.node_in_graph(ida)
         b = c.dest
-        mu = self.s['ins'][lib]
-        sigma = math.sqrt(self.ins_var(lib))
+        # testConnection passes the library index as `cat`, getInsertLength(graph, cat) reads insertLengths[cat / 2] (graph.c): both libraries get library 1's values
+        mu = self.s['ins'][lib // 2]
+        sigma = math.sqrt(self.ins_var(lib // 2))
         if mu <= 0:
             return 0
         la, lb = self.L(a), self.L(b)

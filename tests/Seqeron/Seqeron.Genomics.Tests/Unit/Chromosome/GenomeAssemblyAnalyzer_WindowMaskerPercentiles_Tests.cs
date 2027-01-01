@@ -146,7 +146,9 @@ public class GenomeAssemblyAnalyzer_WindowMaskerPercentiles_Tests
         Assert.Throws<ArgumentOutOfRangeException>(() => FindRepetitiveRegions(seqs, 6, 3, 30, true, null, new WindowMaskerOptions { TLow = 0 }));
         Assert.Throws<ArgumentException>(() => ComputeWindowMaskerThresholds(seqs, 6, 99, 50, 60, 70));
         Assert.Throws<ArgumentOutOfRangeException>(() => ComputeWindowMaskerThresholds(seqs, 6, 0, 50, 60, 70));
-        Assert.Throws<InvalidOperationException>(() => ComputeWindowMaskerThresholds(new[] { ("s", "NNNN") }, 3));
+        // F5702: residues without a countable unit give the all-zero thresholds windowmasker -mk_counts writes; no residue at all is an error
+        Assert.That(ComputeWindowMaskerThresholds(new[] { ("s", "NNNN") }, 3), Is.EqualTo(new WindowMaskerThresholds(0, 0, 0, 0)));
+        Assert.Throws<InvalidOperationException>(() => ComputeWindowMaskerThresholds(new[] { ("s", "") }, 3));
         Assert.Throws<ArgumentNullException>(() => ComputeWindowMaskerThresholds((IEnumerable<(string, string)>)null!));
         Assert.Throws<InvalidOperationException>(() => ComputeWindowMaskerThresholds(new Dictionary<int, long>()));
         // no countable k-mer ⇒ nothing to mask, nothing to derive

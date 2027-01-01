@@ -28,6 +28,24 @@ public class FindRepetitiveRegionsTests
         });
     }
 
+    // F5702: windowmasker -t_extend 0, and the all-zero table of a genome without a countable unit
+    [Test]
+    public void FindRepetitiveRegions_ExtendZeroAndEmptyCountsTable_BehaveAsWindowMasker()
+    {
+        var seqs = new List<NamedSequence> { new("s", Rep("ACGTACGT", 100)) };
+        var table = ChromosomeTools.WindowMaskerCounts([new("g", "ACGTA")], unitSize: 8, format: "binary");
+        var ascii = ChromosomeTools.WindowMaskerCounts([new("g", "ACGTA")], unitSize: 8);
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(ChromosomeTools.FindRepetitiveRegions(seqs, extendCopies: 0).Items, Is.EqualTo(ChromosomeTools.FindRepetitiveRegions(seqs).Items));
+            Assert.That((table.TLow, table.TExtend, table.TThreshold, table.THigh), Is.EqualTo((0, 0, 0, 0)));
+            // binary table: every window scores >= t_threshold 0, the whole sequence is masked; ascii table: "bad parameter value"
+            Assert.That(ChromosomeTools.FindRepetitiveRegions(seqs, countsBase64: table.Base64).Items.Select(r => (r.Start, r.End)), Is.EqualTo(new[] { (0, 799) }));
+            Assert.Throws<InvalidDataException>(() => ChromosomeTools.FindRepetitiveRegions(seqs, countsText: ascii.Text));
+        });
+    }
+
     [Test]
     public void FindRepetitiveRegions_Schema_ValidatesCorrectly()
     {

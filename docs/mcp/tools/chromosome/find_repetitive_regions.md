@@ -35,7 +35,7 @@ on the parts not covered by WindowMasker intervals longer than 64 and the two in
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L1569](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1569)
+- Source: [GenomeAssemblyAnalyzer.cs#L1570](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1570)
 
 ## Input Schema
 
@@ -46,7 +46,7 @@ on the parts not covered by WindowMasker intervals longer than 64 and the two in
 | `minCopies` | integer | No | T_threshold as a count (> 0): explicit fixed-count mode. Omitted (default) = WindowMasker's default percentile set `-th 90,99,99.5,99.8` (T_low/T_extend/T_threshold/T_high of the input's own count distribution; verified against the installed `windowmasker`, 336/336 intervals identical on 5 corpora x 40 sequences). `minCopies` or `extendCopies` selects raw counts without T_low/T_high. |
 | `windowSize` | integer | No | Window length in bases, ≥ the unit span. Default (omitted) = unit span + 4, the WindowMasker default (`seq_masker.cpp:119`: `window_size = UnitSize() + 4`; 19 for `kmerSize` 15, pattern length + 4 with a `pattern`). |
 | `bothStrands` | boolean | No | Count units on both strands (default true, WindowMasker). |
-| `extendCopies` | integer | No | T_extend as a count, 1..`minCopies` (default = `minCopies` in count mode); giving it selects count mode. |
+| `extendCopies` | integer | No | T_extend as a count, 1..`minCopies` (default = `minCopies` in count mode); giving it selects count mode. 0 = not given (`windowmasker -t_extend 0`). |
 | `thresholdPercentile` | number | No | T_threshold as a percentile (0, 100] of the pooled unit-count distribution; replaces `minCopies`. |
 | `extendPercentile` | number | No | T_extend as a percentile (0, 100]; replaces `extendCopies`. |
 | `lowCount` / `lowPercentile` | integer / number | No | T_low (mutually exclusive); activates the T_low score cut-off. |
@@ -59,7 +59,7 @@ on the parts not covered by WindowMasker intervals longer than 64 and the two in
 | `meanMergeCutoffDistance` | integer | No | `mean_merge_cutoff_dist` (default 50): farther intervals are never merged by score. |
 | `mergeUnitStep` | integer | No | `merge_unit_step` (default 1, 1..255). |
 | `pattern` | string | No | Discontiguous unit mask of `1` (base used) / `0` (base skipped), e.g. `1101` (span 4, unit = bases 0, 1, 3). Unit size = number of `1`s; the window's unit span is the mask length; `kmerSize` is then ignored. The toolkit `pattern` bit set is the same mask inverted (bit i set = position i skipped). |
-| `countsText` | string | No | `windowmasker -ustat`: a precomputed unit-counts file as text (ascii or oascii; from `windowmasker_counts` or the real `windowmasker -mk_counts`). The sequences are masked with the table's unit counts instead of their own: `kmerSize`/`bothStrands` are ignored (unit size from the table), T_threshold/T_extend/T_low/T_high default to the table header (`-t_thres`/`-t_extend` = `minCopies`/`extendCopies`; `-t_low` = `lowCount` raises the table's t_low, the larger of both applies; `-t_high` = `highCount`; `-set_t_low`/`-set_t_high` = `useMinCount`/`useMaxCount`); percentile options are rejected. A `pattern` needs a table whose unit size equals the number of `1`s (toolkit `CSeqMaskerWindowPattern`). |
+| `countsText` | string | No | `windowmasker -ustat`: a precomputed unit-counts file as text (ascii or oascii; from `windowmasker_counts` or the real `windowmasker -mk_counts`). The sequences are masked with the table's unit counts instead of their own: `kmerSize`/`bothStrands` are ignored (unit size from the table), T_threshold/T_extend/T_low/T_high default to the table header (`-t_thres`/`-t_extend` = `minCopies`/`extendCopies`; `-t_low` = `lowCount` raises the table's t_low, the larger of both applies; `-t_high` = `highCount`; `-set_t_low`/`-set_t_high` = `useMinCount`/`useMaxCount`); percentile options are rejected. A threshold that is 0 after the overrides (the table of a genome without a countable unit) is an error for an ascii table and is used as it is for a binary one, as in the tool. A `pattern` needs a table whose unit size equals the number of `1`s (toolkit `CSeqMaskerWindowPattern`). |
 | `countsBase64` | string | No | Like `countsText` for any format (ascii, binary, oascii, obinary) as base64 of the file bytes; exclusive with `countsText`. With an `obinary` file the toolkit's cache bit array is honoured (`CSeqMaskerCacheBoost`). |
 | `dust` | boolean | No | `windowmasker -dust true` (default false): symmetric DUST (window 64, linker 1) outside WindowMasker intervals longer than 64, merged with them; sequences shorter than the window are dusted too |
 | `dustLevel` | integer | No | `windowmasker -dust_level` (default 20), 2..64; used with `dust` |
@@ -93,7 +93,7 @@ Given percentiles must be ordered low ≤ extend ≤ threshold ≤ high; a deriv
 | 1002 | K-mer size must be positive |
 | 1003 | Minimum copies must be positive |
 | 1004 | Window size must be positive |
-| – | Pattern empty / without `1` / with characters other than `0` and `1`, window shorter than the pattern span, merge pass with `mergeUnitStep` > 1 on a toolkit-non-terminating pattern window (invalid operation); percentile outside (0, 100], count and percentile for the same cut-off, unordered percentiles, derived T_extend > T_threshold (argument errors) |
+| – | Pattern empty / without `1` / with characters other than `0` and `1`, window shorter than the pattern span, merge pass with `mergeUnitStep` > 1 on a toolkit-non-terminating pattern window (invalid operation); percentile outside (0, 100], count and percentile for the same cut-off, unordered percentiles, derived T_extend > T_threshold (argument errors); negative `extendCopies`; zero threshold in an ascii counts table ("Missing counts parameter(s)") |
 
 ## Example
 
@@ -102,4 +102,4 @@ Given percentiles must be ordered low ≤ extend ≤ threshold ≤ high; a deriv
 ## References
 
 - Morgulis A. et al. (2006) WindowMasker, Bioinformatics 22:134–141; NCBI C++ Toolkit `src/algo/winmask` (`win_mask_gen_counts.cpp`, `seq_masker_istat_ascii.cpp`, `win_mask_config.cpp`).
-- [GenomeAssemblyAnalyzer.FindRepetitiveRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1569)
+- [GenomeAssemblyAnalyzer.FindRepetitiveRegions](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1570)

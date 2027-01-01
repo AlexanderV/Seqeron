@@ -1613,3 +1613,28 @@ Sweeps after the fixes (`spades_p24_sweeps/`):
 | `hmm.py` 0-299: `--custom-hmms --assembly-graph` (default, meta, sc, isolate, plasmid) | 300/300, every file |
 | `rct.py` 0-19 | 17/17; 3 further runs where `spades-core` aborts on an emptied read set (`unlink(2) failed`, F5301) |
 | `series.py` 0-35 | 36/36 |
+
+## F5600-F5601 - thresholds on (near-)degenerate coverage histograms
+
+Oracle: apt `spades` 3.15.5 `-t 1`. Fit trace: `tools/review/oracles/B10/spades_p27_nlopt_shim.c`, our own `LD_PRELOAD` wrapper of `nlopt_set_max_objective` / `nlopt_optimize` of the system libnlopt 2.7.1 that `spades-core` links
+(`gcc -shared -fPIC -O2 spades_p27_nlopt_shim.c -o nlshim.so -ldl`; `NLTRACE=trace.txt LD_PRELOAD=$PWD/nlshim.so spades.py ...`; one line per evaluation: x and f as hex doubles). The result files are unchanged by the wrapper.
+
+| Finding | Evidence |
+|---------|----------|
+| F5600 `math::ls` (`simplification.cpp:64`) written as `>=`; `math::le / ge / gr` written with an absolute 1e-10 | reads of repro `f1` (k = 55): NLopt result u = 10.000000000000002, sd = 4.781711445725553e-15, shape = -217.50328865587414, so the mean is 9.999999999999998; the log prints 10 and init cleaning runs. The port's fit trace was already bit-identical (2606 finite evaluations) |
+| F5601 default stop rule was the bundled NLopt | reads of repro `f2` (k = 55): port with `Bundled` leaves the binary's path at finite evaluation 35715; with `System27` all 36635 finite evaluations are bit-identical. Binary: mean 5 (below 5), EC bound 3; `Bundled`: mean >= 5, EC bound 4 |
+
+Every `math::` call of the sources behind the ported paths was matched against the port: the `SpadesLe/Ge/Gr` epsilon helpers are gone (`XMath` everywhere), `bulge_remover` `math::eq(min_identity, 0)`, `tip_clipper` `math::ge(max_diff, 1)`, `LowFlankDisconnector` `math::ls(cov_bound, 0)`, the float `DEWeight` compare of `gap_closer.cpp:376`, and `std::sort` by `math::gr` in `ScaffoldingUniqueEdgeAnalyzer::FindCommonChildren`. Plain operators of the reference (`chromosome_remover`, `ScaffoldingUniqueEdgeAnalyzer` coverage windows, `amb_de`, `LoopTraverser`) stay plain.
+
+Sweeps (default options, `before_rr.fasta`, `contigs`, `scaffolds`, GFA / FASTG, paths): 448 of 448 audit cases identical (424 before); 449 of 449 generated exact-multiplicity cases (`spades_p27_real.py generate`, seeds 0-499; those where the tool completes; the previous code passes them too).
+
+## F5700 / F5701 - two paired libraries and the bubble options of `velvetg`
+
+Oracle: apt `velveth` / `velvetg` 1.2.10, `tools/review/oracles/B10/velvet_options_real_oracle.py`.
+
+| Defect | Source (1.2.10) | Observed |
+|--------|-----------------|----------|
+| F5700: with two paired libraries the port computed library 2's expected connection count with library 2's insert length and variance | `scaffold.c` `testConnection` calls `expectedNumberOfConnections(..., cat)` with the library index; `graph.c` `getInsertLength` / `getInsertLength_var` return `insertLengths[cat / 2]` | differential of 6002 two-library inputs (`-paired_exp_fraction` 0.3 / 0.8 / 1.5): the old build differs from `velvetg` on 5, the fixed build on none; `pebble_ext_oracle.py` and `velvet_pebble_oracle.py` had the same indexing and are corrected |
+| F5701 (missing): `-max_branch_length`, `-max_divergence`, `-max_gap_count` not exposed by the repeat-resolution entry points | `run2.c` (`setMaxReadLength`/`setLocalMaxReadLength` etc.), `correctedGraph.c`, `locallyCorrectedGraph.c` | 3600/3600 generated diploid read sets (unpaired, paired, paired + `-long`) with random option values: contigs identical including letter case; the options changed `velvetg`'s output on 2131 of them |
+
+Frozen rows: `velvet_two_lib_f5700_real.jsonl.gz` (8), `velvet_bubble_options_f5701_real.jsonl.gz` (31).

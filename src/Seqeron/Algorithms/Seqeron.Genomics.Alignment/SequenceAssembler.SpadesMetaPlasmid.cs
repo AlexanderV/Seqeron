@@ -433,7 +433,7 @@ public static partial class SequenceAssembler
 
             foreach (int e in EdgeIds.Where(e => e <= Conj(e)).ToList())        // CoverageFilter
             {
-                if (!Exists(e) || St(e) == En(e) || SpadesGe(Cov(e), cutoff)) continue;
+                if (!Exists(e) || St(e) == En(e) || XMath.Ge(Cov(e), cutoff)) continue;
                 DeleteNow(e);
             }
 
