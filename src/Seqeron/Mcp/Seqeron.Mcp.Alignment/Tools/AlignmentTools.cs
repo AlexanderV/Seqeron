@@ -1726,7 +1726,7 @@ public partial class AlignmentTools
         [Description("complex_tc.max_edge_len (default 100).")] int complexTipMaxEdgeLength = 100,
         [Description("complex_tc.condition (default '{ tc_lb 3.5 }'): only the largest length bound of the parsed condition (longest tip path) is used.")] string complexTipCondition = "{ tc_lb 3.5 }",
         [Description("mfec.enabled (default false; needs topologySimplification): MaxFlowECRemover in the topology block of the last k.")] bool maxFlowEcRemover = false,
-        [Description("Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ.")] bool systemNloptStopRule = false,
+        [Description("x-tolerance test of the k-mer coverage model fit: true (default) = NLopt 2.7.1 as linked by the Debian/Ubuntu spades 3.15.5 build; false = the NLopt bundled with the SPAdes sources. On flat likelihoods the fitted coverage bound can differ.")] bool systemNloptStopRule = true,
         [Description("mfec.max_ec_length_coefficient (default 30; max EC length = k + value).")] int mfecMaxEcLengthCoefficient = 30,
         [Description("mfec.uniqueness_length (default 1500; must be >= plausibility length).")] int mfecUniquenessLength = 1500,
         [Description("mfec.plausibility_length (default 200; must exceed k + max_ec_length_coefficient of the last k).")] int mfecPlausibilityLength = 200,
@@ -2286,7 +2286,7 @@ public partial class AlignmentTools
         [Description("amb_de.enabled (off in every shipped SPAdes configuration; default false): AmbiguousPairInfoChecker. A clustered or scaffolding point between sides of simple bulges (two haplotypes) is kept when the direct weights exceed the crossed ones, whatever its own weight.")] bool ambiguousPairInfoFilter = false,
         [Description("amb_de.haplom_threshold (default 500): an edge belongs to one haplotype when its coverage is below 1.5 times this; only with ambiguousPairInfoFilter.")] double ambiguousHaplomeThreshold = 500,
         [Description("scaffold_graph construct + output (off in every shipped SPAdes configuration; default false): also return scaffold_graph.data and scaffold_graph_single.dot; contigs and scaffolds do not change.")] bool scaffoldGraph = false,
-        [Description("Link the k-mer coverage model against NLopt 2.7.1 x-tolerance (Debian/Ubuntu spades 3.15.5 build) instead of the NLopt bundled with the SPAdes sources (default false); on flat likelihoods the fitted coverage bound can differ.")] bool systemNloptStopRule = false,
+        [Description("x-tolerance test of the k-mer coverage model fit: true (default) = NLopt 2.7.1 as linked by the Debian/Ubuntu spades 3.15.5 build; false = the NLopt bundled with the SPAdes sources. On flat likelihoods the fitted coverage bound can differ.")] bool systemNloptStopRule = true,
         [Description("mode meta only (default true = spades.py 3.15.5): when the first of the two repeat resolutions has no usable library (no insert size estimate, no PacBio / Nanopore reads), RepeatResolution returns before restoring pe_params and the second one runs with prelim_pe (scaffolding_mode old, no overlap removal, no coordinated coverage); false = the second one always runs with the meta pe.params.")] bool keepPreliminarySettings = true,
         [Description("spades.py --read-cov-threshold (default 0 = off): the graph of every k is built only from the reads whose median (k+1)-mer multiplicity (counting quotient filter over reads and reverse complements) is at least this; each mate is judged on its own.")] int readCovThreshold = 0)
     {
@@ -2338,7 +2338,7 @@ public partial class AlignmentTools
             ScaffoldGraph = scaffoldGraph ? new global::Seqeron.Genomics.Alignment.SpadesScaffoldGraphOptions() : null,
             KeepPreliminarySettings = keepPreliminarySettings,
         };
-        if (systemNloptStopRule) options = options with { CoverageModelStopRule = global::Seqeron.Genomics.Alignment.SpadesNloptStopRule.System27 };
+        if (!systemNloptStopRule) options = options with { CoverageModelStopRule = global::Seqeron.Genomics.Alignment.SpadesNloptStopRule.Bundled };
         global::Seqeron.Genomics.Alignment.SpadesPathExtendResult r;
         try
         {
@@ -2543,7 +2543,8 @@ public partial class AlignmentTools
         [Description("kmer_coverage_model.strong_probability_threshold (default 0.999).")] double strongProbabilityThreshold = 0.999,
         [Description("kmer_coverage_model.use_coverage_threshold (default false).")] bool useCoverageThreshold = false,
         [Description("kmer_coverage_model.coverage_threshold (default 10).")] double coverageThreshold = 10.0,
-        [Description("Average read length (only with useCoverageThreshold; default: mean length of reads).")] double? averageReadLength = null)
+        [Description("Average read length (only with useCoverageThreshold; default: mean length of reads).")] double? averageReadLength = null,
+        [Description("x-tolerance test of the Nelder-Mead fit: true (default) = NLopt 2.7.1 as linked by the Debian/Ubuntu spades 3.15.5 build; false = the NLopt bundled with the SPAdes sources.")] bool systemNloptStopRule = true)
     {
         IReadOnlyList<long> hist;
         double arl = averageReadLength ?? 0;
@@ -2565,7 +2566,8 @@ public partial class AlignmentTools
         }
 
         var fit = global::Seqeron.Genomics.Alignment.SequenceAssembler.FitSpadesKmerCoverageModel(
-            hist, probabilityThreshold, strongProbabilityThreshold, useCoverageThreshold, coverageThreshold, arl, maxLen, k);
+            hist, probabilityThreshold, strongProbabilityThreshold, useCoverageThreshold, coverageThreshold, arl, maxLen, k,
+            systemNloptStopRule ? global::Seqeron.Genomics.Alignment.SpadesNloptStopRule.System27 : global::Seqeron.Genomics.Alignment.SpadesNloptStopRule.Bundled);
         return new SpadesCoverageFitDto(fit.Fitted, fit.Converged, fit.EcBound, fit.TrustedBound, fit.EstimatedMean, fit.LowThreshold,
             fit.GenomeSize, fit.MeanCoverage, fit.SdCoverage, hist.ToArray());
     }

@@ -1197,3 +1197,14 @@ Test class `SequenceAssembler_SpadesHmmQueries_F4521_Tests` (+ MCP `AssembleSpad
 | F5500-01 | `SequenceAssembler_SpadesGraphState_F5500_Tests.MetaPlasmid_AfterEdgeRemovalRounds_MatchesSpades` (seeds 3 plain and graph, 16 graph) | the record set of the real run: edge ids reused by merges carry their own length in the paired index |
 | F5501-01 | the same test (seed 11, graph) | no record: the cutoff is the chromosome coverage of the small-component filter |
 | F5502-01 | `...AssemblyGraphInput_DefaultMode_LibraryCoverageIsZeroAsInSpades` (HMM seed 14) | contigs, scaffolds, paths, graphs and `hmm_statistics.txt` of the real run |
+
+## F5600 - thresholds on (near-)degenerate coverage histograms
+
+Rows `spades_f5600_real.jsonl.gz`: apt `spades` 3.15.5 `-t 1 --only-assembler` (`tools/review/oracles/B10/spades_p27_real.py freeze`). All 9 tests fail on the previous code.
+
+| ID | Test | Expected |
+|----|------|----------|
+| F5600-01 | `SequenceAssembler_SpadesThresholds_F5600_Tests.RealBinaryRows_DefaultOptions_ResultFilesAreByteIdentical` (`repro_f1`, `mg_g4`, `mg_d3`) | mean 10 one ULP below `activation_cov`: every result file of the real run |
+| F5600-02 | `...FittedMeanOneUlpBelowActivationCoverage_IsNotLessThanIt` | mean = `BitDecrement(10.0)`, EC bound 10 as logged |
+| F5601-01 | `...RealBinaryRows_DefaultOptions_ResultFilesAreByteIdentical` (`repro_f2`, `mg_v_fxt100`, `mg_di`, `mg_v_fxmass`) | flat likelihoods, default options: every result file of the real run |
+| F5601-02 | `...FlatLikelihood_DefaultIsTheNloptOfTheBinary_BundledStaysExplicit` | default `System27`: EC bound 3 as logged; explicit `Bundled`: 4 |

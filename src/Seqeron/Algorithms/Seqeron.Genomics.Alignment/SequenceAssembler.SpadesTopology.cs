@@ -128,7 +128,7 @@ public static partial class SequenceAssembler
             bool Alternatives(IEnumerable<int> edges)
             {
                 foreach (int x in edges)
-                    if (x != e && Length(x) < 400 && SpadesGr(15.0, Cov(x) / Cov(e))) return false;
+                    if (x != e && Length(x) < 400 && XMath.Gr(15.0, Cov(x) / Cov(e))) return false;
                 return true;
             }
 
@@ -248,7 +248,7 @@ public static partial class SequenceAssembler
             // TopologyReliabilityRemoveErroneousEdges (trec): coverage <= unreliable_coverage, unique, any plausibility
             int trecMax = _k + o.TrecMaxEcLengthCoefficient;
             changed |= RunEdgeRemoving(
-                e => SpadesLe(Cov(e), o.TrecUnreliableCoverage)
+                e => XMath.Le(Cov(e), o.TrecUnreliableCoverage)
                     && UniquenessPlausibility(e, (x, _) => UniquePathLengthLowerBound(x, o.TrecUniquenessLength), _ => true),
                 e => Length(e), e => Length(e) <= trecMax);
 
@@ -292,7 +292,7 @@ public static partial class SequenceAssembler
             void Fill(int edge)
             {
                 if (total >= lengthLimit || processed.Count > 500) return;
-                if (SpadesGr(bound, Cov(edge))) return;
+                if (XMath.Gr(bound, Cov(edge))) return;
                 if (processed.Contains(edge) || processed.Contains(Conj(edge))) return;
                 total += Length(edge);
                 processed.Add(edge);
@@ -315,7 +315,7 @@ public static partial class SequenceAssembler
             double bound = Cov(e) * diffMultiplier;
             double maxIn = Ins(v).Select(Cov).DefaultIfEmpty(0.0).Max();
             double maxOut = Outs(v).Select(Cov).DefaultIfEmpty(0.0).Max();
-            return SpadesGr(maxIn, bound) && SpadesGr(maxOut, bound)
+            return XMath.Gr(maxIn, bound) && XMath.Gr(maxOut, bound)
                 && HighCoverageNeighbourhoodLength(v, bound, minNeighbourhood) >= minNeighbourhood;
         }
 
@@ -357,7 +357,7 @@ public static partial class SequenceAssembler
         {
             var none = new List<int>();
             if (InCount(v) != 0) return none;
-            double relThreshold = SpadesGe(relativeCoverage, 0.0) ? relativeCoverage : double.MaxValue;
+            double relThreshold = XMath.Ge(relativeCoverage, 0.0) ? relativeCoverage : double.MaxValue;
 
             // DominatedSetFinder::FillDominated
             var dominated = new Dictionary<SpadesVertex, (long start, long end)>() { [v] = (0, 0) };
@@ -414,7 +414,7 @@ public static partial class SequenceAssembler
                 foreach (int e in Ins(w).Concat(Outs(w)))
                     if (!edges.Contains(e)) outward = Math.Max(outward, Cov(e));
             double ratio = tipCoverage / outward;
-            if (double.IsNaN(ratio) || SpadesGe(ratio, relThreshold)) return none;
+            if (double.IsNaN(ratio) || XMath.Ge(ratio, relThreshold)) return none;
             return edges.ToList();
         }
 
@@ -533,7 +533,7 @@ public static partial class SequenceAssembler
                         {
                             string v = Next();
                             double b = v == "auto" ? ecBound : Num(v);
-                            c = e => SpadesLe(Cov(e), b);
+                            c = e => XMath.Le(Cov(e), b);
                             break;
                         }
                         case "rctc":

@@ -140,3 +140,4 @@ R25b: `cutadapt44_demux_oracle.py SEED RUNS OUT` (demultiplexing, side outputs, 
 - `hmm_single_builder_real.py` (F4521): HMMER 3.4 `hmmbuild --singlemx` (BLOSUM62 / DNA1); corpus `hmm_single_builder_real.jsonl.gz`.
 
 - `spades_r43_completeness_real.py` (F5100-): `--ss` output files, `--meta` with a further library, `--merged` (also through BayesHammer), the simplification GFA, `--large-genome`, the HMM-mode output directory and the corrector's input/output; apt `spades` + `hmmbuild`; corpus `spades_f5100_completeness_real.jsonl.gz`.
+- `spades_p27_real.py` (F5600-F5601): thresholds on (near-)degenerate coverage histograms; `generate` (exact-multiplicity runs of apt `spades`) and `freeze` (corpus `spades_f5600_real.jsonl.gz`). `spades_p27_nlopt_shim.c`: own `LD_PRELOAD` wrapper of the system libnlopt that traces the coverage-model fit of `spades-core` (x and f of every evaluation as hex doubles).

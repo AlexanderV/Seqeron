@@ -377,7 +377,7 @@ public static partial class SequenceAssembler
                 {
                     if (first == second) continue;
                     if (!Exists(second) || OutCount(En(first)) != 0 || InCount(St(second)) != 0) continue;
-                    if (SpadesGr(o.WeightThreshold, w)) continue;     // math::ls(point.weight, weight_threshold)
+                    if (XMath.Ls((float)w, (float)o.WeightThreshold)) continue;     // math::ls(point.weight, weight_threshold), both DEWeight (float)
                     if (ClosePair(first, second, o))
                         break;
                 }
@@ -429,7 +429,7 @@ public static partial class SequenceAssembler
                 var counts = new int[4];
                 foreach (char c in oseq) counts[NuclCode(c)]++;
                 double ratio = 0.8 + 0.2 * (gap - 1) / (double)((ulong)(k - o.MinimalIntersection) - 1UL);
-                if (SpadesGr(counts.Max(), ratio * overlap)) return false;
+                if (XMath.Gr(counts.Max(), ratio * overlap)) return false;
 
                 if (overlap == k) return false;       // "Tried to close zero gap" (unreachable: gap >= 1)
                 string newSeq = string.Concat(seq1.AsSpan(seq1.Length - k), seq2.AsSpan(overlap, k - overlap));

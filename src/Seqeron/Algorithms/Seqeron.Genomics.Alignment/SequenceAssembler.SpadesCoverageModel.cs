@@ -3,10 +3,10 @@ namespace Seqeron.Genomics.Alignment;
 /// <summary>The NLopt x-tolerance test (<c>nlopt_stop_x</c>) of the coverage-model fit. It depends on the NLopt a SPAdes build links, and on a likelihood with flat directions it can change the fitted bound.</summary>
 public enum SpadesNloptStopRule
 {
-    /// <summary>The default: the NLopt bundled with the SPAdes v3.15.5 sources (<c>assembler/ext/src/nlopt</c>): every component of the simplex radius is small relative to the centroid.</summary>
+    /// <summary>The NLopt bundled with the SPAdes v3.15.5 sources (<c>assembler/ext/src/nlopt</c>): every component of the simplex radius is small relative to the centroid.</summary>
     Bundled = 0,
 
-    /// <summary>The system NLopt 2.7.1 that distribution builds link (Debian / Ubuntu <c>spades</c> 3.15.5): the L1 norm of the radius is small relative to the L1 norm of the centroid.</summary>
+    /// <summary>The default: the system NLopt 2.7.1 that distribution builds link (Debian / Ubuntu <c>spades</c> 3.15.5): the L1 norm of the radius is small relative to the L1 norm of the centroid.</summary>
     System27 = 1,
 }
 
@@ -82,7 +82,7 @@ public static partial class SequenceAssembler
     public static SpadesCoverageFit FitSpadesKmerCoverageModel(
         IReadOnlyList<long> histogram, double probabilityThreshold = 0.05, double strongProbabilityThreshold = 0.999,
         bool useCoverageThreshold = false, double coverageThreshold = 10.0, double averageReadLength = 0, int maxReadLength = 0, int k = 0,
-        SpadesNloptStopRule stopRule = SpadesNloptStopRule.Bundled)
+        SpadesNloptStopRule stopRule = SpadesNloptStopRule.System27)
         => FitSpadesKmerCoverageModel(histogram, probabilityThreshold, strongProbabilityThreshold, useCoverageThreshold, coverageThreshold,
             averageReadLength, maxReadLength, k, stopRule, out _);
 
@@ -99,7 +99,7 @@ public static partial class SequenceAssembler
         double trusted = 0;
         if (useCoverageThreshold)
         {
-            double arl = SpadesGr(averageReadLength, k) ? averageReadLength : maxReadLength;
+            double arl = XMath.Gr(averageReadLength, k) ? averageReadLength : maxReadLength;
             double coef = (arl - k) / arl;
             trusted = model.Converged && coverageThreshold == 0.0 ? (double)model.LowThreshold : coverageThreshold * coef;
         }

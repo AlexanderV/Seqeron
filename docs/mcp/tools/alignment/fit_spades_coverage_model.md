@@ -35,6 +35,7 @@ Port of ablab/spades v3.15.5 `common/modules/coverage_model/kmer_coverage_model.
 | `useCoverageThreshold` | boolean | No | `kmer_coverage_model.use_coverage_threshold` (default false). |
 | `coverageThreshold` | number | No | `kmer_coverage_model.coverage_threshold` (default 10). |
 | `averageReadLength` | number | No | Average read length (only with `useCoverageThreshold`; default the mean length of `reads`). |
+| `systemNloptStopRule` | boolean | No | x-tolerance test of the Nelder-Mead fit: true (default) = NLopt 2.7.1 as linked by the Debian/Ubuntu spades 3.15.5 build; false = the NLopt bundled with the SPAdes sources. |
 
 ## Output Schema
 

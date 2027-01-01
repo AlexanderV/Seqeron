@@ -221,7 +221,10 @@ public static partial class SequenceAssembler
             {
                 if (!byFirst.TryGetValue(from, out var neighbours)) continue;
                 var next = neighbours.Where(n => n.Edge != from && n.Edge != g.Conj(from) && XMath.Gr(n.Weight, 1.0))
-                    .OrderByDescending(n => n.Weight).Take(MaxDifferentEdges).ToList();
+                    .ToList();
+                // std::sort by math::gr, then resize(max_different_edges)
+                LibstdcxxSort.Sort(next, static (a, b) => XMath.Gr(a.Weight, b.Weight));
+                if (next.Count > MaxDifferentEdges) next.RemoveRange(MaxDifferentEdges, next.Count - MaxDifferentEdges);
                 if (!CommonChildren(next)) { erase.Add(from); erase.Add(g.Conj(from)); }
             }
 
@@ -264,7 +267,7 @@ public static partial class SequenceAssembler
         private bool MismatchTipOneStrand(int e, double maxDiff)
         {
             int length = Length(e);
-            long bound = SpadesRound(maxDiff >= 1.0 - SpadesEps ? maxDiff : maxDiff * length);
+            long bound = SpadesRound(XMath.Ge(maxDiff, 1.0) ? maxDiff : maxDiff * length);
             string sequence = _edges[e].Seq;
             foreach (int other in Outs(St(e)))
             {
@@ -281,7 +284,7 @@ public static partial class SequenceAssembler
 
         /// <summary><c>LowFlankDisconnectorInstance</c>: <c>DisconnectionAlgorithm</c> of the edges of a branching vertex whose flanking coverage at the start is at most <paramref name="bound"/>.</summary>
         private PersistentAlgo NewLowFlankDisconnector(double bound)
-            => new RelativeDisconnector(this, e => OutCount(St(e)) > 1 && SpadesLe(FlankCov(e), bound));
+            => new RelativeDisconnector(this, e => OutCount(St(e)) > 1 && XMath.Le(FlankCov(e), bound));
 
         /// <summary><c>Thorn remover (meta)</c>: a short edge (≤ k + 100) that is highly covered around on four sides (flanking coverage, gap 2), follows a unique edge and jumps to the conjugate of its
         /// end by a path of at most 5 edges and 15000 (k+1)-mers (<c>TopologicalThornCondition</c>).</summary>
@@ -370,8 +373,8 @@ public static partial class SequenceAssembler
                 {
                     if (!Suspicious(v)) continue;
                     var edges = Outs(v).ToList();
-                    if (SpadesGr(FlankCov(edges[0]), FlankCov(edges[^1]))) edges.Reverse();
-                    if (SpadesGr(FlankCov(edges[^1]), FlankCov(edges[0]) * relativeThreshold))
+                    if (XMath.Gr(FlankCov(edges[0]), FlankCov(edges[^1]))) edges.Reverse();
+                    if (XMath.Gr(FlankCov(edges[^1]), FlankCov(edges[0]) * relativeThreshold))
                         Disconnect(edges[0], trim, true);
                     else
                         while (OutCount(v) > 0) Disconnect(v.Out!.First(), trim, false);
@@ -405,7 +408,7 @@ public static partial class SequenceAssembler
                     while (mapping[at].edge != m.edge) at++;
                     long mapped = 0;
                     for (; at < mapping.Count && mapping[at].edge == m.edge; at++) mapped += mapping[at].initEnd - mapping[at].initStart;
-                    if (mapped > 100 || SpadesGr((double)mapped / Length(m.edge), 0.3)) kept.Add(m.edge);
+                    if (mapped > 100 || XMath.Gr((double)mapped / Length(m.edge), 0.3)) kept.Add(m.edge);
                 }
 
                 var piece = new List<int>();
