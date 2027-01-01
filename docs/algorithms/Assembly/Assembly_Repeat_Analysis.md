@@ -48,8 +48,8 @@ Annotations are walked per sequence in `_sortByNameBeginEndrevSWrev` order (star
 
 | Method | Key parameters (defaults) | Result |
 |--------|---------------------------|--------|
-| `FindRepetitiveRegions(seqs, kmerSize 15, minCopies null (= NcbiDefaults percentiles), windowSize null (= unit span + 4), bothStrands true, extendCopies null, options null)` | `kmerSize ≥ 1` (ignored with `Pattern`), `minCopies ≥ 1` when given, `windowSize ≥ unit span`, `1 ≤ extendCopies ≤ minCopies` | `(SequenceId, Start, End, Copies)` |
-| `FindRepetitiveRegions(…, counts: WindowMaskerCounts)` (`windowmasker -ustat`) | a precomputed table: unit size, t_threshold/t_extend/t_low/t_high from its header (`minCopies`/`extendCopies` = `-t_thres`/`-t_extend`; `options.TLow` raises t_low (the larger applies), `THigh` replaces t_high, `UseMinCount`/`UseMaxCount` = `-set_t_low`/`-set_t_high`); `kmerSize`/`bothStrands` ignored; percentile options rejected; a `Pattern` needs `#kept bases` = table unit size | as above |
+| `FindRepetitiveRegions(seqs, kmerSize 15, minCopies null (= NcbiDefaults percentiles), windowSize null (= unit span + 4), bothStrands true, extendCopies null, options null)` | `kmerSize ≥ 1` (ignored with `Pattern`), `minCopies ≥ 1` when given, `windowSize ≥ unit span`, `1 ≤ extendCopies ≤ minCopies` (0 = not given, as `-t_extend 0`; F5702) | `(SequenceId, Start, End, Copies)` |
+| `FindRepetitiveRegions(…, counts: WindowMaskerCounts)` (`windowmasker -ustat`) | a precomputed table: unit size, t_threshold/t_extend/t_low/t_high from its header (`minCopies`/`extendCopies` = `-t_thres`/`-t_extend`; `options.TLow` raises t_low (the larger applies), `THigh` replaces t_high, `UseMinCount`/`UseMaxCount` = `-set_t_low`/`-set_t_high`); `kmerSize`/`bothStrands` ignored; percentile options rejected; a `Pattern` needs `#kept bases` = table unit size; a threshold still 0 after the overrides is an error for an ascii (or in-memory) table and is used as it is for a binary one (F5702) | as above |
 | `GenerateWindowMaskerCounts(seqs, unitSize?, genomeSize?, tLow?, tHigh?, percentiles?, metadata?)` (`-mk_counts`) | unit 1..16 (null = `-genome_size` rule: largest k ≤ 15 with size/4^k ≥ 5, plus one), four percentiles (90, 99, 99.5, 99.8) | `WindowMaskerCounts` (`ToAscii`, `ToBinary`, `ToOAscii(smem)`, `ToOBinary(smem)`, `Entries`, `Count`) |
 | `ParseWindowMaskerCounts(text or bytes)`, `ConvertWindowMaskerCounts(counts, metadata?)` (`-convert`) | any of the four formats (discovered like `CSeqMaskerIstatFactory::DiscoverStatType`) | `WindowMaskerCounts` |
 | `ComputeWindowMaskerThresholds(seqs or histogram, percentiles…)` | percentiles in (0,100], ordered low ≤ extend ≤ threshold ≤ high | `WindowMaskerThresholds(TLow, TExtend, TThreshold, THigh)` |
@@ -90,7 +90,7 @@ Annotations are walked per sequence in `_sortByNameBeginEndrevSWrev` order (star
 | `ACGTACGT×100`, k 8, W 50 | `[0, 799]`, copies 398 (self-complementary unit counted on both strands) |
 | `(AT)×30` tandem | `[0,59]`, unit `AT`, 30 copies, purity 1, score 120 |
 | Sequence shorter than the window | no regions (with `Dust`: its DUST intervals) |
-| No countable k-mer (all N) | no regions; `ComputeWindowMaskerThresholds` throws `InvalidOperationException` |
+| No countable k-mer (all N, records shorter than the unit) | counting the input itself: no regions. `ComputeWindowMaskerThresholds` returns 0/0/0/0 and `GenerateWindowMaskerCounts` writes the tool's table without units (all four formats byte-identical), F5702; no residue at all is an error |
 | Overlapping annotations of two classes | the one starting first (at equal starts the longer) is credited with the overlap |
 | Annotations cover more than the genome | `ArgumentOutOfRangeException` |
 

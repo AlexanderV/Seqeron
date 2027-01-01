@@ -58,6 +58,21 @@
         "type": "boolean",
         "description": "velveth hash length (k > 31 -> 31, even k -> k-1); default true since R21a (false = k as given; an even k is then an error)."
       },
+      "maxBranchLength": {
+        "type": "integer",
+        "default": 100,
+        "description": "-max_branch_length (default 100, >= 0): longest bubble branch in bases that Tour Bus compares, in the pre-cleaning (correctGraph) and in correctGraphLocally."
+      },
+      "maxDivergence": {
+        "type": "number",
+        "default": 0.2,
+        "description": "-max_divergence (default 0.2, 0..1): maximum divergence rate between two merged bubble branches (both Tour Bus passes)."
+      },
+      "maxGapCount": {
+        "type": "integer",
+        "default": 3,
+        "description": "-max_gap_count (default 3, >= 0): maximum number of gaps in the alignment of two merged bubble branches (both Tour Bus passes)."
+      },
       "emulatePackagedVelvetgUnguardedRead": {
         "type": "boolean",
         "description": "The packaged velvetg 1.2.10 binary's cleanUpRedundancy read (F1190). Default true (the real binary); false = the published guarded text."

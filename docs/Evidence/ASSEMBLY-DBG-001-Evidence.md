@@ -1613,3 +1613,14 @@ Sweeps after the fixes (`spades_p24_sweeps/`):
 | `hmm.py` 0-299: `--custom-hmms --assembly-graph` (default, meta, sc, isolate, plasmid) | 300/300, every file |
 | `rct.py` 0-19 | 17/17; 3 further runs where `spades-core` aborts on an emptied read set (`unlink(2) failed`, F5301) |
 | `series.py` 0-35 | 36/36 |
+
+## F5700 / F5701 - two paired libraries and the bubble options of `velvetg`
+
+Oracle: apt `velveth` / `velvetg` 1.2.10, `tools/review/oracles/B10/velvet_options_real_oracle.py`.
+
+| Defect | Source (1.2.10) | Observed |
+|--------|-----------------|----------|
+| F5700: with two paired libraries the port computed library 2's expected connection count with library 2's insert length and variance | `scaffold.c` `testConnection` calls `expectedNumberOfConnections(..., cat)` with the library index; `graph.c` `getInsertLength` / `getInsertLength_var` return `insertLengths[cat / 2]` | differential of 6002 two-library inputs (`-paired_exp_fraction` 0.3 / 0.8 / 1.5): the old build differs from `velvetg` on 5, the fixed build on none; `pebble_ext_oracle.py` and `velvet_pebble_oracle.py` had the same indexing and are corrected |
+| F5701 (missing): `-max_branch_length`, `-max_divergence`, `-max_gap_count` not exposed by the repeat-resolution entry points | `run2.c` (`setMaxReadLength`/`setLocalMaxReadLength` etc.), `correctedGraph.c`, `locallyCorrectedGraph.c` | 3600/3600 generated diploid read sets (unpaired, paired, paired + `-long`) with random option values: contigs identical including letter case; the options changed `velvetg`'s output on 2131 of them |
+
+Frozen rows: `velvet_two_lib_f5700_real.jsonl.gz` (8), `velvet_bubble_options_f5701_real.jsonl.gz` (31).

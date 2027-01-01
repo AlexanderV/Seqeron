@@ -521,7 +521,8 @@ public static partial class GenomeAssemblyAnalyzer
     /// (<c>win_mask_dup_table.cpp</c> has no throw/exclusion), and the memory option only splits the counting into
     /// prefix passes of the same result.
     /// </remarks>
-    /// <exception cref="ArgumentException">Bad unit size or percentiles, or no countable unit.</exception>
+    /// <exception cref="ArgumentException">Bad unit size or percentiles, or no residues. A genome with residues but no countable unit gives a table
+    /// without units and with all four thresholds 0 (see <see cref="FindRepetitiveRegions"/> for how such a table masks).</exception>
     public static WindowMaskerCounts GenerateWindowMaskerCounts(
         IEnumerable<(string Id, string Sequence)> sequences,
         int? unitSize = null,
@@ -580,7 +581,10 @@ public static partial class GenomeAssemblyAnalyzer
         }
 
         var ordered = canon.OrderBy(kv => kv.Key).ToArray();
-        if (ordered.Length == 0) throw new ArgumentException("The input has no countable unit.", nameof(sequences));
+        // A genome with residues but no countable unit (records shorter than the unit, all N) still gives a table: no units, every
+        // threshold 0, as windowmasker 2.12.0 writes it. Without any residue the tool stops in the FASTA reader ("No residues given").
+        if (ordered.Length == 0 && !seqs.Any(s => !string.IsNullOrEmpty(s.Sequence)))
+            throw new ArgumentException("The input has no residues.", nameof(sequences));
 
         ulong totalEcodes = 0;
         var scoreCounts = new ulong[maxCount];
@@ -661,6 +665,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// <summary>C++ <c>ostream &lt;&lt; double</c> (six significant digits, <c>%g</c>).</summary>
     private static string FormatG(double v)
     {
+        if (double.IsNaN(v)) return "-nan"; // 0 / 0 ecodes of an empty table, as the x86-64 tool prints it
         string s = v.ToString("G6", CultureInfo.InvariantCulture);
         int e = s.IndexOf('E');
         if (e < 0) return s;
@@ -796,14 +801,22 @@ public static partial class GenomeAssemblyAnalyzer
             counts.Add(int.Parse(f[1], CultureInfo.InvariantCulture));
         }
 
+        // A missing or zero t_* value is accepted here: CSeqMaskerIstatAscii checks it after the command-line overrides (RequireAsciiThresholds).
+        CheckUnitSize(unitSize);
+        return Build(unitSize, tLow, tExt, tThr, tHigh, note, comments, WindowMaskerCountsFormat.Ascii, units, counts, null);
+    }
+
+    /// <summary><c>CSeqMaskerIstatAscii</c> (also behind <c>-convert</c>): every threshold, after the command-line overrides, must be non-zero
+    /// ("bad parameter value"). The binary reader has no such check.</summary>
+    private static void RequireAsciiThresholds(WindowMaskerCounts counts, int threshold, int extend, int tHigh, int tLow)
+    {
+        if (counts.SourceFormat != WindowMaskerCountsFormat.Ascii) return;
         var bad = new List<string>();
-        if (tThr == 0) bad.Add("t_threshold");
-        if (tExt == 0) bad.Add("t_extend");
+        if (threshold == 0) bad.Add("t_threshold");
+        if (extend == 0) bad.Add("t_extend");
         if (tHigh == 0) bad.Add("t_high");
         if (tLow == 0) bad.Add("t_low");
         if (bad.Count > 0) throw new InvalidDataException("Missing counts parameter(s): " + string.Join(' ', bad));
-        CheckUnitSize(unitSize);
-        return Build(unitSize, tLow, tExt, tThr, tHigh, note, comments, WindowMaskerCountsFormat.Ascii, units, counts, null);
     }
 
     private static void CheckUnitSize(int unitSize)
@@ -924,6 +937,7 @@ public static partial class GenomeAssemblyAnalyzer
     public static WindowMaskerCounts ConvertWindowMaskerCounts(WindowMaskerCounts counts, string? metadata = null)
     {
         ArgumentNullException.ThrowIfNull(counts);
+        RequireAsciiThresholds(counts, counts.TThreshold, counts.TExtend, counts.THigh, counts.TLow);
         var e = counts.Entries().ToList();
         return new WindowMaskerCounts
         {
@@ -943,6 +957,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// 2.12.0 binary: a smaller -t_low changes nothing), <c>-t_high</c> = <see cref="WindowMaskerOptions.THigh"/> replaces t_high,
     /// the default unit score of a rare unit is (t_low+1)/2 of the effective t_low,
     /// <c>-set_t_low/-set_t_high</c> = <see cref="WindowMaskerOptions.UseMinCount"/>/<see cref="WindowMaskerOptions.UseMaxCount"/>;
+    /// a zero threshold left after these overrides is an error for an ascii (or in-memory generated) table and is used as it is for a binary table;
     /// measured against the 2.12.0 binary on every format, the master sources' unconditional file t_low is not what 2.12.0 does).
     /// </summary>
     private static IEnumerable<(string SequenceId, int Start, int End, int Copies)> FindRepetitiveRegionsFromCounts(
@@ -959,23 +974,25 @@ public static partial class GenomeAssemblyAnalyzer
         int span = shape?.Span ?? us;
         int window = windowSize ?? span + WindowMaskerDefaultWindowExtra;
         ArgumentOutOfRangeException.ThrowIfLessThan(window, span);
+        // -t_thres / -t_extend: a given value must be >= 1 (0 = -t_extend not given, removed by the caller)
+        if (minCopies is < 1) throw new ArgumentOutOfRangeException(nameof(minCopies), minCopies, "T_threshold must be at least 1.");
+        if (extendCopies is < 0) throw new ArgumentOutOfRangeException(nameof(extendCopies), extendCopies, "T_extend must not be negative.");
         int threshold = minCopies ?? counts.TThreshold;
         int extend = extendCopies ?? counts.TExtend;
-        ArgumentOutOfRangeException.ThrowIfLessThan(threshold, 1);
-        ArgumentOutOfRangeException.ThrowIfLessThan(extend, 1);
         ValidateWindowMaskerOptions(options);
 
         int Lookup(uint code) => counts.Count(code);
 
         int tLow = Math.Max(options?.TLow ?? 0, counts.TLow);
         int tHigh = options?.THigh ?? counts.THigh;
+        RequireAsciiThresholds(counts, threshold, extend, tHigh, tLow);
         var scoring = new MaskScoring(threshold, extend, true, tLow, tHigh,
             options?.UseMinCount ?? (tLow + 1) / 2, options?.UseMaxCount ?? tHigh);
 
         var seqs = sequences.Select(s => (s.Id, Sequence: SequenceCase.ToUpperAscii(s.Sequence ?? string.Empty))).ToList();
         int[] Scores(string seq) => TableUnitScores(seq, span, shape?.Kept, us, Lookup);
         int ambigCount = counts.SourceFormat is WindowMaskerCountsFormat.Ascii ? counts.MinStoredCount() : Lookup(0);
-        var model = new UnitModel(span, shape is not null && shape.Kept.Length != shape.Span, counts.Hash is not null || counts.UnitCount > 0,
+        var model = new UnitModel(span, shape is not null && shape.Kept.Length != shape.Span, true,
             Scores, () => throw new NotSupportedException(), () => ambigCount,
             counts.CacheBits is { } cba ? seq => TableUnitBits(seq, span, shape?.Kept, us, cba) : null);
         if (options is { MergePass: true } && model.HasUnits)

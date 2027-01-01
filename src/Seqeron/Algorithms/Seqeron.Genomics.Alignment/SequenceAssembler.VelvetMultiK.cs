@@ -48,14 +48,16 @@ public static partial class SequenceAssembler
         bool? autoCoverageCutoff = null, int coverageMask = 1,
         IReadOnlyList<string>? longReads = null, int longMultCutoff = 2, double longCoverageCutoff = -1, IReadOnlyList<string>? references = null,
         PebbleLongReadLibrary? longReadLibrary = null, double? maxCoverage = null, bool conserveLong = false,
-        bool emulatePackagedVelvetgUnguardedRead = true, bool strandSpecific = false, IReadOnlyList<IReadOnlyList<(int ReferenceId, long Position)>?>? readMappings = null)
+        bool emulatePackagedVelvetgUnguardedRead = true, bool strandSpecific = false, IReadOnlyList<IReadOnlyList<(int ReferenceId, long Position)>?>? readMappings = null,
+        int maxBranchLength = VelvetDefaultMaxBranchLength, double maxDivergence = VelvetDefaultMaxDivergence, int maxGapCount = VelvetDefaultMaxGapCount)
     {
         var result = new List<(int, IReadOnlyList<string>)>();
         foreach (int k in VelvethHashLengths(first, last, step))
         {
             result.Add((k, ResolveRepeatsWithLibraries(reads, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding,
                 cleanGraph, coverageCutoff, localCorrection, autoCoverageCutoff, coverageMask, velvethHashLength: false, longReads, longMultCutoff,
-                longCoverageCutoff, references, longReadLibrary, maxCoverage, conserveLong, null, emulatePackagedVelvetgUnguardedRead, strandSpecific, readMappings)));
+                longCoverageCutoff, references, longReadLibrary, maxCoverage, conserveLong, null, emulatePackagedVelvetgUnguardedRead, strandSpecific, readMappings,
+                maxBranchLength: maxBranchLength, maxDivergence: maxDivergence, maxGapCount: maxGapCount)));
         }
 
         return result;

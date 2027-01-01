@@ -238,6 +238,9 @@
     <EmbeddedResource Include="TestData\Assembly\spades_r35a_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r32a_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_r27a_libs_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\velvet_two_lib_f5700_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\velvet_bubble_options_f5701_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\windowmasker_zero_f5702_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_alt.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_smart.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_hdr.jsonl.gz" />

@@ -1197,3 +1197,15 @@ Test class `SequenceAssembler_SpadesHmmQueries_F4521_Tests` (+ MCP `AssembleSpad
 | F5500-01 | `SequenceAssembler_SpadesGraphState_F5500_Tests.MetaPlasmid_AfterEdgeRemovalRounds_MatchesSpades` (seeds 3 plain and graph, 16 graph) | the record set of the real run: edge ids reused by merges carry their own length in the paired index |
 | F5501-01 | the same test (seed 11, graph) | no record: the cutoff is the chromosome coverage of the small-component filter |
 | F5502-01 | `...AssemblyGraphInput_DefaultMode_LibraryCoverageIsZeroAsInSpades` (HMM seed 14) | contigs, scaffolds, paths, graphs and `hmm_statistics.txt` of the real run |
+
+## F5700 / F5701 - velvetg with two libraries and the bubble options
+
+`SequenceAssembler_VelvetOptions_F5700_Tests` (real `velvetg` 1.2.10 rows).
+
+| ID | Test | Expected |
+|----|------|----------|
+| F5700-01 | `TwoPairedLibraries_EqualVelvetg` (8 rows) | contigs of the binary; library 2 judged with library 1's insert length |
+| F5701-01 | `BubbleOptions_EqualVelvetg` (31 rows) | contigs with and without the three options |
+| F5701-02 | `...LongReadEntryPoint_EqualsVelvetg`, `...PairEntryPointAndMultiKDriver_PassThemOn` | every entry point passes the options on |
+| F5701-03 | `BubbleOptions_ValuesVelvetgRejects_Throw` | negative length / gap count, divergence outside [0, 1] |
+| F5701-04 | `Binding_BubbleOptions_ReachTheCore` (MCP) | tool parameters reach the core |

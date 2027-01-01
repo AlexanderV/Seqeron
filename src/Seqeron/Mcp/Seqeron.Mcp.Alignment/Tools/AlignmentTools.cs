@@ -2621,7 +2621,10 @@ public partial class AlignmentTools
         [Description("Reproduce the fixed buffers of the packaged velveth 1.2.10 (F1482; SAM / BAM input): readSAMFile's fgets(line, 5000) splits a record line of 4999 or more characters and the real velveth dies with SIGSEGV; readBAMFile's previous_seq[5000] / cigar[5000] make it abort for a read or CIGAR text of 5000 or more. true throws InvalidOperationException there; default false = no limit.")] bool emulatePackagedFixedBuffers = false,
         [Description("Reproduce the bzip2 fork flush of the packaged velveth 1.2.10 (F1650; readFiles with a bzip2 format auto file): velveth opens the bzip2 file through a forked child that flushes its copy of the stdio buffer of the Sequences file once more, so the last (written bytes mod 4096) bytes appear twice; velvetg then reads the longer / duplicated reads, or stops with \"Irregular sequence file\" (InvalidOperationException) when the copy starts inside a header line. Default false = every read once.")] bool emulatePackagedBzip2ForkFlush = false,
         [Description("velveth -create_binary (needs readFiles): the result also carries the binary CnyUnifiedSeq file (base64, time stamp 0) and its .names text that velveth writes instead of Sequences (N is stored as A). Default false.")] bool createBinary = false,
-        [Description("velvetg -clean / -very_clean (needs exportFiles): \"none\" (default), \"clean\" (LastGraph is not returned, as velvetg removes Roadmaps and LastGraph) or \"veryClean\" (also no Graph2; Sequences, Graph2 and Graph are removed). Contigs and stats.txt do not change.")] string velvetCleanup = "none")
+        [Description("velvetg -clean / -very_clean (needs exportFiles): \"none\" (default), \"clean\" (LastGraph is not returned, as velvetg removes Roadmaps and LastGraph) or \"veryClean\" (also no Graph2; Sequences, Graph2 and Graph are removed). Contigs and stats.txt do not change.")] string velvetCleanup = "none",
+        [Description("Velvet -max_branch_length (default 100, >= 0): longest bubble branch in bases that Tour Bus compares, in the pre-cleaning (correctGraph) and in correctGraphLocally.")] int maxBranchLength = 100,
+        [Description("Velvet -max_divergence (default 0.2, in [0, 1]): maximum divergence rate between two merged bubble branches (both Tour Bus passes).")] double maxDivergence = 0.2,
+        [Description("Velvet -max_gap_count (default 3, >= 0): maximum number of gaps in the alignment of two merged bubble branches (both Tour Bus passes).")] int maxGapCount = 3)
     {
         if (pairs is null)
             throw new ArgumentException("Pairs cannot be null", nameof(pairs));
@@ -2804,7 +2807,8 @@ public partial class AlignmentTools
         {
             var perK = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLibrariesAtHashLengths(
                 reads, libraries, k, kMax, kStep, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff,
-                localCorrection, autoCoverageCutoff, coverageMask, longReads, longMultCutoff, longCoverageCutoff, references, longLibrary, maxCoverage, conserveLong, emulatePackagedVelvetgUnguardedRead, strandSpecific, mappings);
+                localCorrection, autoCoverageCutoff, coverageMask, longReads, longMultCutoff, longCoverageCutoff, references, longLibrary, maxCoverage, conserveLong, emulatePackagedVelvetgUnguardedRead, strandSpecific, mappings,
+                maxBranchLength, maxDivergence, maxGapCount);
             var entries = perK.Select(x =>
             {
                 var st = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(x.Contigs, 0);
@@ -2823,7 +2827,8 @@ public partial class AlignmentTools
         var runReportObject = runReport ? new global::Seqeron.Genomics.Alignment.VelvetRunReport { ExportFiles = exportFiles, Cleanup = cleanup, ReferenceHeaders = referenceNames?.ToList() } : null;
         var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLibraries(
             reads, libraries, k, expectedCoverage, minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection,
-            autoCoverageCutoff, coverageMask, velvethHashLength, longReads, longMultCutoff, longCoverageCutoff, references, longLibrary, maxCoverage, conserveLong, runReportObject, emulatePackagedVelvetgUnguardedRead, strandSpecific, mappings, readOrder);
+            autoCoverageCutoff, coverageMask, velvethHashLength, longReads, longMultCutoff, longCoverageCutoff, references, longLibrary, maxCoverage, conserveLong, runReportObject, emulatePackagedVelvetgUnguardedRead, strandSpecific, mappings, readOrder,
+            maxBranchLength, maxDivergence, maxGapCount);
         var stats = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(contigs, 0);
         var reportDto = runReportObject is null ? null : new VelvetRunReportDto(runReportObject.ReadCount, runReportObject.UsedReadCount, runReportObject.UnusedReadIds.ToArray(),
             runReportObject.LowCoverageContigs.ToArray(), runReportObject.HighCoverageContigs.ToArray(),
@@ -2850,13 +2855,17 @@ public partial class AlignmentTools
         [Description("Velvet -coverage_mask (default 1 as velvetg; 0 = off): regions of a contig covered by fewer read positions are returned in lower case; long-read markers count.")] int coverageMask = 1,
         [Description("Use the hash length velveth really uses (run.c: k above 31 -> 31, even k -> k-1); default true since R21a (velveth always does this); false = k as given (an even k then throws).")] bool velvethHashLength = true,
         [Description("Reproduce the packaged velvetg 1.2.10 binary's cleanUpRedundancy read (F1190). Default true (the real binary); false = the published guarded text.")] bool emulatePackagedVelvetgUnguardedRead = true,
-        [Description("Velvet -min_pair_count (default 5): threshold for the single-read connections of the Pebble round that follows Rock Band.")] int minPairCount = 5)
+        [Description("Velvet -min_pair_count (default 5): threshold for the single-read connections of the Pebble round that follows Rock Band.")] int minPairCount = 5,
+        [Description("Velvet -max_branch_length (default 100, >= 0): longest bubble branch in bases that Tour Bus compares, in the pre-cleaning (correctGraph) and in correctGraphLocally.")] int maxBranchLength = 100,
+        [Description("Velvet -max_divergence (default 0.2, in [0, 1]): maximum divergence rate between two merged bubble branches (both Tour Bus passes).")] double maxDivergence = 0.2,
+        [Description("Velvet -max_gap_count (default 3, >= 0): maximum number of gaps in the alignment of two merged bubble branches (both Tour Bus passes).")] int maxGapCount = 3)
     {
         if (longReads is null)
             throw new ArgumentException("Long reads cannot be null", nameof(longReads));
         var contigs = global::Seqeron.Genomics.Alignment.SequenceAssembler.ResolveRepeatsWithLongReads(
             shortReads ?? Array.Empty<string>(), longReads, k, expectedCoverage, longMultCutoff, minContigLength, longCoverageCutoff, coverageCutoff, cleanGraph,
-            autoCoverageCutoff, coverageMask, velvethHashLength, emulatePackagedVelvetgUnguardedRead, minPairCount);
+            autoCoverageCutoff, coverageMask, velvethHashLength, emulatePackagedVelvetgUnguardedRead, minPairCount,
+            maxBranchLength, maxDivergence, maxGapCount);
         var stats = global::Seqeron.Genomics.Alignment.SequenceAssembler.CalculateStats(contigs, 0);
         return new RepeatResolutionResult(contigs.ToArray(), contigs.Count, stats.LongestContig, stats.TotalLength);
     }

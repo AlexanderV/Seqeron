@@ -33,19 +33,24 @@ public static partial class SequenceAssembler
     /// <param name="velvethHashLength"><c>velveth</c> hash length (<see cref="VelvethHashLength"/>), default true since R21a: k above 31 is reduced to 31, an even k is decremented. false = k exactly as given (an even k then throws).</param>
     /// <param name="emulatePackagedVelvetgUnguardedRead">The packaged velvetg 1.2.10 binary's <c>cleanUpRedundancy</c> read (F1190; default true since R24a); false = the published guarded text.</param>
     /// <param name="minPairCount">Velvet <c>-min_pair_count</c> (default 5): also the threshold for the single-read connections of the Pebble round.</param>
+    /// <param name="maxBranchLength">Velvet <c>-max_branch_length</c> (default 100), see <see cref="ResolveRepeatsWithReadPairs"/>.</param>
+    /// <param name="maxDivergence">Velvet <c>-max_divergence</c> (default 0.2, [0, 1]).</param>
+    /// <param name="maxGapCount">Velvet <c>-max_gap_count</c> (default 3).</param>
     /// <returns>Contigs (strand-canonical, longest first).</returns>
     public static IReadOnlyList<string> ResolveRepeatsWithLongReads(
         IReadOnlyList<string> reads, IReadOnlyList<string> longReads, int k, double? expectedCoverage,
         int longMultCutoff = 2, int minContigLength = 0, double longCoverageCutoff = -1, double? coverageCutoff = null, bool cleanGraph = true,
         bool? autoCoverageCutoff = null, int coverageMask = 1, bool velvethHashLength = true,
-        bool emulatePackagedVelvetgUnguardedRead = true, int minPairCount = 5)
+        bool emulatePackagedVelvetgUnguardedRead = true, int minPairCount = 5,
+        int maxBranchLength = VelvetDefaultMaxBranchLength, double maxDivergence = VelvetDefaultMaxDivergence, int maxGapCount = VelvetDefaultMaxGapCount)
     {
         ArgumentNullException.ThrowIfNull(reads);
         ArgumentNullException.ThrowIfNull(longReads);
         // Velvet's node graph with long-read passage markers (readCoherentGraph.c on VelvetGraph; Pebble's single-read round follows as in run2.c)
         return ResolveRepeatsWithLibraries(reads, [], k, expectedCoverage, minPairCount, 0.1, minContigLength, true, true, cleanGraph, coverageCutoff, true,
             autoCoverageCutoff, coverageMask, velvethHashLength, longReads, longMultCutoff, longCoverageCutoff,
-            emulatePackagedVelvetgUnguardedRead: emulatePackagedVelvetgUnguardedRead);
+            emulatePackagedVelvetgUnguardedRead: emulatePackagedVelvetgUnguardedRead,
+            maxBranchLength: maxBranchLength, maxDivergence: maxDivergence, maxGapCount: maxGapCount);
     }
 
     #endregion

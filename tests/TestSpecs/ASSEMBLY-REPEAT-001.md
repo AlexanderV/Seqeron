@@ -218,3 +218,11 @@ Evidence: `docs/Evidence/ASSEMBLY-REPEAT-001-Evidence.md` (R4-WP4 addendum).
 | F471-01 | `GenomeAssemblyAnalyzer_WindowMaskerDust_F4710_Tests.FindRepetitiveRegions_WithDust_EqualsRealWindowmasker` | 400 rows of apt `windowmasker` 2.12.0, with and without `-dust`: identical intervals |
 | F471-02 | `Dust_ShortSequenceAndInvalidLevel` | a sequence shorter than the window is dusted (copies 0); level 1 / 65 refused |
 | F471-03 | `FindRepetitiveRegions_Dust_MasksLowComplexityBeyondWindowMasker` (MCP) | the `dust` parameter |
+
+## F5702 - `-t_extend 0` and tables without a countable unit
+
+| ID | Test | Expectation |
+|----|------|-------------|
+| F5702-01 | `GenomeAssemblyAnalyzer_WindowMaskerZero_F5702_Tests.CountsFilesAndMasks_EqualWindowMasker` (38 real rows) | counts file SHA-256 and mask (or error) of `windowmasker` 2.12.0 |
+| F5702-02 | `ExtendCopiesZero_IsOmitted_WithoutATable` | 0 = not given; negative throws |
+| F5702-03 | `FindRepetitiveRegions_ExtendZeroAndEmptyCountsTable_BehaveAsWindowMasker` (MCP) | the same through the tools |

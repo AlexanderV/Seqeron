@@ -157,6 +157,21 @@
         "type": "boolean",
         "description": "velvetg -exportFiltered yes and -unused_reads yes (F1192; node graph only, not with kMax): the result carries a report with the sequences of the nodes the low- / high-coverage cut-offs removed (lowCoverageContigs.fa, highCoverageContigs.fa; nodes longer than the minimum contig k-mer length, gaps as N, node orientation) and the read usage (usedReadCount of the 'using u/n reads' line, the 1-based ids of UnusedReads.fa). Default false."
       },
+      "maxBranchLength": {
+        "type": "integer",
+        "default": 100,
+        "description": "-max_branch_length (default 100, >= 0): longest bubble branch in bases that Tour Bus compares, in the pre-cleaning (correctGraph) and in correctGraphLocally."
+      },
+      "maxDivergence": {
+        "type": "number",
+        "default": 0.2,
+        "description": "-max_divergence (default 0.2, 0..1): maximum divergence rate between two merged bubble branches (both Tour Bus passes)."
+      },
+      "maxGapCount": {
+        "type": "integer",
+        "default": 3,
+        "description": "-max_gap_count (default 3, >= 0): maximum number of gaps in the alignment of two merged bubble branches (both Tour Bus passes)."
+      },
       "emulatePackagedVelvetgUnguardedRead": {
         "type": "boolean",
         "description": "Reproduce the packaged velvetg 1.2.10 binary (F1190): its cleanUpRedundancy indexes slowToFastMapping[finish - 1] without the `finish != 0` guard of the published sources and reads the malloc header at index -1 for a slow node that is empty at the front (reads starting with an A^k stretch). Default true (the real binary); false = the published guarded text."
@@ -264,7 +279,7 @@
       "message": "ArgumentException: pairs is null"
     },
     {
-      "message": "ArgumentOutOfRangeException: k < 2, insertLength/insertStdDev/expectedCoverage <= 0, negative minPairCount/pairedExpFraction/minContigLength"
+      "message": "ArgumentOutOfRangeException: k < 2, insertLength/insertStdDev/expectedCoverage <= 0, negative minPairCount/pairedExpFraction/minContigLength/maxBranchLength/maxGapCount, maxDivergence outside [0, 1]"
     },
     {
       "message": "ArgumentException: kStep without kMax"

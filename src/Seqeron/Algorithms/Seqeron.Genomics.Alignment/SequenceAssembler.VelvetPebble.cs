@@ -51,6 +51,9 @@ public static partial class SequenceAssembler
             public bool SingleReads = true;
             public bool ForceJumps = true;
             public bool LocalCorrection = true;
+            public int MaxBranchLength = VelvetDefaultMaxBranchLength;   // -max_branch_length (setLocalMaxReadLength)
+            public double MaxDivergence = VelvetDefaultMaxDivergence;    // -max_divergence
+            public int MaxGapCount = VelvetDefaultMaxGapCount;           // -max_gap_count
         }
 
         private readonly VelvetGraph _g;
@@ -88,7 +91,7 @@ public static partial class SequenceAssembler
             _local = new Mini[2 * _n + 1];
             for (int i = 0; i < _local.Length; i++)
                 _local[i] = new Mini();
-            _correction = _s.LocalCorrection ? new VelvetLocalCorrection(_g) : null;
+            _correction = _s.LocalCorrection ? new VelvetLocalCorrection(_g, _s.MaxBranchLength, _s.MaxDivergence, _s.MaxGapCount) : null;
             bool modified = true;
             while (modified)
                 modified = ExpandLongNodes();
@@ -621,8 +624,10 @@ public static partial class SequenceAssembler
         {
             var a = NodeOf(idA);
             var b = connect.Destination;
-            long mu = _s.InsertLength[lib];
-            double sigma = Math.Sqrt(InsertVariance(lib));
+            // testConnection passes the LIBRARY index as `cat`, while getInsertLength / getInsertLength_var (graph.c) read insertLengths[cat / 2]:
+            // library 2 is judged with library 1's insert length and variance (only its read counts are its own). Reproduced as velvetg does (F5700).
+            long mu = _s.InsertLength[lib / 2];
+            double sigma = Math.Sqrt(InsertVariance(lib / 2));
             if (mu <= 0)
                 return 0;
             long longLength, shortLength, longCount;

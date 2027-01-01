@@ -49,8 +49,8 @@
       },
       "extendCopies": {
         "type": "integer",
-        "minimum": 1,
-        "description": "T_extend as a count, at most minCopies (default = minCopies in count mode). Giving it selects count mode."
+        "minimum": 0,
+        "description": "T_extend as a count, at most minCopies (default = minCopies in count mode). Giving it selects count mode; 0 = not given (windowmasker -t_extend 0)."
       },
       "thresholdPercentile": {
         "type": "number",
