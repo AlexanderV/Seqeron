@@ -1270,3 +1270,9 @@ The argument tests that expected 0 to throw (`PebbleVelvetResidual`, `Pebble`, `
   `AssembleIdbaUd_ContigsAndScaffolds_EqualRealIdbaUd_OrderAndStrand` (`contig.fa` and every `scaffold*.fa` level as ordered lists), `AssembleDeBruijnMultiK_ContigGraph_TrailingNonAcgtIsTrimmedAsShortSequenceDoes`.
 - `SequenceAssembler_IdbaContigGraph_Tests` / `SequenceAssembler_IdbaScaffold_R6WP2_Tests`: final contigs are now compared directly (order and strand), no longer strand-folded and sorted.
 - MCP `AssemblyStatsTests.AssemblyStats_Schema_ValidatesCorrectly`: no contigs give `assembledReads` 0.
+
+## P38: degenerate SPAdes input
+
+- `SequenceAssembler_SpadesInputValidation_P38_Tests`: no (k+1)-mer, no A/C/G/T (per library), RNA graph without edges, skipped repeat resolution, every path filtered out, corrector library validation.
+- `SpadesFuzzAbort.NoKmers`: the three random-read SPAdes fuzz tests assert the k-mer error where no read has k + 1 consecutive A/C/G/T.
+- MCP `P38SpadesInputValidationToolsTests`: null / invalid libraries and the placeholder reads give `ArgumentException`.

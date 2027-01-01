@@ -387,8 +387,8 @@ Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R21b).
 - `UnnamedReadsAndPairs_MatchRealBowtie2_Corpus`: 480 single reads and 480 mates.
 - MCP `Audit22bToolTests.AlignReads_Unnamed_ReportsBowtie2Positions`.
 
-## B10 P33: Bowtie 2 redundancy cells, left-alignment, paired search, -D 0 / -R 0 (F6201-F6209)
+## B10 P33: Bowtie 2 redundancy cells, left-alignment, paired search, -D 0 / -R 0 (F6201-F6212)
 
-- `SequenceAssembler_Bowtie2P33_F6201_Tests.Records_EqualRealBowtie2` (211 rows of real bowtie2 2.5.2, `bowtie2_p33_real.jsonl.gz`): every record field equal.
+- `SequenceAssembler_Bowtie2P33_F6201_Tests.Records_EqualRealBowtie2` (315 rows of real bowtie2 2.5.2, incl. end-of-reference `-N 1` seeds (F6210), the finished-mate and mate-order cases (F6211, F6212), `bowtie2_p33_real.jsonl.gz`): every record field equal.
 - `ZeroFailStreakAndRounds_AreAccepted_NegativeRejected`.
 - MCP `Bowtie2ZeroEffortMcpTests.AlignReadAndPair_AcceptZeroFailStreakAndReseeds`.

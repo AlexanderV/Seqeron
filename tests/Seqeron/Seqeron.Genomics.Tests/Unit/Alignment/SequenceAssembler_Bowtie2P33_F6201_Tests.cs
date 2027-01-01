@@ -1,4 +1,4 @@
-// ASSEMBLY-COVER-001 F6201-F6209 - Bowtie 2 2.5.2: RedundantAlns after a soft clip, StackedAln::leftAlign, one redAnchor_ per pair, -D 0 / -R 0 and the paired search loop.
+// ASSEMBLY-COVER-001 F6201-F6212 - Bowtie 2 2.5.2: RedundantAlns after a soft clip, StackedAln::leftAlign, one redAnchor_ per pair, -D 0 / -R 0 and the paired search loop.
 // Sources (BenLangmead/bowtie2 v2.5.2, read as text): aligner_result.cpp (RedundantAlns::add / overlap, AlnRes::setShape, StackedAln::leftAlign), aln_sink.cpp, sam.cpp,
 //   aligner_sw_driver.{cpp,h} (redAnchor_, extendSeedsPaired), bt2_search.cpp (failStreakTmp, prm, multiseed rounds), read.h (PerReadMetrics).
 // Oracle: the apt bowtie2 2.5.2: tools/review/oracles/B10/bowtie2_p33_real_oracle.py -> TestData/Assembly/bowtie2_p33_real.jsonl.gz.

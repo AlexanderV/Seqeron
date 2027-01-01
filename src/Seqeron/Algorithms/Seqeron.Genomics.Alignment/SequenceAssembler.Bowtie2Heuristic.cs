@@ -1109,7 +1109,7 @@ public static partial class SequenceAssembler
             if (ltr)
             {
                 var (elo, ehi) = index.Range(q);
-                if (ehi > elo) res.Add((elo, ehi));                      // zero mismatches: reported at the end of zone 1 (acceptable: mms <= MAX)
+                if (ehi > elo && !LostAtTextEnd(index, q, elo)) res.Add((elo, ehi)); // zero mismatches: reported at the end of zone 1 (acceptable: mms <= MAX)
             }
 
             for (int pos = 0; pos < n; pos++)
@@ -1129,6 +1129,18 @@ public static partial class SequenceAssembler
         }
 
         return res;
+    }
+
+    /// <summary>
+    /// <c>searchSeedBi</c> in single-row mode inside a zone with an unused mismatch (F6210): <c>mapLF1(ntop, tloc)</c> takes the row by reference and moves it, and the exact
+    /// extension that follows, <c>mapLF1(ntop, tloc, c)</c>, rejects <c>ntop == _zOff</c>. Left to right, the last step lands on the mirror-index row of position 0 when the
+    /// match ends the joined text, so that exact hit is lost whenever only one row matches the seed without its last base.
+    /// </summary>
+    private static bool LostAtTextEnd(Bowtie2Index index, char[] seed, int lo)
+    {
+        if (seed.Length < 2 || index.Sa[lo] + seed.Length != index.Text.Length) return false;
+        var (plo, phi) = index.Range(seed.AsSpan(0, seed.Length - 1).ToArray());
+        return phi - plo == 1;
     }
 
     /// <summary>

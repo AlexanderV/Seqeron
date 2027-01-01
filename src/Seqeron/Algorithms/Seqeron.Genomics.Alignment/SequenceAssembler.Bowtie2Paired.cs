@@ -606,6 +606,7 @@ public static partial class SequenceAssembler
         foreach (int m in matemap)
         {
             if (nelt[m] == 0 || done[m]) continue;
+            if (pair.Rep.DoneWithMate(m)) { done[m] = true; continue; } // otherwise sort1mmEe would draw for a finished mate (F6211)
             pair.M = m;
             var ret = ExtendEndToEnd(index, sts[m], options, h, ctx, [], mm1s[m]!);
             if (ret is ExtendResult.PerfectScore or ExtendResult.HardLimit) done[m] = true;
@@ -635,7 +636,8 @@ public static partial class SequenceAssembler
             {
                 if (shs[m] is null) continue;
                 var counted = new HashSet<(bool, int)>();
-                foreach (var hit in shs[m]!)
+                // SeedResults::uniquenessFactor adds offset by offset, forward then reverse complement; the order decides which of two near-equal mates is extended first (F6212)
+                foreach (var hit in shs[m]!.OrderBy(x => x.OffIdx).ThenByDescending(x => x.Fw))
                 {
                     if (!counted.Add((hit.Fw, hit.OffIdx))) continue; // uniquenessFactor sums over seed positions / strands (QVal), not over ranges
                     double n = hit.QSize;

@@ -1705,3 +1705,22 @@ All five are ported (`SequenceAssembler.IdbaGraph.cs`). The hash-graph modes wit
 1000-1299, 2000-2299): 643/643 completed runs identical, 257 crash the real binary. Frozen: `idba_ud_order_real_oracle.jsonl.gz` (94 real runs, including audit seeds 15 and 115).
 The independent Python transcriptions (`idba_oracle.py`, `idba_contig_graph_oracle.py`, `idba_scaffold_oracle.py`) now model the same chained table; their corpora keep the same inputs with recomputed
 expectations (`idba_regenerate_expected.py`) and the tests compare order and strand directly (previously strand-folded and sorted).
+
+## P38: degenerate input of the SPAdes entry points, rnaSPAdes transcripts without paths
+
+Reference: apt spades 3.15.5, `-t 1` (`tools/review/oracles/B10/spades_invalid_input_oracle.py`).
+
+| input | spades.py | port before | port now |
+|-------|-----------|-------------|----------|
+| `--rna`, reads "ACGT... (mate 1)", "... (mate 2)" | No kmers were extracted | index out of range | same error |
+| `--rna`, two random 100-base mates | exit 0, no transcripts.fasta | index out of range | no transcripts |
+| `--rna -s`, reads all N or empty | Failed to determine read length, library #0 | index out of range / "k = -1" | same error |
+| `--rna -k 35` or `-k 21,55`, one 34-base read | No kmers were extracted | index out of range | same error |
+| `--only-assembler -k 21` (default, sc, meta, isolate), reads of 47 with N every 16th base | No kmers were extracted | empty result / coverage abort | same error |
+| `-k 21 -1 g1 -2 g2 --s1 allN` | Failed to determine read length, library #1 | assembled | same error |
+| `--rna -1/-2`, 5 pairs of 2 x 50 over 120 bp (no insert estimate) | only before_rr.fasta | transcripts = before_rr | no transcripts |
+| `--rna -s`, 11 reads of 50 over 120 bp | no transcripts.fasta, 1 soft, 0 hard | 1 transcript (edge fallback) | as spades.py |
+| `--mp1-1/-2` only | refused | corrector accepted it | refused |
+| one file given twice | "specified at least twice" | - | not applicable: identical content in two files is accepted (exit 0), and an index-based API has no path |
+
+Doc examples (`spades_doc_examples_p38.py`): the server equals `rnaspades.py`, `spades-corrector-core` and `spades.py --meta --series-analysis` on the same inputs.
