@@ -48,7 +48,7 @@ Per-edge abundance profiles across a series of samples, as the SeriesAnalysis st
 
 | Code | Message |
 |------|---------|
-| 4001 | No reads, neither or both profile sources, an index file that does not fit profileK / sampleCount, fragmentSize <= 0, invalid k sizes or libraries |
+| 4001 | No reads, neither or both profile sources, an index file that does not fit profileK / sampleCount, fragmentSize <= 0, invalid k sizes or libraries; `No kmers were extracted from reads` or `Failed to determine read length` as `spades-core` |
 
 ## Examples
 

@@ -37,7 +37,7 @@ Correct substitutions and short indels of contigs or scaffolds with the reads, a
 
 | Code | Message |
 |------|---------|
-| 4001 | No contig or read, threads below 1, or a library that refers to a read that does not exist |
+| 4001 | No contig or read, threads below 1, or an invalid library (null entry, non-positive insert size, negative deviation, index outside reads, mate-pair libraries alone), as `spades.py` refuses them |
 
 ## Examples
 

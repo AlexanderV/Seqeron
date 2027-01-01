@@ -81,6 +81,10 @@ public class AssemblySpadesDriverModesFuzzTests
                 tooShort++;
                 continue;
             }
+            catch (ArgumentException e) when (e.Message.Contains("No kmers were extracted") && SpadesFuzzAbort.NoReadKmerAtSomeK(reads, auto, cut))
+            {
+                continue;
+            }
 
             assembled++;
             CheckContigs(result.Contigs);
