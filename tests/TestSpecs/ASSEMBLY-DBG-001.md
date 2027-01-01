@@ -1233,3 +1233,17 @@ Rows `spades_f5600_real.jsonl.gz`: apt `spades` 3.15.5 `-t 1 --only-assembler` (
 | F5803 | `ConfigurationValuesExcludedByVerify_RunAsInReleaseSpades` (both early gap closers, `red` x 2, `rcc` x 2, `mfec` x 2, `--configs-dir`) | files of the real run |
 
 The R6 / R7 / R9 / R13 validation tests and the gap closer, DistanceEstimation, PathExtend and MCP tests that expected an exception for a `VERIFY` now expect the run to complete.
+
+## F5900 - dataset-YAML libraries of `spades.py` (B10 P30)
+
+Oracle: apt spades 3.15.5 (`-t 1`), `tools/review/oracles/B10/spades_p30_yaml_libs_real.py` -> `TestData/Assembly/spades_p30_yaml_libs_real.jsonl.gz` (42 datasets).
+
+| ID | Test | Expectation |
+|----|------|-------------|
+| F5900-01 | `SequenceAssembler_SpadesYamlLibs_F5900_Tests.YamlLibraries_EqualRealSpades` (`repeat_*`, `gap_*`) | `contigs.fasta` with a `tslr` / `path-extend-contigs` library: default, `--sc`, `--meta`, `--plasmid`, `--disable-rr`, coverage gap |
+| F5900-02 | `...YamlLibraries_EqualRealSpades` (`hammer_tslr`, `merged_single_hammer`) | BayesHammer corrects `tslr` reads and the merged reads of a `single` library |
+| F5900-03 | `...YamlLibraries_EqualRealSpades` (`merged_*`, `mp_*`) | merged reads in every library type; `--mp` single reads do not build the graph |
+| F5900-04 | `...Refusals_EqualRealSpades` | merged-only construction libraries, `--rna` with the two types, `--meta` with two long-read libraries, hammer with `path-extend-contigs` |
+| F5900-05 | `...Scaffolds_EqualRealSpades` | `scaffolds.fasta` |
+| F5900-06 | `...AutoKReadLength_EqualsSpadesLog` | "Reads length" of `spades.py`: `--mp` and merged reads not read |
+| F5900-07 | `SpadesYamlLibsMcpTests` | MCP `assemble_de_bruijn_spades`: types `tslr` / `path-extend-contigs`, `single` with merged reads, refusals |

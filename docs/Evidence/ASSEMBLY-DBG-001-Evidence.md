@@ -1651,3 +1651,15 @@ Sources (ablab/spades v3.15.5, read as text): `common/utils/verify.hpp` (`#defin
 | F5803 | `before_raw_simplify` + `before_simplify`, `red.diff_mult` / `unconditional_diff_mult` 0.5, `rcc.coverage_gap` 0.5, `rcc.max_length_with_tips_coeff` 0.5, `mfec` lengths 100/200 and 1500/20 (`--configs-dir`): exit 0 | `ArgumentOutOfRangeException`; 420 runs now identical |
 
 Not VERIFY-related, observed in the same sweep and not changed: one Default-mode case on which `spades-core` aborts inside the GSL coverage-model fit ("simplex that was too small", exit 4) while the port finishes. The `min_len` wrap of the contradictory-point search (F5802) follows from the source and the compiled conversion only: no input that reaches it was found, also with `max_repeat_length` 1.
+
+## F5900 - dataset-YAML libraries (B10 P30)
+
+Oracle: apt `spades.py` 3.15.5, `-t 1 --only-assembler` (BayesHammer rows: `--phred-offset 33`), generated datasets of `tools/review/oracles/B10/spades_p30_yaml_libs_real.py`. Contig lengths of `contigs.fasta`:
+
+| Dataset | Without the library | With it |
+|---------|---------------------|---------|
+| 7463 bp, three copies of a 600 bp repeat, insert 300; 1600 bp sequences | 1548, 1525, 1508, 1408, 600 | `tslr` and `path-extend-contigs`: 7463 |
+| 100 bp stretch without paired reads; 900 bp reads (0.4 % errors, one N each) | 4797, 688 | `tslr` (also `pacbio`, `untrusted-contigs`): 5588; `path-extend-contigs` and one `tslr` read: 4797, 688 |
+| 60 bp stretch without paired reads (cov 12), 260 merged reads | 2452, 1986 | merged in paired-end, hq-mate-pairs or `single`: 4527; in `mate-pairs`: 2452, 1986 |
+
+Before the change the port could not express `tslr` / `path-extend-contigs`, refused merged reads outside paired-end libraries, built the graph from the single reads of `--mp` libraries and read their files for `-k auto`.
