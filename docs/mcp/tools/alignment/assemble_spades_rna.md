@@ -48,16 +48,18 @@ De novo transcriptome assembly of RNA-Seq reads as rnaSPAdes of SPAdes 3.15.5 (`
 
 ## Examples
 
-### Paired-end reads of one gene
+### One transcript from unpaired reads
+
+Fourteen unpaired 50-base reads of one 141-base transcript (`spades.py --rna -s`, k = 29); `rnaspades.py -t 1` 3.15.5 writes the same records. Paired libraries go into `libraries`; repeat resolution then needs an insert-size estimate (edges of at least 500 bases), without which rnaSPAdes writes no transcripts.
 
 **Input**
 
 ```json
-{"reads": ["ACGT... (mate 1)", "... (mate 2)"], "libraries": [{"insertSize": 250}], "strandSpecificity": "none"}
+{"reads": ["CTTGGGGATGAAGGCTCTGCCGGCTCCATATTACACGTCCCGTTCACGAA", "ATGAAGGCTCTGCCGGCTCCATATTACACGTCCCGTTCACGAAGCGTATT", "CTCTGCCGGCTCCATATTACACGTCCCGTTCACGAAGCGTATTTCTACAC", "GGCTCCATATTACACGTCCCGTTCACGAAGCGTATTTCTACACCCTCGAA", "TATTACACGTCCCGTTCACGAAGCGTATTTCTACACCCTCGAAGTAGCCA", "CGTCCCGTTCACGAAGCGTATTTCTACACCCTCGAAGTAGCCACATAGTT", "TTCACGAAGCGTATTTCTACACCCTCGAAGTAGCCACATAGTTAGCGGGC", "AGCGTATTTCTACACCCTCGAAGTAGCCACATAGTTAGCGGGCTGGCGTT", "TTCTACACCCTCGAAGTAGCCACATAGTTAGCGGGCTGGCGTTGATTCGT", "CCCTCGAAGTAGCCACATAGTTAGCGGGCTGGCGTTGATTCGTAGCGTCG", "AGTAGCCACATAGTTAGCGGGCTGGCGTTGATTCGTAGCGTCGCGACGTG", "ACATAGTTAGCGGGCTGGCGTTGATTCGTAGCGTCGCGACGTGAGAATGG", "TAGCGGGCTGGCGTTGATTCGTAGCGTCGCGACGTGAGAATGGATGCCCA", "CTGGCGTTGATTCGTAGCGTCGCGACGTGAGAATGGATGCCCATCTATAG"]}
 ```
 
 **Output**
 
 ```json
-{"transcripts": [{"name": "NODE_1_length_1099_cov_26.183810_g0_i0", "sequence": "...", "gene": 0, "isoform": 0, "coverage": 26.18381}], "softFilteredTranscripts": ["..."], "hardFilteredTranscripts": ["..."], "kSizes": [33, 49]}
+{"transcripts": [{"name": "NODE_1_length_141_cov_2.625000_g0_i0", "sequence": "CTTGGGGATGAAGGCTCTGCCGGCTCCATATTACACGTCCCGTTCACGAAGCGTATTTCTACACCCTCGAAGTAGCCACATAGTTAGCGGGCTGGCGTTGATTCGTAGCGTCGCGACGTGAGAATGGATGCCCATCTATAG", "gene": 0, "isoform": 0, "coverage": 2.625}], "softFilteredTranscripts": [{"name": "NODE_1_length_141_cov_2.625000_g0_i0", "sequence": "CTTGGGGATGAAGGCTCTGCCGGCTCCATATTACACGTCCCGTTCACGAAGCGTATTTCTACACCCTCGAAGTAGCCACATAGTTAGCGGGCTGGCGTTGATTCGTAGCGTCGCGACGTGAGAATGGATGCCCATCTATAG", "gene": 0, "isoform": 0, "coverage": 2.625}], "hardFilteredTranscripts": [], "kSizes": [29]}
 ```

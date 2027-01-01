@@ -61,6 +61,13 @@ public class AssemblySpadesPairInfoFuzzTests
             var pairOptions = new SpadesPairInfoOptions { RawFilterThreshold = rng.Next(0, 4), RoundingThreshold = rng.Next(0, 3) == 0 ? rng.Next(0, 20) : 0 };
             SpadesPairInfoResult got;
             double mean = rng.Next(0, 2) * 20.0;
+            if (SpadesFuzzAbort.NoKmers(reads, ks, options, libraries))
+            {
+                Assert.That(() => SequenceAssembler.AssembleDeBruijnSpadesPairInfo(reads, ks, libraries, 0.0, mean, false, options, pairOptions),
+                    NUnit.Framework.Throws.ArgumentException.With.Message.Contains("No kmers were extracted from reads"));
+                continue;
+            }
+
             try
             {
                 got = SequenceAssembler.AssembleDeBruijnSpadesPairInfo(reads, ks, libraries, 0.0, mean, false, options, pairOptions);

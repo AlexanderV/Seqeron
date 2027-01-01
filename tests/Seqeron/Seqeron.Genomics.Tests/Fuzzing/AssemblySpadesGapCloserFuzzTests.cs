@@ -76,6 +76,13 @@ public class AssemblySpadesGapCloserFuzzTests
             bool careful = rng.Next(6) == 0;
 
             SequenceAssembler.AssemblyResult got = default;
+            if (SpadesFuzzAbort.NoKmers(reads, ks, options, new[] { library }))
+            {
+                Assert.That(() => SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, 0, options, library),
+                    NUnit.Framework.Throws.ArgumentException.With.Message.Contains("No kmers were extracted from reads"), $"iteration {it}");
+                continue;
+            }
+
             if (SpadesFuzzAbort.Expected(reads, ks, bound, mean, options, libraries: new[] { library }))
             {
                 Assert.Throws<InvalidOperationException>(() => SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, 0, options, library));

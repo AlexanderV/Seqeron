@@ -9,6 +9,18 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 /// </summary>
 internal static class SpadesFuzzAbort
 {
+    /// <summary>
+    /// <c>kmer_index_builder.hpp</c> "No kmers were extracted from reads" (P38, <c>spades.py</c> 3.15.5 in every mode): a k stage of the <c>spades.py</c> k list runs and no read has k + 1
+    /// consecutive A/C/G/T (the first k, before there are contigs). <see cref="SpadesSimplificationOptions.DriverIterationSettings"/> false keeps the empty result.
+    /// </summary>
+    public static bool NoKmers(IReadOnlyList<string> reads, IReadOnlyList<int> ks, SpadesSimplificationOptions? options = null, IReadOnlyList<SpadesPairedLibrary>? libraries = null)
+    {
+        options ??= new SpadesSimplificationOptions();
+        if (!options.DriverIterationSettings) return false;
+        var run = SequenceAssembler.SpadesDriverKSizes(ks, SequenceAssembler.SpadesEstimatedReadLength(reads, libraries));
+        return run.Count > 0 && reads.All(r => r.Split('N').Max(part => part.Length) <= run[0]);
+    }
+
     public static bool Expected(IReadOnlyList<string> reads, IReadOnlyList<int> ks, double? bound, double? mean,
         SpadesSimplificationOptions? options = null, SpadesAssemblyMode mode = SpadesAssemblyMode.Default, IReadOnlyList<SpadesPairedLibrary>? libraries = null)
     {

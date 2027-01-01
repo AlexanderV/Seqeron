@@ -54,6 +54,34 @@ public class SequenceAssembler_SpadesInputValidation_P38_Tests
     }
 
     [Test]
+    public void Rna_WithoutAnInsertSizeEstimate_RepeatResolutionDoesNotRun_NoTranscripts()
+    {
+        // five pairs of a 120-base transcript: rnaspades.py 3.15.5 cannot estimate the insert size and writes before_rr.fasta only
+        var transcript = Random(new Random(3804), 120);
+        var reads = new List<string>();
+        for (int s = 0; s + 90 <= 120; s += 7) { reads.Add(transcript.Substring(s, 50)); reads.Add(Rc(transcript.Substring(s + 40, 50))); }
+        var result = AssembleDeBruijnSpadesRna(reads, new[] { new SpadesPairedLibrary(90) }, outputFiles: true);
+        Assert.That(result.Transcripts, Is.Empty);
+        Assert.That(result.Files!.Files.Keys, Does.Contain("before_rr.fasta").And.Not.Contain("transcripts.fasta").And.Not.Contain("soft_filtered_transcripts.fasta"));
+        Assert.That(result.Files!.Files["before_rr.fasta"], Does.StartWith(">NODE_1_length_"));
+    }
+
+    [Test]
+    public void Rna_EveryPathCleanedByTheDefaultFiltration_NoTranscripts_SoftSetKeepsIt()
+    {
+        // eleven unpaired 50-base reads of a 120-base transcript (91 k-mers, isolated, coverage 2.54 < 4): rnaspades.py 3.15.5 writes no transcripts.fasta,
+        // one record in soft_filtered_transcripts.fasta and an empty hard_filtered_transcripts.fasta
+        var transcript = Random(new Random(3801), 120);
+        var reads = Enumerable.Range(0, 11).Select(i => transcript.Substring(7 * i, 50)).ToList();
+        var result = AssembleDeBruijnSpadesRna(reads, outputFiles: true);
+        Assert.That(result.Transcripts, Is.Empty);
+        Assert.That(result.SoftFilteredTranscripts.Select(x => x.Sequence.Length), Is.EqualTo(new[] { 120 }));
+        Assert.That(result.HardFilteredTranscripts, Is.Empty);
+        Assert.That(result.Files!.Files.Keys, Does.Not.Contain("transcripts.fasta").And.Contain("soft_filtered_transcripts.fasta"));
+        Assert.That(result.Files!.Files["hard_filtered_transcripts.fasta"], Is.Empty);
+    }
+
+    [Test]
     public void ReadsWithoutNucleotides_FailInEveryMode()
     {
         var none = new[] { new string('N', 100), new string('N', 100) };

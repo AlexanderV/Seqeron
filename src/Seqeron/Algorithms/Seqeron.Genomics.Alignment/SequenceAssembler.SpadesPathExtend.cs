@@ -295,9 +295,11 @@ public static partial class SequenceAssembler
         var mateSingles = pairInfo.Libraries.Where(l => l.SingleReadPaths != null).OrderBy(l => l.Type == SpadesLibraryType.MatePairs ? 1 : 0).ThenBy(l => l.Library).ToList();        // ExtenderTriplet order
         if (pairInfo.Edges.Count == 0)
             return new SpadesPathExtendResult(distances, Array.Empty<SpadesPathExtendPath>(), Array.Empty<SpadesPathExtendPath>());
-        // RepeatResolution::run: without a library with an estimated insert size (or a contig library) and without single reads the stage does not run: contigs.fasta is before_rr.fasta
+        // RepeatResolution::run: without a library with an estimated insert size (or a contig library) and without single reads the stage does not run: contigs.fasta is before_rr.fasta.
+        // --rna: transcripts.fasta is written by that stage only, so a skipped stage leaves no transcripts (before_rr.fasta is no transcript set)
         if (distances.Libraries.Count == 0 && contigLibs.Count == 0 && mappedSingles.Count == 0 && mateSingles.Count == 0 && !pairInfo.Libraries.Any(l => l.Usable && IsSpadesMatePair(l.Type)))
-            return new SpadesPathExtendResult(distances, Array.Empty<SpadesPathExtendPath>(), BeforeRepeatResolutionContigs(pairInfo));
+            return new SpadesPathExtendResult(distances, Array.Empty<SpadesPathExtendPath>(),
+                pairInfo.Mode == SpadesAssemblyMode.Rna ? Array.Empty<SpadesPathExtendPath>() : BeforeRepeatResolutionContigs(pairInfo));
 
         // --plasmid (PathExtendLauncher, IsPlasmidPipeline / cfg.pd): no single-read, contig or long-read extenders, no main unique-edge storage, full unrolling of short loops
         bool plasmid = pairInfo.ChromosomeRemoval != null;
@@ -629,7 +631,9 @@ public static partial class SequenceAssembler
         {
             // ContigOutput::run: "output_contig_paths = ... && contig_paths.size()": without a path (the cleaning removed every one) no scaffolds are written and
             // final_contigs.fasta is OutputEdgeSequences(graph): the sequence of every canonical edge
-            var edgeContigs = g.CanonicalEdges().Select(e => new SpadesPathExtendPath(new[] { e }, new[] { 0 }, g.Sequence(e), g.Coverage(e))).ToList();
+            // --rna: transcripts.fasta holds paths only (no edge fallback)
+            IReadOnlyList<SpadesPathExtendPath> edgeContigs = pairInfo.Mode == SpadesAssemblyMode.Rna ? Array.Empty<SpadesPathExtendPath>()
+                : g.CanonicalEdges().Select(e => new SpadesPathExtendPath(new[] { e }, new[] { 0 }, g.Sequence(e), g.Coverage(e))).ToList();
             return new SpadesPathExtendResult(distances, Array.Empty<SpadesPathExtendPath>(), edgeContigs) { UniqueEdgeStorages = storages, FilteredPaths = filtered, ScaffoldGraph = scaffoldGraph };
         }
 
