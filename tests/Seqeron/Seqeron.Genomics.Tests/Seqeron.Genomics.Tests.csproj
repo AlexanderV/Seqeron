@@ -212,6 +212,8 @@
     <!-- ASSEMBLY-CORRECT-001 (B10 R1-WP21b, A9-6): Quake q-mer corrector oracle rows (tools/review/oracles/B10/quake_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\spades_f4500_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_f5600_*.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_f5800_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\spades_p30_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_f4521_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_f4800_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\hmm_single_builder_real.jsonl.gz" />
@@ -242,6 +244,7 @@
     <EmbeddedResource Include="TestData\Assembly\velvet_two_lib_f5700_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\velvet_bubble_options_f5701_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\windowmasker_zero_f5702_real.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\unnamed_read_seed_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_alt.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_smart.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_hdr.jsonl.gz" />

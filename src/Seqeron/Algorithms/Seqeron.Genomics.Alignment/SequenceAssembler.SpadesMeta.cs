@@ -129,22 +129,27 @@ public static partial class SequenceAssembler
         var info = SpadesPairInfoOfRun(run, assembly, libraries, pairOptions, contigLibraries: null);
         insertSizeDistributions.AddRange(info.Libraries.Select(l => l.Estimate?.Distribution));
         // the contig and long-read libraries are in the dataset but HybridLibrariesAligning has not run: PairInfoCount skips them ("was mapped earlier"), so they have no paths, yet they
-        // make RepeatResolution::HasValidLibs true and get their (empty) extenders
+        // make RepeatResolution::HasValidLibs true and get their (empty) extenders. A path-extend-contigs library is no hybrid library: PairInfoCount maps it now
         if (contigLibraries is { Count: > 0 })
-            info = info with { ContigLibraries = contigLibraries.Select((l, i) => new SpadesContigLibraryPaths(info.Libraries.Count + i, l.Type, Array.Empty<SpadesContigPath>())).ToList() };
+            info = info with
+            {
+                ContigLibraries = contigLibraries.Select((l, i) => new SpadesContigLibraryPaths(info.Libraries.Count + i, l.Type,
+                    l.Type == SpadesContigLibraryType.PathExtendContigs ? run.Graph!.MapFirstPhaseContigs(l.Contigs.SelectMany(PreprocessContig).ToList()) : Array.Empty<SpadesContigPath>())).ToList(),
+            };
         var distances = EstimateSpadesDistances(info, SpadesDistanceEstimationOptions.ForMode(SpadesAssemblyMode.Meta));
         var first = ExtendSpadesPaths(distances, SpadesMetaPathExtend(preliminary: true));
         firstAssembly.Add(first);        // first_pe_contigs.fasta and strain_graph.gfa
         return first.Contigs.Select(c => c.Sequence).ToList();
     }
 
-    /// <summary><c>FillPBUniqueEdgeStorages</c>: by coverage, or from the long-read paths with <c>uneven_depth</c>. <paramref name="longMaps"/> are those of the scaffolding libraries (every contig library but the first-phase contigs).</summary>
+    /// <summary><c>FillPBUniqueEdgeStorages</c>: by coverage, or from the long-read paths with <c>uneven_depth</c>. <paramref name="longMaps"/> are those of the scaffolding libraries (every contig library but the path-extend contigs).</summary>
     private static PeMate.UniqueStorage PbUniqueEdgeStorage(PeGraph g, SpadesDistanceEstimationResult distances, IReadOnlyList<SpadesContigLibraryPaths> contigLibraries,
         IReadOnlyList<PeCoverMap> longMaps, SpadesPathExtendOptions options)
     {
         if (!options.UnevenDepth) return PeMate.FillUniqueEdgeStorage(g, 500, 0.5);
-        var libraries = contigLibraries.Where(l => !l.FirstPhaseContigs)
-            .Select((l, i) => (longMaps[i], (l.Type == SpadesContigLibraryType.Untrusted ? options.ContigsLongReads : options.PacBioLongReads).UniqueEdgePriority)).ToList();
+        // GetLongReadsConfig: the contig libraries use `contigs`, the long-read libraries `pacbio_reads`
+        var libraries = contigLibraries.Where(l => l.Type != SpadesContigLibraryType.PathExtendContigs)
+            .Select((l, i) => (longMaps[i], (l.Type is SpadesContigLibraryType.Trusted or SpadesContigLibraryType.Untrusted ? options.ContigsLongReads : options.PacBioLongReads).UniqueEdgePriority)).ToList();
         return FillUniqueEdgesWithLongReads(g, new SpadesDeGraph(distances.PairInfo.Edges), libraries, distances.Libraries.Select(d => d.Clustered).ToList());
     }
 
@@ -386,11 +391,52 @@ public static partial class SequenceAssembler
         }
 
         /// <summary>
+        /// <c>GappedPathExtractor</c> (<c>long_read_mapper.cpp</c>: <c>path-extend-contigs</c> and <c>tslr</c> libraries): equal consecutive edges are merged, an edge needs more than 100 mapped bases or a
+        /// mapped share above 0.3, gaps between the edges are closed by <c>TryCloseGap</c>, otherwise the path is cut.
+        /// </summary>
+        private List<List<int>> GappedContigPaths(SpadesDeGraph deGraph, List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)> mapping)
+        {
+            var result = new List<List<int>>();
+            var kept = new List<int>();
+            int at = 0, previous = -1;
+            foreach (var m in mapping)
+            {
+                if (m.edge == previous) continue;            // MappingPathFixer::DeleteSameEdges
+                previous = m.edge;
+                while (mapping[at].edge != m.edge) at++;
+                long mapped = 0;
+                for (; at < mapping.Count && mapping[at].edge == m.edge; at++) mapped += mapping[at].initEnd - mapping[at].initStart;
+                if (mapped > 100 || XMath.Gr((double)mapped / Length(m.edge), 0.3)) kept.Add(m.edge);
+            }
+
+            var piece = new List<int>();
+            foreach (int edge in kept)
+            {
+                if (piece.Count > 0 && deGraph.End(piece[^1]) != deGraph.Start(edge))
+                {
+                    var closure = TryCloseGap(deGraph, deGraph.End(piece[^1]), deGraph.Start(edge));
+                    if (closure.Count > 0) piece.AddRange(closure);
+                    else
+                    {
+                        result.Add(piece);
+                        piece = new List<int>();
+                    }
+                }
+
+                piece.Add(edge);
+            }
+
+            if (piece.Count > 0) result.Add(piece);
+            return result;
+        }
+
+        /// <summary>
         /// The <c>LongReadMapper</c> of a <c>PathExtendContigs</c> library: every first-phase contig is mapped on the final graph and split by <c>GappedPathExtractor</c>
         /// (an edge needs more than 100 mapped bases or a mapped share above 0.3; gaps are closed by <c>TryCloseGap</c>, otherwise the path is cut); equal paths add their weight.
         /// </summary>
         public List<SpadesContigPath> MapFirstPhaseContigs(IReadOnlyList<string> contigs)
         {
+            if (_edges.Count == 0) return new List<SpadesContigPath>();        // nothing to map on (--plasmid can remove every edge)
             int k1 = _k + 1;
             var index = BuildEdgeIndex();
             NormalizeKmerMap();
@@ -398,41 +444,11 @@ public static partial class SequenceAssembler
             var storage = new Dictionary<string, (List<int> Edges, int Weight)>(StringComparer.Ordinal);
             foreach (string contig in contigs)
             {
-                var mapping = MapSequence(contig, k1, index).ToList();
-                var kept = new List<int>();
-                int at = 0, previous = -1;
-                foreach (var m in mapping)
+                foreach (var piece in GappedContigPaths(deGraph, MapSequence(contig, k1, index).ToList()))
                 {
-                    if (m.edge == previous) continue;            // MappingPathFixer::DeleteSameEdges
-                    previous = m.edge;
-                    while (mapping[at].edge != m.edge) at++;
-                    long mapped = 0;
-                    for (; at < mapping.Count && mapping[at].edge == m.edge; at++) mapped += mapping[at].initEnd - mapping[at].initStart;
-                    if (mapped > 100 || XMath.Gr((double)mapped / Length(m.edge), 0.3)) kept.Add(m.edge);
-                }
-
-                var piece = new List<int>();
-                void Emit()
-                {
-                    if (piece.Count == 0) return;
                     string id = string.Join(',', piece);
                     storage[id] = storage.TryGetValue(id, out var entry) ? (entry.Edges, entry.Weight + 1) : (piece, 1);
-                    piece = new List<int>();
                 }
-
-                foreach (int edge in kept)
-                {
-                    if (piece.Count > 0 && deGraph.End(piece[^1]) != deGraph.Start(edge))
-                    {
-                        var closure = TryCloseGap(deGraph, deGraph.End(piece[^1]), deGraph.Start(edge));
-                        if (closure.Count > 0) piece.AddRange(closure);
-                        else Emit();
-                    }
-
-                    piece.Add(edge);
-                }
-
-                Emit();
             }
 
             var paths = storage.Values.ToList();

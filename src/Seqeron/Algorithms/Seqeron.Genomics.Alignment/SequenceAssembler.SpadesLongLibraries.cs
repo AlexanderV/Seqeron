@@ -26,13 +26,28 @@ public enum SpadesContigLibraryType
     /// <summary><c>--fl-rna</c> (<c>--rna</c> only): PacBio / Nanopore reads or contigs that capture full-length transcripts: aligned by the <c>GAligner</c>, gaps closed (<c>enable_fl_gap_closing</c>), used like a long-read
     /// library and every aligned path is also added to the transcripts.</summary>
     FlRna = 5,
+
+    /// <summary>A <c>type: "tslr"</c> library of a <c>--dataset</c> YAML file (<c>io::LibraryType::TSLReads</c>, TruSeq synthetic long reads): a long-read library that is not aligned by the <c>GAligner</c>: the reads are
+    /// mapped like short reads (<c>BasicSequenceMapper</c>, <c>GappedPathExtractor</c>), gaps between tips are closed with the partial-order-alignment consensus of at least two reads, then a
+    /// <c>LongReadsExtensionChooser</c> extender with the <c>pacbio_reads</c> parameters (after the paired-end ones) and a long-read scaffolding extender. BayesHammer corrects the reads
+    /// (<see cref="SpadesContigLibrary.Qualities"/>). Refused in <c>--rna</c> mode.</summary>
+    Tslr = 6,
+
+    /// <summary>A <c>type: "path-extend-contigs"</c> library of a <c>--dataset</c> YAML file (<c>io::LibraryType::PathExtendContigs</c>, the kind <c>--meta</c> also adds for its first-phase contigs): not used for gap closing;
+    /// mapped on the final graph with the paired reads (<c>GappedPathExtractor</c>), a <c>LongReadsExtensionChooser</c> extender with the <c>meta_untrusted_contigs</c> parameters (after the paired-end ones),
+    /// no scaffolding extender. <c>spades.py</c> accepts it without read error correction only (a contig file must be FASTA, BayesHammer needs FASTQ). Refused in <c>--rna</c> mode.</summary>
+    PathExtendContigs = 7,
 }
 
-/// <summary>A contig or long-read library (<c>--trusted-contigs</c> / <c>--untrusted-contigs</c> / <c>--pacbio</c> / <c>--nanopore</c> / <c>--sanger</c>): a set of sequences that is not part of the k-mer counting, the insert size
+/// <summary>A contig or long-read library (<c>--trusted-contigs</c> / <c>--untrusted-contigs</c> / <c>--pacbio</c> / <c>--nanopore</c> / <c>--sanger</c> / <c>--fl-rna</c>, and <c>tslr</c> / <c>path-extend-contigs</c> of a dataset YAML file): a set of sequences that is not part of the k-mer counting, the insert size
 /// estimation or the read-length based parameters. <c>spades.py</c> refuses a dataset of such libraries alone.</summary>
 /// <param name="Contigs">The sequences (contigs or long reads). <c>spades.py</c> splits a contig at runs of at least 10 N and turns every other N into A (<c>PreprocessContig</c>); in a long read a non-nucleotide at position i becomes "ACGT"[i mod 4] (<c>FixingWrapper</c>).</param>
 /// <param name="Type">Library kind.</param>
-public sealed record SpadesContigLibrary(IReadOnlyList<string> Contigs, SpadesContigLibraryType Type = SpadesContigLibraryType.Trusted);
+public sealed record SpadesContigLibrary(IReadOnlyList<string> Contigs, SpadesContigLibraryType Type = SpadesContigLibraryType.Trusted)
+{
+    /// <summary>FASTQ qualities of the reads of a <see cref="SpadesContigLibraryType.Tslr"/> library, used by BayesHammer only (the entry points that correct the reads); null = no qualities, as for the other reads.</summary>
+    public IReadOnlyList<string?>? Qualities { get; init; }
+}
 
 /// <summary>A contig mapped on the final graph (<c>GappedPathStorage</c> element of <c>LongReadMapper::ProcessSingleRead</c>): the edges, the gap before each edge and the sequence that fills a gap (<c>Gap::gap_seq</c>).</summary>
 /// <param name="Edges">Edge ids of <see cref="SpadesGraphEdge"/>.</param>
@@ -50,8 +65,8 @@ public sealed record SpadesContigPath(IReadOnlyList<int> Edges, IReadOnlyList<in
 /// <param name="Paths">Mapped paths (a contig gives one path per run of edges it could not connect).</param>
 public sealed record SpadesContigLibraryPaths(int Library, SpadesContigLibraryType Type, IReadOnlyList<SpadesContigPath> Paths)
 {
-    /// <summary><c>io::LibraryType::PathExtendContigs</c>: the paths of the first-phase contigs of the two-step repeat resolution of <c>--meta</c>, added by the assembly itself (not a user library);
-    /// <see cref="Type"/> is then <see cref="SpadesContigLibraryType.Untrusted"/> (the same path mapping, another chooser parameter set and no scaffolding extender).</summary>
+    /// <summary>The paths of the first-phase contigs of the two-step repeat resolution of <c>--meta</c>, added by the assembly itself (not a user library);
+    /// <see cref="Type"/> is then <see cref="SpadesContigLibraryType.PathExtendContigs"/>.</summary>
     public bool FirstPhaseContigs { get; init; }
 }
 
@@ -405,7 +420,6 @@ public static partial class SequenceAssembler
                 int last2 = LastNotEqualPosition(path2, pos2, path1, pos1);
                 if (last1 != -1)
                 {
-                    if (last2 == -1) throw new InvalidOperationException("VERIFY(from <= to && to <= Size()) failed.");
                     var cand1 = path1.SubPath(pos1, last1 + 1);
                     var cand2 = path2.SubPath(pos2, last2 + 1);
                     var (w1, w2) = SubPathsWeights(cand1, cand2, covPaths);

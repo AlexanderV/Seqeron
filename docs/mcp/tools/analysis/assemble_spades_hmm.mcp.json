@@ -152,7 +152,7 @@
             "contigs"
           ]
         },
-        "description": "Contig and long-read libraries {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger, fl-rna in rna mode)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger / --fl-rna (contigs = the sequences, also for long reads). Not accepted without reads.",
+        "description": "Contig and long-read libraries {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger, tslr, path-extend-contigs, fl-rna in rna mode)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger / --fl-rna (contigs = the sequences, also for long reads). Not accepted without reads.",
         "default": null
       },
       "mismatchCorrection": {

@@ -77,7 +77,8 @@ public sealed record SpadesGapCloserOptions
     /// <summary><c>gap_closer_enable</c> (true). With a paired library and a true value the stages below run; also gates the early tip clipper (<c>construction.cpp</c>: <c>!gap_closer_enable</c>).</summary>
     public bool Enabled { get; init; } = true;
 
-    /// <summary><c>gap_closer.minimal_intersection</c> (10): the smallest overlap of two tips that is accepted (<c>VERIFY(min_intersection &lt; k)</c>).</summary>
+    /// <summary><c>gap_closer.minimal_intersection</c> (10): the smallest overlap of two tips that is accepted. With k not larger than it no gap is tried (the stage only compresses the graph):
+    /// the <c>VERIFY(min_intersection_ &lt; g_.k())</c> of the reference is an <c>assert</c> that release builds compile out, and <c>ProcessPair</c> loops over gaps 1 .. k − minimal_intersection.</summary>
     public int MinimalIntersection { get; init; } = 10;
 
     /// <summary><c>gap_closer.weight_threshold</c> (2.0): minimal number of read pairs between two tips.</summary>
@@ -89,7 +90,7 @@ public sealed record SpadesGapCloserOptions
     /// <summary><c>avoid_rc_connections</c> (true): a tip is never joined to its own conjugate or itself.</summary>
     public bool AvoidRcConnections { get; init; } = true;
 
-    /// <summary><c>gap_closer.before_raw_simplify</c> (true): the <c>early_gapcloser</c> before <c>RawSimplification</c> (initial cleaning). Exclusive with <see cref="BeforeSimplify"/>.</summary>
+    /// <summary><c>gap_closer.before_raw_simplify</c> (true): the <c>early_gapcloser</c> before <c>RawSimplification</c> (initial cleaning). With <see cref="BeforeSimplify"/> also true both stages run (the <c>VERIFY</c> of <c>pipeline.cpp</c> that excludes it is compiled out of release builds).</summary>
     public bool BeforeRawSimplify { get; init; } = true;
 
     /// <summary><c>gap_closer.before_simplify</c> (false): the <c>early_gapcloser</c> between <c>RawSimplification</c> and <c>Simplification</c>.</summary>
@@ -115,7 +116,8 @@ public static partial class SequenceAssembler
             var target = l.Type == SpadesLibraryType.MatePairs ? inMate : inOther;
             if (l.Type == SpadesLibraryType.SingleReads)
             {
-                foreach (int i in l.SingleReadIndices!) inOther[i] = true;
+                foreach (int i in l.SingleReadIndices!.Concat(l.MergedReadIndices ?? Array.Empty<int>())) inOther[i] = true;
+                continue;
             }
             else if (l.Pairs == null)
             {
@@ -125,6 +127,9 @@ public static partial class SequenceAssembler
             {
                 foreach (var (a, b) in l.Pairs) { target[a] = true; target[b] = true; }
             }
+
+            // the whole library is or is not graph-constructable: its single and merged reads as well
+            foreach (int i in (l.SingleReadIndices ?? Array.Empty<int>()).Concat(l.MergedReadIndices ?? Array.Empty<int>())) target[i] = true;
         }
 
         var kept = new List<string>(reads.Count);
@@ -172,6 +177,10 @@ public static partial class SequenceAssembler
         }
     }
 
+    /// <summary><c>construction.cpp</c>: a graph-constructable library needs reads that are not merged.</summary>
+    private const string MergedReadsOnly =
+        "spades-core: Failed to determine read length for the library. Check that not only merged reads are present; add its pairs or single reads.";
+
     /// <summary>The libraries of one assembly call, validated: the first <paramref name="pairedLibrary"/> followed by <paramref name="additionalPairedLibraries"/> (the order of <c>--pe1</c>, <c>--pe2</c>, ...).</summary>
     private static IReadOnlyList<SpadesPairedLibrary> CollectSpadesLibraries(
         SpadesPairedLibrary? pairedLibrary, IReadOnlyList<SpadesPairedLibrary>? additionalPairedLibraries, int readCount)
@@ -189,10 +198,18 @@ public static partial class SequenceAssembler
         {
             if (library.Type == SpadesLibraryType.SingleReads)
             {
-                if (library.Pairs != null || library.SingleReadIndices == null || library.MergedReadIndices != null)
+                if (library.Pairs != null || library.SingleReadIndices == null)
                     throw new ArgumentException("A single-read library has read indices and no pairs (SpadesPairedLibrary.Unpaired).", nameof(pairedLibrary));
                 if (library.SingleReadIndices.Any(i => i < 0 || i >= readCount))
                     throw new ArgumentOutOfRangeException(nameof(pairedLibrary), "A single-read index refers to a read that does not exist.");
+                if (library.MergedReadIndices is { Count: > 0 } singleMerged)
+                {
+                    if (singleMerged.Any(i => i < 0 || i >= readCount))
+                        throw new ArgumentOutOfRangeException(nameof(pairedLibrary), "A merged-read index refers to a read that does not exist.");
+                    if (library.SingleReadIndices.Count == 0)
+                        throw new ArgumentException(MergedReadsOnly, nameof(pairedLibrary));
+                }
+
                 continue;
             }
 
@@ -212,16 +229,14 @@ public static partial class SequenceAssembler
                         throw new ArgumentOutOfRangeException(nameof(pairedLibrary), "A pair refers to a read that does not exist.");
             if (library.MergedReadIndices is { Count: > 0 } merged)
             {
-                // spades.py: -m belongs to the paired-end options (--pe<#>-m, --merged) only
-                if (library.Type != SpadesLibraryType.PairedEnd)
-                    throw new ArgumentException("spades.py: merged reads (--merged / --pe<#>-m) belong to a paired-end library.", nameof(pairedLibrary));
+                // "merged reads" of a --dataset YAML library (the command line has --merged / --pe<#>-m only): spades-core takes them for every library type
                 if (library.Pairs == null)
                     throw new ArgumentException("A library with merged reads needs explicit Pairs (an empty list when it has no pairs).", nameof(pairedLibrary));
                 if (merged.Any(i => i < 0 || i >= readCount))
                     throw new ArgumentOutOfRangeException(nameof(pairedLibrary), "A merged-read index refers to a read that does not exist.");
-                // construction.cpp: "Failed to determine read length for library ... Check that not only merged reads are present."
-                if (library.Pairs.Count == 0 && library.SingleReadIndices is not { Count: > 0 })
-                    throw new ArgumentException("spades.py: a library cannot consist of merged reads only; add its pairs or single reads.", nameof(pairedLibrary));
+                // construction.cpp reads the graph-constructable libraries only: a --mp library of merged reads alone is accepted
+                if (library.Type != SpadesLibraryType.MatePairs && library.Pairs.Count == 0 && library.SingleReadIndices is not { Count: > 0 })
+                    throw new ArgumentException(MergedReadsOnly, nameof(pairedLibrary));
             }
         }
 
@@ -303,7 +318,7 @@ public static partial class SequenceAssembler
 
         private void CloseGaps(SpadesGapCloserOptions o, SpadesReadPairs library)
         {
-            int k = _k, k1 = _k + 1;
+            int k1 = _k + 1;
             var tipMap = PrepareTipMap(o.MaxDistToTip);
             if (tipMap.Count == 0) return;      // "No tips in graph, skipping gap closer"
 
@@ -315,13 +330,7 @@ public static partial class SequenceAssembler
                 indexed.Add(Conj(e));
             }
 
-            var index = new Dictionary<ReadOnlyMemory<char>, (int edge, int offset)>(indexed.Sum(e => Math.Max(0, _edges[e].Seq.Length - k)), SpadesKmerSliceComparer.Instance);
-            foreach (int e in indexed)
-            {
-                string s = _edges[e].Seq;
-                for (int off = 0; off + k1 <= s.Length; off++)
-                    index.TryAdd(s.AsMemory(off, k1), (e, off));
-            }
+            var index = FillEdgeIndex(indexed);        // a (k+1)-mer met twice in the tip area is not indexed
 
             // GapCloserPairedIndexFiller::ProcessPairedRead: raw points (0, 1.0) of the pair (e1, e2), stored with the conjugate pair (PairedInfoIndex: both directions, self-conjugate pairs twice)
             var weight = new Dictionary<(int, int), double>();
@@ -358,9 +367,6 @@ public static partial class SequenceAssembler
                     }
                 }
             }
-
-            if (o.MinimalIntersection >= k)
-                throw new InvalidOperationException($"GapCloser: VERIFY(min_intersection_ < g_.k()) failed (minimal_intersection {o.MinimalIntersection}, k {k}).");
 
             var byFirst = new SortedDictionary<int, SortedDictionary<int, double>>();
             foreach (var ((a, b), w) in weight)

@@ -74,7 +74,7 @@ public static partial class SequenceAssembler
     /// <summary><c>DatasetProcessor::ProcessDataset</c>: per paired-end / HQ mate-pair library its paired files and then its unpaired file, then the single-read library (<c>-s</c> without pairs, <c>--s</c>).</summary>
     private static List<CorrectorReadFile> CorrectorReadFiles(IReadOnlyList<string> reads, IReadOnlyList<SpadesPairedLibrary> libraries)
     {
-        var (perLibrary, rest) = SpadesUnpairedReads(reads.Select(r => r ?? string.Empty).ToList(), libraries);
+        var (perLibrary, rest) = SpadesUnpairedReads(reads.Select(r => r ?? string.Empty).ToList(), libraries, mergedOfSingleLibraries: false);
         var files = new List<CorrectorReadFile>();
         // the -s library precedes the --s<i> ones
         if (rest.Count > 0 && libraries.Any(l => l.Type == SpadesLibraryType.SingleReads))

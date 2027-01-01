@@ -251,7 +251,8 @@ public static partial class SequenceAssembler
         var infos = new List<SpadesLibraryPairInfo>();
         var bwa = new Lazy<SpadesBwaMapper>(() => new SpadesBwaMapper(edges.Count == 0 ? null : new SpadesDeGraph(edges), random));        // the BWAIndex of ChooseProperMapper
         var paired = libraries.Where(l => l.Type != SpadesLibraryType.SingleReads).ToList();
-        bool onlyMatePairs = run.SingleLibraries.Count == 0 && contigLibraries is not { Count: > 0 } && paired.All(l => IsSpadesMatePair(l.Type));        // HasOnlyMP
+        // HasOnlyMP skips the path-extend-contigs libraries
+        bool onlyMatePairs = run.SingleLibraries.Count == 0 && (contigLibraries?.All(l => l.Type == SpadesContigLibraryType.PathExtendContigs) ?? true) && paired.All(l => IsSpadesMatePair(l.Type));
         for (int li = 0; li < paired.Count; li++)
         {
             var info = graph.CountPairInfo(li, paired[li], run.ReadPairs![li], threshold, pairOptions, bwa,
@@ -259,7 +260,8 @@ public static partial class SequenceAssembler
             // PairInfoCount::run: a library whose insert size could not be estimated is skipped altogether (`continue`)
             if (onlyMatePairs && info.Usable)
             {
-                var reads1 = run.ReadPairs[li].Singles.Concat(run.ReadPairs[li].Pairs.SelectMany(p => new[] { p.First, p.Second })).ToList();
+                // single_binary_readers(including_paired_and_merged)
+                var reads1 = run.ReadPairs[li].Singles.Concat(run.ReadPairs[li].Pairs.SelectMany(p => new[] { p.First, p.Second })).Concat(run.ReadPairs[li].Merged.Select(m => m.Read)).ToList();
                 info = info with { SingleReadPaths = graph.MapSingleReads(reads1, paired[li].Type == SpadesLibraryType.MatePairs ? bwa.Value : null) };
             }
 
@@ -286,6 +288,8 @@ public static partial class SequenceAssembler
             IReadOnlyList<SpadesContigPath> paths = Array.Empty<SpadesContigPath>();
             if (library.Type == SpadesContigLibraryType.Trusted)
                 paths = graph.MapTrustedContigs(library.Contigs.SelectMany(PreprocessContig).ToList());
+            else if (library.Type == SpadesContigLibraryType.PathExtendContigs)
+                paths = graph.MapFirstPhaseContigs(library.Contigs.SelectMany(PreprocessContig).ToList());
             else if (hybrid.TryGetValue(ci, out var storage))
                 paths = storage.Paths.Select(p => new SpadesContigPath(p.Path, new int[p.Path.Length], new string?[p.Path.Length]) { Weight = p.Weight }).ToList();
             contigPaths.Add(new SpadesContigLibraryPaths(paired.Count + ci, library.Type, paths));
@@ -293,7 +297,7 @@ public static partial class SequenceAssembler
 
         // SecondPhaseSetup: the first-phase contigs are a further library (PathExtendContigs)
         if (run.FirstPhaseContigs is { } firstContigs)
-            contigPaths.Add(new SpadesContigLibraryPaths(paired.Count + contigPaths.Count, SpadesContigLibraryType.Untrusted, graph.MapFirstPhaseContigs(firstContigs)) { FirstPhaseContigs = true });
+            contigPaths.Add(new SpadesContigLibraryPaths(paired.Count + contigPaths.Count, SpadesContigLibraryType.PathExtendContigs, graph.MapFirstPhaseContigs(firstContigs)) { FirstPhaseContigs = true });
 
         return new SpadesPairInfoResult(assembly, edges, threshold, infos) { ContigLibraries = contigPaths, SingleReads = singles.Count > 0 ? singles[0] : null, AdditionalSingleReads = singles.Skip(1).ToList(), VertexPositions = graph.ReferenceVertexPositions(), ChromosomeRemoval = run.ChromosomeRemoval, FirstPhaseContigs = run.FirstPhaseContigs ?? Array.Empty<string>(), SimplifiedGraph = run.SimplifiedGraph, AssemblyGraphInput = run.LoadedGraph };
     }

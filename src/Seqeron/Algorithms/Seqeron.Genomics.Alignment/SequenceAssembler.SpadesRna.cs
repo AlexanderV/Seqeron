@@ -95,7 +95,8 @@ public static partial class SequenceAssembler
             if (library.Type == SpadesLibraryType.SingleReads)
             {
                 var own = (library.SingleReadIndices ?? Array.Empty<int>()).Where(i => i >= 0 && i < reads.Count).ToList();
-                foreach (int i in own) inLibrary[i] = true;
+                foreach (int i in own.Concat(library.MergedReadIndices ?? Array.Empty<int>()))
+                    if (i >= 0 && i < reads.Count) inLibrary[i] = true;
                 Sample(own);
                 continue;
             }
@@ -169,12 +170,12 @@ public static partial class SequenceAssembler
             : preset;
     }
 
-    /// <summary>The input restrictions of <c>spades.py --rna</c>: paired-end and unpaired reads, trusted / untrusted contigs, PacBio and Nanopore; no mate pairs, no Sanger reads, no <c>--careful</c>.</summary>
+    /// <summary>The input restrictions of <c>spades.py --rna</c>: paired-end and unpaired reads, trusted / untrusted contigs, PacBio and Nanopore; no mate pairs, no Sanger reads, no <c>tslr</c> or <c>path-extend-contigs</c> library, no <c>--careful</c>.</summary>
     private static void ValidateSpadesRna(IReadOnlyList<SpadesPairedLibrary> libraries, IReadOnlyList<SpadesContigLibrary>? contigLibraries, bool careful)
     {
         if (careful)
             throw new ArgumentException("spades.py: you cannot specify --mismatch-correction or --careful in RNA-Seq mode!", nameof(careful));
-        if (libraries.Any(l => IsSpadesMatePair(l.Type)) || (contigLibraries?.Any(l => l.Type == SpadesContigLibraryType.Sanger) ?? false))
+        if (libraries.Any(l => IsSpadesMatePair(l.Type)) || (contigLibraries?.Any(l => l.Type is SpadesContigLibraryType.Sanger or SpadesContigLibraryType.Tslr or SpadesContigLibraryType.PathExtendContigs) ?? false))
             throw new ArgumentException("spades.py: you cannot specify any data types except paired-end, single, trusted-contigs, untrusted-contigs, pacbio, nanopore, fl-rna in RNA-Seq mode!", nameof(libraries));
     }
 

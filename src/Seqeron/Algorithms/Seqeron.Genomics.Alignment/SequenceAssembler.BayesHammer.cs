@@ -199,7 +199,15 @@ public static partial class SequenceAssembler
         IReadOnlyList<SpadesContigLibrary>? contigLibraries = null, bool? mismatchCorrection = null, bool outputFiles = false, string? assemblyGraph = null)
     {
         // --isolate implies --only-assembler (options_parser: the error correction stage is not run)
-        var assemblyReads = mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral ? reads : CorrectReadsBayesHammer(reads, qualities, SpadesHammerOptionsFor(mode, hammerOptions)).GetAllPaddedReads();
+        var assemblyReads = reads;
+        if (mode is not (SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral))
+        {
+            ArgumentNullException.ThrowIfNull(reads);
+            (var correctedReads, contigLibraries) = CorrectSpadesDatasetReads(new[] { new BayesHammerLibrary(Array.Empty<string>(), null, Array.Empty<string>(), null, reads, qualities) },
+                contigLibraries, SpadesHammerOptionsFor(mode, hammerOptions));
+            assemblyReads = correctedReads[0].GetAllPaddedReads();
+        }
+
         var raw = mode is SpadesAssemblyMode.Isolate or SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral ? null : new SpadesCorrectorDataset(reads, Array.Empty<SpadesPairedLibrary>());
         return AssembleSpadesPipeline(assemblyReads, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, null, null, mode, coverageCutoff, disableRepeatResolution, mismatchCorrection, raw, contigLibraries, outputFiles, assemblyGraph);
     }
@@ -258,10 +266,12 @@ public static partial class SequenceAssembler
             return AssembleDeBruijnSpades(input, kSizes, coverageBound, meanCoverage, careful, minContigLength, options, inputLibrary, null, mode, coverageCutoff, disableRepeatResolution,
                 mismatchCorrection, contigLibraries, outputFiles);
 
-        var corrected = CorrectReadsBayesHammerLibraries(new[]
+        var (hammerResults, correctedContigLibraries) = CorrectSpadesDatasetReads(new[]
         {
             new BayesHammerLibrary(leftReads, leftQualities, rightReads, rightQualities, singleReads, singleQualities) { MergedReads = mergedReads, MergedQualities = mergedQualities },
-        }, SpadesHammerOptionsFor(mode, hammerOptions))[0];
+        }, contigLibraries, SpadesHammerOptionsFor(mode, hammerOptions));
+        var corrected = hammerResults[0];
+        contigLibraries = correctedContigLibraries;
         int pairCount = corrected.LeftReads.Count;
         var pairs = Enumerable.Range(0, pairCount).Select(i => (i, pairCount + i)).ToList();
         var all = corrected.GetAllPaddedReads();
@@ -270,6 +280,26 @@ public static partial class SequenceAssembler
         return AssembleSpadesPipeline(all, kSizes, coverageBound, meanCoverage, careful, minContigLength, options,
             library with { Pairs = pairs, SingleReadIndices = orphans, MergedReadIndices = keptMerged > 0 ? Enumerable.Range(all.Count - keptMerged, keptMerged).ToList() : null }, null, mode, coverageCutoff, disableRepeatResolution, mismatchCorrection,
             new SpadesCorrectorDataset(input, new[] { inputLibrary }), contigLibraries, outputFiles, assemblyGraph);
+    }
+
+    /// <summary>
+    /// The read error correction stage of <c>spades.py</c> over one dataset: <c>error_correction_stage.py</c> keeps the libraries of <c>LONG_READS_TYPES</c> out of it, which leaves the
+    /// <c>tslr</c> libraries in: their reads enter the k-mer index and are corrected (returned in <c>Contigs</c>). A <c>path-extend-contigs</c> library is refused (its FASTA file cannot be corrected).
+    /// </summary>
+    private static (IReadOnlyList<BayesHammerResult> Libraries, IReadOnlyList<SpadesContigLibrary>? ContigLibraries) CorrectSpadesDatasetReads(
+        IReadOnlyList<BayesHammerLibrary> libraries, IReadOnlyList<SpadesContigLibrary>? contigLibraries, BayesHammerOptions? options)
+    {
+        if (contigLibraries?.Any(l => l?.Type == SpadesContigLibraryType.PathExtendContigs) ?? false)
+            throw new ArgumentException("spades.py: to run read error correction, reads should be in FASTQ format (a path-extend-contigs file must be FASTA): use it without BayesHammer (--only-assembler / --isolate).", nameof(contigLibraries));
+        var tslr = Enumerable.Range(0, contigLibraries?.Count ?? 0).Where(i => contigLibraries![i]?.Type == SpadesContigLibraryType.Tslr).ToList();
+        if (tslr.Count == 0) return (CorrectReadsBayesHammerLibraries(libraries, options), contigLibraries);
+
+        var all = libraries.Concat(tslr.Select(i => new BayesHammerLibrary(Array.Empty<string>(), null, Array.Empty<string>(), null, contigLibraries![i].Contigs, contigLibraries[i].Qualities))).ToList();
+        var corrected = CorrectReadsBayesHammerLibraries(all, options);
+        var contigs = contigLibraries!.ToList();
+        for (int j = 0; j < tslr.Count; j++)
+            contigs[tslr[j]] = contigs[tslr[j]] with { Contigs = corrected[libraries.Count + j].SingleReads, Qualities = null };
+        return (corrected.Take(libraries.Count).ToList(), contigs);
     }
 
     /// <summary>
@@ -295,8 +325,8 @@ public static partial class SequenceAssembler
                 throw new ArgumentException("The pairs of a corrected library are its surviving mates: Pairs must be null.", nameof(libraries));
             if (l.Library?.MergedReadIndices != null)
                 throw new ArgumentException("The merged reads of a corrected library are BayesHammerLibrary.MergedReads: MergedReadIndices must be null.", nameof(libraries));
-            if ((l.Library == null || l.Library.Type != SpadesLibraryType.PairedEnd) && l.Reads.MergedReads is { Count: > 0 })
-                throw new ArgumentException("spades.py: merged reads (--merged / --pe<#>-m) belong to a paired-end library.", nameof(libraries));
+            if (l.Library == null && l.Reads.MergedReads is { Count: > 0 })
+                throw new ArgumentException("Merged reads need their library (SpadesPairedLibrary).", nameof(libraries));
             if ((l.Library == null || l.Library.Type == SpadesLibraryType.SingleReads) && l.Reads.LeftReads.Count > 0)
                 throw new ArgumentException("A library with mate reads needs a SpadesPairedLibrary.", nameof(libraries));
         }
@@ -313,7 +343,7 @@ public static partial class SequenceAssembler
             int singleEnd = input.Count;
             input.AddRange(l.Reads.MergedReads ?? Array.Empty<string>());
             if (l.Library?.Type == SpadesLibraryType.SingleReads)
-                inputLibraries.Add(SpadesPairedLibrary.Unpaired(Enumerable.Range(start, input.Count - start).ToList()));
+                inputLibraries.Add(SpadesPairedLibrary.Unpaired(Enumerable.Range(start, singleEnd - start).ToList()) with { MergedReadIndices = input.Count > singleEnd ? Enumerable.Range(singleEnd, input.Count - singleEnd).ToList() : null });
             else if (l.Library != null)
                 inputLibraries.Add(l.Library with { Pairs = Enumerable.Range(0, n).Select(j => (start + j, start + n + j)).ToList(), SingleReadIndices = Enumerable.Range(start + 2 * n, singleEnd - start - 2 * n).ToList(), MergedReadIndices = input.Count > singleEnd ? Enumerable.Range(singleEnd, input.Count - singleEnd).ToList() : null });
         }
@@ -325,13 +355,18 @@ public static partial class SequenceAssembler
 
         var all = new List<string>();
         var paired = new List<SpadesPairedLibrary>();
-        var corrected = CorrectReadsBayesHammerLibraries(libraries.Select(l => l.Reads).ToList(), SpadesHammerOptionsFor(mode, hammerOptions));
+        var (corrected, correctedContigLibraries) = CorrectSpadesDatasetReads(libraries.Select(l => l.Reads).ToList(), contigLibraries, SpadesHammerOptionsFor(mode, hammerOptions));
+        contigLibraries = correctedContigLibraries;
         for (int i = 0; i < libraries.Count; i++)
         {
             int start = all.Count, n = corrected[i].LeftReads.Count;
             all.AddRange(corrected[i].GetAllPaddedReads());
             if (libraries[i].Library?.Type == SpadesLibraryType.SingleReads)
-                paired.Add(SpadesPairedLibrary.Unpaired(Enumerable.Range(start, all.Count - start).ToList()));
+            {
+                int keptOfSingle = corrected[i].MergedReads.Count;
+                paired.Add(SpadesPairedLibrary.Unpaired(Enumerable.Range(start, all.Count - start - keptOfSingle).ToList())
+                    with { MergedReadIndices = keptOfSingle > 0 ? Enumerable.Range(all.Count - keptOfSingle, keptOfSingle).ToList() : null });
+            }
             else if (libraries[i].Library != null)
             {
                 int kept = corrected[i].MergedReads.Count;

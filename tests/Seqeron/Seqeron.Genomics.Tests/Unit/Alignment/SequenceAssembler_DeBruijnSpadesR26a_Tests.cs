@@ -106,6 +106,13 @@ public class SequenceAssembler_DeBruijnSpadesR26a_Tests
             types.Add(SpadesContigLibraryType.FlRna);
         }
 
+        // tslr and path-extend-contigs (B10 P30) are dataset-YAML libraries: their real rows are in the P30 corpus
+        foreach (var (name, type) in new[] { ("gap_tslr", SpadesContigLibraryType.Tslr), ("repeat_path", SpadesContigLibraryType.PathExtendContigs) })
+        {
+            new SequenceAssembler_SpadesYamlLibs_F5900_Tests().YamlLibraries_EqualRealSpades(name);
+            types.Add(type);
+        }
+
         Assert.Multiple(() =>
         {
             Assert.That(rows, Is.EqualTo(27));
