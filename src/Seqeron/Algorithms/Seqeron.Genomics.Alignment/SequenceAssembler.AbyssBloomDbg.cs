@@ -1,5 +1,4 @@
 using System.Globalization;
-using System.Runtime.ExceptionServices;
 using System.Text;
 
 namespace Seqeron.Genomics.Alignment;
@@ -63,18 +62,7 @@ public static partial class SequenceAssembler
         counters += (64 - counters % 64) % 64;
         if (counters <= 0 || counters > Array.MaxLength) throw new ArgumentException("options: the Bloom filter size is out of range (at most 2 GB of counters).", nameof(options));
 
-        // ExtendPath recurses up to several times the trim length (abyss-pe runs it with a 64 MB stack)
-        string result = "";
-        ExceptionDispatchInfo? failure = null;
-        var thread = new Thread(() =>
-        {
-            try { result = new AbyssBloomAssembler(k, (int)counters, options).Run(reads); }
-            catch (Exception e) { failure = ExceptionDispatchInfo.Capture(e); }
-        }, 64 << 20);
-        thread.Start();
-        thread.Join();
-        failure?.Throw();
-        return result;
+        return new AbyssBloomAssembler(k, (int)counters, options).Run(reads);
     }
 
     /// <summary>ntHash split rotation: the low 33 and the high 31 bits rotate separately.</summary>
@@ -140,7 +128,8 @@ public static partial class SequenceAssembler
                 }
             }
 
-            public bool Equals(Vertex? o) => o != null && Hash == o.Hash && string.Equals(Canonical, o.Canonical, StringComparison.Ordinal);
+            public bool Equals(Vertex? o) => o != null && Hash == o.Hash
+                && (ReferenceEquals(this, o) || string.Equals(Kmer, o.Kmer, StringComparison.Ordinal) || string.Equals(Canonical, o.Canonical, StringComparison.Ordinal));
             public override bool Equals(object? obj) => Equals(obj as Vertex);
             public override int GetHashCode() => Hash.GetHashCode();
         }
@@ -194,15 +183,25 @@ public static partial class SequenceAssembler
             return Make(kmer, f, r);
         }
 
-        private Vertex Right(Vertex u, char c) => Make(
-            string.Concat(u.Kmer.AsSpan(1), new ReadOnlySpan<char>(in c)),
+        private (ulong Forward, ulong Reverse) RightHashes(Vertex u, char c) => (
             Srol(u.Forward, 1) ^ Seed(c) ^ Srol(Seed(u.Kmer[0]), _k),
             Sror(u.Reverse ^ Srol(ComplementSeed(c), _k) ^ ComplementSeed(u.Kmer[0])));
 
-        private Vertex Left(Vertex u, char c) => Make(
-            string.Concat(new ReadOnlySpan<char>(in c), u.Kmer.AsSpan(0, _k - 1)),
+        private (ulong Forward, ulong Reverse) LeftHashes(Vertex u, char c) => (
             Sror(u.Forward ^ Srol(Seed(c), _k) ^ Seed(u.Kmer[^1])),
             Srol(u.Reverse, 1) ^ ComplementSeed(c) ^ Srol(ComplementSeed(u.Kmer[^1]), _k));
+
+        private Vertex Right(Vertex u, char c)
+        {
+            var (f, r) = RightHashes(u, c);
+            return Make(string.Concat(u.Kmer.AsSpan(1), new ReadOnlySpan<char>(in c)), f, r);
+        }
+
+        private Vertex Left(Vertex u, char c)
+        {
+            var (f, r) = LeftHashes(u, c);
+            return Make(string.Concat(new ReadOnlySpan<char>(in c), u.Kmer.AsSpan(0, _k - 1)), f, r);
+        }
 
         private int Position(ulong hash, int i)
         {
@@ -296,8 +295,15 @@ public static partial class SequenceAssembler
             var list = new List<Vertex>(2);
             foreach (char c in Bases)
             {
+                // without a spaced seed the hash is known before the k-mer is built: most neighbours are not in the filter
+                if (_mask == null)
+                {
+                    var (f, r) = forward ? RightHashes(u, c) : LeftHashes(u, c);
+                    if (MinCount(Math.Min(f, r)) < _minCov) continue;
+                }
+
                 var v = forward ? Right(u, c) : Left(u, c);
-                if (Solid(v)) list.Add(v);
+                if (_mask == null || Solid(v)) list.Add(v);
             }
 
             return list;
@@ -314,21 +320,60 @@ public static partial class SequenceAssembler
 
         private bool LookAhead(Vertex u, bool forward, int limit) => LookAhead(u, forward, 0, limit, []);
 
-        /// <summary>Is the edge from <paramref name="u"/> to <paramref name="v"/> (in the direction) the start of a branch longer than the trim length?</summary>
-        private bool TrueBranch(Vertex u, Vertex v, int depth, bool forward, int trim, HashSet<Vertex> visited)
+        /// <summary>A frame of <see cref="TrueBranch"/>: the edge <c>u -&gt; v</c> and the neighbours of <c>v</c> still to try.</summary>
+        private struct BranchFrame
         {
-            if (visited.Contains(v) || depth >= trim) return true;
+            public Vertex U, V;
+            public int Depth, Next;
+            public bool Forward, Behind;
+            public List<Vertex> Neighbors;
+        }
+
+        /// <summary>The longest path <see cref="TrueBranch"/> may hold (about 1 GB of memory; a 64 MB stack of <c>trueBranch</c> frames holds fewer).</summary>
+        private const int MaxBranchPath = 1 << 21;
+
+        /// <summary>
+        /// Is the edge from <paramref name="u"/> to <paramref name="v"/> (in the direction) the start of a branch longer than the trim length?
+        /// The depth-first search of <c>trueBranch</c> (ExtendPath.h) on an explicit stack: its depth restarts at each change of direction, so on a
+        /// saturated Bloom filter the path has no useful bound (the real <c>abyss-bloom-dbg</c> dies of stack overflow there).
+        /// <paramref name="visited"/> holds the path, and any branch that is long enough ends the whole search.
+        /// </summary>
+        private bool TrueBranch(Vertex u, Vertex v, bool forward, int trim, HashSet<Vertex> visited)
+        {
+            if (visited.Contains(v) || trim <= 0) return true;
             visited.Add(v);
-            foreach (var w in Neighbors(v, forward))
-                if (TrueBranch(v, w, depth + 1, forward, trim, visited)) return true;
-            if (depth >= FpTrim || LookAhead(v, forward, FpTrim))
-                foreach (var w in Neighbors(v, !forward))
+            var stack = new Stack<BranchFrame>();
+            stack.Push(new BranchFrame { U = u, V = v, Forward = forward, Neighbors = Neighbors(v, forward) });
+            while (stack.Count > 0)
+            {
+                var f = stack.Pop();
+                if (f.Next == f.Neighbors.Count)
                 {
-                    if (w.Equals(u)) continue;
-                    if (TrueBranch(v, w, 0, !forward, trim, visited)) return true;
+                    if (!f.Behind && (f.Depth >= FpTrim || LookAhead(f.V, f.Forward, FpTrim)))
+                    {
+                        f.Behind = true;
+                        f.Next = 0;
+                        f.Neighbors = Neighbors(f.V, !f.Forward);
+                        stack.Push(f);
+                    }
+                    else visited.Remove(f.V);
+
+                    continue;
                 }
 
-            visited.Remove(v);
+                var w = f.Neighbors[f.Next++];
+                stack.Push(f);
+                if (f.Behind && w.Equals(f.U)) continue;
+                int depth = f.Behind ? 0 : f.Depth + 1;
+                if (visited.Contains(w) || depth >= trim) return true;
+                visited.Add(w);
+                bool direction = f.Forward ^ f.Behind;
+                if (stack.Count >= MaxBranchPath)
+                    throw new InvalidOperationException("abyss-bloom-dbg: a branch search exceeded " + MaxBranchPath.ToString(CultureInfo.InvariantCulture)
+                        + " k-mers; the Bloom filter is saturated (use a larger B).");
+                stack.Push(new BranchFrame { U = f.V, V = w, Depth = depth, Forward = direction, Neighbors = Neighbors(w, direction) });
+            }
+
             return false;
         }
 
@@ -343,7 +388,7 @@ public static partial class SequenceAssembler
             {
                 int branches = 0;
                 foreach (var w in neighbors)
-                    if (TrueBranch(u, w, 0, forward, (int)i, []))
+                    if (TrueBranch(u, w, forward, (int)i, []))
                     {
                         v = w;
                         if (++branches >= 2) break;
