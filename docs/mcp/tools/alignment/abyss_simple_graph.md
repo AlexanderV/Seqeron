@@ -35,6 +35,7 @@ Verification against apt abyss 2.3.7: 233 generated runs equal (paths and statis
 | `distanceError` | integer | No | -d distance error (default 6). |
 | `scaffold` | boolean | No | --scaffold (default true). |
 | `extend` | boolean | No | --extend (default false). |
+| `maxCost` | integer | No | --max-cost: vertices the search of one seed may visit (0 to 4294967295; default 100000). |
 
 ## Output Schema
 

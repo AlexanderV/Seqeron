@@ -1170,7 +1170,16 @@ public static partial class SequenceAssembler
         ArgumentNullException.ThrowIfNull(reads);
         if (index.ReadCount != reads.Count) throw new ArgumentException("The index was built over a different number of reads.", nameof(reads));
         ArgumentOutOfRangeException.ThrowIfLessThan(minOverlap, 2);
-        options ??= new FmOverlapOptions();
+        return FmSearchReads(index, reads, minOverlap, errorRate, options ?? new FmOverlapOptions(), queriesAreTargets: true);
+    }
+
+    /// <summary>
+    /// The search of every query read in the FM-index. With <paramref name="queriesAreTargets"/> false the index holds another read set
+    /// (<c>sga overlap -f</c>): every hit is recorded (query number and target number are independent) and no edges, identical pairs or containment flags are derived.
+    /// </summary>
+    private static FmOverlapResult FmSearchReads(
+        ReadFmIndex index, IReadOnlyList<string> reads, int minOverlap, double errorRate, FmOverlapOptions options, bool queriesAreTargets)
+    {
         int n = reads.Count;
         int seedStride = options.SeedLength > 0 && options.SeedStride <= 0 ? options.SeedLength : options.SeedStride;
         bool exact = errorRate <= 0.0001;
@@ -1209,6 +1218,12 @@ public static partial class SequenceAssembler
                 for (int k = b.Ranges.L.Lo; k <= b.Ranges.L.Hi; k++)
                 {
                     int t = primary.ReadOfRank(k);
+                    if (!queriesAreTargets)
+                    {
+                        hits.Add(new FmHit(q, t, b.QueryRev, b.TargetRev, b.OverlapLen, b.NumDiff));
+                        continue;
+                    }
+
                     if (t != q) hits.Add(new FmHit(q, t, b.QueryRev, b.TargetRev, b.OverlapLen, b.NumDiff));
                     if (b.OverlapLen == seq.Length)
                     {

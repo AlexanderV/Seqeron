@@ -85,7 +85,9 @@ public partial class AlignmentTools
         [Description("aligner: map (default), map-ssq, kaligner, bwamem, bwa (bwa aln / samse), bowtie (bowtie -S, Bowtie 1 -n 2 mode; FASTQ reads), bowtie2 (bowtie2 --local; FASTQ reads) or bwasw (bwa bwasw; the wrapper normally drops every second read, so the run fails as the real one does); ss=1 always uses map.")] string aligner = "map",
         [Description("cs=1: contigs are the Consensus of KAligner alignments instead of PathConsensus.")] bool cs = false,
         [Description("Stop after the goals contigs contigs-graph (no scaffolds and statistics).")] bool contigsOnly = false,
-        [Description("db=: also return the counters each tool writes to the SQLite database (without run id, time, path, command line and library names), in execution order. Fails, as the real pipeline does, with aligner=kaligner, bwa, bwamem, bwasw, bowtie or bowtie2 and when DistanceEst has a single contig.")] bool db = false)
+        [Description("db=: also return the counters each tool writes to the SQLite database (without run id, time, path, command line and library names), in execution order. Fails, as the real pipeline does, with aligner=kaligner, bwa, bwamem, bwasw, bowtie or bowtie2 and when DistanceEst has a single contig.")] bool db = false,
+        [Description("xtip=1: abyss-filtergraph -t 2k removes tips shorter than 2k.")] bool xtip = false,
+        [Description("SIMPLEGRAPH_OPTIONS=--max-cost=: search limit of SimpleGraph (0 to 4294967295; default 100000).")] long? simpleGraphMaxCost = null)
     {
         if (reads1 is null) throw new ArgumentException("reads1 cannot be null", nameof(reads1));
         if (reads2 is null || reads2.Length != reads1.Length) throw new ArgumentException("reads2 must hold one read per read1.", nameof(reads2));
@@ -107,7 +109,7 @@ public partial class AlignmentTools
                 "bowtie" => AbyssPeAligner.Bowtie,
                 _ => throw new ArgumentException("aligner must be map, map-ssq, kaligner, bwamem, bwa, bwasw, bowtie or bowtie2.", nameof(aligner)),
             },
-            Cs = cs, ContigsOnly = contigsOnly, Db = db,
+            Cs = cs, ContigsOnly = contigsOnly, Db = db, XTip = xtip, SimpleGraphMaxCost = ToMaxCost(simpleGraphMaxCost, nameof(simpleGraphMaxCost)),
         };
         var all = new List<AbyssPeLibrary> { ToAbyssPeLibrary(new AbyssPeLibraryDto(options.Library, reads1, reads2, quality1, quality2), "q") };
         foreach (var library in libraries ?? [])
@@ -124,6 +126,13 @@ public partial class AlignmentTools
             allFiles ? r.Files.Select(f => new AbyssPeFileDto(f.Key, f.Value)).ToArray() : null, r.LongScaffolds,
             db ? r.Database.Select(row => new AbyssPeDbRowDto(row.Table, row.Counters.ToDictionary(c => c.Key, c => c.Value))).ToArray() : null);
     }
+
+    private static uint? ToMaxCost(long? value, string name) => value switch
+    {
+        null => null,
+        >= 0 and <= uint.MaxValue => (uint)value.Value,
+        _ => throw new ArgumentOutOfRangeException(name, value, "--max-cost is an unsigned 32-bit number."),
+    };
 
     private static AbyssPeLibrary ToAbyssPeLibrary(AbyssPeLibraryDto library, string pairPrefix)
     {
@@ -227,11 +236,13 @@ public partial class AlignmentTools
         [Description("-s minimum seed length (default 0).")] int seedLength = 0,
         [Description("-d distance error (default 6).")] int distanceError = 6,
         [Description("--scaffold (default true).")] bool scaffold = true,
-        [Description("--extend (default false).")] bool extend = false)
+        [Description("--extend (default false).")] bool extend = false,
+        [Description("--max-cost: vertices the search of one seed may visit (0 to 4294967295; default 100000).")] long? maxCost = null)
     {
         if (graph is null) throw new ArgumentException("graph cannot be null", nameof(graph));
         if (dist is null) throw new ArgumentException("dist cannot be null", nameof(dist));
-        var r = SequenceAssembler.AbyssSimpleGraph(graph, dist, new AbyssSimpleGraphOptions(k, minPairs, seedLength, distanceError, scaffold, extend));
+        var r = SequenceAssembler.AbyssSimpleGraph(graph, dist, new AbyssSimpleGraphOptions(k, minPairs, seedLength, distanceError, scaffold, extend,
+            ToMaxCost(maxCost, nameof(maxCost)) ?? new AbyssSimpleGraphOptions(k).MaxCost));
         return new AbyssSimpleGraphResultDto(r.Paths.Select(p => new AbyssPathDto(p.Id, p.Path)).ToArray(), r.Stdout);
     }
 }

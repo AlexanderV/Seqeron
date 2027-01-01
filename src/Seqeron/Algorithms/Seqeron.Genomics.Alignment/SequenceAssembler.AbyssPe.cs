@@ -38,6 +38,10 @@ public sealed record AbyssPeOptions(int K)
     public int? B { get; init; }
     /// <summary><c>d</c>: distance error of SimpleGraph.</summary>
     public int D { get; init; } = 6;
+    /// <summary><c>xtip=1</c>: <c>abyss-filtergraph -t</c>2k removes the tips shorter than 2k (the make file tests only that <c>xtip</c> is set).</summary>
+    public bool XTip { get; init; }
+    /// <summary><c>SIMPLEGRAPH_OPTIONS=--max-cost=</c>: <see cref="AbyssSimpleGraphOptions.MaxCost"/> of the pipeline's SimpleGraph (null = the binary's 100000).</summary>
+    public uint? SimpleGraphMaxCost { get; init; }
     /// <summary><c>G</c>: expected genome size (statistics and abyss-scaffold), 0 = not given.</summary>
     public long GenomeSize { get; init; }
     /// <summary><c>ss=1</c>: strand-specific library.</summary>
@@ -588,6 +592,7 @@ public static partial class SequenceAssembler
 
         var filterOptions = new AbyssFilterGraphOptions(k);
         if (!bloom && o.SingleKmer > 0) filterOptions = filterOptions with { Assemble = true, ShimMaxDegree = 2 };
+        if (o.XTip) filterOptions = filterOptions with { TipLength = 2 * k };
         var filtered = AbyssFilterGraph(g1, filterOptions, fastaText: f1);
         files[$"{x}-1-rr.path"] = filtered.Stdout;
         string g21 = Graph(filtered.GraphAdj);
@@ -624,7 +629,7 @@ public static partial class SequenceAssembler
         files[$"{x}-4.fa"] = overlap.Fasta;
         string g4 = Graph(overlap.Graph);
         files[$"{x}-4.{ext}"] = g4;
-        var simple = AbyssSimpleGraph(g4, dist3, new AbyssSimpleGraphOptions(k, o.N, o.S, o.D));
+        var simple = AbyssSimpleGraph(g4, dist3, new AbyssSimpleGraphOptions(k, o.N, o.S, o.D, MaxCost: o.SimpleGraphMaxCost ?? AbyssMaxCost));
         if (o.Db)
         {
             var degrees = Degrees(g4);

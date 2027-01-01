@@ -12,7 +12,8 @@ namespace Seqeron.Genomics.Alignment;
 /// <param name="DistanceError"><c>-d</c>: acceptable error added to three standard deviations (default 6).</param>
 /// <param name="Scaffold"><c>--scaffold</c> (default): write paths with an ambiguous middle as <c>prefix mN suffix</c>.</param>
 /// <param name="Extend"><c>--extend</c>: extend unambiguous paths (default off).</param>
-public sealed record AbyssSimpleGraphOptions(int K, int MinPairs = 0, int SeedLength = 0, int DistanceError = 6, bool Scaffold = true, bool Extend = false);
+/// <param name="MaxCost"><c>--max-cost</c>: the number of vertices the constrained search of one seed may visit before it gives up ("Too complex"; default 100000). The binary reads it as <c>unsigned</c> (−1 = 4294967295).</param>
+public sealed record AbyssSimpleGraphOptions(int K, int MinPairs = 0, int SeedLength = 0, int DistanceError = 6, bool Scaffold = true, bool Extend = false, uint MaxCost = 100000);
 
 /// <summary>Output of <see cref="SequenceAssembler.AbyssSimpleGraph"/>.</summary>
 /// <param name="Paths">The <c>-o</c> file: seed name and path.</param>
@@ -22,7 +23,7 @@ public sealed record AbyssSimpleGraphResult(IReadOnlyList<(string Id, string Pat
 public static partial class SequenceAssembler
 {
     /// <summary>
-    /// ABySS 2.3.7 <c>SimpleGraph -k K [-n N] [-s S] [-d D] [--no-scaffold] [--extend] -j1 -o OUT ADJ DIST</c>: for every seed contig, searches the contig graph for the paths that reach all of its
+    /// ABySS 2.3.7 <c>SimpleGraph -k K [-n N] [-s S] [-d D] [--no-scaffold] [--extend] [--max-cost=C] -j1 -o OUT ADJ DIST</c>: for every seed contig, searches the contig graph for the paths that reach all of its
     /// distance estimates within the allowed error; a unique path is emitted, several paths are collapsed to their common prefix and suffix around an <c>N</c> node.
     /// </summary>
     /// <param name="graphText">The contig graph (any ABySS format).</param>
@@ -136,8 +137,8 @@ public static partial class SequenceAssembler
                 constraints.Add((v, est.Distance + (int)AbyssAllowedError(est.StdDev, distanceError)));
             }
 
-            var solutions = ConstrainedSearch(g, origin, constraints, out uint visited);
-            bool tooComplex = visited >= AbyssMaxCost;
+            var solutions = ConstrainedSearch(g, origin, constraints, out uint visited, options.MaxCost);
+            bool tooComplex = visited >= options.MaxCost;
             bool tooMany = solutions.Count > AbyssMaxPaths;
 
             var repeats = new HashSet<int>();

@@ -41,6 +41,10 @@
       "extend": {
         "type": "boolean",
         "description": "--extend (default false)."
+      },
+      "maxCost": {
+        "type": "integer",
+        "description": "--max-cost: vertices the search of one seed may visit (0 to 4294967295; default 100000)."
       }
     },
     "required": [

@@ -194,6 +194,14 @@
       "db": {
         "type": "boolean",
         "description": "db=: also return the counters each tool writes to the SQLite database (without run id, time, path, command line and library names), in execution order. Fails, as the real pipeline does, with aligner=kaligner, bwa, bwamem, bwasw, bowtie or bowtie2 and when DistanceEst has a single contig."
+      },
+      "xtip": {
+        "type": "boolean",
+        "description": "xtip=1: abyss-filtergraph -t 2k removes tips shorter than 2k. (default: false)"
+      },
+      "simpleGraphMaxCost": {
+        "type": "integer",
+        "description": "SIMPLEGRAPH_OPTIONS=--max-cost=: search limit of SimpleGraph (0 to 4294967295; default 100000)."
       }
     },
     "required": [

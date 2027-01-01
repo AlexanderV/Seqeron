@@ -69,6 +69,6 @@ public class ResolveRepeatsWithReadPairsTests
         var p = new[] { new ReadPairDto("ACGTACGT", "ACGTACGT") };
         Assert.Throws<ArgumentException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(null!, 7, 200, 15, 10));
         Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(p, 1, 200, 15, 10));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(p, 7, 0, 15, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(p, 7, -1, 15, 10));   // 0 runs, as velvetg (F6101)
     }
 }

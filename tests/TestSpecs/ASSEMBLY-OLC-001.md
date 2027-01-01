@@ -274,3 +274,11 @@ Evidence: see each unit's Evidence file (R4-WP2 addendum).
 - Fuzz: `AssemblyR4Wp11bFuzzTests.AssembleOlcPruneTips_RandomReads_NeverThrows_Deterministic_AssembledReadsNotAboveInput` (400 random read sets, both strand models).
 - MCP: `assemble_olc` options `pruneTips`, `minTipLength`, `tipRounds` (`AlignmentToolsTests` / assemble_olc tip tests, see the MCP test list).
 Evidence: `docs/Evidence/ASSEMBLY-OLC-001-Evidence.md` (R4-WP11b).
+
+## F6106 - `sga overlap -f`
+
+| ID | Test | Expected |
+|----|------|----------|
+| F6106 | `SequenceAssembler_AssemblerOptions_F6104_Tests.SgaOverlapAsqg_TargetFile_EqualsRealSgaOverlap` (39 rows) | ASQG of `sga overlap -f`; abort rows throw |
+| F6106 | `...SgaOverlapAsqg_EmptyTargetFile_Throws` | `sga index` cannot index an empty file |
+| F6106 MCP | `AssemblyOptionsF6104ToolsTests.Binding_SgaOverlapTargetReads_ReachesTheCore` | `sga_overlap_asqg` `targetReads`; bad reads / ids without reads throw |

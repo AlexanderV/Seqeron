@@ -454,3 +454,11 @@ MCP: `AssemblyToolsR31aTests` (`abyss_pe` `db` and `aligner=bowtie`), `AssemblyT
 | `AbyssPe_BwaSw_WhereBothMatesSurviveTheWrapper_EveryOutputFileEqualsRealAbyssPe` | every output file of real `abyss-pe aligner=bwasw`; real failures fail |
 
 MCP: `BwaSwToolTests` (`bwa_bwasw`: a line of the real binary, pairs and options, errors).
+
+## F6104 / F6105 - `xtip` and `--max-cost`
+
+| ID | Test | Expected |
+|----|------|----------|
+| F6104 | `SequenceAssembler_AssemblerOptions_F6104_Tests.AbyssPe_XTipAndSimpleGraphMaxCost_EveryOutputFileEqualsRealAbyssPe` | every output file of real `abyss-pe` (4 `xtip=1`, 4 `--max-cost` runs) |
+| F6105 | `...AbyssSimpleGraph_MaxCost_EqualsRealSimpleGraph` (33 rows) | paths and stdout of `SimpleGraph --max-cost` |
+| F6104/5 MCP | `AssemblyOptionsF6104ToolsTests.Binding_MaxCostAndXTip_AreValidatedAndReachTheCore` | `abyss_pe`, `abyss_simple_graph` parameters; values outside `unsigned` throw |

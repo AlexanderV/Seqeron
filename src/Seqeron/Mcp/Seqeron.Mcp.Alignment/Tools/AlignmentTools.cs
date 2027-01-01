@@ -579,8 +579,25 @@ public partial class AlignmentTools
         }).ToList();
     }
 
+    /// <summary>Upper-cases the reads of an <c>sga overlap</c> input in place and checks them (A, C, G, T; unique ids without white space).</summary>
+    private static void CheckSgaOverlapReads(List<global::Seqeron.Genomics.Alignment.SgaRead> input, string readsName, string idsName)
+    {
+        for (int i = 0; i < input.Count; i++)
+        {
+            string sequence = (input[i].Sequence ?? string.Empty).ToUpperInvariant();
+            if (sequence.Length == 0 || sequence.AsSpan().ContainsAnyExcept("ACGT"))
+                throw new ArgumentException($"Read '{input[i].Id}' is empty or has a symbol other than A, C, G, T; run sga_preprocess first.", readsName);
+            if (string.IsNullOrEmpty(input[i].Id) || input[i].Id.Any(char.IsWhiteSpace))
+                throw new ArgumentException("Read identifiers must be non-empty and without white space.", idsName);
+            input[i] = input[i] with { Sequence = sequence };
+        }
+
+        if (input.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != input.Count)
+            throw new ArgumentException("Read identifiers must be unique.", idsName);
+    }
+
     [McpServerTool(Name = "sga_overlap_asqg", Title = "Assembly — SGA overlap (ASQG from reads)", ReadOnly = true)]
-    [Description("sga index + sga overlap -m minOverlap -e errorRate (SGA 0.10.15) on preprocessed reads: the ASQG text (HT header, one VT record per read with the substring tag SS, ED records in the order of the real hits file). Feed it to assemble_sga_asqg or process_sga_asqg. Reads are upper-cased and must be A, C, G, T only (run sga_preprocess first).")]
+    [Description("sga index + sga overlap -m minOverlap -e errorRate (SGA 0.10.15) on preprocessed reads: the ASQG text (HT header, one VT record per read with the substring tag SS, ED records in the order of the real hits file). With targetReads (-f/--target-file) the reads are searched in the index of the target reads: VT records for the reads only, every hit with differing ids (duplicates included), as sga does. Feed a self-overlap to assemble_sga_asqg or process_sga_asqg. Reads are upper-cased and must be A, C, G, T only (run sga_preprocess first).")]
     public static SgaOverlapAsqgResultDto SgaOverlapAsqg(
         [Description("Preprocessed reads (A, C, G, T).")] string[] reads,
         [Description("Read identifiers, unique, without white space; default r0, r1, ...")] string[]? readIds = null,
@@ -589,23 +606,25 @@ public partial class AlignmentTools
         [Description("--exhaustive: also write transitive overlaps (default false = irreducible only).")] bool exhaustive = false,
         [Description("Input file name written in the header tag IN:Z (default reads.pp.fa).")] string inputName = "reads.pp.fa",
         [Description("-l/--seed-length (0 = computed by SGA's rule).")] int seedLength = 0,
-        [Description("-s/--seed-stride (0 = computed).")] int seedStride = 0)
+        [Description("-s/--seed-stride (0 = computed).")] int seedStride = 0,
+        [Description("-f/--target-file: reads to search the queries against (A, C, G, T); omitted = the reads themselves.")] string[]? targetReads = null,
+        [Description("Identifiers of targetReads, unique; default t0, t1, ...")] string[]? targetIds = null)
     {
         reads ??= Array.Empty<string>();
         var input = ToSgaReads(reads, null, readIds, "qualities", nameof(readIds));
-        for (int i = 0; i < input.Count; i++)
+        CheckSgaOverlapReads(input, nameof(reads), nameof(readIds));
+        List<global::Seqeron.Genomics.Alignment.SgaRead>? targets = null;
+        if (targetReads is not null)
         {
-            string sequence = (input[i].Sequence ?? string.Empty).ToUpperInvariant();
-            if (sequence.Length == 0 || sequence.AsSpan().ContainsAnyExcept("ACGT"))
-                throw new ArgumentException($"Read '{input[i].Id}' is empty or has a symbol other than A, C, G, T; run sga_preprocess first.", nameof(reads));
-            if (string.IsNullOrEmpty(input[i].Id) || input[i].Id.Any(char.IsWhiteSpace))
-                throw new ArgumentException("Read identifiers must be non-empty and without white space.", nameof(readIds));
-            input[i] = input[i] with { Sequence = sequence };
+            if (targetIds is not null && targetIds.Length != targetReads.Length)
+                throw new ArgumentException("targetIds needs one id per target read.", nameof(targetIds));
+            targets = ToSgaReads(targetReads, null, targetIds ?? targetReads.Select((_, i) => "t" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray(), "qualities", nameof(targetIds));
+            CheckSgaOverlapReads(targets, nameof(targetReads), nameof(targetIds));
         }
+        else if (targetIds is not null)
+            throw new ArgumentException("targetIds needs targetReads.", nameof(targetIds));
 
-        if (input.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != input.Count)
-            throw new ArgumentException("Read identifiers must be unique.", nameof(readIds));
-        string asqg = global::Seqeron.Genomics.Alignment.SequenceAssembler.SgaOverlapAsqg(input, minOverlap, errorRate, !exhaustive, inputName, seedLength, seedStride);
+        string asqg = global::Seqeron.Genomics.Alignment.SequenceAssembler.SgaOverlapAsqg(input, minOverlap, errorRate, !exhaustive, inputName, seedLength, seedStride, targetReads: targets);
         int edges = asqg.Split('\n').Count(l => l.StartsWith("ED\t", StringComparison.Ordinal));
         return new SgaOverlapAsqgResultDto(asqg, input.Count, edges);
     }

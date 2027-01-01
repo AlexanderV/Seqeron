@@ -326,18 +326,36 @@ public static partial class SequenceAssembler
     /// <param name="seedLength"><c>-l</c> (0 = computed).</param>
     /// <param name="seedStride"><c>-s</c>.</param>
     /// <param name="maxSeeds">Abort the search of a read with more live seeds (−1 = never).</param>
+    /// <param name="targetReads"><c>-f/--target-file</c> (null = off): the reads are searched in the FM-index of these reads instead of their own. <c>VT</c> records are still
+    /// written for <paramref name="reads"/> only, <c>SS</c> comes from the search in the target index, and every hit whose ids differ is written (no query / target order or
+    /// containment de-duplication, so a record can appear twice), as <c>overlap.cpp</c> does for a target file. Index errors (an empty file) make the real program fail.</param>
     public static string SgaOverlapAsqg(
         IReadOnlyList<SgaRead> reads, int minOverlap = 45, double errorRate = 0.0, bool irreducibleOnly = true, string inputName = "reads.pp.fa",
-        int seedLength = 0, int seedStride = 0, int maxSeeds = -1)
+        int seedLength = 0, int seedStride = 0, int maxSeeds = -1, IReadOnlyList<SgaRead>? targetReads = null)
     {
         ArgumentNullException.ThrowIfNull(reads);
+        if (targetReads is { Count: 0 })
+            throw new ArgumentException("A target file needs at least one read (sga index fails on an empty file).", nameof(targetReads));
         var seqs = reads.Select(r => r.Sequence).ToList();
-        var res = seqs.Count == 0
-            ? new FmOverlapResult(Array.Empty<Overlap>(), Array.Empty<bool>(), Array.Empty<(int, int)>(), Array.Empty<bool>(), Array.Empty<int>(), Array.Empty<FmHit>())
-            : FindOverlapsFmIndex(seqs, minOverlap, errorRate, new FmOverlapOptions
-            {
-                IrreducibleOnly = irreducibleOnly, SeedLength = seedLength, SeedStride = seedStride, MaxSeeds = maxSeeds,
-            });
+        var targets = targetReads ?? reads;
+        var targetSeqs = targetReads is null ? seqs : targetReads.Select(r => r.Sequence).ToList();
+        var search = new FmOverlapOptions
+        {
+            IrreducibleOnly = irreducibleOnly, SeedLength = seedLength, SeedStride = seedStride, MaxSeeds = maxSeeds,
+        };
+        FmOverlapResult res;
+        if (seqs.Count == 0)
+            res = new FmOverlapResult(Array.Empty<Overlap>(), Array.Empty<bool>(), Array.Empty<(int, int)>(), Array.Empty<bool>(), Array.Empty<int>(), Array.Empty<FmHit>());
+        else if (targetReads is null)
+            res = FindOverlapsFmIndex(seqs, minOverlap, errorRate, search);
+        else
+        {
+            ArgumentOutOfRangeException.ThrowIfLessThan(minOverlap, 2);
+            if (double.IsNaN(errorRate) || errorRate < 0 || errorRate >= 1)
+                throw new ArgumentOutOfRangeException(nameof(errorRate), errorRate, "The error rate must be in [0, 1).");
+            ArgumentOutOfRangeException.ThrowIfNegative(seedLength);
+            res = FmSearchReads(new ReadFmIndex(targetSeqs), seqs, minOverlap, errorRate, search, queriesAreTargets: false);
+        }
         var sb = new StringBuilder();
         sb.Append("HT\tVN:i:1\tER:f:").Append(FormatCFloat((float)errorRate)).Append("\tOL:i:").Append(minOverlap).Append("\tIN:Z:").Append(inputName)
           .Append("\tCN:i:1\tTE:i:").Append(irreducibleOnly ? 0 : 1).Append('\n');
@@ -345,10 +363,11 @@ public static partial class SequenceAssembler
             sb.Append("VT\t").Append(reads[i].Id).Append('\t').Append(reads[i].Sequence).Append("\tSS:i:").Append(res.IsSubstring[i] ? 1 : 0).Append('\n');
         foreach (var h in res.Hits!)
         {
-            string idQ = reads[h.Query].Id, idT = reads[h.Target].Id;
-            int lq = seqs[h.Query].Length, lt = seqs[h.Target].Length;
+            string idQ = reads[h.Query].Id, idT = targets[h.Target].Id;
+            int lq = seqs[h.Query].Length, lt = targetSeqs[h.Target].Length;
             bool containment = h.OverlapLength >= lq || h.OverlapLength >= lt;
-            if (string.CompareOrdinal(idQ, idT) < 0 || (containment && h.QueryRev)) continue;
+            if (string.Equals(idQ, idT, StringComparison.Ordinal)) continue;   // parseHitsString: queryInfo.id != targetInfo.id
+            if (targetReads is null && (string.CompareOrdinal(idQ, idT) < 0 || (containment && h.QueryRev))) continue;   // bCheckIDs
             int s1 = lq - h.OverlapLength, e1 = lq - 1, s2 = 0, e2 = h.OverlapLength - 1;
             if (h.QueryRev) (s1, e1) = (lq - 1 - e1, lq - 1 - s1);
             if (h.TargetRev) (s2, e2) = (lt - 1 - e2, lt - 1 - s2);
