@@ -16,15 +16,17 @@ public static partial class SequenceAssembler
     #region Bowtie 2 heuristic search: --local (R5-WP1)
 
     /// <summary>
-    /// <c>RedundantAlns::makeRuns</c> (aligner_result.cpp): the cells of an alignment as the per-cell walk visits them. Rows run from the first row that is not
-    /// soft-trimmed on the left for <c>readExtentRows()</c> rows; row i covers columns [left, right), right = left + 1 + the number of read gaps (D) that follow row i
-    /// (none on the last row); the next row's left is right, or right − 1 if row i is a reference gap (I). Cells of the two strands never compare
-    /// (<c>a.fw == q.fw</c>), so the strand is part of the key.
+    /// <c>RedundantAlns::add</c> / <c>overlap</c> (aligner_result.cpp): the cells Bowtie 2 marks for an alignment. Rows run from the first row that is not
+    /// soft-trimmed on the left (<c>lead</c>) for <c>readExtentRows()</c> rows; row i covers columns [left, right), right = left + 1 + the read gaps (D) that follow
+    /// row i (none on the last row); the next row's left is right, or right − 1 if row i is a reference gap (I). Cells of the two strands never compare
+    /// (<c>a.fw == q.fw</c>), so the strand is part of the key. The walk compares the absolute row index i with the edit positions, which <c>AlnRes::setShape</c>
+    /// has already made relative to the trimmed start, so after a soft clip the cells are not those of the alignment (F6201): every gap takes effect
+    /// <c>lead</c> rows early, and when the first edit (mismatch or gap) lies below <c>lead</c> the edit cursor never advances and no gap shifts the diagonal.
     /// </summary>
     private static List<long> RedundancyKeys(GappedHit hit)
     {
         int lead = hit.Ops.Count > 0 && hit.Ops[0].Op == 'S' ? hit.Ops[0].Length : 0;
-        int rows = 0;
+        int rows = 0, firstEdit = hit.FirstMismatchRow == int.MaxValue ? int.MaxValue : hit.FirstMismatchRow - lead;
         var insertionRows = new HashSet<int>();
         var deletions = new Dictionary<int, int>();
         foreach (var (op, length) in hit.Ops)
@@ -33,21 +35,27 @@ public static partial class SequenceAssembler
             {
                 case 'M': rows += length; break;
                 case 'I':
+                    firstEdit = Math.Min(firstEdit, rows);
                     for (int k = 0; k < length; k++) insertionRows.Add(rows++);
                     break;
-                case 'D': deletions[rows] = deletions.GetValueOrDefault(rows) + length; break;
+                case 'D':
+                    firstEdit = Math.Min(firstEdit, rows);
+                    deletions[rows] = deletions.GetValueOrDefault(rows) + length;
+                    break;
             }
         }
 
+        bool stalled = firstEdit < lead;
         long strand = hit.Reverse ? 1L << 62 : 0;
         var keys = new List<long>(rows + 4);
         long left = hit.RefStart;
         for (int i = 0; i < rows; i++)
         {
+            int row = lead + i; // the index compared with the (trim-relative) edit positions
             long right = left + 1;
-            if (i < rows - 1) right += deletions.GetValueOrDefault(i + 1);
-            for (long c = left; c < right; c++) keys.Add(strand | CellKey(lead + i, (int)c));
-            left = right + (insertionRows.Contains(i) ? 0 : 1) - 1;
+            if (!stalled && i < rows - 1) right += deletions.GetValueOrDefault(row + 1);
+            for (long c = left; c < right; c++) keys.Add(strand | CellKey(row, (int)c));
+            left = right + (!stalled && insertionRows.Contains(row) ? 0 : 1) - 1;
         }
 
         return keys;
@@ -398,8 +406,10 @@ public static partial class SequenceAssembler
                 int refPos = _ws + c;
                 hit.Cells.Add((r, refPos));
                 char rc = _read[r], fc = _ref[refPos];
-                if (!IsUnambiguousBase(rc) || !IsUnambiguousBase(fc)) hit.NColumns++;
+                bool ambiguous = !IsUnambiguousBase(rc) || !IsUnambiguousBase(fc);
+                if (ambiguous) hit.NColumns++;
                 else if (rc == fc) hit.Matches++;
+                if (ambiguous || rc != fc) hit.FirstMismatchRow = Math.Min(hit.FirstMismatchRow, r);
             }
 
             return hit.NColumns > nCeil ? null : hit;

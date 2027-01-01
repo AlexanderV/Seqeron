@@ -256,7 +256,8 @@ public static partial class SequenceAssembler
                     int e1 = a.edge, e2 = b.edge;
                     if (e1 == e2 || e1 == Conj(e2) || e1 == Conj(e1) || e2 == Conj(e2) || !IsTip(deGraph.End(e1)) || !IsTip(deGraph.Start(e2))) continue;
                     var gap = SpadesGapInfo.TryCreate(deGraph, read, a.initEnd + _k, b.initStart, e1, a.mapEnd, e2, b.mapStart);
-                    if (gap != null) gaps.Add(gap);
+                    // Subseq(SingleRead) (gap_info.cpp): the filling of a tslr gap is read from the raw read and is empty, so no gap, when it holds a non-nucleotide
+                    if (gap != null && !gap.Filling.AsSpan().ContainsAnyExcept("ACGT")) gaps.Add(gap);
                 }
 
                 foreach (var path in GappedContigPaths(deGraph, mapping)) storage.Add(path);
