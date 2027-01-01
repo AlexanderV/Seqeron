@@ -515,7 +515,7 @@ Oracle `tools/review/oracles/B10/idba_oracle.py` (independent transcription with
 
 **F589 (API/MCP).** `AssembleDeBruijnMultiK(..., contigGraph: IdbaContigGraphOptions?)` (null = unchanged default behaviour), `IdbaContigGraphOptions(Bubble, Coverage, LocalAssembly, InnerMinK = 10, InnerStep = 5)`; MCP `assemble_de_bruijn_multik` + `idbaContigGraph`, `idbaBubble`, `idbaCoverage`, `idbaLocalAssembly`, `idbaInnerMinK`, `idbaInnerStep`.
 
-**Deviations kept (reference not reproducible, not environment-blocked):** single thread; hash-table iteration order of `HashGraph::Assemble` replaced by sorted order with each unitig in its ordinal-smaller orientation (a different order only changes tie decisions such as the first-bubble-wins/`MergeSimilarPath` order, never the set of unitigs); an isolated cycle or an abandoned lock in the hash graph is implementation-defined (oracle cases skipped). **Not ported, exact remainder:** `--pre_correction` (BuildHashGraph at (mink + maxk) / 2 + AlignReads + CorrectReads before the main loop; needs only the pieces above, not done in this WP), the `Scaffold`/`AddPairs`/`ScaffoldGraph` stage (`graph/scaffold_graph.cpp`, not fetched; scaffolds are not part of `contig-k.fa`), long reads (`-l`), the reference option (`ref_contigs`, commented out in the released CLI), and the `ContigGraph` methods that idba_ud and `LocalAssembler` never call (`Prune`, `RemoveStandAlone`, `Trim(min_length, min_cover)`, `RemoveDeadEnd(min_length, min_cover)`, `IterateComponentCoverage*`, `RemoveComponentLowCoverage*`, `SplitBranches`/`Decomposite`, `GetConsensus`, `LocalAssemblerWithReference`).
+**Deviations kept (reference not reproducible, not environment-blocked):** single thread; (the sorted-order substitute for the hash table that was listed here was wrong - it changed contig sets - and is replaced by the port of R49 below). **Not ported, exact remainder:** `--pre_correction` (BuildHashGraph at (mink + maxk) / 2 + AlignReads + CorrectReads before the main loop; needs only the pieces above, not done in this WP), the `Scaffold`/`AddPairs`/`ScaffoldGraph` stage (`graph/scaffold_graph.cpp`, not fetched; scaffolds are not part of `contig-k.fa`), long reads (`-l`), the reference option (`ref_contigs`, commented out in the released CLI), and the `ContigGraph` methods that idba_ud and `LocalAssembler` never call (`Prune`, `RemoveStandAlone`, `Trim(min_length, min_cover)`, `RemoveDeadEnd(min_length, min_cover)`, `IterateComponentCoverage*`, `RemoveComponentLowCoverage*`, `SplitBranches`/`Decomposite`, `GetConsensus`, `LocalAssemblerWithReference`).
 
 ## R4-WP9c addendum (2026-12-05): SPAdes k iteration + graph simplification (A21-32, F600-F602)
 
@@ -1677,3 +1677,23 @@ Differential runs against the installed binary (random repeat genomes, k 15-25; 
 | `-ins_length_long[_sd]` incl. 0, 5, negative; mate-pair libraries | 2500 | port threw on 0 / 5 / negative | 0 |
 
 No binary run failed or was nondeterministic.
+
+## B10 R49 (work package p36): IDBA-UD hash-table order, strand and the differences it caused
+
+Audit (120 random cases against real idba_ud 1.1.3, `--num_threads 1`): 2 differed in contig sets (seed 15: real lengths [726, 321], port [573, 321, 321]; seed 115). Sources opened as text
+(loneknightpy/idba master): `container/hash_table.h`, `basic/kmer.h`, `basic/hash.h`, `graph/hash_graph.cpp/.h`, `graph/vertex_status.h`, `assembly/assembly_utility.cpp`, `assembly/local_assembler.cpp`,
+`release/idba_ud.cpp`, `sequence/*`.
+
+**Cause.** The port modelled `HashGraph` as a k-mer set plus a (k+1)-mer arc set, sorted the unitigs and reported each on its ordinal-smaller strand. In the reference:
+(1) vertex order = the chained `HashTable`: `Kmer::hash`, 4096 buckets doubled before an insertion while size > 2 x buckets, head insertion, rehash walks old chains head first, `clear()` keeps the bucket
+count (one table is reused by `Iterate` and by all inner k of the local assembler); the first graph is counted in 8 prefix partitions of one temporary table, dumped and re-inserted;
+(2) the canonical k-mer is the smaller 2-bit integer (compared from the last base), which fixes the strand of every unitig;
+(3) the edges are per-vertex bit masks (they need not be symmetric), not a symmetrised arc set;
+(4) a unitig that meets an already locked vertex is discarded; a cycle starts at the first of its vertices in table order;
+(5) `ReadSequence(ShortSequence)` trims trailing non-ACGT (the port read it as A); `--long_read` / `--read_level_*` sequences keep N, which breaks k-mers (the port read it as A).
+All five are ported (`SequenceAssembler.IdbaGraph.cs`). The hash-graph modes without the contig graph (not an idba_ud output) still report strand-canonical sorted unitigs.
+
+**Verification (exact record order and strand of `contig.fa` and of every `scaffold*.fa` level).** Random generator of the audit, seeds 0-249, 1000-1249, 2000-2249: all 717 runs that real idba_ud completes are identical (it crashes on the other 33). Adversarial generator (circular genomes, inverted / tandem repeats, low complexity, even k, N in short and long reads; seeds 0-299,
+1000-1299, 2000-2299): 643/643 completed runs identical, 257 crash the real binary. Frozen: `idba_ud_order_real_oracle.jsonl.gz` (94 real runs, including audit seeds 15 and 115).
+The independent Python transcriptions (`idba_oracle.py`, `idba_contig_graph_oracle.py`, `idba_scaffold_oracle.py`) now model the same chained table; their corpora keep the same inputs with recomputed
+expectations (`idba_regenerate_expected.py`) and the tests compare order and strand directly (previously strand-folded and sorted).

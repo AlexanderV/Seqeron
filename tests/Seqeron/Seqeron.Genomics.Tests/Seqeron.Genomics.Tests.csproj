@@ -311,6 +311,7 @@
     <EmbeddedResource Include="TestData\Assembly\bowtie2_real_r22c_oracle.jsonl.gz" />
     <!-- ASSEMBLY-DBG-001 (B10 R10-WP18, F970-F971): real idba_ud 1.1.3 scaffolds (jittered inserts) and the sd = 0 crash (tools/review/oracles/B10/idba_scaffold_real_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\idba_scaffold_real_oracle.jsonl.gz" />
+    <!-- ASSEMBLY-DBG-001 (B10 R49): real idba_ud 1.1.3 contig.fa / scaffold*.fa in exact order and strand (tools/review/oracles/B10/idba_ud_order_real_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\idba_ud_order_real_oracle.jsonl.gz" />
     <!-- ASSEMBLY-REPEAT-001 (B10 R10-WP11, F900-F909): real trf 4.09.1 data rows (tools/review/oracles/B10/trf_real_oracle.py). -->
     <EmbeddedResource Include="TestData\Assembly\trf_real_oracle.jsonl.gz" />

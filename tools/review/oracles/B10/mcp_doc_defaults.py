@@ -31,7 +31,7 @@ def tools_of(dll):
     return {t['name']: t for t in tools}
 
 
-VALUE = r'`?"?\'?(true|false|null|-?\d+(?:\.\d+)?(?:e-?\d+)?(?:-\d+)?)(?![\w.]*\d)f?"?\'?`?'
+VALUE = r'`?"?\'?(true|false|null|-?\d+(?:\.\d+)?(?:e-?\d+)?(?:-\d+)?[KMG]?)(?![\w.]*\d)f?"?\'?`?'
 # a default of something else: "BLAST+ default 10", "former default 200"
 FOREIGN = re.compile(r'(?:former|old|previous|BLAST\+|SPAdes|velvetg|cutadapt|tool)\s+$', re.I)
 # "(default: X)", "(default X", "default X", "Default X", "default is X", "default = X", "defaults to X", "by default X"
