@@ -116,7 +116,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AlignRead",
     "docPath": "docs/mcp/tools/alignment/align_read.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L350"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.GappedPlacement.cs#L351"
   },
   {
     "tool": "align_read_multi",
@@ -200,7 +200,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AssembleDeBruijnSpadesRna",
     "docPath": "docs/mcp/tools/alignment/assemble_spades_rna.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L196"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesRna.cs#L197"
   },
   {
     "tool": "assemble_string_graph",
@@ -263,7 +263,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.BuildScaffoldLinksFromPairs",
     "docPath": "docs/mcp/tools/alignment/build_scaffold_links_from_pairs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L114"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L117"
   },
   {
     "tool": "bundle_mate_edges",
@@ -375,7 +375,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.ErrorCorrectReadsQuake",
     "docPath": "docs/mcp/tools/alignment/error_correct_reads_quake.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L681"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L680"
   },
   {
     "tool": "estimate_gap_size",
@@ -410,7 +410,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.EstimateQuakeCutoff",
     "docPath": "docs/mcp/tools/alignment/estimate_quake_cutoff.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L218"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L220"
   },
   {
     "tool": "estimate_spades_distances",
@@ -718,7 +718,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.SgaFilterReads",
     "docPath": "docs/mcp/tools/alignment/sga_filter_reads.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaFilter.cs#L68"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaFilter.cs#L71"
   },
   {
     "tool": "sga_fm_merge",
@@ -739,7 +739,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.SgaOverlapAsqg",
     "docPath": "docs/mcp/tools/alignment/sga_overlap_asqg.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L329"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L332"
   },
   {
     "tool": "sga_preprocess",
@@ -3756,7 +3756,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.AlignProteinToWindow",
     "docPath": "docs/mcp/tools/chromosome/align_protein_to_window.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L101"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L103"
   },
   {
     "tool": "analyze_centromere",
@@ -3854,7 +3854,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.AssessSplicedProteinCompleteness",
     "docPath": "docs/mcp/tools/chromosome/assess_spliced_protein_completeness.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L524"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L529"
   },
   {
     "tool": "assign_suprachromosomal_family",
@@ -4120,7 +4120,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.FindSplicedProteinHits",
     "docPath": "docs/mcp/tools/chromosome/find_spliced_protein_hits.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L495"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L500"
   },
   {
     "tool": "find_suspicious_regions",

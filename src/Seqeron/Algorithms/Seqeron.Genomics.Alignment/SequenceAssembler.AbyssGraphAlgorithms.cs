@@ -150,7 +150,7 @@ public static partial class SequenceAssembler
 
     /// <summary><c>constrainedSearch</c> (the recursion): the paths from <paramref name="u"/> through the graph that satisfy the (sorted by node) constraints. Returns false when the search exited early.</summary>
     private static bool ConstrainedSearchRec(IAbyssGraph g, int u, List<(int Node, int Dist)> constraints, List<(int Node, int Dist)> queue, int nextConstraint, int satisfied,
-        List<int> path, List<List<int>> solutions, int distance, ref uint visited)
+        List<int> path, List<List<int>> solutions, int distance, ref uint visited, uint maxCost)
     {
         if (satisfied >= constraints.Count) throw new InvalidOperationException("constrainedSearch assertion failed: satisfied < constraints.size()");
         if (path.Count > 0)
@@ -168,12 +168,12 @@ public static partial class SequenceAssembler
 
                 int constraint = constraints[ci].Dist;
                 SetConstraint(constraints, ci, AbyssSatisfied);
-                if (!ConstrainedSearchRec(g, u, constraints, queue, nextConstraint, satisfied, path, solutions, distance, ref visited)) return false;
+                if (!ConstrainedSearchRec(g, u, constraints, queue, nextConstraint, satisfied, path, solutions, distance, ref visited, maxCost)) return false;
                 SetConstraint(constraints, ci, constraint);
                 return true;
             }
 
-            if (++visited >= AbyssMaxCost) return false; // Too complex.
+            if (++visited >= maxCost) return false; // Too complex.
             while (distance > queue[nextConstraint].Dist && constraints.Find(c => c.Node == queue[nextConstraint].Node).Dist == AbyssSatisfied) ++nextConstraint;
             if (distance > queue[nextConstraint].Dist) return true; // This constraint cannot be met.
             distance += (int)g.Len(v);
@@ -185,7 +185,7 @@ public static partial class SequenceAssembler
         for (int i = 0; i < adj.Count; i++)
         {
             path[^1] = adj[i];
-            if (!ConstrainedSearchRec(g, u, constraints, queue, nextConstraint, satisfied, path, solutions, distance + g.DistAt(u, i), ref visited)) return false;
+            if (!ConstrainedSearchRec(g, u, constraints, queue, nextConstraint, satisfied, path, solutions, distance + g.DistAt(u, i), ref visited, maxCost)) return false;
         }
 
         path.RemoveAt(path.Count - 1);
@@ -193,14 +193,14 @@ public static partial class SequenceAssembler
     }
 
     /// <summary><c>constrainedSearch(g, v, constraints, paths, cost)</c>: sorts the constraints by node, searches from <paramref name="v"/>; <paramref name="cost"/> counts the visited vertices.</summary>
-    private static List<List<int>> ConstrainedSearch(IAbyssGraph g, int v, List<(int Node, int Dist)> constraints, out uint cost)
+    private static List<List<int>> ConstrainedSearch(IAbyssGraph g, int v, List<(int Node, int Dist)> constraints, out uint cost, uint maxCost = AbyssMaxCost)
     {
         cost = 0;
         var paths = new List<List<int>>();
         if (constraints.Count == 0) return paths;
         constraints.Sort((a, b) => a.Node != b.Node ? a.Node.CompareTo(b.Node) : a.Dist.CompareTo(b.Dist));
         var queue = constraints.OrderBy(c => c.Dist).ToList(); // sort by distance (std::sort: ties unordered; the queue only gives the nearest deadline)
-        ConstrainedSearchRec(g, v, constraints, queue, 0, 0, [], paths, 0, ref cost);
+        ConstrainedSearchRec(g, v, constraints, queue, 0, 0, [], paths, 0, ref cost, maxCost);
         return paths;
     }
 

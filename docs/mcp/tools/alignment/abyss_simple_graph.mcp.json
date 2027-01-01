@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AbyssSimpleGraph",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssSimpleGraph.cs#L31",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssSimpleGraph.cs#L32",
   "description": "ABySS 2.3.7 SimpleGraph: for every seed contig searches the contig graph for paths that satisfy its distance estimates and returns the unique path, or the common prefix and suffix around an N node. Equal to the real binary on 233 generated runs.",
   "inputSchema": {
     "type": "object",
@@ -41,6 +41,10 @@
       "extend": {
         "type": "boolean",
         "description": "--extend (default false)."
+      },
+      "maxCost": {
+        "type": "integer",
+        "description": "--max-cost: vertices the search of one seed may visit (0 to 4294967295; default 100000)."
       }
     },
     "required": [

@@ -1174,11 +1174,9 @@ def velvet_pebble(reads, libs, k, exp_cov, min_pair=5, frac=0.1, min_len=0, sing
             dev = [-1, -1]
             shadow = [False, False]
             for li, lib in enumerate(libs):
-                if lib.get('ins') is None:
-                    ins[li], dev[li] = -1, -1
-                else:
-                    ins[li] = int(lib['ins'])
-                    dev[li] = int(lib['sd']) if lib.get('sd') is not None else int(lib['ins']) // 10
+                # run2.c passes a given deviation also without an insert length
+                ins[li] = int(lib['ins']) if lib.get('ins') is not None else -1
+                dev[li] = int(lib['sd']) if lib.get('sd') is not None else (ins[li] // 10 if ins[li] > -1 else -1)
                 shadow[li] = bool(lib.get('mate', False))
                 for a, b in lib['pairs']:
                     mates[a], mates[b] = b, a

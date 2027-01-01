@@ -1663,3 +1663,17 @@ Oracle: apt `spades.py` 3.15.5, `-t 1 --only-assembler` (BayesHammer rows: `--ph
 | 60 bp stretch without paired reads (cov 12), 260 merged reads | 2452, 1986 | merged in paired-end, hq-mate-pairs or `single`: 4527; in `mate-pairs`: 2452, 1986 |
 
 Before the change the port could not express `tslr` / `path-extend-contigs`, refused merged reads outside paired-end libraries, built the graph from the single reads of `--mp` libraries and read their files for `-k auto`.
+
+## F6100-F6103 - insert-length values of `velvetg` (B10 P32)
+
+Oracle: apt velveth / velvetg 1.2.10, `tools/review/oracles/B10/velvet_insert_values_real_oracle.py` -> `TestData/Assembly/velvet_insert_values_f6100_real.jsonl.gz` (20 rows, each run twice with the same output). Source read: `run2.c`, `scaffold.c`, `shortReadPairs.c` of velvet 1.2.10.
+
+Differential runs against the installed binary (random repeat genomes, k 15-25; contigs compared):
+
+| Inputs | Cases | Differing before | Differing after |
+|--------|-------|------------------|-----------------|
+| `-ins_length_sd` without `-ins_length` | 300 | 35 (the binary's output changed with the deviation in all 35) | 0 of 2500 |
+| 0 / 5 / 9 / given values for `-ins_length[2][_sd]` | 1500 | port threw on every 0 / tiny value | 0 of 3000 |
+| `-ins_length_long[_sd]` incl. 0, 5, negative; mate-pair libraries | 2500 | port threw on 0 / 5 / negative | 0 |
+
+No binary run failed or was nondeterministic.

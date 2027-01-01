@@ -597,3 +597,9 @@ Binaries: apt bwa 0.7.17-7 (0.7.17-r1188), abyss 2.3.7-2ubuntu3.
 | `abyss-pe aligner=bwasw` with shifted interleaving (40 runs: 33 succeed, 7 fail) | frozen: 6 successful and 2 failing runs, every output file equal |
 
 Oracles `tools/review/oracles/B10/bwa_sw_real_oracle.py`, `abyss_bwasw_real_oracle.py`; corpora `TestData/Assembly/{bwa_sw_real_oracle,abyss_bwasw_real_oracle}.jsonl.gz`.
+
+## F6104 / F6105 - `abyss-pe xtip=1` and `SimpleGraph --max-cost` (B10 P32)
+
+Missing before: `abyss-pe` passes `-t` 2k to `abyss-filtergraph` when `xtip` is set (make file `fgopt`), and `SimpleGraph --max-cost` (also reachable by `SIMPLEGRAPH_OPTIONS`) was the constant 100000.
+Oracle: apt abyss 2.3.7. `--max-cost` 0 / 1 / 3 / 10 changes the real output on 215 / 184 / 117 / 5 of the 233 `simplegraph` rows of the R25a corpus; 100 changes none. It is read as `unsigned` (-1 = 4294967295).
+`abyss_pe_xtip_maxcost_real_oracle.py`: 51 generated pipelines whose real output changes with `xtip=1` (12, two of them abort) or `--max-cost` 0-4 (39): every output file equal. Frozen: 4 + 4 pipelines and 33 SimpleGraph rows.

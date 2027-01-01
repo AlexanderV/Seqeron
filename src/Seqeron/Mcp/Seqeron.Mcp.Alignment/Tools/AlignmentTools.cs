@@ -579,8 +579,25 @@ public partial class AlignmentTools
         }).ToList();
     }
 
+    /// <summary>Upper-cases the reads of an <c>sga overlap</c> input in place and checks them (A, C, G, T; unique ids without white space).</summary>
+    private static void CheckSgaOverlapReads(List<global::Seqeron.Genomics.Alignment.SgaRead> input, string readsName, string idsName)
+    {
+        for (int i = 0; i < input.Count; i++)
+        {
+            string sequence = (input[i].Sequence ?? string.Empty).ToUpperInvariant();
+            if (sequence.Length == 0 || sequence.AsSpan().ContainsAnyExcept("ACGT"))
+                throw new ArgumentException($"Read '{input[i].Id}' is empty or has a symbol other than A, C, G, T; run sga_preprocess first.", readsName);
+            if (string.IsNullOrEmpty(input[i].Id) || input[i].Id.Any(char.IsWhiteSpace))
+                throw new ArgumentException("Read identifiers must be non-empty and without white space.", idsName);
+            input[i] = input[i] with { Sequence = sequence };
+        }
+
+        if (input.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != input.Count)
+            throw new ArgumentException("Read identifiers must be unique.", idsName);
+    }
+
     [McpServerTool(Name = "sga_overlap_asqg", Title = "Assembly — SGA overlap (ASQG from reads)", ReadOnly = true)]
-    [Description("sga index + sga overlap -m minOverlap -e errorRate (SGA 0.10.15) on preprocessed reads: the ASQG text (HT header, one VT record per read with the substring tag SS, ED records in the order of the real hits file). Feed it to assemble_sga_asqg or process_sga_asqg. Reads are upper-cased and must be A, C, G, T only (run sga_preprocess first).")]
+    [Description("sga index + sga overlap -m minOverlap -e errorRate (SGA 0.10.15) on preprocessed reads: the ASQG text (HT header, one VT record per read with the substring tag SS, ED records in the order of the real hits file). With targetReads (-f/--target-file) the reads are searched in the index of the target reads: VT records for the reads only, every hit with differing ids (duplicates included), as sga does. Feed a self-overlap to assemble_sga_asqg or process_sga_asqg. Reads are upper-cased and must be A, C, G, T only (run sga_preprocess first).")]
     public static SgaOverlapAsqgResultDto SgaOverlapAsqg(
         [Description("Preprocessed reads (A, C, G, T).")] string[] reads,
         [Description("Read identifiers, unique, without white space; default r0, r1, ...")] string[]? readIds = null,
@@ -589,23 +606,25 @@ public partial class AlignmentTools
         [Description("--exhaustive: also write transitive overlaps (default false = irreducible only).")] bool exhaustive = false,
         [Description("Input file name written in the header tag IN:Z (default reads.pp.fa).")] string inputName = "reads.pp.fa",
         [Description("-l/--seed-length (0 = computed by SGA's rule).")] int seedLength = 0,
-        [Description("-s/--seed-stride (0 = computed).")] int seedStride = 0)
+        [Description("-s/--seed-stride (0 = computed).")] int seedStride = 0,
+        [Description("-f/--target-file: reads to search the queries against (A, C, G, T); omitted = the reads themselves.")] string[]? targetReads = null,
+        [Description("Identifiers of targetReads, unique; default t0, t1, ...")] string[]? targetIds = null)
     {
         reads ??= Array.Empty<string>();
         var input = ToSgaReads(reads, null, readIds, "qualities", nameof(readIds));
-        for (int i = 0; i < input.Count; i++)
+        CheckSgaOverlapReads(input, nameof(reads), nameof(readIds));
+        List<global::Seqeron.Genomics.Alignment.SgaRead>? targets = null;
+        if (targetReads is not null)
         {
-            string sequence = (input[i].Sequence ?? string.Empty).ToUpperInvariant();
-            if (sequence.Length == 0 || sequence.AsSpan().ContainsAnyExcept("ACGT"))
-                throw new ArgumentException($"Read '{input[i].Id}' is empty or has a symbol other than A, C, G, T; run sga_preprocess first.", nameof(reads));
-            if (string.IsNullOrEmpty(input[i].Id) || input[i].Id.Any(char.IsWhiteSpace))
-                throw new ArgumentException("Read identifiers must be non-empty and without white space.", nameof(readIds));
-            input[i] = input[i] with { Sequence = sequence };
+            if (targetIds is not null && targetIds.Length != targetReads.Length)
+                throw new ArgumentException("targetIds needs one id per target read.", nameof(targetIds));
+            targets = ToSgaReads(targetReads, null, targetIds ?? targetReads.Select((_, i) => "t" + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToArray(), "qualities", nameof(targetIds));
+            CheckSgaOverlapReads(targets, nameof(targetReads), nameof(targetIds));
         }
+        else if (targetIds is not null)
+            throw new ArgumentException("targetIds needs targetReads.", nameof(targetIds));
 
-        if (input.Select(r => r.Id).Distinct(StringComparer.Ordinal).Count() != input.Count)
-            throw new ArgumentException("Read identifiers must be unique.", nameof(readIds));
-        string asqg = global::Seqeron.Genomics.Alignment.SequenceAssembler.SgaOverlapAsqg(input, minOverlap, errorRate, !exhaustive, inputName, seedLength, seedStride);
+        string asqg = global::Seqeron.Genomics.Alignment.SequenceAssembler.SgaOverlapAsqg(input, minOverlap, errorRate, !exhaustive, inputName, seedLength, seedStride, targetReads: targets);
         int edges = asqg.Split('\n').Count(l => l.StartsWith("ED\t", StringComparison.Ordinal));
         return new SgaOverlapAsqgResultDto(asqg, input.Count, edges);
     }
@@ -2583,8 +2602,8 @@ public partial class AlignmentTools
     public static RepeatResolutionResult ResolveRepeatsWithReadPairs(
         [Description("Read pairs {read1, read2} as sequenced (FR).")] ReadPairDto[] pairs,
         [Description("k-mer size (>= 2, odd recommended).")] int k,
-        [Description("Fragment (insert) length > 0 (Velvet -ins_length); omitted = estimated by Velvet's estimateLibraryInsertLength from the pairs whose reads lie on one node (re-estimated at every Pebble round).")] double? insertLength = null,
-        [Description("Insert length standard deviation > 0 (Velvet -ins_length_sd); omitted = insert/10 for a given insert length, the estimated deviation for an estimated one.")] double? insertStdDev = null,
+        [Description("Fragment (insert) length >= 0 (Velvet -ins_length; 0 runs as in velvetg, negative throws); omitted = estimated by Velvet's estimateLibraryInsertLength from the pairs whose reads lie on one node (re-estimated at every Pebble round).")] double? insertLength = null,
+        [Description("Insert length standard deviation >= 0 (Velvet -ins_length_sd); omitted = insert/10 for a given insert length, the estimated deviation for an estimated one. Given without insertLength it is kept for a library that cannot be estimated, as velvetg does.")] double? insertStdDev = null,
         [Description("Expected k-mer coverage of unique regions > 0 (Velvet -exp_cov); omitted = Velvet '-exp_cov auto' (length-weighted median node coverage, estimated_cov).")] double? expectedCoverage = null,
         [Description("Velvet -min_pair_count (default 5).")] int minPairCount = 5,
         [Description("Velvet -paired_exp_fraction (default 0.1).")] double pairedExpFraction = 0.1,
@@ -2595,8 +2614,8 @@ public partial class AlignmentTools
         [Description("Library 1 is a mate-pair (shadow) library, Velvet -shortMatePaired yes (default false).")] bool matePair = false,
         [Description("Library 1 reads are same-strand (circularisation): the first read of each pair is reverse-complemented (Velvet manual 4.1.2; default false = FR).")] bool sameStrand = false,
         [Description("Optional second library (Velvet -shortPaired2): read pairs {read1, read2}.")] ReadPairDto[]? pairs2 = null,
-        [Description("Second library fragment length > 0 (Velvet -ins_length2); omitted = estimated.")] double? insertLength2 = null,
-        [Description("Second library fragment length standard deviation > 0 (Velvet -ins_length2_sd); omitted = insert/10 or the estimated deviation.")] double? insertStdDev2 = null,
+        [Description("Second library fragment length >= 0 (Velvet -ins_length2); omitted = estimated.")] double? insertLength2 = null,
+        [Description("Second library fragment length standard deviation >= 0 (Velvet -ins_length2_sd); omitted = insert/10 or the estimated deviation (given without insertLength2 it is kept when the library cannot be estimated).")] double? insertStdDev2 = null,
         [Description("Second library is a mate-pair (shadow) library, Velvet -shortMatePaired2 yes (default false).")] bool matePair2 = false,
         [Description("Second library reads are same-strand (circularisation), see sameStrand (default false).")] bool sameStrand2 = false,
         [Description("Velvet's graph cleaning (tip clipping, correctGraph = Tour Bus, clipTipsHard). Default true: velvetg always does this; false = the raw unitig graph.")] bool cleanGraph = true,
@@ -2610,8 +2629,8 @@ public partial class AlignmentTools
         [Description("Velvet -long_cov_cutoff (negative = off, default): nodes with long-read coverage per k-mer (integer quotient) below it are removed.")] double longCoverageCutoff = -1,
         [Description("Reference sequences (velveth -reference; Velvet node graph only, odd k): the reads that map onto a reference once are annotated against it (splayTable.c), the reference stretches up to the last read-annotated position stay in the graph with passage markers whatever their read coverage, the cut-offs spare nodes that carry a reference marker, Tour Bus does not merge two parallel reference paths, removeLowArcs / removeLowCoverageReferenceNodes (run2.c) act when the cut-off is given. Non-ACGT characters are N runs that hide the k-mers around them from the reads.")] string[]? references = null,
         [Description("Paired long reads {read1, read2} (velveth -longPaired; node graph only), numbered after longReads: Pebble projects the mates of their markers (projectFromLongRead) with the insert length longInsertLength; the library adds one Pebble round.")] ReadPairDto[]? longPairs = null,
-        [Description("Velvet -ins_length_long (> 0); omitted = estimated from the long pairs that lie on one node.")] double? longInsertLength = null,
-        [Description("Velvet -ins_length_long_sd (> 0); omitted = insert/10 or the estimated deviation.")] double? longInsertStdDev = null,
+        [Description("Velvet -ins_length_long (sign not checked, as velvetg); omitted = estimated from the long pairs that lie on one node.")] double? longInsertLength = null,
+        [Description("Velvet -ins_length_long_sd (sign not checked, as velvetg); omitted = insert/10 or the estimated deviation.")] double? longInsertStdDev = null,
         [Description("Velvet -max_coverage (>= 0; omitted = off): nodes whose coverage per k-mer (integer quotient) is above it are removed after the low-coverage removals (removeHighCoverageNodes).")] double? maxCoverage = null,
         [Description("Velvet -conserveLong yes (default false): the pre-graph tips are not clipped and clipTipsHard keeps every node that carries a passage marker (long read or reference).")] bool conserveLong = false,
         [Description("Multi-k driver `velveth DIR m,M,s` (run.c): with kMax set, k is the first hash length m and every k = m, m + step, ... below kMax (exclusive, at most 32) is assembled on its own as velvetg does on DIR_k; an even m is decremented, m above 31 is reduced to 31; node graph only. Contigs / counts of the result are those of the last hash length, the HashLengths list holds every one. Omitted = the single k (default).")] int? kMax = null,

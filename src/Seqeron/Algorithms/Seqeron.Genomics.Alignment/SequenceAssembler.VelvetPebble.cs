@@ -24,7 +24,7 @@ public static partial class SequenceAssembler
             public float Distance, Variance;
             public long Direct, Paired;
             public bool Clean;
-            public long DistanceCoordinate => (long)Distance;
+            public long DistanceCoordinate => CoordinateOf(Distance);
         }
 
         private sealed class Mini
@@ -327,6 +327,13 @@ public static partial class SequenceAssembler
 
         private static float F(double x) => (float)x;
 
+        /// <summary>
+        /// <c>(Coordinate) connect-&gt;distance</c> as the x86-64 binary converts it: a NaN or out-of-range float becomes <c>INT64_MIN</c>. Two
+        /// connections of variance 0 (insert length deviation 0, also insert / 10 below 10) merge to the distance 0/0 = NaN.
+        /// </summary>
+        private static long CoordinateOf(float distance) =>
+            distance >= long.MinValue && distance < -(float)long.MinValue ? (long)distance : long.MinValue;
+
         /// <summary><c>readjustConnectionInTree</c> / <c>readjustConnection</c>: the products with the Coordinate distance are single-precision (C promotes the integer to float).</summary>
         private static void Readjust(Connection c, long distance, double variance, long direct, long paired)
         {
@@ -369,12 +376,12 @@ public static partial class SequenceAssembler
                     var twin = FindOrCreateConnection(twinOwner, twinTarget);
                     if (twin.Destination == null)
                     {
-                        Fill(twin, NodeOf(nodeId), connect.Direct, connect.Paired, (long)connect.Distance, connect.Variance);
+                        Fill(twin, NodeOf(nodeId), connect.Direct, connect.Paired, CoordinateOf(connect.Distance), connect.Variance);
                         twin.Twin = connect;
                         connect.Twin = twin;
                     }
                     else
-                        Readjust(twin, (long)connect.Distance, connect.Variance, connect.Direct, connect.Paired);
+                        Readjust(twin, CoordinateOf(connect.Distance), connect.Variance, connect.Direct, connect.Paired);
                 }
                 else
                     connect.Twin = null;
@@ -477,7 +484,7 @@ public static partial class SequenceAssembler
             }
         }
 
-        private static long ConnectionDistance(Connection c) => (long)c.Distance;
+        private static long ConnectionDistance(Connection c) => CoordinateOf(c.Distance);
 
         private void ProjectFromSingleRead(Node node, (int Node, long Position, long Offset) occurrence, long position, long offset, long length)
         {
@@ -620,7 +627,7 @@ public static partial class SequenceAssembler
         private static double NormInt(double x, double y) =>
             (Seqeron.Genomics.Infrastructure.StatisticsHelper.ErfAccurate(0.7 * y) - Seqeron.Genomics.Infrastructure.StatisticsHelper.ErfAccurate(0.7 * x)) / 2;
 
-        private long ExpectedNumberOfConnections(int idA, Connection connect, long[][] counts, int lib)
+        private int ExpectedNumberOfConnections(int idA, Connection connect, long[][] counts, int lib)
         {
             var a = NodeOf(idA);
             var b = connect.Destination;
@@ -650,7 +657,11 @@ public static partial class SequenceAssembler
             double middle = shortLength * NormInt(n, o);
             double right = ((Norm(o) - Norm(p)) - p * NormInt(o, p)) * (-sigma);
             double result = (longCount * (left + middle + right)) / longLength;
-            return result > 0 ? (long)result : 0;
+            // (IDnum) result: int32; the binary's cvttsd2si gives INT32_MIN beyond it. That happens for a NaN distance (INT64_MIN, the
+            // subtractions wrap) judged with another library's non-zero deviation; the negative total then keeps the connection.
+            if (!(result > 0))
+                return 0;
+            return result < -(double)int.MinValue ? (int)result : int.MinValue;
         }
 
         private bool TestConnection(int idA, Connection connect, long[][] counts)
@@ -659,7 +670,7 @@ public static partial class SequenceAssembler
                 return true;
             if (connect.Paired + connect.Direct < _s.MinPairCount)
                 return false;
-            long total = 0;
+            int total = 0;   // IDnum: int32, wraps
             for (int lib = 0; lib < PebbleMaxLibraries; lib++)
                 if (!_s.Shadow[lib] || lib <= _round)
                     total += ExpectedNumberOfConnections(idA, connect, counts, lib);
@@ -757,7 +768,8 @@ public static partial class SequenceAssembler
         {
             double newDistance = (variance * (double)lc.Distance + (double)((float)distance * lc.Variance)) / (variance + (double)lc.Variance);
             double newVariance = (variance * (double)lc.Variance) / (variance + (double)lc.Variance);
-            lc.Distance = (int)newDistance;
+            // C (x86-64 cvttsd2si): a NaN or out-of-range value becomes INT32_MIN, not .NET's saturated value
+            lc.Distance = newDistance >= int.MinValue && newDistance < -(double)int.MinValue ? (int)newDistance : int.MinValue;
             lc.Variance = F(newVariance);
             if (front != null)
                 lc.Front = front;
@@ -1057,9 +1069,9 @@ public static partial class SequenceAssembler
                     if (dest.Status <= 0)
                         continue;
                     if (candidate == null || candidate.Status > dest.Status
-                        || (candidate.Status == dest.Status && extensionDistance > _local[Index(dest.Id)].Distance - dest.Length / 2))
+                        || (candidate.Status == dest.Status && extensionDistance > (long)_local[Index(dest.Id)].Distance - dest.Length / 2))
                     {
-                        extensionDistance = _local[Index(dest.Id)].Distance - dest.Length / 2;
+                        extensionDistance = (long)_local[Index(dest.Id)].Distance - dest.Length / 2;
                         candidate = dest;
                     }
                 }
@@ -1074,9 +1086,9 @@ public static partial class SequenceAssembler
                         if (dest == node || dest == node.Twin)
                             continue;
                         if (candidate == null || candidate.Status < dest.Status
-                            || (candidate.Status == dest.Status && extensionDistance < _local[Index(dest.Id)].Distance - dest.Length / 2))
+                            || (candidate.Status == dest.Status && extensionDistance < (long)_local[Index(dest.Id)].Distance - dest.Length / 2))
                         {
-                            extensionDistance = _local[Index(dest.Id)].Distance - dest.Length / 2;
+                            extensionDistance = (long)_local[Index(dest.Id)].Distance - dest.Length / 2;
                             candidate = dest;
                         }
                     }

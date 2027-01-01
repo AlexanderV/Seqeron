@@ -1,6 +1,6 @@
 # sga_overlap_asqg
 
-sga index + sga overlap -m minOverlap -e errorRate (SGA 0.10.15) on preprocessed reads: the ASQG text (HT header, one VT record per read with the substring tag SS, ED records in the order of the real hits file). Feed it to assemble_sga_asqg or process_sga_asqg. Reads are upper-cased and must be A, C, G, T only (run sga_preprocess first).
+sga index + sga overlap -m minOverlap -e errorRate (SGA 0.10.15) on preprocessed reads: the ASQG text (HT header, one VT record per read with the substring tag SS, ED records in the order of the real hits file). With targetReads (-f/--target-file) the reads are searched in the index of the target reads: VT records for the reads only, every hit with differing ids (duplicates included), as sga does. Feed a self-overlap to assemble_sga_asqg or process_sga_asqg. Reads are upper-cased and must be A, C, G, T only (run sga_preprocess first).
 
 ## Overview
 
@@ -14,11 +14,11 @@ sga index + sga overlap -m minOverlap -e errorRate (SGA 0.10.15) on preprocessed
 
 ## Description
 
-sga index + sga overlap -m minOverlap -e errorRate (SGA 0.10.15) on preprocessed reads: the ASQG text (HT header, one VT record per read with the substring tag SS, ED records in the order of the real hits file). Feed it to assemble_sga_asqg or process_sga_asqg. Reads are upper-cased and must be A, C, G, T only (run sga_preprocess first).
+sga index + sga overlap -m minOverlap -e errorRate (SGA 0.10.15) on preprocessed reads: the ASQG text (HT header, one VT record per read with the substring tag SS, ED records in the order of the real hits file). With targetReads (-f/--target-file) the reads are searched in the index of the target reads: VT records for the reads only, every hit with differing ids (duplicates included), as sga does. Feed a self-overlap to assemble_sga_asqg or process_sga_asqg. Reads are upper-cased and must be A, C, G, T only (run sga_preprocess first).
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L329](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L329)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L332](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L332)
 - Algorithm: [String Graph Assembly](../../../algorithms/Assembly/String_Graph_Assembly.md)
 
 ## Input Schema
@@ -33,6 +33,8 @@ sga index + sga overlap -m minOverlap -e errorRate (SGA 0.10.15) on preprocessed
 | `inputName` | string | No | Input file name written in the header tag IN:Z (default reads.pp.fa). (default: reads.pp.fa) |
 | `seedLength` | integer | No | -l/--seed-length (0 = computed by SGA's rule). (default: 0) |
 | `seedStride` | integer | No | -s/--seed-stride (0 = computed). (default: 0) |
+| `targetReads` | array | No | -f/--target-file: reads to search the queries against (A, C, G, T); omitted = the reads themselves. |
+| `targetIds` | array | No | Identifiers of targetReads, unique; default t0, t1, ... |
 
 ## Output Schema
 
@@ -50,4 +52,4 @@ sga index + sga overlap -m minOverlap -e errorRate (SGA 0.10.15) on preprocessed
 
 ## References
 
-- SGA `overlap.cpp`, `OverlapAlgorithm.cpp`; oracle `tools/review/oracles/B10/sga_pipeline_real_oracle.py` (ASQG record-for-record with apt sga 0.10.15).
+- SGA `overlap.cpp`, `OverlapAlgorithm.cpp`; oracle `tools/review/oracles/B10/sga_pipeline_real_oracle.py` (ASQG record-for-record with apt sga 0.10.15); `-f`: `OverlapCommon.cpp` `parseHitsString`, oracle `sga_overlap_target_file_real_oracle.py`.

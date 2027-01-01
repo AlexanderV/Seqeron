@@ -28,7 +28,7 @@ Not ported: `aligner=dida` (no DIDA binary: `dida-wrapper` is not installed and 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L379](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L379)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L383](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L383)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md) (sections 5.16-5.20)
 
 ## Input Schema
@@ -76,6 +76,8 @@ Not ported: `aligner=dida` (no DIDA binary: `dida-wrapper` is not installed and 
 | `cs` | boolean | No | cs=1: contigs are the Consensus of KAligner alignments instead of PathConsensus. |
 | `contigsOnly` | boolean | No | Stop after the goals contigs contigs-graph (no scaffolds and statistics). |
 | `db` | boolean | No | db=: also return the counters each tool writes to the SQLite database (without run id, time, path, command line and library names), in execution order. Fails, as the real pipeline does, with aligner=kaligner, bwa, bwamem, bwasw, bowtie or bowtie2 and when DistanceEst has a single contig. |
+| `xtip` | boolean | No | xtip=1: abyss-filtergraph -t 2k removes tips shorter than 2k. (default: false) |
+| `simpleGraphMaxCost` | integer | No | SIMPLEGRAPH_OPTIONS=--max-cost=: search limit of SimpleGraph (0 to 4294967295; default 100000). |
 
 ## Output Schema
 

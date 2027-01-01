@@ -565,7 +565,7 @@
 | process_sga_string_graph | Alignment | SequenceAssembler.ProcessSgaStringGraph | Alignment/SequenceAssembler.StringGraphRemodel.cs | 0/0 | – | – | Build-Ready |
 | process_sga_asqg | Alignment | SequenceAssembler.ProcessSgaAsqg | SequenceAssembler.Asqg.cs#L176 | 0/0 | – | – | Build-Ready |
 | assemble_sga_asqg | Alignment | SequenceAssembler.AssembleSgaAsqg | SequenceAssembler.Asqg.cs#L212 | 0/0 | – | – | Build-Ready |
-| sga_overlap_asqg | Alignment | SequenceAssembler.SgaOverlapAsqg | SequenceAssembler.SgaOverlap.cs#L329 | 0/0 | – | – | Build-Ready |
+| sga_overlap_asqg | Alignment | SequenceAssembler.SgaOverlapAsqg | SequenceAssembler.SgaOverlap.cs#L332 | 0/0 | – | – | Build-Ready |
 | sga_filter_reads | Alignment | SequenceAssembler.SgaFilterReads | Seqeron.Genomics.Alignment/SequenceAssembler.SgaFilter.cs | 0/0 | – | – | Build-Ready |
 | assemble_de_bruijn_multik | Alignment | SequenceAssembler.AssembleDeBruijnMultiK | Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L60 | 0/0 | – | – | Build-Ready |
 | assemble_de_bruijn_spades | Alignment | SequenceAssembler.AssembleDeBruijnSpades | Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L294 | 0/0 | – | – | Build-Ready |
@@ -579,13 +579,13 @@
 | merge_sequences | Alignment | SequenceAssembler.MergeSequences | Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L147 | 0/0 | – | – | Build-Ready |
 | resolve_repeats_with_long_reads | Alignment | SequenceAssembler.ResolveRepeatsWithLongReads | Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L40 | 0/0 | – | – | Build-Ready |
 | resolve_repeats_with_read_pairs | Alignment | SequenceAssembler.ResolveRepeatsWithReadPairs | Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L114 | 0/0 | – | – | Build-Ready |
-| abyss_pe | Alignment | SequenceAssembler.AbyssPeWithLibraries | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L379 | 0/0 | – | – | Build-Ready |
+| abyss_pe | Alignment | SequenceAssembler.AbyssPeWithLibraries | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L383 | 0/0 | – | – | Build-Ready |
 | abyss_adj_list | Alignment | SequenceAssembler.AbyssAdjList | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssAdjList.cs#L29 | 0/0 | – | – | Build-Ready |
 | abyss_convert_graph | Alignment | SequenceAssembler.ConvertAbyssGraph | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssGraphIO.cs#L42 | 0/0 | – | – | Build-Ready |
 | abyss_merge_contigs | Alignment | SequenceAssembler.AbyssMergeContigs | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergeContigs.cs#L38 | 0/0 | – | – | Build-Ready |
 | abyss_map | Alignment | SequenceAssembler.AbyssMap | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMap.cs#L26 | 0/0 | – | – | Build-Ready |
 | abyss_overlap | Alignment | SequenceAssembler.AbyssOverlap | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssOverlapTool.cs#L137 | 0/0 | – | – | Build-Ready |
-| abyss_simple_graph | Alignment | SequenceAssembler.AbyssSimpleGraph | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssSimpleGraph.cs#L31 | 0/0 | – | – | Build-Ready |
+| abyss_simple_graph | Alignment | SequenceAssembler.AbyssSimpleGraph | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssSimpleGraph.cs#L32 | 0/0 | – | – | Build-Ready |
 | abyss_path_overlap | Alignment | SequenceAssembler.AbyssPathOverlap | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPathOverlap.cs#L48 | 0/0 | – | – | Build-Ready |
 | abyss_merge_paths | Alignment | SequenceAssembler.AbyssMergePaths | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergePaths.cs#L40 | 0/0 | – | – | Build-Ready |
 | abyss_path_consensus | Alignment | SequenceAssembler.AbyssPathConsensus | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPathConsensus.cs#L34 | 0/0 | – | – | Build-Ready |

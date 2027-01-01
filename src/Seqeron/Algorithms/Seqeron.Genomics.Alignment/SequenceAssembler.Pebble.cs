@@ -39,8 +39,8 @@ public enum VelvetReadKind
 /// (Velvet read category: <c>-shortPaired</c> / <c>-shortPaired2</c>, <c>-ins_length[2]</c>, <c>-ins_length[2]_sd</c>, <c>-shortMatePaired[2]</c>).
 /// </summary>
 /// <param name="Pairs">Index pairs into the read list (mate 1, mate 2).</param>
-/// <param name="InsertLength">Fragment length &gt; 0 (<c>-ins_length</c>); <c>null</c> = not given: Velvet then estimates it from the pairs whose two reads lie on one node (<c>estimateLibraryInsertLength</c> in <c>scaffold.c</c>, repeated at the start of every Pebble round on the current graph).</param>
-/// <param name="InsertStdDev">Fragment length standard deviation &gt; 0 (<c>-ins_length_sd</c>); <c>null</c> = Velvet's default insert/10 (integer division) for a given insert length, the estimated deviation for an estimated one.</param>
+/// <param name="InsertLength">Fragment length &#8805; 0 (<c>-ins_length</c>; 0 is accepted as by velvetg: no paired expectation, no estimation); <c>null</c> = not given: Velvet then estimates it from the pairs whose two reads lie on one node (<c>estimateLibraryInsertLength</c> in <c>scaffold.c</c>, repeated at the start of every Pebble round on the current graph).</param>
+/// <param name="InsertStdDev">Fragment length standard deviation &#8805; 0 (<c>-ins_length_sd</c>); <c>null</c> = Velvet's default insert/10 (integer division, 0 below 10) for a given insert length, the estimated deviation for an estimated one. A value given without an insert length is kept for a library that cannot be estimated (<c>run2.c</c>).</param>
 /// <param name="MatePair">Velvet <c>-shortMatePaired yes</c> ("shadow" library): its pairs are projected in a separate pass after the paired-end connections and skipped where a clean, supported connection in the opposite orientation exists; the library joins the Pebble rounds from its own round on.</param>
 /// <param name="Orientation">Read orientation of the library (see <see cref="ReadPairOrientation"/>).</param>
 /// <param name="UnpairedReads">Indices into the read list of reads of this library that have no mate (F1993: a <c>-short2</c> read, or the lone last read of an odd <c>-shortPaired2</c> run): velvetg takes their library from the read category, so their coverage and the <c>stats.txt</c> read counts belong to this library, they just are never projected. null / empty = none.</param>
@@ -53,8 +53,8 @@ public sealed record PebbleLibrary(IReadOnlyList<(int Read1, int Read2)> Pairs, 
 /// (<c>testConnection</c> sums the short libraries only) but adds one Pebble round (<c>pairedCategories</c>).
 /// </summary>
 /// <param name="Pairs">Index pairs into the long-read list (mate 1, mate 2).</param>
-/// <param name="InsertLength">Fragment length &gt; 0 (<c>-ins_length_long</c>); <c>null</c> = estimated from the pairs that lie on one node, as for the short libraries.</param>
-/// <param name="InsertStdDev">Standard deviation &gt; 0 (<c>-ins_length_long_sd</c>); <c>null</c> = insert / 10 (integer division).</param>
+/// <param name="InsertLength">Fragment length (<c>-ins_length_long</c>; velvetg does not check the sign); <c>null</c> = estimated from the pairs that lie on one node, as for the short libraries.</param>
+/// <param name="InsertStdDev">Standard deviation (<c>-ins_length_long_sd</c>); <c>null</c> = insert / 10 (integer division) for a given insert length &#8805; 0.</param>
 public sealed record PebbleLongReadLibrary(IReadOnlyList<(int Read1, int Read2)> Pairs, double? InsertLength, double? InsertStdDev);
 
 public static partial class SequenceAssembler
@@ -91,8 +91,8 @@ public static partial class SequenceAssembler
     /// <param name="reads">Reads (non-ACGT folded to A).</param>
     /// <param name="pairs">Index pairs into <paramref name="reads"/> (mate 1, mate 2).</param>
     /// <param name="k">k-mer size (≥ 2; odd recommended so no k-mer is its own reverse complement).</param>
-    /// <param name="insertLength">Fragment length &gt; 0.</param>
-    /// <param name="insertStdDev">Fragment length standard deviation &gt; 0.</param>
+    /// <param name="insertLength">Fragment length &#8805; 0.</param>
+    /// <param name="insertStdDev">Fragment length standard deviation &#8805; 0.</param>
     /// <param name="expectedCoverage">Velvet <c>-exp_cov</c> (k-mer coverage of unique regions, &gt; 0); <c>null</c> = <c>-exp_cov auto</c>: the length-weighted median node coverage of the unitig graph (<c>estimated_cov</c> in <c>graphStats.c</c>; taken before <c>-cov_cutoff</c>; with <paramref name="cleanGraph"/> after the full cleaning, Velvet takes it before <c>clipTipsHard</c>); a graph with a median of 0 skips Pebble as Velvet does.</param>
     /// <param name="minPairCount">Velvet <c>-min_pair_count</c> (default 5).</param>
     /// <param name="pairedExpFraction">Velvet <c>-paired_exp_fraction</c> (default 0.1).</param>
@@ -124,12 +124,18 @@ public static partial class SequenceAssembler
         if (velvethHashLength)
             k = ApplyVelvethHashLength(k);
         ValidateDeBruijnK(k);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(insertLength);
-        ArgumentOutOfRangeException.ThrowIfNegativeOrZero(insertStdDev);
+        ArgumentOutOfRangeException.ThrowIfNegative(insertLength);   // velvetg: 0 runs, negative values exit
+        ArgumentOutOfRangeException.ThrowIfNegative(insertStdDev);
         return ResolveRepeatsWithLibraries(reads, [new PebbleLibrary(pairs, insertLength, insertStdDev)], k, expectedCoverage,
             minPairCount, pairedExpFraction, minContigLength, singleReadConnections, scaffolding, cleanGraph, coverageCutoff, localCorrection, autoCoverageCutoff, coverageMask,
             velvethHashLength: velvethHashLength, maxCoverage: maxCoverage, conserveLong: conserveLong,
             maxBranchLength: maxBranchLength, maxDivergence: maxDivergence, maxGapCount: maxGapCount);
+    }
+
+    private static void ThrowIfNegativeOrNaN(double? value, string name)
+    {
+        if (value is { } v && !(v >= 0))
+            throw new ArgumentOutOfRangeException(name, v, "An insert length or deviation must be a non-negative number (null = not given).");
     }
 
     /// <summary>
@@ -189,14 +195,9 @@ public static partial class SequenceAssembler
         {
             ArgumentNullException.ThrowIfNull(lib);
             ArgumentNullException.ThrowIfNull(lib.Pairs);
-            if (lib.InsertLength is { } il)
-            {
-                ArgumentOutOfRangeException.ThrowIfNegativeOrZero(il);
-                if (lib.InsertStdDev is null && (int)il / 10 < 1)
-                    throw new ArgumentOutOfRangeException(nameof(libraries), "The default standard deviation insert/10 needs an insert length of at least 10.");
-            }
-            if (lib.InsertStdDev is { } isd)
-                ArgumentOutOfRangeException.ThrowIfNegativeOrZero(isd);
+            // run2.c: velvetg exits on a negative -ins_length / -ins_length_sd; 0 (also the insert / 10 of an insert length below 10) runs
+            ThrowIfNegativeOrNaN(lib.InsertLength, nameof(libraries));
+            ThrowIfNegativeOrNaN(lib.InsertStdDev, nameof(libraries));
             foreach (var (a, b) in lib.Pairs)
                 if (a < 0 || b < 0 || a >= reads.Count || b >= reads.Count || a == b)
                     throw new ArgumentOutOfRangeException(nameof(libraries), "Pair indices must address two different reads.");
@@ -211,15 +212,11 @@ public static partial class SequenceAssembler
             ArgumentNullException.ThrowIfNull(longReadLibrary.Pairs);
             if (longReads is not { Count: > 0 })
                 throw new ArgumentException("A long-read library (velveth -longPaired) needs long reads.", nameof(longReadLibrary));
-            if (longReadLibrary.InsertLength is { } longInsert)
-            {
-                ArgumentOutOfRangeException.ThrowIfNegativeOrZero(longInsert);
-                if (longReadLibrary.InsertStdDev is null && (int)longInsert / 10 < 1)
-                    throw new ArgumentOutOfRangeException(nameof(longReadLibrary), "The default standard deviation insert/10 needs an insert length of at least 10.");
-            }
-
-            if (longReadLibrary.InsertStdDev is { } longSd)
-                ArgumentOutOfRangeException.ThrowIfNegativeOrZero(longSd);
+            // run2.c checks no sign for -ins_length_long / -ins_length_long_sd; only a value that is not a number is rejected
+            if (longReadLibrary.InsertLength is { } longInsert && double.IsNaN(longInsert))
+                throw new ArgumentOutOfRangeException(nameof(longReadLibrary), longInsert, "The long-library insert length must be a number.");
+            if (longReadLibrary.InsertStdDev is { } longSd && double.IsNaN(longSd))
+                throw new ArgumentOutOfRangeException(nameof(longReadLibrary), longSd, "The long-library insert length deviation must be a number.");
             foreach (var (a, b) in longReadLibrary.Pairs)
                 if (a < 0 || b < 0 || a >= longReads.Count || b >= longReads.Count || a == b)
                     throw new ArgumentOutOfRangeException(nameof(longReadLibrary), "Pair indices must address two different long reads.");

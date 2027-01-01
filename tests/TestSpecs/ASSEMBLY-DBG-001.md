@@ -1247,3 +1247,15 @@ Oracle: apt spades 3.15.5 (`-t 1`), `tools/review/oracles/B10/spades_p30_yaml_li
 | F5900-05 | `...Scaffolds_EqualRealSpades` | `scaffolds.fasta` |
 | F5900-06 | `...AutoKReadLength_EqualsSpadesLog` | "Reads length" of `spades.py`: `--mp` and merged reads not read |
 | F5900-07 | `SpadesYamlLibsMcpTests` | MCP `assemble_de_bruijn_spades`: types `tslr` / `path-extend-contigs`, `single` with merged reads, refusals |
+
+## F6100-F6103 - insert-length values of `velvetg`
+
+`SequenceAssembler_VelvetInsertValues_F6100_Tests`, rows `velvet_insert_values_f6100_real.jsonl.gz` (apt velvetg 1.2.10).
+
+| ID | Test | Expected |
+|----|------|----------|
+| F6100 | `DeviationWithoutInsertLength_EqualsVelvetg` (6 rows) | contigs of `-ins_length_sd` alone; every row differs from the run without it |
+| F6101-F6102 | `ZeroAndTinyInsertValues_EqualVelvetg` (11 rows) | 0, deviation 0, insert / 10 = 0: contigs of the binary (NaN distances, int32 overflow) |
+| F6103 | `UncheckedLongLibraryValues_EqualVelvetg` (3 rows) | negative `-ins_length_long[_sd]` |
+
+The argument tests that expected 0 to throw (`PebbleVelvetResidual`, `Pebble`, `PebbleExtensions`, `VelvetReference_R13`, MCP `ResolveRepeatsPebbleExtensions`) now expect negative / NaN values to throw and 0 to run, as the binary does.

@@ -20,7 +20,7 @@ Verification against apt abyss 2.3.7: 233 generated runs equal (paths and statis
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssSimpleGraph.cs#L31](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssSimpleGraph.cs#L31)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssSimpleGraph.cs#L32](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssSimpleGraph.cs#L32)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md) (section 5.16)
 
 ## Input Schema
@@ -35,6 +35,7 @@ Verification against apt abyss 2.3.7: 233 generated runs equal (paths and statis
 | `distanceError` | integer | No | -d distance error (default 6). |
 | `scaffold` | boolean | No | --scaffold (default true). |
 | `extend` | boolean | No | --extend (default false). |
+| `maxCost` | integer | No | --max-cost: vertices the search of one seed may visit (0 to 4294967295; default 100000). |
 
 ## Output Schema
 
