@@ -287,3 +287,7 @@ Tests: SequenceAssembler_ErrorCorrectReads_Tests.ErrorCorrectReads_Default_IsThe
 ## R24c tests (F2276)
 
 MCP `BayesHammerLibrariesToolTests`: `CorrectReadsBayesHammer_Libraries_MatchRealPairCountsAndCore_AndShareOneIndex`, `CorrectReadsBayesHammer_Libraries_InvalidArguments_Throw`.
+
+## B10 P31: Quake input validation
+
+- `SequenceAssembler_UnnamedReadSeed_Tests.EstimateQuakeCutoff_RejectsImpossibleInputs`, `EstimateQuakeCutoff_HugeOutlierCount_DoesNotChangeTheFit`.

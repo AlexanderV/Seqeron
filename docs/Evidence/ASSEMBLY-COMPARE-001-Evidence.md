@@ -256,3 +256,8 @@ Sources read as text (ablab/quast master): `metaquast.py`, `quast.py`, `quast_li
 
 - Oracle `tools/review/oracles/B10/quast_misassembly_oracle.py genmeta SEED N` (combined-reference rules added to the existing Python port). `genmeta 33 3000`: 1091 interspecies translocations, 421 translocations, 3051 potentially misassembled contigs, 4693 possible misassemblies, 24 fragmented fake translocations. `genmeta 7 160` is frozen as `quast_meta_oracle.jsonl.gz` (58 interspecies translocations, 161 potentially misassembled contigs). The C# differential test was also run on the 3000-case file.
 - FindNucmerAnchors had no MCP route (`find_syntenic_blocks_assemblies` returns clusters, `nucmer_align_assemblies` returned alignments only); `FormatMisassembliesGff` already reaches MCP as `misassembliesGff` of `evaluate_assembly_reference` / `analyze_reference_alignments` (locked by a serialization test).
+
+## B10 P31 (2027-01-01): delta-filter coordinates (A22b-5)
+
+MUMmer 3.23 `delta-filter`: an alignment ending past the declared sequence length passes `-i -l -q -r -g -m -1` unchanged and segfaults `-u` (return code -11); a coordinate below 1 is a parse error.
+`DeltaFilter` now does the same, with `ArgumentException` for both failures (the `-u` one only for alignments that survive `-i` / `-l`).

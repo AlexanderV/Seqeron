@@ -228,11 +228,11 @@ public class AssemblyHelperToolsTests
     [TestCase(-12, -6, 20, 5, -12)]
     public void BowtieMapq2_Binding_MatchesBowtie2Harness(int best, int? second, int length, int mapq, int minScore)
     {
-        var r = AlignmentTools.BowtieMapq2(best, second, length);
+        var r = AlignmentTools.BowtieMapq2(best, length, second);
         Assert.That((r.Mapq, r.MinScore), Is.EqualTo((mapq, minScore)));
     }
 
     [Test]
     public void BowtieMapq2_Schema_ValidatesCorrectly() =>
-        Assert.Throws<ArgumentException>(() => AlignmentTools.BowtieMapq2(0, null, -1));
+        Assert.Throws<ArgumentException>(() => AlignmentTools.BowtieMapq2(0, -1));
 }

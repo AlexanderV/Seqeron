@@ -236,3 +236,7 @@ Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R20b).
 - `GenomeAssemblyAnalyzer_MetaQuast_Tests`: `AnalyzeReferencesAlignments_MatchesMetaQuastPort` (160 cases: combined report, events, partition, per-reference reports and counts, matrix, not aligned), `TwoGenomesInOneContig_IsAnInterspeciesTranslocation_OneGenomeTwoSequences_IsNot`, `PartiallyUnalignedContig_IsAPossibleMisassembly_OfTheReferenceItAligns`, `AnalyzeAssemblyAgainstReferences_Nucmer_FindsTheChimera_AndUsesAllAmbiguousAlignments`, `References_AreValidated`, `SequenceNames_AreCorrectedAndMadeUnique`.
 - MCP (`MetaQuastAndNucmerAnchorToolsTests`): `EvaluateAssemblyMetaQuast_ForwardsToTheLibrary`, `NucmerAlignAssemblies_IncludeAnchors_ReturnsTheLibraryAnchors`, `EvaluateAssemblyReference_SerializesTheMisassemblyGff`.
 - Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R33a).
+
+## B10 P31: delta-filter input checks
+
+- `GenomeAssemblyAnalyzer_InputValidation_Tests.DeltaFilter_AlignmentPastDeclaredLength_RejectedOnlyByMinUnique`, `DeltaFilter_CoordinateBelowOne_ArgumentException`.

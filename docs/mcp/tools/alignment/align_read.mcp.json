@@ -84,7 +84,7 @@
       },
       "readName": {
         "type": "string",
-        "description": "Read name for the per-read random seed (genRandSeed, the part before '/'); heuristic only (default empty). (default: null)"
+        "description": "Read name for the per-read random seed (genRandSeed, the part before '/'); heuristic only. Omit or empty = \"0\", the ordinal bowtie2 gives an unnamed first read. (default: null)"
       },
       "seedLength": {
         "type": "integer",

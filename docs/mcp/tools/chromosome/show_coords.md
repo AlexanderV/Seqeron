@@ -25,7 +25,7 @@ MUMmer 4.0.1 show-coords of a delta file text (the output of nucmer_align_assemb
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `deltaText` | string | No | Delta file text: 'refPath queryPath', 'NUCMER' or 'PROMER', then '>ref query lenR lenQ' records with alignments (sR eR sQ eQ errors simErrors nonAlphas, delta values, closing 0). (default: ) |
+| `deltaText` | string | Yes | Delta file text: 'refPath queryPath', 'NUCMER' or 'PROMER', then '>ref query lenR lenQ' records with alignments (sR eR sQ eQ errors simErrors nonAlphas, delta values, closing 0). |
 | `brief` | boolean | No | -b: merge overlapping alignments regardless of match direction or frame; no identity information. (default: false) |
 | `btab` | boolean | No | -B: btab output (other display switches ignored). (default: false) |
 | `coverage` | boolean | No | -c: coverage columns. (default: false) |

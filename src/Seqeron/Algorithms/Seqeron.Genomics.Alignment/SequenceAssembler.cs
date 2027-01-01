@@ -3350,7 +3350,7 @@ public static partial class SequenceAssembler
             if (placement is not null)
             {
                 if (PlaceReadGapped(ctx, read, phred, minOverlap, includeReverseComplement, excludeMultiMapped, minMapq, placement,
-                        out _, out _) is { } hit)
+                        out _, out _, readName: Bowtie2ReadName(null, r)) is { } hit)
                     AddGappedDepth(delta, hit, phred, read.Length, minBaseQuality, placement.IncludeDeletions);
                 continue;
             }

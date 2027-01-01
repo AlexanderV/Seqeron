@@ -48,6 +48,7 @@ Order of operations as `delta-filter`: -i, -l, -u, -q, -r, -g, -m, -1; an alignm
 | Code | Message |
 |------|---------|
 | 1001 | Alignments cannot be null |
+| 4001 | Invalid argument: a coordinate below 1 or a negative sequence length (delta-filter cannot parse such a record); with minUnique > 0, an alignment ending past the declared sequence length (delta-filter -u segfaults) |
 | 1002 | Minimum identity must be within [0, 100] |
 | 1003 | Minimum length must be non-negative |
 | 1004 | Minimum uniqueness must be within [0, 100] |

@@ -59,7 +59,7 @@ public static partial class SequenceAssembler
     /// <param name="includeReverseComplement"><c>false</c> = <c>--norc</c>.</param>
     /// <param name="quality">FASTQ quality string, or null (all <c>I</c>).</param>
     /// <param name="phredOffset">ASCII offset of <paramref name="quality"/>.</param>
-    /// <param name="readName">Read name (part of the per-read random seed).</param>
+    /// <param name="readName">Read name (part of the per-read random seed); null or empty = <c>"0"</c>, the ordinal Bowtie 2 gives an unnamed first read.</param>
     public static IReadOnlyList<ReportedAlignment> AlignReadMulti(
         string reference, string read, ReadPlacementOptions options, bool includeReverseComplement = true,
         string? quality = null, int phredOffset = PhredAsciiOffset, string? readName = null)
@@ -76,7 +76,7 @@ public static partial class SequenceAssembler
         PlacementContext ctx, string read, ReadPlacementOptions options, bool includeReverseComplement, string? quality, int phredOffset, string? readName)
     {
         IReadOnlyList<byte>? phred = quality is null ? null : new QualitySequence(read, quality, phredOffset).Qualities;
-        var outcome = PlaceReadHeuristicAll(ctx, read, phred, readName, includeReverseComplement, options);
+        var outcome = PlaceReadHeuristicAll(ctx, read, phred, Bowtie2ReadName(readName), includeReverseComplement, options);
         if (outcome is null) return [];
         var res = new List<ReportedAlignment>(outcome.Selected.Count);
         for (int i = 0; i < outcome.Selected.Count; i++)

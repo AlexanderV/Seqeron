@@ -95,11 +95,16 @@ public static partial class GenomeAssemblyAnalyzer
     /// </summary>
     /// <param name="protein">Protein (amino-acid letters).</param>
     /// <param name="nucleotides">Window on the coding strand.</param>
-    /// <param name="minIntron">Minimum intron length.</param>
+    /// <param name="minIntron">Minimum intron length, at least 4.</param>
+    /// <exception cref="ArgumentNullException"><paramref name="protein"/> or <paramref name="nucleotides"/> is null.</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="minIntron"/> is below 4.</exception>
     /// <param name="geneticCode">Genetic code of the codon scoring (default Standard): its stop codons are the stops of the
     /// miniprot stop penalty, its sense codons give the residue; the donor/acceptor model is unchanged.</param>
     public static SplicedWindowAlignment? AlignProteinToWindow(string protein, string nucleotides, int minIntron, GeneticCode? geneticCode = null)
     {
+        ArgumentNullException.ThrowIfNull(protein);
+        ArgumentNullException.ThrowIfNull(nucleotides);
+        ValidateSplicedOptions(minIntron, int.MaxValue);
         var codonAa = CodonAminoAcidsFor(geneticCode);
         int al = protein.Length, nl = nucleotides.Length;
         if (al == 0 || nl < 3)

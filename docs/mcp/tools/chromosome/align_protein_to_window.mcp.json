@@ -20,7 +20,7 @@
       },
       "minIntron": {
         "type": "integer",
-        "description": "Minimum intron length in nucleotides (default 30). (default: SourceGa.DefaultSplicedMinIntron)"
+        "description": "Minimum intron length in nucleotides (default 30, at least 4). (default: SourceGa.DefaultSplicedMinIntron)"
       },
       "geneticCode": {
         "type": "integer",

@@ -43,7 +43,7 @@ Places one read on a reference with the gapped Bowtie 2 model of calculate_cover
 | `scoreMin` | string | No | --score-min function 'T[,constant[,coefficient]]' (omitted parts keep the mode default), e.g. 'L,-0.6,-0.6' (end-to-end default) or 'G,20,8' (local default); omit for the mode default. (default: null) |
 | `nCeilFraction` | number | No | --n-ceil fraction of the read length (default 0.15). Omit for the default. (default: null) |
 | `heuristic` | boolean | No | Use the Bowtie 2 heuristic search (exact/1-mismatch end-to-end hits, -L/-i seeds, -D/-R extension, deterministic RandomSource, AlnSetSumm second best) (default true since R21b); false = the exhaustive placement (pigeonhole-window DP, no heuristic parameters apply). Works for placementMode 'end-to-end' and 'local' (local: SSE local DP candidates with domination, soft trimming, -L 20 -i S,1,0.75, perfect = ma*length). (default: true) |
-| `readName` | string | No | Read name for the per-read random seed (genRandSeed, the part before '/'); heuristic only (default empty). (default: null) |
+| `readName` | string | No | Read name for the per-read random seed (genRandSeed, the part before '/'); heuristic only. Omit or empty = "0", the ordinal bowtie2 gives an unnamed first read. (default: null) |
 | `seedLength` | integer | No | -L seed length 1..32 (heuristic; omit for the mode preset: 22 end-to-end, 20 local). (default: null) |
 | `failStreak` | integer | No | -D consecutive failed extensions before giving up (heuristic; omit for the preset value, 15 for the default sensitive preset). (default: null) |
 | `reseeds` | integer | No | -R re-seed rounds (heuristic; omit for the preset value, 2 for the default sensitive preset). (default: null) |

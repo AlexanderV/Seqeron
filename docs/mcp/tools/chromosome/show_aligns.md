@@ -25,11 +25,11 @@ MUMmer 4.0.1 show-aligns: the pairwise alignments of one (reference id, query id
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `deltaText` | string | No | Delta file text (NUCMER or PROMER). (default: ) |
-| `referenceId` | string | No | Reference sequence id of the delta record. (default: ) |
-| `queryId` | string | No | Query sequence id of the delta record. (default: ) |
-| `reference` | array | No | Reference sequences (id, DNA). (default: ) |
-| `query` | array | No | Query sequences (id, DNA). (default: ) |
+| `deltaText` | string | Yes | Delta file text (NUCMER or PROMER). |
+| `referenceId` | string | Yes | Reference sequence id of the delta record. |
+| `queryId` | string | Yes | Query sequence id of the delta record. |
+| `reference` | array | Yes | Reference sequences (id, DNA). |
+| `query` | array | Yes | Query sequences (id, DNA). |
 | `sortByQuery` | boolean | No | -q: sort alignments by the query start coordinate. (default: false) |
 | `sortByReference` | boolean | No | -r: sort alignments by the reference start coordinate. (default: false) |
 | `screenWidth` | integer | No | -w: screen width (> 12; default 60). |

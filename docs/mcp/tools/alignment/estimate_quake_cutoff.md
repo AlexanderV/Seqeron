@@ -45,7 +45,7 @@ Quake's trusted / untrusted q-mer count cut-off (cov_model_qmer.r): the counts a
 
 | Code | Message |
 |------|---------|
-| 1014 | no counts, an empty AT bin, a count that is not an integer >= 1 in integer mode, or no reliable true-coverage peak (Quake est.cov stop) / non-finite likelihood |
+| 1014 | no counts, a count that is negative, not finite or above 2^31 - 3, sampleSize < 1, an empty AT bin, a count that is not an integer >= 1 in integer mode, or no reliable true-coverage peak (Quake est.cov stop) / non-finite likelihood |
 
 ## Examples
 

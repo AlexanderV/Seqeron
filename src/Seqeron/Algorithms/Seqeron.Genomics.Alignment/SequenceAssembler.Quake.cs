@@ -214,11 +214,17 @@ public static partial class SequenceAssembler
     /// <param name="counts">Q-mer counts (Quake samples 30000 of them: <paramref name="sampleSize"/>; a deterministic evenly spaced subsample replaces <c>random.sample</c>).</param>
     /// <param name="ratio">Likelihood ratio goal (default 200).</param>
     /// <param name="sampleSize">Maximum number of counts used.</param>
+    /// <exception cref="ArgumentException">No counts, or a count that is negative, not finite or above 2^31 − 3 (a q-mer count is a sum of occurrence weights).</exception>
+    /// <exception cref="ArgumentOutOfRangeException"><paramref name="sampleSize"/> is below 1.</exception>
     /// <exception cref="InvalidOperationException">No reliable true-coverage peak (Quake <c>est.cov</c> stop), or the optimisation failed (non-finite likelihood).</exception>
     public static QuakeCutoffModel EstimateQuakeCutoff(IReadOnlyList<double> counts, int ratio = 200, int sampleSize = 30000)
     {
         ArgumentNullException.ThrowIfNull(counts);
         if (counts.Count == 0) throw new ArgumentException("No q-mer counts.", nameof(counts));
+        ArgumentOutOfRangeException.ThrowIfLessThan(sampleSize, 1);
+        foreach (double v in counts)
+            if (!(v >= 0 && v <= int.MaxValue - 2))
+                throw new ArgumentException($"Q-mer counts must be finite values in [0, 2^31 - 3]; got {v.ToString(CultureInfo.InvariantCulture)}.", nameof(counts));
         double[] d;
         if (counts.Count <= sampleSize) d = counts.ToArray();
         else
@@ -231,23 +237,18 @@ public static partial class SequenceAssembler
         double limit = 1.25 * QuakeMaxCopy * covEst;
         var cov = d.Where(v => v < limit).Select(v => v == 0 ? 1e-12 : v).ToArray();
         if (cov.Length == 0) throw new InvalidOperationException("No q-mer counts below the model's upper limit.");
-        double maxCov = cov.Max();
-        int maxCovDiscrete = (int)Math.Ceiling(maxCov);
+        // cov_model_qmer.r builds the error probabilities of all bins 1..ceiling(max); only the occupied ones are read
         var ceilCov = cov.Select(v => (int)Math.Ceiling(v)).ToArray();
+        var usedBins = ceilCov.Distinct().ToArray();
 
         double Objective(double[] x)
         {
             double zp = x[0], pe = x[1], shapeE = x[2], scaleE = x[3], uv = x[4], varv = x[5];
             if (zp <= 0 || pe <= 0 || pe >= 1 || shapeE <= 0 || scaleE <= 0 || varv <= 0) return double.NegativeInfinity;
             var dcopy = QuakeDZeta(zp);
-            var errBins = new double[maxCovDiscrete + 1];
-            double prev = 0;
-            for (int i = 1; i <= maxCovDiscrete; i++)
-            {
-                double cur = QuakePGamma(i, shapeE, scaleE);
-                errBins[i] = cur - prev;
-                prev = cur;
-            }
+            var errBins = new Dictionary<int, double>(usedBins.Length);
+            foreach (int i in usedBins)
+                errBins[i] = QuakePGamma(i, shapeE, scaleE) - (i == 1 ? 0 : QuakePGamma(i - 1, shapeE, scaleE));
 
             double sum = 0;
             for (int j = 0; j < cov.Length; j++)
@@ -320,26 +321,19 @@ public static partial class SequenceAssembler
         var kn = keep.Select(r => num[r]).ToArray();
         int maxCov = (int)kc.Max();
 
-        double[] DErr(double shape)
-        {
-            // pp = ppareto(1:(max.cov+1), 1, shape) = 1 - (1/q)^shape; derr[i] = pp[i+1] - pp[i]
-            var pp = new double[maxCov + 1];
-            for (int q = 1; q <= maxCov + 1; q++) pp[q - 1] = 1.0 - Math.Pow(1.0 / q, shape);
-            var derr = new double[maxCov + 1]; // 1-based
-            for (int q = 1; q <= maxCov; q++) derr[q] = pp[q] - pp[q - 1];
-            return derr;
-        }
+        // pp = ppareto(1:(max.cov+1), 1, shape) = 1 - (1/q)^shape; derr[q] = pp[q+1] - pp[q] (computed per occupied bin)
+        static double DErr(int q, double shape) =>
+            (1.0 - Math.Pow(1.0 / (q + 1.0), shape)) - (1.0 - Math.Pow(1.0 / q, shape));
 
         double Objective(double[] x)
         {
             double zp = x[0], pe = x[1], shape = x[2], uv = x[3], varv = x[4];
             if (zp <= 0 || shape <= 0 || varv <= 0) return double.NegativeInfinity;
             var dcopy = QuakeDZeta(zp);
-            var derr = DErr(shape);
             double sum = 0;
             for (int j = 0; j < kc.Length; j++)
             {
-                double row = pe * derr[(int)kc[j]];
+                double row = pe * DErr((int)kc[j], shape);
                 for (int c = 1; c <= QuakeMaxCopy; c++)
                 {
                     double sd2 = c * varv;
@@ -357,12 +351,11 @@ public static partial class SequenceAssembler
         {
             double zp = best[0], pe = best[1], shape = best[2], uv = best[3], varv = best[4];
             var dcopy = QuakeDZeta(zp);
-            var derr = DErr(shape);
             int cut = 0;
             for (int c = 1; c <= 40; c++)
             {
                 if (c > maxCov) throw new InvalidOperationException("The histogram ends before coverage 40: the ratios are NA and Quake's cut-off line would be NA.");
-                double error = pe * derr[c];
+                double error = pe * DErr(c, shape);
                 double noError = 0;
                 for (int copy = 1; copy <= QuakeMaxCopy; copy++)
                 {
@@ -432,17 +425,23 @@ public static partial class SequenceAssembler
     /// <summary>R <c>est.cov</c>: histogram with unit bins (0,1],(1,2],… (first bin closed), first valley, highest later bin.</summary>
     private static int QuakeEstCov(double[] d)
     {
+        // The unit-width histogram of the R script, kept sparse so that a single huge count does not allocate a bin per unit.
         int bins = (int)Math.Round(d.Max()) + 1;
-        var hc = new double[bins];
-        foreach (double v in d) hc[v <= 1 ? 0 : (int)Math.Ceiling(v) - 1]++;
-        double valley = hc[0];
+        var hc = new Dictionary<int, double>();
+        foreach (double v in d)
+        {
+            int bin = v <= 1 ? 0 : (int)Math.Ceiling(v) - 1;
+            hc[bin] = hc.GetValueOrDefault(bin) + 1;
+        }
+
+        double valley = hc.GetValueOrDefault(0);
         int i = 1;
-        while (i < bins && hc[i] < valley) { valley = hc[i]; i++; }
+        while (i < bins && hc.GetValueOrDefault(i) < valley) { valley = hc.GetValueOrDefault(i); i++; }
         if (i >= bins) throw new InvalidOperationException("Cannot identify reliable trusted k-mer coverage peak.");
-        double maxHist = hc[i];
+        double maxHist = hc.GetValueOrDefault(i);
         int maxCov = i + 1;
-        for (; i < bins; i++)
-            if (hc[i] > maxHist) { maxHist = hc[i]; maxCov = i + 1; }
+        foreach (var (bin, count) in hc.Where(kv => kv.Key > i).OrderBy(kv => kv.Key))
+            if (count > maxHist) { maxHist = count; maxCov = bin + 1; }
         if (maxHist / valley < 1.5)
             throw new InvalidOperationException("Cannot identify reliable trusted k-mer coverage peak: the coverage is too low to correct these reads (or choose the cut-off explicitly).");
         return maxCov;

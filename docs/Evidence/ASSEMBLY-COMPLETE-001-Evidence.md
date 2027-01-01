@@ -655,3 +655,8 @@ adjustment. E-values still use each frame's own length. The AMRFinder and StxTyp
 | the same, seeds 2-5, 150 cases each | | 600 / 600, 25117 HSPs |
 | the same, seed 1, new cut-offs but one database sequence | | 113 / 120 |
 | `blast_long_words_oracle.py`, seed 1, 300 cases (regression) | 600 / 600 | 600 / 600 |
+
+## B10 P31 (2027-01-01): invalid inputs (A22b-5)
+
+Internal exceptions replaced by argument errors: protein-marker searches on an assembly without sequences (BLAST+ 2.12.0 / `makeblastdb` refuse an empty database, BUSCO an empty input file);
+`AlignProteinToWindow` with `minIntron` < 4 (the limit of the spliced searches); genome-mode BUSCO row classification of a target name without `|` or without `contig:start-end`.

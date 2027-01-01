@@ -1505,6 +1505,13 @@ public static partial class GenomeAssemblyAnalyzer
             throw new ArgumentOutOfRangeException(nameof(options), o.MaxOverlap, "MaxOverlap must be within [0, 100].");
 
         var list = alignments.ToList();
+        foreach (var a in list)
+        {
+            // delta-filter's DeltaReader rejects such a record ("Could not parse delta file")
+            if (a.ReferenceStart < 1 || a.ReferenceEnd < 1 || a.QueryStart < 1 || a.QueryEnd < 1 || a.ReferenceLength < 0 || a.QueryLength < 0)
+                throw new ArgumentException($"Alignment of '{a.Reference}' and '{a.Query}': coordinates are 1-based (>= 1) and sequence lengths cannot be negative.", nameof(alignments));
+        }
+
         float minIdy = (float)o.MinIdentity;
         bool stream = !(o.MinUnique > 0) && !o.QueryLis && !o.ReferenceLis && !o.GlobalLis && !o.ManyToMany && !o.OneToOne;
         if (stream)
@@ -1656,6 +1663,9 @@ public static partial class GenomeAssemblyAnalyzer
                     {
                         good.Add(e);
                         var (lo, hi) = span(e);
+                        // delta-filter -u indexes its coverage array with the coordinates and segfaults past the declared length
+                        if (hi > node.Len)
+                            throw new ArgumentException($"An alignment ends at {hi}, beyond the declared length {node.Len} of sequence '{node.Id}' (MinUnique needs coordinates inside the sequences).");
                         for (long i = lo; i <= hi; i++)
                             if (cov[i] < byte.MaxValue)
                                 cov[i]++;

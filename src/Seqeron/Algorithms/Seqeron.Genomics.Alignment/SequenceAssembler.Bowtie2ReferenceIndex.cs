@@ -42,7 +42,7 @@ public static partial class SequenceAssembler
         /// <param name="options">Placement model.</param>
         /// <param name="includeReverseComplement">Also align the reverse complements.</param>
         /// <param name="qualities">FASTQ quality strings, one per read, or null.</param>
-        /// <param name="readNames">Read names (part of the per-read random seed), one per read, or null.</param>
+        /// <param name="readNames">Read names (part of the per-read random seed), one per read, or null; a read without a name is seeded with its 0-based index, as Bowtie 2 does.</param>
         /// <param name="phredOffset">ASCII offset of <paramref name="qualities"/>.</param>
         public IReadOnlyList<ReadAlignment?> AlignReads(
             IReadOnlyList<string> reads, ReadPlacementOptions options, bool includeReverseComplement = true,
@@ -53,7 +53,7 @@ public static partial class SequenceAssembler
             if (readNames is not null && readNames.Count != reads.Count) throw new ArgumentException("One name per read is needed.", nameof(readNames));
             var result = new ReadAlignment?[reads.Count];
             for (int i = 0; i < reads.Count; i++)
-                result[i] = AlignRead(reads[i], options, includeReverseComplement, qualities?[i], phredOffset, readNames?[i]);
+                result[i] = AlignRead(reads[i], options, includeReverseComplement, qualities?[i], phredOffset, Bowtie2ReadName(readNames?[i], i));
             return result;
         }
 

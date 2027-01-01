@@ -299,6 +299,13 @@ public static partial class SequenceAssembler
         return BowtieReadSeed(slash < 0 ? name : name[..slash], BowtieCodes(sequence), qualityPhred33, globalSeed);
     }
 
+    /// <summary>
+    /// The name Bowtie 2 hashes into the read seed: a read without a name gets its 0-based ordinal in the input (<c>pat.cpp</c>, <c>finalize</c>:
+    /// <c>if(name.empty()) name = itoa(rdid)</c>; both mates of pair <c>i</c> get <c>i</c>).
+    /// </summary>
+    private static string Bowtie2ReadName(string? name, int ordinal = 0) =>
+        string.IsNullOrEmpty(name) ? ordinal.ToString(System.Globalization.CultureInfo.InvariantCulture) : name;
+
     /// <summary><c>genRandSeed</c> as Bowtie 1 applies it: the whole name (header line).</summary>
     private static uint BowtieReadSeed(string name, byte[] codes, string? qualityPhred33, uint globalSeed)
     {

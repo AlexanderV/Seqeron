@@ -1,6 +1,6 @@
 # align_reads
 
-Indexes the reference once (the role of bowtie2-build) and aligns every read with the Bowtie 2 heuristic search: each result equals align_read for the same reference, read, quality and name. Results are in input order (aligned = false for an unaligned read). Use align_read for the gap / penalty switches.
+Indexes the reference once (the role of bowtie2-build) and aligns every read with the Bowtie 2 heuristic search: each result equals align_read for the same reference, read, quality and name (a read without a name is seeded with its 0-based index, as bowtie2 does). Results are in input order (aligned = false for an unaligned read). Use align_read for the gap / penalty switches.
 
 ## Overview
 
@@ -14,7 +14,7 @@ Indexes the reference once (the role of bowtie2-build) and aligns every read wit
 
 ## Description
 
-Indexes the reference once (the role of bowtie2-build) and aligns every read with the Bowtie 2 heuristic search: each result equals align_read for the same reference, read, quality and name. Results are in input order (aligned = false for an unaligned read). Use align_read for the gap / penalty switches.
+Indexes the reference once (the role of bowtie2-build) and aligns every read with the Bowtie 2 heuristic search: each result equals align_read for the same reference, read, quality and name (a read without a name is seeded with its 0-based index, as bowtie2 does). Results are in input order (aligned = false for an unaligned read). Use align_read for the gap / penalty switches.
 
 ## Core Documentation Reference
 
@@ -27,7 +27,7 @@ Indexes the reference once (the role of bowtie2-build) and aligns every read wit
 | `reference` | string | Yes | Reference sequence. |
 | `reads` | array | Yes | Read sequences. |
 | `qualities` | array | No | FASTQ quality strings, one per read (optional). |
-| `readNames` | array | No | Read names, one per read (optional; part of the per-read random seed). |
+| `readNames` | array | No | Read names, one per read (optional; part of the per-read random seed). Omitted or empty names = the 0-based read index, as bowtie2 names unnamed reads. |
 | `includeReverseComplement` | boolean | No | Also align the reverse complements (default true; false = --norc). (default: true) |
 | `phredOffset` | integer | No | ASCII offset of the qualities (default 33). (default: 33) |
 | `placementMode` | string | No | 'end-to-end' (default) or 'local' (--local). (default: end-to-end) |

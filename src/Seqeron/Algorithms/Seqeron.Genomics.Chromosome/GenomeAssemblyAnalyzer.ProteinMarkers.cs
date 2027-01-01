@@ -224,6 +224,9 @@ public static partial class GenomeAssemblyAnalyzer
         CompositionBasedStatistics cbs = CompositionBasedStatistics.None,
         SegCompatibility segCompatibility = SegCompatibility.BlastPlus)
     {
+        // BLAST+ refuses an empty database (makeblastdb: "File ... is empty"), as BUSCO refuses an empty assembly file
+        if (assembly.Count == 0)
+            throw new ArgumentException("The assembly has no sequences.", nameof(assembly));
         int m = marker.Length;
         bool blast = extension == ProteinExtension.BlastXDrop && window > 0;
         if (cbs != CompositionBasedStatistics.None && !blast)

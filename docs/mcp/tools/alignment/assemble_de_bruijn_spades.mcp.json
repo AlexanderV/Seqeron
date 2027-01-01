@@ -238,7 +238,7 @@
       },
       "redDiffMultiplier": {
         "type": "number",
-        "description": "red.diff_mult (default 20; must be > 1).",
+        "description": "red.diff_mult (default 20; SPAdes expects > 1, not enforced by release builds).",
         "default": 20.0
       },
       "redEdgeSum": {
@@ -248,7 +248,7 @@
       },
       "redUnconditionalDiffMultiplier": {
         "type": "number",
-        "description": "red.unconditional_diff_mult (default 0 = off; otherwise > 1).",
+        "description": "red.unconditional_diff_mult (default 0 = off; SPAdes expects > 1, not enforced by release builds).",
         "default": 0.0
       },
       "complexTipClipper": {
@@ -283,12 +283,12 @@
       },
       "mfecUniquenessLength": {
         "type": "integer",
-        "description": "mfec.uniqueness_length (default 1500; must be >= plausibility length).",
+        "description": "mfec.uniqueness_length (default 1500; SPAdes expects >= plausibility length, not enforced by release builds).",
         "default": 1500
       },
       "mfecPlausibilityLength": {
         "type": "integer",
-        "description": "mfec.plausibility_length (default 200; must exceed k + max_ec_length_coefficient of the last k).",
+        "description": "mfec.plausibility_length (default 200; SPAdes expects > k + max_ec_length_coefficient, not enforced by release builds).",
         "default": 200
       },
       "relativeCoverageComponentRemover": {
@@ -298,7 +298,7 @@
       },
       "rccCoverageGap": {
         "type": "number",
-        "description": "rcc.coverage_gap (default 5; must be > 1).",
+        "description": "rcc.coverage_gap (default 5; SPAdes expects > 1, not enforced by release builds).",
         "default": 5.0
       },
       "rccMaxLengthCoefficient": {
@@ -378,7 +378,7 @@
       },
       "gapCloserMinimalIntersection": {
         "type": "integer",
-        "description": "`gap_closer.minimal_intersection` (default 10; must be below every k).",
+        "description": "`gap_closer.minimal_intersection` (default 10; with k not above it no gap is closed, as in release SPAdes).",
         "default": 10
       },
       "gapCloserWeightThreshold": {
@@ -467,7 +467,7 @@
           "plasmid",
           null
         ],
-        "description": "spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value). plasmid (--plasmid, plasmidSPAdes): the plasmid k list (21,33,55,77, or 21,33,55,77,99,127 for reads of at least 150 bases), the chromosome-removal stage after the simplification of the last k and the plasmid rules of repeat resolution; contigs are those of the extrachromosomal part only. meta (--meta, metaSPAdes, for metagenomes): mda_mode.info + meta_mode.info, k list 21,33,55, no k-mer coverage model, preliminary and main simplification, two-step repeat resolution (the first-phase contigs guide the second) and, with qualities/bayesHammer, the singleton k-mer filter; needs exactly one paired-end library and takes at most one further library of any kind (mate pairs, single reads, trusted / untrusted contigs, Sanger, PacBio or Nanopore); rejects careful and coverageCutoff like spades.py. rna (--rna, rnaSPAdes, for RNA-Seq): mda_mode.info + rna_mode.info, k list from the read length (about one third and one half of it), no BayesHammer, poly-A/T removers, RNA simplification and isoform-resolving multi-path repeat resolution; contigs are the transcripts; takes paired-end and unpaired reads and trusted / untrusted contigs, PacBio, Nanopore and fl-rna sequences, rejects careful and mate pairs. assemble_spades_rna also returns gene / isoform names, the filtered sets and takes --ss. rnaviral (--rnaviral, viral genomes from RNA-Seq): the meta configuration with rnaviral_mode.info, k list from the read length plus 21 and 33, no BayesHammer, single reads used; rejects careful and coverageCutoff. truseq (--truseq, TruSeq/moleculo barcodes): moleculo_mode.info, k list 21,33,45,55 (77, 99, 127 by read length), no BayesHammer; the result of the assembly stages (the spades.py 3.15.5 post-processing cannot run). metaplasmid / metaviral (--metaplasmid, --metaviral): the meta configuration with the plasmid k list, then repeated removal of low-coverage edges with repeat resolution; the result holds the circular (metaviral also linear and linear-with-repeat) sequences; one paired-end library. large-genome (--large-genome): the assembly of default; BayesHammer also filters singleton k-mers. large-genome (--large-genome): the assembly of default; BayesHammer also filters singleton k-mers."
+        "description": "spades.py assembly mode: default (omitted), sc (--sc, MDA single-cell: mda_mode.info simplification / pe / de parameters, k list stays 21,33,55 under kSizes omitted; with careful: careful_mda_mode.info) or isolate (--isolate: isolate_mode.info = careful_mode.info; rejects careful = true like spades.py; no BayesHammer). The preset switches are added to the explicit parameters (a flag is OR-ed, a parameter still at its SPAdes default takes the preset value). plasmid (--plasmid, plasmidSPAdes): the plasmid k list (21,33,55,77, or 21,33,55,77,99,127 for reads of at least 150 bases), the chromosome-removal stage after the simplification of the last k and the plasmid rules of repeat resolution; contigs are those of the extrachromosomal part only. meta (--meta, metaSPAdes, for metagenomes): mda_mode.info + meta_mode.info, k list 21,33,55, no k-mer coverage model, preliminary and main simplification, two-step repeat resolution (the first-phase contigs guide the second) and, with qualities/bayesHammer, the singleton k-mer filter; needs exactly one paired-end library and takes at most one further library of any kind (mate pairs, single reads, trusted / untrusted contigs, Sanger, PacBio or Nanopore); rejects careful and coverageCutoff like spades.py. rna (--rna, rnaSPAdes, for RNA-Seq): mda_mode.info + rna_mode.info, k list from the read length (about one third and one half of it), no BayesHammer, poly-A/T removers, RNA simplification and isoform-resolving multi-path repeat resolution; contigs are the transcripts; takes paired-end and unpaired reads and trusted / untrusted contigs, PacBio, Nanopore and fl-rna sequences, rejects careful and mate pairs. assemble_spades_rna also returns gene / isoform names, the filtered sets and takes --ss. rnaviral (--rnaviral, viral genomes from RNA-Seq): the meta configuration with rnaviral_mode.info, k list from the read length plus 21 and 33, no BayesHammer, single reads used; rejects careful and coverageCutoff. truseq (--truseq, TruSeq/moleculo barcodes): moleculo_mode.info, k list 21,33,45,55 (77, 99, 127 by read length), no BayesHammer; the result of the assembly stages (the spades.py 3.15.5 post-processing cannot run). metaplasmid / metaviral (--metaplasmid, --metaviral): the meta configuration with the plasmid k list, then repeated removal of low-coverage edges with repeat resolution; the result holds the circular (metaviral also linear and linear-with-repeat) sequences; one paired-end library. large-genome (--large-genome): the assembly of default; BayesHammer also filters singleton k-mers."
       },
       "coverageCutoff": {
         "type": [
@@ -526,7 +526,7 @@
             "contigs"
           ]
         },
-        "description": "Contig and long-read libraries {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger, fl-rna in mode rna)}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger / --fl-rna (contigs = the sequences, also for long reads). Trusted contigs join the graph of every k and drive their own extenders; the other kinds are aligned to the final graph (GAligner), close its gaps (also with disableRepeatResolution) and drive long-read extenders. The mismatch corrector does not use them. Not accepted without reads.",
+        "description": "Contig and long-read libraries {contigs, type? (trusted-contigs default; untrusted-contigs, pacbio, nanopore, sanger, tslr, path-extend-contigs, fl-rna in mode rna), qualities?}: --trusted-contigs / --untrusted-contigs / --pacbio / --nanopore / --sanger / --fl-rna (contigs = the sequences, also for long reads). Trusted contigs join the graph of every k and drive their own extenders; the other kinds are aligned to the final graph (GAligner), close its gaps (also with disableRepeatResolution) and drive long-read extenders. The mismatch corrector does not use them. Not accepted without reads.",
         "default": null
       },
       "mergedReadIndices": {
@@ -534,7 +534,7 @@
         "items": {
           "type": "integer"
         },
-        "description": "spades.py --merged / --pe1-m: indices into reads of the merged reads (pairs already merged into one read) of the first library; needs pairedInsertSize and pairedReadIndices (the mate pairs of that library, possibly empty). They build the graph and give pair information (first and last unmerged-read-length bases), but do not count in the read length that chooses -k; the gap closer and the mismatch corrector do not read them. Further libraries take mergedReadIndices in additionalLibraries."
+        "description": "spades.py --merged / --pe1-m: indices into reads of the merged reads (pairs already merged into one read) of the first library; needs pairedInsertSize and pairedReadIndices (the mate pairs of that library, possibly empty). As a --dataset YAML library, the first library may be of any type (a paired-end or hq-mate-pairs library needs mates or single reads besides; a mate-pairs library may hold merged reads only; a single library of additionalLibraries takes them too, mapped with its single reads). Of a paired-end library they build the graph and give pair information (first and last unmerged-read-length bases), but do not count in the read length that chooses -k; the gap closer and the mismatch corrector do not read them. Further libraries take mergedReadIndices in additionalLibraries."
       },
       "readCovThreshold": {
         "type": "integer",

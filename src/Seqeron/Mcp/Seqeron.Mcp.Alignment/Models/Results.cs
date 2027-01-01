@@ -286,7 +286,7 @@ public record SgaGraphResultDto(
     int SimpleBubblesRemoved = 0, int ComplexBubblesRemoved = 0, string VariantsFasta = "");
 
 /// <summary><c>sga_filter_reads</c> input read.</summary>
-public record SgaFilterReadInputDto(string Id, string Sequence);
+public record SgaFilterReadInputDto(string Id, string Sequence, string? Quality = null);
 
 /// <summary><c>sga_filter_reads</c> verdict of one read (<c>failure</c>: none, kmer, duplicate, homopolymer or lowComplexity).</summary>
 public record SgaFilterReadDto(string Id, int Rank, bool Passed, string Failure);

@@ -244,6 +244,7 @@
     <EmbeddedResource Include="TestData\Assembly\windowmasker_zero_f5702_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_alt.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_smart.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\unnamed_read_seed_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\bwa_mem_r26c_hdr.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_distanceest_real_oracle.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\abyss_fac_real_oracle.jsonl.gz" />

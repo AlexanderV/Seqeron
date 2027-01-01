@@ -25,7 +25,7 @@ Runs sga assemble 0.10.15 on ASQG text with its defaults and returns the graph a
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `asqg` | string | No | ASQG file text (tab-separated records). (default: ) |
+| `asqg` | string | Yes | ASQG file text (tab-separated records). |
 | `minOverlap` | integer | No | loadASQG -m: overlaps with a smaller match are not loaded (default 0). (default: 0) |
 | `maxEdges` | integer | No | --max-edges (default 128): super-repeat threshold. (default: 128) |
 | `exactMode` | boolean | No | No remodelling of the neighbours of removed contained reads (default true, sga assemble 0.10.15). (default: true) |

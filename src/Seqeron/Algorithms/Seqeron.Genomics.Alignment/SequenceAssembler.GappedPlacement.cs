@@ -347,6 +347,7 @@ public static partial class SequenceAssembler
     /// <param name="includeReverseComplement">Also align the reverse complement.</param>
     /// <param name="quality">Optional FASTQ quality string of the read (sets the mismatch penalty).</param>
     /// <param name="phredOffset">ASCII offset of <paramref name="quality"/>.</param>
+    /// <param name="readName">Read name (part of the per-read random seed); null or empty = <c>"0"</c>, the ordinal Bowtie 2 gives an unnamed first read.</param>
     public static ReadAlignment? AlignRead(
         string reference, string read, ReadPlacementOptions options, bool includeReverseComplement = true,
         string? quality = null, int phredOffset = PhredAsciiOffset, string? readName = null) =>
@@ -367,7 +368,7 @@ public static partial class SequenceAssembler
         PlacementContext ctx, string read, ReadPlacementOptions options, bool includeReverseComplement, string? quality, int phredOffset, string? readName)
     {
         IReadOnlyList<byte>? phred = quality is null ? null : new QualitySequence(read, quality, phredOffset).Qualities;
-        var hit = PlaceReadGapped(ctx, read, phred, 1, includeReverseComplement, false, 0, options, out int? second, out int mapq, alwaysSecond: true, readName);
+        var hit = PlaceReadGapped(ctx, read, phred, 1, includeReverseComplement, false, 0, options, out int? second, out int mapq, alwaysSecond: true, Bowtie2ReadName(readName));
         return hit is null ? null : new ReadAlignment(hit.RefStart, hit.RefEnd, hit.Reverse, hit.Cigar, hit.Score, second, mapq, hit.Matches);
     }
 
