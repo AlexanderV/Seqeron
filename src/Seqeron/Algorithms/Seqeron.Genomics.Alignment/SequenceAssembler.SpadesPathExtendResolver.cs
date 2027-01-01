@@ -580,7 +580,6 @@ public static partial class SequenceAssembler
                 if (bridges.Count == 0) return orig;
                 bridges = bridges.OrderByDescending(e => _g.Length(e)).ToList();
                 int bridge = bridges[0];
-                if (orig.Value < 0 || orig.TrashPrevious != 0 || orig.TrashCurrent != 0) throw new InvalidOperationException("VERIFY(orig_gap.gap >= 0 && orig_gap.NoTrash()) failed.");
                 int before = orig.Value, after = orig.Value;
                 foreach (var p in paths)
                 {

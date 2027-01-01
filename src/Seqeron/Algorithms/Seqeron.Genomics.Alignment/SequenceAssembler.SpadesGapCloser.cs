@@ -77,7 +77,8 @@ public sealed record SpadesGapCloserOptions
     /// <summary><c>gap_closer_enable</c> (true). With a paired library and a true value the stages below run; also gates the early tip clipper (<c>construction.cpp</c>: <c>!gap_closer_enable</c>).</summary>
     public bool Enabled { get; init; } = true;
 
-    /// <summary><c>gap_closer.minimal_intersection</c> (10): the smallest overlap of two tips that is accepted (<c>VERIFY(min_intersection &lt; k)</c>).</summary>
+    /// <summary><c>gap_closer.minimal_intersection</c> (10): the smallest overlap of two tips that is accepted. With k not larger than it no gap is tried (the stage only compresses the graph):
+    /// the <c>VERIFY(min_intersection_ &lt; g_.k())</c> of the reference is an <c>assert</c> that release builds compile out, and <c>ProcessPair</c> loops over gaps 1 .. k − minimal_intersection.</summary>
     public int MinimalIntersection { get; init; } = 10;
 
     /// <summary><c>gap_closer.weight_threshold</c> (2.0): minimal number of read pairs between two tips.</summary>
@@ -89,7 +90,7 @@ public sealed record SpadesGapCloserOptions
     /// <summary><c>avoid_rc_connections</c> (true): a tip is never joined to its own conjugate or itself.</summary>
     public bool AvoidRcConnections { get; init; } = true;
 
-    /// <summary><c>gap_closer.before_raw_simplify</c> (true): the <c>early_gapcloser</c> before <c>RawSimplification</c> (initial cleaning). Exclusive with <see cref="BeforeSimplify"/>.</summary>
+    /// <summary><c>gap_closer.before_raw_simplify</c> (true): the <c>early_gapcloser</c> before <c>RawSimplification</c> (initial cleaning). With <see cref="BeforeSimplify"/> also true both stages run (the <c>VERIFY</c> of <c>pipeline.cpp</c> that excludes it is compiled out of release builds).</summary>
     public bool BeforeRawSimplify { get; init; } = true;
 
     /// <summary><c>gap_closer.before_simplify</c> (false): the <c>early_gapcloser</c> between <c>RawSimplification</c> and <c>Simplification</c>.</summary>
@@ -303,7 +304,7 @@ public static partial class SequenceAssembler
 
         private void CloseGaps(SpadesGapCloserOptions o, SpadesReadPairs library)
         {
-            int k = _k, k1 = _k + 1;
+            int k1 = _k + 1;
             var tipMap = PrepareTipMap(o.MaxDistToTip);
             if (tipMap.Count == 0) return;      // "No tips in graph, skipping gap closer"
 
@@ -315,13 +316,7 @@ public static partial class SequenceAssembler
                 indexed.Add(Conj(e));
             }
 
-            var index = new Dictionary<ReadOnlyMemory<char>, (int edge, int offset)>(indexed.Sum(e => Math.Max(0, _edges[e].Seq.Length - k)), SpadesKmerSliceComparer.Instance);
-            foreach (int e in indexed)
-            {
-                string s = _edges[e].Seq;
-                for (int off = 0; off + k1 <= s.Length; off++)
-                    index.TryAdd(s.AsMemory(off, k1), (e, off));
-            }
+            var index = FillEdgeIndex(indexed);        // a (k+1)-mer met twice in the tip area is not indexed
 
             // GapCloserPairedIndexFiller::ProcessPairedRead: raw points (0, 1.0) of the pair (e1, e2), stored with the conjugate pair (PairedInfoIndex: both directions, self-conjugate pairs twice)
             var weight = new Dictionary<(int, int), double>();
@@ -358,9 +353,6 @@ public static partial class SequenceAssembler
                     }
                 }
             }
-
-            if (o.MinimalIntersection >= k)
-                throw new InvalidOperationException($"GapCloser: VERIFY(min_intersection_ < g_.k()) failed (minimal_intersection {o.MinimalIntersection}, k {k}).");
 
             var byFirst = new SortedDictionary<int, SortedDictionary<int, double>>();
             foreach (var ((a, b), w) in weight)

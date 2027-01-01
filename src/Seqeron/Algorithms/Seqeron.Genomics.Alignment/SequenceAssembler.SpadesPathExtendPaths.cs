@@ -117,8 +117,7 @@ public static partial class SequenceAssembler
                 gap ??= new Gap();
                 if (IsCycle)
                 {
-                    if (e != Edges[CycleOverlapping]) throw new InvalidOperationException("VERIFY(e == edges_[cycle_overlapping_]) failed.");
-                    CycleOverlapping++;
+                    CycleOverlapping++;        // VERIFY(e == edges_[cycle_overlapping_]) is compiled out of release builds
                 }
 
                 Edges.Add(e);
@@ -161,8 +160,7 @@ public static partial class SequenceAssembler
             {
                 if (IsCycle)
                 {
-                    if (e != Edges[Size - CycleOverlapping - 1]) throw new InvalidOperationException("VERIFY failed in PushFront.");
-                    CycleOverlapping++;
+                    CycleOverlapping++;        // its VERIFY is compiled out of release builds
                 }
 
                 if (Edges.Count > 0) Gaps[0] = gap;
@@ -318,11 +316,9 @@ public static partial class SequenceAssembler
 
             public void FilterEmpty() => Data = Data.Where(d => !d.P.Empty).ToList();
 
-            /// <summary><c>PathContainer::FilterPaths(pred)</c>: removes every pair whose path satisfies the predicate (<c>VERIFY(pred(conjugate))</c>).</summary>
+            /// <summary><c>PathContainer::FilterPaths(pred)</c>: removes every pair whose path satisfies the predicate (its <c>VERIFY(pred(conjugate))</c> is compiled out of release builds).</summary>
             public void FilterPaths(Func<PePath, bool> pred)
             {
-                foreach (var (p, c) in Data)
-                    if (pred(p) && !pred(c)) throw new InvalidOperationException("VERIFY(pred(*pp.second)) failed.");
                 Data = Data.Where(d => !pred(d.P)).ToList();
             }
 

@@ -205,8 +205,6 @@ public static partial class SequenceAssembler
         /// </summary>
         public void MaxFlowRemoveErroneousEdges(int maxLength, int uniquenessLength, int plausibilityLength)
         {
-            Verify(uniquenessLength >= plausibilityLength, "uniqueness_length >= plausibility_length");
-            Verify(plausibilityLength > maxLength, "plausibility_length > max_ec_length");
             bool IsTerminal(SpadesVertex v) => OutCount(v) + InCount(v) == 1;
             bool IsTip(int e) => IsTerminal(St(e)) || IsTerminal(En(e));
             bool IsSuspicious(int e) => Length(e) <= maxLength && !IsTip(e);
@@ -642,7 +640,7 @@ public static partial class SequenceAssembler
                 foreach (SpadesVertex v in Component.Depth.Keys)
                 {
                     if (v == Component.Start) continue;
-                    Verify(_g.Ins(v).All(e => Component.Contains(_g.St(e))), "Strange component");
+                    // VERIFY_MSG "Strange component": release builds print the message and go on
                     if (InCount(v) > 1) return true;
                 }
 

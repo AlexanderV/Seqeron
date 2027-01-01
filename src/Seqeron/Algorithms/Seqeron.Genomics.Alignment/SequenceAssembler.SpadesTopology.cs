@@ -40,7 +40,7 @@ public sealed record SpadesTopologyOptions
     public int MfecMaxEcLengthCoefficient { get; init; } = 30;
     /// <summary><c>mfec.uniqueness_length</c> (1500): also the bound of the edges that connect the vertices of one component.</summary>
     public int MfecUniquenessLength { get; init; } = 1500;
-    /// <summary><c>mfec.plausibility_length</c> (200); must exceed <c>k + max_ec_length_coefficient</c> and not exceed <c>uniqueness_length</c> (<c>VERIFY</c>s of the constructor).</summary>
+    /// <summary><c>mfec.plausibility_length</c> (200). The reference constructor <c>VERIFY</c>s <c>k + max_ec_length_coefficient &lt; plausibility_length &lt;= uniqueness_length</c>, which release builds compile out; other values run as there.</summary>
     public int MfecPlausibilityLength { get; init; } = 200;
 }
 

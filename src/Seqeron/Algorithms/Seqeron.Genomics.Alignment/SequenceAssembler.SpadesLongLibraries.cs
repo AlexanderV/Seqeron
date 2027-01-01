@@ -405,7 +405,6 @@ public static partial class SequenceAssembler
                 int last2 = LastNotEqualPosition(path2, pos2, path1, pos1);
                 if (last1 != -1)
                 {
-                    if (last2 == -1) throw new InvalidOperationException("VERIFY(from <= to && to <= Size()) failed.");
                     var cand1 = path1.SubPath(pos1, last1 + 1);
                     var cand2 = path2.SubPath(pos2, last2 + 1);
                     var (w1, w2) = SubPathsWeights(cand1, cand2, covPaths);

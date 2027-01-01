@@ -153,7 +153,6 @@ public static partial class SequenceAssembler
             public double EstimatePathCoverage(PePath path)
             {
                 if (_coverageGraph == null) return _libCoverage;
-                if (path.Size == 0) throw new InvalidOperationException("VERIFY(path.Size() > 0) failed.");
                 double answer = double.MaxValue;
                 for (int i = 0; i < path.Size; i++) answer = Math.Min(_coverageGraph.Coverage(path.At(i)), answer);
                 return answer;
@@ -457,7 +456,8 @@ public static partial class SequenceAssembler
 
             public int Estimate(PePath path, int backEdge, int exitEdge)
             {
-                if (path.Size <= 1) throw new InvalidOperationException("VERIFY(path.Size() > 1) failed.");
+                // VERIFY(path.Size() > 1) is compiled out of release builds, but path[path.Size() - 2] is then read out of bounds (undefined behaviour): there is no result to reproduce
+                if (path.Size <= 1) throw new InvalidOperationException("SPAdes reads past the path here (CoverageLoopEstimator with a path of one edge: undefined behaviour in the reference).");
                 int fwd = path.Back;
                 int incoming = path.At(path.Size - 2);
                 double inCov = _g.EndFlank(incoming), outCov = _g.StartFlank(exitEdge);
@@ -490,8 +490,7 @@ public static partial class SequenceAssembler
 
             private int EstimateByPairedInfo(PePath path, int backEdge)
             {
-                if (path.Size <= 1) throw new InvalidOperationException("VERIFY(path.Size() > 1) failed.");
-                int fwd = path.Back;
+                int fwd = path.Back;        // VERIFY(path.Size() > 1) is compiled out of release builds
                 double w = _wc.CountWeight(path, backEdge);
                 if (!XMath.Gr(w, _threshold)) return 0;
                 return NoSelfPairedInfo(backEdge, fwd) ? 1 : 2;
@@ -600,7 +599,6 @@ public static partial class SequenceAssembler
                 if (path.Size <= 2) return false;
                 var last = path.SubPath(path.Size - 2);
                 int pos = path.FindFirstPath(last);
-                if (pos < 0) throw new InvalidOperationException("VERIFY(pos >= 0) failed.");
                 return pos != path.Size - 2;
             }
 
@@ -626,7 +624,6 @@ public static partial class SequenceAssembler
                 int pos = FindCycleStart(path);
                 if (pos == -1) return -1;
                 int lastEdgePos = FindPosIs(path);
-                if (lastEdgePos <= pos) throw new InvalidOperationException("VERIFY(last_edge_pos > pos) failed.");
                 path.PopBack(path.Size - lastEdgePos);
                 return pos;
             }
@@ -888,8 +885,7 @@ public static partial class SequenceAssembler
                 }
                 else
                 {
-                    // "Gap joiners off": VERIFY(d > k), the estimated distance is the gap
-                    if (d <= G.K) throw new InvalidOperationException("VERIFY(candidates.back().d_ > int(g_.k())) failed.");
+                    // "Gap joiners off": the estimated distance is the gap (VERIFY(d > k) is compiled out of release builds)
                     gap = new Gap(d, 0, 0, false);
                 }
 

@@ -42,11 +42,7 @@ public static partial class SequenceAssembler
                 var r2 = _second.Filter(path, edges);
                 foreach (var a in r1)
                     foreach (var b in r2)
-                        if (a.Edge == b.Edge)
-                        {
-                            if (a.Distance != b.Distance) throw new InvalidOperationException("VERIFY(ewd1.d_ == ewd2.d_) failed.");
-                            answer.Add(a);
-                        }
+                        if (a.Edge == b.Edge) answer.Add(a);        // VERIFY(ewd1.d_ == ewd2.d_) is compiled out of release builds
 
                 return answer;
             }
