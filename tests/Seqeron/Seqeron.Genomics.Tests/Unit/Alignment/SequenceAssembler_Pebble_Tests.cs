@@ -63,8 +63,8 @@ public class SequenceAssembler_Pebble_Tests
     {
         Assert.Throws<ArgumentNullException>(() => ResolveRepeatsWithReadPairs(null!, [], 15, 200, 15, 10));
         Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithReadPairs(["ACGT"], [], 1, 200, 15, 10));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithReadPairs(["ACGT"], [], 3, 0, 15, 10));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithReadPairs(["ACGT"], [], 3, 200, 0, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithReadPairs(["ACGT"], [], 3, -1, 15, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithReadPairs(["ACGT"], [], 3, 200, -1, 10));
         Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithReadPairs(["ACGT"], [], 3, 200, 15, 0));
         Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithReadPairs(["ACGT", "ACGT"], [(0, 5)], 3, 200, 15, 10));
         Assert.That(ResolveRepeatsWithReadPairs([], [], 15, 200, 15, 10), Is.Empty);

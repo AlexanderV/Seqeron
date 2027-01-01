@@ -20,11 +20,11 @@
       },
       "insertLength": {
         "type": "number",
-        "description": "Fragment (insert) length > 0 (Velvet -ins_length); omitted = estimated by Velvet's estimateLibraryInsertLength from the pairs whose reads lie on one node (re-estimated at every Pebble round)."
+        "description": "Fragment (insert) length >= 0 (Velvet -ins_length; 0 runs as in velvetg, negative throws); omitted = estimated by Velvet's estimateLibraryInsertLength from the pairs whose reads lie on one node (re-estimated at every Pebble round)."
       },
       "insertStdDev": {
         "type": "number",
-        "description": "Insert length standard deviation > 0 (Velvet -ins_length_sd); omitted = insert/10 for a given insert length, the estimated deviation for an estimated one."
+        "description": "Insert length standard deviation >= 0 (Velvet -ins_length_sd); omitted = insert/10 for a given insert length, the estimated deviation for an estimated one. Given without insertLength it is kept for a library that cannot be estimated, as velvetg does."
       },
       "expectedCoverage": {
         "type": "number",
@@ -68,11 +68,11 @@
       },
       "insertLength2": {
         "type": "number",
-        "description": "Second library fragment length > 0 (Velvet -ins_length2); omitted = estimated."
+        "description": "Second library fragment length >= 0 (Velvet -ins_length2); omitted = estimated."
       },
       "insertStdDev2": {
         "type": "number",
-        "description": "Second library fragment length standard deviation > 0 (Velvet -ins_length2_sd); omitted = insert/10 or the estimated deviation."
+        "description": "Second library fragment length standard deviation >= 0 (Velvet -ins_length2_sd); omitted = insert/10 or the estimated deviation (given without insertLength2 it is kept when the library cannot be estimated)."
       },
       "matePair2": {
         "type": "boolean",
@@ -131,11 +131,11 @@
       },
       "longInsertLength": {
         "type": "number",
-        "description": "Velvet -ins_length_long (> 0); omitted = estimated from the long pairs that lie on one node."
+        "description": "Velvet -ins_length_long (sign not checked, as velvetg); omitted = estimated from the long pairs that lie on one node."
       },
       "longInsertStdDev": {
         "type": "number",
-        "description": "Velvet -ins_length_long_sd (> 0); omitted = insert/10 or the estimated deviation."
+        "description": "Velvet -ins_length_long_sd (sign not checked, as velvetg); omitted = insert/10 or the estimated deviation."
       },
       "maxCoverage": {
         "type": "number",
@@ -279,7 +279,7 @@
       "message": "ArgumentException: pairs is null"
     },
     {
-      "message": "ArgumentOutOfRangeException: k < 2, insertLength/insertStdDev/expectedCoverage <= 0, negative minPairCount/pairedExpFraction/minContigLength/maxBranchLength/maxGapCount, maxDivergence outside [0, 1]"
+      "message": "ArgumentOutOfRangeException: k < 2, expectedCoverage <= 0, a negative insertLength/insertStdDev, negative minPairCount/pairedExpFraction/minContigLength/maxBranchLength/maxGapCount, maxDivergence outside [0, 1]"
     },
     {
       "message": "ArgumentException: kStep without kMax"

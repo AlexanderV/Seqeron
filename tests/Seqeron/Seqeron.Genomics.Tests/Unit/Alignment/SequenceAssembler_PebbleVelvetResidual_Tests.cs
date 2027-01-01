@@ -58,13 +58,17 @@ public class SequenceAssembler_PebbleVelvetResidual_Tests
     }
 
     [Test]
-    public void LibraryArguments_NullMeansEstimated_ZeroStillThrows()
+    public void LibraryArguments_NullMeansEstimated_ZeroRunsNegativeThrows()
     {
+        // velvetg (run2.c) exits on a negative -ins_length / -ins_length_sd and runs with 0, also the insert / 10 = 0 of -ins_length 5 (F6101).
         var reads = new[] { "ACGTACGTAGCTAGCTAGGATCG", "CCGATCTAGCTAGCTACGTACGT" };
         Assert.DoesNotThrow(() => ResolveRepeatsWithLibraries(reads, [new PebbleLibrary([(0, 1)], null, null)], 7, null));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithLibraries(reads, [new PebbleLibrary([(0, 1)], 0, 5)], 7, 10));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithLibraries(reads, [new PebbleLibrary([(0, 1)], 200, 0)], 7, 10));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithLibraries(reads, [new PebbleLibrary([(0, 1)], 5, null)], 7, 10), "insert/10 must be at least 1");
+        Assert.DoesNotThrow(() => ResolveRepeatsWithLibraries(reads, [new PebbleLibrary([(0, 1)], 0, 5)], 7, 10));
+        Assert.DoesNotThrow(() => ResolveRepeatsWithLibraries(reads, [new PebbleLibrary([(0, 1)], 200, 0)], 7, 10));
+        Assert.DoesNotThrow(() => ResolveRepeatsWithLibraries(reads, [new PebbleLibrary([(0, 1)], 5, null)], 7, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithLibraries(reads, [new PebbleLibrary([(0, 1)], -1, 5)], 7, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithLibraries(reads, [new PebbleLibrary([(0, 1)], 200, -1)], 7, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithLibraries(reads, [new PebbleLibrary([(0, 1)], double.NaN, null)], 7, 10));
         Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithLibraries(reads, [], 7, 0));
     }
 }

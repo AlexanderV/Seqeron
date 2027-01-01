@@ -114,7 +114,18 @@ public static partial class SequenceAssembler
         return ExportVelvetContigs(graph, minKmers, coverageMask);
     }
 
-    /// <summary>The <c>run2.c</c> read-set side of a Pebble run: categories (2 · library + 1 for a paired read), mates (<c>createReadPairingArray</c>), insert lengths and deviations (given ones; an unset one stays −1, a given one without deviation gets insert / 10).</summary>
+    /// <summary>
+    /// The deviation <c>run2.c</c> stores for a library: the given one (−1 when not given), replaced by insert / 10 when the insert length is
+    /// above −1 and the deviation is negative (only the long library, whose options velvetg does not sign-check, can give a negative one).
+    /// </summary>
+    private static long PebbleDeviation(double? insertLength, double? insertStdDev)
+    {
+        long insert = insertLength is { } i ? (long)i : -1;
+        long deviation = insertStdDev is { } sd ? (long)sd : -1;
+        return insert > -1 && deviation < 0 ? insert / 10 : deviation;
+    }
+
+    /// <summary>The <c>run2.c</c> read-set side of a Pebble run: categories (2 · library + 1 for a paired read), mates (<c>createReadPairingArray</c>), insert lengths and deviations (given ones; an unset one stays −1, a given insert length without deviation gets insert / 10).</summary>
     private static VelvetPebble.Setup CreatePebbleSetup(
         IReadOnlyList<string> folded, IReadOnlyList<PebbleLibrary> libraries, VelvetPebbleInput input, int minPairCount, double pairedExpFraction, bool singleReadConnections, bool scaffolding,
         bool localCorrection, int referenceCount, int longReadStart, PebbleLongReadLibrary? longLibrary, int[]? shortSlot = null, int[]? longSlot = null)
@@ -135,12 +146,10 @@ public static partial class SequenceAssembler
         {
             var l = libraries[lib];
             setup.Auto[lib] = l.InsertLength is null;
-            // run2.c: an unset insert length stays -1; a given one without deviation gets insert / 10 (Coordinate division)
+            // run2.c: setInsertLengths gets both as given; only a given insert length without deviation gets insert / 10 (Coordinate
+            // division). A deviation given without an insert length is kept: it weights the pairs of a library that cannot be estimated.
             setup.InsertLength[lib] = l.InsertLength is { } v ? (long)v : -1;
-            if (l.InsertLength is null)
-                setup.InsertDeviation[lib] = -1;
-            else
-                setup.InsertDeviation[lib] = l.InsertStdDev is { } sd ? (long)sd : (long)l.InsertLength.Value / 10;
+            setup.InsertDeviation[lib] = PebbleDeviation(l.InsertLength, l.InsertStdDev);
             setup.Shadow[lib] = l.MatePair;
             foreach (var (pairA, pairB) in l.Pairs)
             {
@@ -161,10 +170,7 @@ public static partial class SequenceAssembler
             const int lib = PebbleMaxLibraries;
             setup.Auto[lib] = longLibrary.InsertLength is null;
             setup.InsertLength[lib] = longLibrary.InsertLength is { } v ? (long)v : -1;
-            if (longLibrary.InsertLength is null)
-                setup.InsertDeviation[lib] = -1;
-            else
-                setup.InsertDeviation[lib] = longLibrary.InsertStdDev is { } sd ? (long)sd : (long)longLibrary.InsertLength.Value / 10;
+            setup.InsertDeviation[lib] = PebbleDeviation(longLibrary.InsertLength, longLibrary.InsertStdDev);
             foreach (var (pairA, pairB) in longLibrary.Pairs)
             {
                 int a = longSlot is null ? longReadStart + pairA : longSlot[pairA], b = longSlot is null ? longReadStart + pairB : longSlot[pairB];

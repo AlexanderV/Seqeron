@@ -85,7 +85,7 @@ public class ResolveRepeatsPebbleExtensionsToolsTests
         Assert.That(r.Contigs, Is.EqualTo(SequenceAssembler.ResolveRepeatsWithLibraries(all2, [lib, lib2], 15, cov, singleReadConnections: false)));
         // R4-WP13: a second library without an insert length is estimated (Velvet estimateLibraryInsertLength), not rejected; an explicit 0 still is
         Assert.DoesNotThrow(() => AlignmentTools.ResolveRepeatsWithReadPairs(all.ToArray(), 15, 280, 20, cov, pairs2: second));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(all.ToArray(), 15, 280, 20, cov, pairs2: second, insertLength2: 0));
+        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.ResolveRepeatsWithReadPairs(all.ToArray(), 15, 280, 20, cov, pairs2: second, insertLength2: -1));
     }
 
     [Test]

@@ -29,8 +29,8 @@ Defaults are those of `velvetg` 1.2.10 (R24a): every parameter left out behaves 
 |-----------|------|----------|-------------|
 | `pairs` | array<object> | Yes | Read pairs `{read1, read2}` as sequenced (FR). |
 | `k` | integer | Yes | k-mer size (>= 2, odd recommended). |
-| `insertLength` | number | No | Fragment length > 0 (`-ins_length`); omitted = estimated per Pebble round from pairs whose reads lie on one node (`estimateLibraryInsertLength`). |
-| `insertStdDev` | number | No | Insert length standard deviation > 0; omitted = insert/10 for a given insert length, the estimated deviation for an estimated one. |
+| `insertLength` | number | No | Fragment length >= 0 (`-ins_length`; 0 runs as velvetg); omitted = estimated per Pebble round from pairs whose reads lie on one node (`estimateLibraryInsertLength`). |
+| `insertStdDev` | number | No | Insert length standard deviation >= 0; omitted = insert/10 for a given insert length, the estimated deviation for an estimated one. Given without `insertLength` it is kept for a library that cannot be estimated (`run2.c`). |
 | `expectedCoverage` | number | No | Expected k-mer coverage of unique regions > 0 (`-exp_cov`); omitted = `-exp_cov auto` (length-weighted median node coverage, `estimated_cov`). |
 | `minPairCount` | integer | No | `-min_pair_count` (default 5). |
 | `pairedExpFraction` | number | No | `-paired_exp_fraction` (default 0.1). |
@@ -41,8 +41,8 @@ Defaults are those of `velvetg` 1.2.10 (R24a): every parameter left out behaves 
 | `matePair` | boolean | No | Library 1 is a mate-pair (shadow) library, `-shortMatePaired yes` (default false). |
 | `sameStrand` | boolean | No | Library 1 reads are same-strand (circularisation): the first read of each pair is reverse-complemented (default false = FR). |
 | `pairs2` | array<object> | No | Second library read pairs (`-shortPaired2`). |
-| `insertLength2` | number | No | Second library fragment length > 0 (`-ins_length2`); omitted = estimated. |
-| `insertStdDev2` | number | No | Second library standard deviation > 0 (`-ins_length2_sd`); omitted = insert/10 or the estimated deviation. |
+| `insertLength2` | number | No | Second library fragment length >= 0 (`-ins_length2`); omitted = estimated. |
+| `insertStdDev2` | number | No | Second library standard deviation >= 0 (`-ins_length2_sd`); omitted = insert/10 or the estimated deviation. |
 | `matePair2` | boolean | No | Second library is a mate-pair library (`-shortMatePaired2 yes`). |
 | `sameStrand2` | boolean | No | Second library reads are same-strand (circularisation), see sameStrand (default false). |
 | `cleanGraph` | boolean | No | Velvet's graph cleaning before Pebble (tip clipping, Tour Bus, `clipTipsHard`). Default true: `velvetg` always does this; false = the raw unitig graph. |
@@ -56,8 +56,8 @@ Defaults are those of `velvetg` 1.2.10 (R24a): every parameter left out behaves 
 | `longCoverageCutoff` | number | No | `-long_cov_cutoff` (negative = off, default): nodes with long-read coverage per k-mer (integer quotient) below it are removed. |
 | `references` | array<string> | No | Reference sequences (`velveth -reference`; node graph, odd k): reads that map once onto a reference are annotated against it (`splayTable.c` `computeClearHSPs` / `findOrInsertOccurenceInSplayTable`), the reference stretches up to the last read-annotated position stay in the graph as nodes with passage markers whatever their coverage (pre-markers `preGraph.c` / `concatenatedPreGraph.c`, reference mappings and node masks `graphReConstruction.c`), the cut-offs spare nodes that carry a reference marker (`hasReferenceMarker`, `terminalReferenceMarker`), Tour Bus does not merge two parallel reference paths (`pathContainsReference`), `removeLowArcs` and `removeLowCoverageReferenceNodes` (`run2.c`) act on the cut-off. A character other than A, C, G, T is an N: the k-mers around an N run are not hashed. |
 | `longPairs` | array<object> | No | Paired long reads {read1, read2} (`velveth -longPaired`; node graph), numbered after `longReads`: Pebble projects the mates of their markers (`projectFromLongRead`, insert length `longInsertLength`) and the library adds one Pebble round (`pairedCategories`). |
-| `longInsertLength` | number | No | `-ins_length_long` (> 0); omitted = estimated from the long pairs that lie on one node. |
-| `longInsertStdDev` | number | No | `-ins_length_long_sd` (> 0); omitted = insert / 10 or the estimated deviation. |
+| `longInsertLength` | number | No | `-ins_length_long` (sign not checked, as velvetg); omitted = estimated from the long pairs that lie on one node. |
+| `longInsertStdDev` | number | No | `-ins_length_long_sd` (sign not checked, as velvetg); omitted = insert / 10 or the estimated deviation. |
 | `maxCoverage` | number | No | `-max_coverage` (>= 0; omitted = off): nodes whose coverage per k-mer (integer quotient) is above it are removed after the low-coverage removals (`removeHighCoverageNodes`). |
 | `conserveLong` | boolean | No | `-conserveLong yes` (default false): the pre-graph tips are not clipped (`clipTips_pg`) and `clipTipsHard` keeps every node that carries a passage marker. |
 | `kMax` | integer | No | Multi-k driver `velveth DIR m,M,s` (`run.c`; F1191): with `kMax` set, `k` is the first hash length m and every k = m, m + step, ... below `kMax` (exclusive, at most 32) is assembled on its own as `velvetg` does on `DIR_k` (even m decremented, m above 31 reduced to 31); node graph only. Contigs / counts of the result are those of the last hash length, `hashLengths` holds every one. Omitted = the single k. |
@@ -96,7 +96,7 @@ Defaults are those of `velvetg` 1.2.10 (R24a): every parameter left out behaves 
 | - | ArgumentException: `samLines` / `bamBase64` with a non-empty `pairs`; both of them; `exportFiles` without `runReport` |
 | - | ArgumentOutOfRangeException: `kMax` not above the first hash length (velveth: hashLengthMin < hashLengthMax is required) |
 | - | ArgumentOutOfRangeException: an even k with `velvethHashLength = false`; `longPairs` without long reads is allowed (they are the long reads) |
-| - | ArgumentOutOfRangeException: k < 2, a given insertLength / insertStdDev / expectedCoverage <= 0, a given insertLength2 / insertStdDev2 <= 0, negative minPairCount / pairedExpFraction / minContigLength / coverageCutoff / maxCoverage / maxBranchLength / maxGapCount, maxDivergence outside [0, 1], a given longInsertLength / longInsertStdDev <= 0 |
+| - | ArgumentOutOfRangeException: k < 2, a given expectedCoverage <= 0, a negative insertLength / insertStdDev / insertLength2 / insertStdDev2, negative minPairCount / pairedExpFraction / minContigLength / coverageCutoff / maxCoverage / maxBranchLength / maxGapCount, maxDivergence outside [0, 1], a given longInsertLength / longInsertStdDev <= 0 |
 
 ## Examples
 

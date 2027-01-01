@@ -138,8 +138,8 @@ public class SequenceAssembler_PebbleExtensions_Tests
         var one = new PebbleLibrary([(0, 1)], 200, 15);
         Assert.Throws<ArgumentNullException>(() => ResolveRepeatsWithLibraries(["ACGT"], (IReadOnlyList<PebbleLibrary>)null!, 5, 10));
         Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithLibraries(["ACGT", "ACGT"], [one, one, one], 5, 10));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithLibraries(["ACGT", "ACGT"], [one with { InsertLength = 0 }], 5, 10));
-        Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithLibraries(["ACGT", "ACGT"], [one with { InsertStdDev = 0 }], 5, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithLibraries(["ACGT", "ACGT"], [one with { InsertLength = -1 }], 5, 10));
+        Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithLibraries(["ACGT", "ACGT"], [one with { InsertStdDev = -1 }], 5, 10));
         Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithLibraries(["ACGT", "ACGT"], [new PebbleLibrary([(0, 0)], 200, 15)], 5, 10));
         Assert.Throws<ArgumentOutOfRangeException>(() => ResolveRepeatsWithLibraries(["ACGT", "ACGT"], [one], 5, 0));
         Assert.That(ResolveRepeatsWithLibraries([], [], 15, 10), Is.Empty);

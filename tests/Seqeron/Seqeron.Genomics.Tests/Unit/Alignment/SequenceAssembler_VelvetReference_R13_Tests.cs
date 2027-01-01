@@ -205,8 +205,10 @@ public class SequenceAssembler_VelvetReference_R13_Tests
         Assert.Throws<ArgumentException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, longReadLibrary: ok), "pairs of long reads need long reads");
         Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, longReads: longs, longReadLibrary: new PebbleLongReadLibrary([(0, 2)], 500, 50)));
         Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, longReads: longs, longReadLibrary: new PebbleLongReadLibrary([(1, 1)], 500, 50)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, longReads: longs, longReadLibrary: new PebbleLongReadLibrary([(0, 1)], 0, 50)));
-        Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, longReads: longs, longReadLibrary: new PebbleLongReadLibrary([(0, 1)], 5, null)), "insert / 10 would be 0");
+        // velvetg (run2.c) checks no sign for -ins_length_long / -ins_length_long_sd: 0, insert / 10 = 0 and negative values run (F6103).
+        foreach (var (insert, sd) in new (double?, double?)[] { (0, 50), (5, null), (-5, -3) })
+            Assert.DoesNotThrow(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, longReads: longs, longReadLibrary: new PebbleLongReadLibrary([(0, 1)], insert, sd)));
+        Assert.Throws<ArgumentOutOfRangeException>(() => SequenceAssembler.ResolveRepeatsWithLibraries(reads, [], 15, 5.0, longReads: longs, longReadLibrary: new PebbleLongReadLibrary([(0, 1)], double.NaN, 50)));
     }
 
     [Test]
