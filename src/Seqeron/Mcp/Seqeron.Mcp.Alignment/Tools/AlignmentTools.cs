@@ -511,7 +511,7 @@ public partial class AlignmentTools
         [Description("-m/--min-length (default 40).")] int minLength = 40,
         [Description("Primer check (default true); false = --no-primer-check.")] bool primerCheck = true,
         [Description("--dust (default off).")] bool dustFilter = false,
-        [Description("--dust-threshold (default 4.0): a dust score at or above it drops the read.")] double dustThreshold = 4.0,
+        [Description("--dust-threshold (default none = 4.0 when dustFilter): a dust score at or above it drops the read. As in sga, giving it switches the dust filter on, with or without dustFilter.")] double? dustThreshold = null,
         [Description("-q/--quality-trim (default 0 = off).")] int qualityTrim = 0,
         [Description("-f/--quality-filter: drop a read with more bases of Phred <= 3 than this (default -1 = off).")] int qualityFilter = -1,
         [Description("-h/--hard-clip (default 0 = off).")] int hardClip = 0,
@@ -666,7 +666,8 @@ public partial class AlignmentTools
         [Description("layout = sga only: read identifiers (the vertex hash keys, hence the contig order); default r0, r1, ... by input index. One unique id per read.")] string[]? readIds = null,
         [Description("layout = sga only: the sga preprocess primer check (default true, as the program): drop a read whose first 14 bases occur in one of the two Sanger PCR-free primers; false = --no-primer-check.")] bool primerCheck = true,
         [Description("layout = sga only: sga preprocess --dust (default off): drop low-complexity reads.")] bool dustFilter = false,
-        [Description("dustFilter only: sga preprocess --dust-threshold (default 4.0).")] double dustThreshold = 4.0)
+        [Description("layout = sga only: sga preprocess --dust-threshold (default none = 4.0 when dustFilter); giving it switches the dust filter on, as in sga.")] double? dustThreshold = null,
+        [Description("layout = sga only: sga assemble --transitive-reduction (default false). compact-unitig always reduces (fuzz).")] bool transitiveReduction = false)
     {
         var scoring = BuildOverlapScoring(matchScore, mismatchScore, gapOpen, gapExtend);
         if (scoring is not null && !allowIndels)
@@ -695,6 +696,7 @@ public partial class AlignmentTools
             RemoveDuplicateEdges = removeDuplicateEdges,
             Layout = ParseStringGraphLayout(layout),
             ReadIds = readIds,
+            SgaTransitiveReduction = transitiveReduction,
             Preprocess = new global::Seqeron.Genomics.Alignment.SgaPreprocessOptions
             {
                 PrimerCheck = primerCheck, DustFilter = dustFilter, DustThreshold = dustThreshold,
@@ -1556,7 +1558,8 @@ public partial class AlignmentTools
         [Description("Keep the vertices in the bucket order of SGA's google::sparse_hash_map (default true, the order of the real program: visitor order, which vertex absorbs which in simplify, result order); false = ascending id order (the earlier convention).")] bool hashOrder = true,
         [Description("Run the whole sga assemble step order: containment rounds, simplify, trim rounds, simplify, smoothing, simplify, rename contig-N (default true). false together with exactMode=false, simplify=false, smoothingRounds=0 gives the containment-only graph primitive.")] bool fullAssemble = true,
         [Description("-x trim rounds with fullAssemble (default 10).")] int trimRounds = 10,
-        [Description("-l: branches and islands shorter than this are trimmed with fullAssemble (default 300, as the real program).")] int trimLength = 300)
+        [Description("-l: branches and islands shorter than this are trimmed with fullAssemble (default 300, as the real program).")] int trimLength = 300,
+        [Description("sga assemble --transitive-reduction (default false): Myers' reduction (fuzz 10) after the containment rounds; sorts the adjacency lists by edge length and clears the TE flag. Needs a graph without containments (keep removeContained).")] bool transitiveReduction = false)
     {
         if (vertices is null)
             throw new ArgumentException("Vertices cannot be null", nameof(vertices));
@@ -1571,7 +1574,7 @@ public partial class AlignmentTools
                 o.Id1, o.Id2, o.Start1, o.End1, o.Length1, o.Start2, o.End2, o.Length2, o.IsReverse, o.NumDiffs)).ToList(),
             new global::Seqeron.Genomics.Alignment.SgaGraphOptions(errorRate, minOverlap, hasTransitive, exactMode, loadMinOverlap, maxEdges, Simplify: simplify,
                 SmoothingRounds: smoothingRounds, MaxBubbleDivergence: maxBubbleDivergence, MaxBubbleGapDivergence: maxBubbleGapDivergence, MaxBubbleIndelLength: maxBubbleIndelLength, HashOrder: hashOrder,
-                FullAssemble: fullAssemble, TrimRounds: trimRounds, TrimLength: trimLength),
+                FullAssemble: fullAssemble, TrimRounds: trimRounds, TrimLength: trimLength, TransitiveReduction: transitiveReduction),
             removeIdentical, removeContained);
         return new SgaGraphResultDto(
             r.Vertices.Select(v => new SgaVertexDto(v.Id, v.Contained,
@@ -1636,14 +1639,15 @@ public partial class AlignmentTools
         [Description("Keep the vertices in the bucket order of SGA's google::sparse_hash_map (default true, the order of the real program); false = ascending id order (the earlier convention).")] bool hashOrder = true,
         [Description("Run the whole sga assemble step order: containment rounds, simplify, trim rounds, simplify, smoothing, simplify, rename contig-N (default true). false together with exactMode=false, simplify=false, smoothingRounds=0 gives the containment-only graph primitive.")] bool fullAssemble = true,
         [Description("-x trim rounds with fullAssemble (default 10).")] int trimRounds = 10,
-        [Description("-l: branches and islands shorter than this are trimmed with fullAssemble (default 300, as the real program).")] int trimLength = 300)
+        [Description("-l: branches and islands shorter than this are trimmed with fullAssemble (default 300, as the real program).")] int trimLength = 300,
+        [Description("sga assemble --transitive-reduction (default false): Myers' reduction (fuzz 10) after the containment rounds; sorts the adjacency lists by edge length and clears the TE flag. Needs a graph without containments (keep removeContained).")] bool transitiveReduction = false)
     {
         if (string.IsNullOrWhiteSpace(asqg))
             throw new ArgumentException("ASQG text cannot be empty", nameof(asqg));
         global::Seqeron.Genomics.Alignment.SgaAsqgRun r;
         try
         {
-            r = global::Seqeron.Genomics.Alignment.SequenceAssembler.ProcessSgaAsqg(asqg, minOverlap, maxEdges, exactMode, removeIdentical, removeContained, resolveSmallRepeatLength, simplify, smoothingRounds, maxBubbleDivergence, maxBubbleGapDivergence, maxBubbleIndelLength, hashOrder, fullAssemble, trimRounds, trimLength);
+            r = global::Seqeron.Genomics.Alignment.SequenceAssembler.ProcessSgaAsqg(asqg, minOverlap, maxEdges, exactMode, removeIdentical, removeContained, resolveSmallRepeatLength, simplify, smoothingRounds, maxBubbleDivergence, maxBubbleGapDivergence, maxBubbleIndelLength, hashOrder, fullAssemble, trimRounds, trimLength, transitiveReduction);
         }
         catch (FormatException e)
         {
@@ -1658,7 +1662,7 @@ public partial class AlignmentTools
     }
 
     [McpServerTool(Name = "assemble_sga_asqg", Title = "Assembly — SGA assemble 0.10.15 on ASQG (contig order and strand of the real program)", ReadOnly = true)]
-    [Description("The whole of sga assemble 0.10.15 (SGA/assemble.cpp assemble()) on ASQG text from sga overlap: loadASQG (-m, --max-edges), the containment rounds (--exact is the 0.10.15 default: no remodelling), Bigraph::simplify, trimRounds (-x, default 10) rounds of SGTrimVisitor(-l trimLength, default 300), the optional --resolve-small step, simplify, smoothingRounds (-b, default 3) rounds of SGSmoothingVisitor and a last simplify, Bigraph::renameVertices(\"contig-\") and SGFastaVisitor (\">id length 0\", then the sequence). sga assemble has no SGContigVisitor: the contigs are the merged vertices; SGWalk is used by the smoothing visitor only. With hashOrder (default true) the vertices are kept in the bucket order of google::sparse_hash_map<string, Vertex*, std::hash<string>> (sparsehashtable.h: 32 initial buckets, quadratic probing, 80 % enlarge threshold, tombstones kept until the next rehash, clear() keeps the bucket count; std::hash<string> = libstdc++ _Hash_bytes with seed 0xc70f6907), so every visitor, simplify (which vertex absorbs which, hence the strand of a contig), sweepVertices, renameVertices and the contig output follow the order of the real program: contigs.fa, variants.fa and graph.asqg are byte-equal to the real sga 0.10.15 on 23 generated assemblies (ASQG from sga overlap; 60/60 contigs and graph files on the wider run). hashOrder = false keeps ascending id order (earlier convention of process_sga_asqg), which gives the same contig set but not necessarily the real order or strand. assemble_string_graph (layout sga, the default) runs this route from reads (sga preprocess + sga overlap first); this tool is the same route on an ASQG graph you supply.")]
+    [Description("The whole of sga assemble 0.10.15 (SGA/assemble.cpp assemble()) on ASQG text from sga overlap: loadASQG (-m, --max-edges), the containment rounds (--exact is the 0.10.15 default: no remodelling), the optional --transitive-reduction (transitiveReduction), Bigraph::simplify, trimRounds (-x, default 10) rounds of SGTrimVisitor(-l trimLength, default 300), the optional --resolve-small step, simplify, smoothingRounds (-b, default 3) rounds of SGSmoothingVisitor and a last simplify, Bigraph::renameVertices(\"contig-\") and SGFastaVisitor (\">id length 0\", then the sequence). sga assemble has no SGContigVisitor: the contigs are the merged vertices; SGWalk is used by the smoothing visitor only. With hashOrder (default true) the vertices are kept in the bucket order of google::sparse_hash_map<string, Vertex*, std::hash<string>> (sparsehashtable.h: 32 initial buckets, quadratic probing, 80 % enlarge threshold, tombstones kept until the next rehash, clear() keeps the bucket count; std::hash<string> = libstdc++ _Hash_bytes with seed 0xc70f6907), so every visitor, simplify (which vertex absorbs which, hence the strand of a contig), sweepVertices, renameVertices and the contig output follow the order of the real program: contigs.fa, variants.fa and graph.asqg are byte-equal to the real sga 0.10.15 on 23 generated assemblies (ASQG from sga overlap; 60/60 contigs and graph files on the wider run). hashOrder = false keeps ascending id order (earlier convention of process_sga_asqg), which gives the same contig set but not necessarily the real order or strand. assemble_string_graph (layout sga, the default) runs this route from reads (sga preprocess + sga overlap first); this tool is the same route on an ASQG graph you supply.")]
     public static SgaAssembleDto AssembleSgaAsqg(
         [Description("ASQG file text (sga overlap output, tab-separated records).")] string asqg,
         [Description("sga assemble -m: overlaps with a smaller match are not loaded (default 0).")] int minOverlap = 0,
@@ -1671,7 +1675,8 @@ public partial class AlignmentTools
         [Description("-g maximum fraction of gap columns (default 0.01f).")] double maxBubbleGapDivergence = 0.01f,
         [Description("--max-indel maximum cumulative gap length (default 20).")] int maxBubbleIndelLength = 20,
         [Description("-r --resolve-small (default -1 = off; a positive value enables SGSmallRepeatResolveVisitor).")] int resolveSmallRepeatLength = -1,
-        [Description("Model the vertex hash order of the real program (default true); false = ascending id order.")] bool hashOrder = true)
+        [Description("Model the vertex hash order of the real program (default true); false = ascending id order.")] bool hashOrder = true,
+        [Description("sga assemble --transitive-reduction (default false): Myers' reduction (fuzz 10) after the containment rounds; sorts the adjacency lists by edge length first (which --resolve-small then sees) and clears the TE flag.")] bool transitiveReduction = false)
     {
         if (string.IsNullOrWhiteSpace(asqg))
             throw new ArgumentException("ASQG text cannot be empty", nameof(asqg));
@@ -1679,7 +1684,7 @@ public partial class AlignmentTools
         try
         {
             r = global::Seqeron.Genomics.Alignment.SequenceAssembler.AssembleSgaAsqg(asqg, minOverlap, maxEdges, exactMode, trimRounds, trimLength, smoothingRounds,
-                maxBubbleDivergence, maxBubbleGapDivergence, maxBubbleIndelLength, resolveSmallRepeatLength, hashOrder);
+                maxBubbleDivergence, maxBubbleGapDivergence, maxBubbleIndelLength, resolveSmallRepeatLength, hashOrder, transitiveReduction);
         }
         catch (FormatException e)
         {

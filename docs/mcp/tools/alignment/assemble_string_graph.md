@@ -56,7 +56,8 @@ Default layout 'sga' (double-stranded, ungapped): the real SGA pipeline from rea
 | `readIds` | array<string> | No | layout = sga only: read identifiers (the vertex hash keys, hence the contig order); default r0, r1, ... by input index. One unique id per read. |
 | `primerCheck` | boolean | No | layout = sga only: the sga preprocess primer check (default true, as the program): drop a read whose first 14 bases occur in one of the two Sanger PCR-free primers; false = --no-primer-check. (default: true) |
 | `dustFilter` | boolean | No | layout = sga only: sga preprocess --dust (default off): drop low-complexity reads. (default: false) |
-| `dustThreshold` | number | No | dustFilter only: sga preprocess --dust-threshold (default 4.0). (default: 4.0) |
+| `dustThreshold` | number | No | layout = sga only: sga preprocess --dust-threshold (default none = 4.0 when dustFilter); giving it switches the dust filter on, as in sga. |
+| `transitiveReduction` | boolean | No | layout = sga only: sga assemble --transitive-reduction (default false). compact-unitig always reduces (fuzz). (default: false) |
 
 ## Output Schema
 

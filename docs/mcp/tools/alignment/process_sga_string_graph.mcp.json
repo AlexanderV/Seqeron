@@ -85,6 +85,10 @@
       "trimLength": {
         "type": "integer",
         "description": "-l: branches and islands shorter than this are trimmed with fullAssemble (default 300, as the real program). (default: 300)"
+      },
+      "transitiveReduction": {
+        "type": "boolean",
+        "description": "sga assemble --transitive-reduction (default false): Myers' reduction (fuzz 10) after the containment rounds; sorts the adjacency lists by edge length and clears the TE flag. Needs a graph without containments (keep removeContained). (default: false)"
       }
     },
     "required": [

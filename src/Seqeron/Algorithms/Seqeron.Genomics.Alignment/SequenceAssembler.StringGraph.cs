@@ -51,6 +51,9 @@ public static partial class SequenceAssembler
         /// <summary><see cref="StringGraphLayout.Sga"/> only: the <c>sga preprocess</c> switches; null = the program's defaults (minimum length 40, primer check on).</summary>
         public SgaPreprocessOptions? Preprocess { get; init; }
 
+        /// <summary><see cref="StringGraphLayout.Sga"/> only: <c>sga assemble --transitive-reduction</c> (default off). The compact-unitig layout always reduces (<see cref="Fuzz"/>).</summary>
+        public bool SgaTransitiveReduction { get; init; }
+
         /// <summary>Fuzz of the transitive reduction (Myers 2005; SGA <c>SGTransitiveReductionVisitor</c> <c>FUZZ = 10</c>); ≥ 0.</summary>
         public int Fuzz { get; init; } = 10;
 

@@ -160,7 +160,11 @@
       },
       "dustThreshold": {
         "type": "number",
-        "description": "dustFilter only: sga preprocess --dust-threshold (default 4.0). (default: 4.0)"
+        "description": "layout = sga only: sga preprocess --dust-threshold (default none = 4.0 when dustFilter); giving it switches the dust filter on, as in sga."
+      },
+      "transitiveReduction": {
+        "type": "boolean",
+        "description": "layout = sga only: sga assemble --transitive-reduction (default false). compact-unitig always reduces (fuzz). (default: false)"
       }
     },
     "required": [
