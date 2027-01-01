@@ -22,7 +22,6 @@ import math
 import os
 import re
 import sys
-import tempfile
 
 ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "..", ".."))
 sys.path.insert(0, os.path.join(ROOT, "scripts", "skills"))
@@ -119,8 +118,8 @@ def main():
     args = parser.parse_args()
     if args.actual:
         args.actual = os.path.abspath(args.actual)
-    # Some examples (bwa_index) write files relative to the server's directory.
-    os.chdir(tempfile.mkdtemp(prefix="mcp-doc-examples-"))
+    # The servers run in ROOT and some examples (bwa_index) write files there; remove what appears.
+    existing = set(os.listdir(ROOT))
     ran = bad = 0
     prose, actuals = [], []
     with SeqeronToolClient(project_root=ROOT) as client:
@@ -153,6 +152,9 @@ def main():
                     if problem:
                         bad += 1
                         print(f"FAIL {label}: {problem}")
+    for name in set(os.listdir(ROOT)) - existing:
+        if os.path.isfile(os.path.join(ROOT, name)):
+            os.remove(os.path.join(ROOT, name))
     if args.actual:
         json.dump(actuals, open(args.actual, "w", encoding="utf-8"))
     print(f"{ran} examples, {bad} failing; {len(prose)} doc files without a runnable example:")
