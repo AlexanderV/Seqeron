@@ -345,6 +345,29 @@
         ],
         "k": 21,
         "ploidy": 2
+      },
+      "output": {
+        "ploidy": 2,
+        "k": 21,
+        "repetitiveness": 0.026371482289519587,
+        "heterozygosities": [
+          1e-05
+        ],
+        "heterozygosity": 1e-05,
+        "kmerCoverage": 9.408316454092285,
+        "kmerCoverageStdErr": 1.325461408317741,
+        "bias": 0.1820814217401383,
+        "modelLength": 16691.995628062814,
+        "genomeSize": 13582.256096738765,
+        "repeatLength": 0,
+        "uniqueLength": 13582.256096738765,
+        "repeatFraction": 0,
+        "errorRate": 0.0010322791948724763,
+        "errorKmers": 5603.672962714846,
+        "totalKmers": 261176,
+        "deviance": 2539967.561919877,
+        "round": 3,
+        "topology": 0
       }
     }
   ]

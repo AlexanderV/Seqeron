@@ -175,21 +175,21 @@
         "assembly": [
           {
             "id": "s1",
-            "sequence": "A40C40"
+            "sequence": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
           },
           {
             "id": "s2",
-            "sequence": "A40C40"
+            "sequence": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
           }
         ],
         "markerGenes": [
           {
             "id": "m1",
-            "sequence": "A40C40"
+            "sequence": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCCC"
           },
           {
             "id": "m2",
-            "sequence": "(GT)40"
+            "sequence": "GTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGTGT"
           }
         ]
       },
@@ -200,8 +200,11 @@
         "completeDuplicated": 1,
         "fragmented": 0,
         "missing": 1,
-        "completenessPercent": 50.0,
-        "duplicationPercent": 50.0,
+        "completenessPercent": 50,
+        "duplicationPercent": 50,
+        "singleCopyPercent": 0,
+        "fragmentedPercent": 0,
+        "missingPercent": 50,
         "buscoNotation": "C:50.0%[S:0.0%,D:50.0%],F:0.0%,M:50.0%,n:2"
       }
     }

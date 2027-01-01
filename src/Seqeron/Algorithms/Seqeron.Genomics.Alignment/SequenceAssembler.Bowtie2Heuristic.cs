@@ -95,10 +95,16 @@ public static partial class SequenceAssembler
             };
         }
 
-        /// <summary><c>-D</c>: give up on a seed-extension pass after this many consecutive failed extensions (default 15).</summary>
+        /// <summary><c>maxDpStreak</c> of <c>resetOptions</c>: the streak in effect under <c>-D 0</c>.</summary>
+        private const int BuiltInFailStreak = 15;
+
+        /// <summary>
+        /// <c>-D</c>: give up on a seed-extension pass after this many consecutive failed extensions (default 15). 0 is accepted as by Bowtie 2, whose <c>if(failStreakTmp &gt; 0)</c>
+        /// then keeps the built-in 15 (also after a preset with another <c>-D</c>).
+        /// </summary>
         public int FailStreak { get; init; } = 15;
 
-        /// <summary><c>-R</c>: re-seed rounds for repetitive reads (default 2; a round runs only while the average seed hit count is ≥ 300).</summary>
+        /// <summary><c>-R</c>: re-seed rounds for repetitive reads (default 2; a round runs only while the average seed hit count is ≥ 300). 0 = no multiseed round: only the end-to-end exact and 1-mismatch searches align.</summary>
         public int Rounds { get; init; } = 2;
 
         /// <summary><c>mhits</c>: more than this many distinct alignments stop the search (default 50).</summary>
@@ -168,7 +174,9 @@ public static partial class SequenceAssembler
         internal int EffDynamicPrograms => ReportAll ? int.MaxValue : (int)Math.Min(int.MaxValue, MaxDynamicPrograms + (long)((ReportLimit ?? 1) - 1) * 20);
         internal int EffUngapped => ReportAll ? int.MaxValue : (int)Math.Min(int.MaxValue, MaxUngapped + (long)((ReportLimit ?? 1) - 1) * 20);
         internal int EffMateStreak => ReportAll ? int.MaxValue : (int)Math.Min(int.MaxValue, 10 + (long)((ReportLimit ?? 1) - 1) * 10);
-        internal int EffFailStreak => ReportAll ? int.MaxValue : (int)Math.Min(int.MaxValue, FailStreak + (long)((ReportLimit ?? 1) - 1) * 10);
+        internal int EffFailStreak => ReportAll ? int.MaxValue : (int)Math.Min(int.MaxValue, BaseFailStreak + (long)((ReportLimit ?? 1) - 1) * 10);
+
+        private int BaseFailStreak => FailStreak > 0 ? FailStreak : BuiltInFailStreak;
 
         /// <summary><c>--tighten</c>: 0 off, 1, 2 or 3 (default 3) raise the minimum score after each alignment found.</summary>
         public int Tighten { get; init; } = 3;
@@ -198,8 +206,8 @@ public static partial class SequenceAssembler
                 throw new ArgumentException("IntervalFunction: the interval function must be of type C, L, S or G with numeric constant and coefficient.");
             if (double.IsNaN(IntervalConstant) || double.IsNaN(IntervalCoefficient ?? 0) || IntervalConstant < 0 || IntervalCoefficient < 0)
                 throw new ArgumentException("IntervalConstant: the seed interval function must be non-negative.");
-            if (FailStreak < 1) throw new ArgumentException("FailStreak: -D must be >= 1.");
-            if (Rounds < 1) throw new ArgumentException("Rounds: -R must be >= 1.");
+            if (FailStreak < 0) throw new ArgumentException("FailStreak: -D must be >= 0.");
+            if (Rounds < 0) throw new ArgumentException("Rounds: -R must be >= 0.");
             if (MaxAlignments < 1) throw new ArgumentException("MaxAlignments: must be >= 1.");
             if (MaxIterations < 1 || MaxDynamicPrograms < 1 || MaxUngapped < 1) throw new ArgumentException("MaxIterations: limits must be >= 1.");
             if (MaxHalf < 0) throw new ArgumentException("MaxHalf: --dpad must be >= 0.");
@@ -597,6 +605,12 @@ public static partial class SequenceAssembler
     private enum ExtendResult { Exhausted, PolicyFulfilled, PerfectScore, SoftLimit, HardLimit }
 
     /// <summary>State of one read's search (the per-read part of <c>SwDriver</c>, <c>AlnSinkWrap</c> and <c>PerReadMetrics</c>).</summary>
+    /// <summary>The <c>PerReadMetrics</c> counters the hard limits read (<c>prm.reset()</c> once per read or read pair): seed-extension loop iterations, extension and mate-rescue DPs, ungapped extensions.</summary>
+    private sealed class HeuristicEffort
+    {
+        public int ExIters, ExDps, MateDps, ExUgs;
+    }
+
     private sealed class HeuristicRead
     {
         public required string Read, Rc;
@@ -619,8 +633,10 @@ public static partial class SequenceAssembler
         public readonly List<GappedHit> Alns = [];
         public int? Best, Best2;
         public readonly List<(bool Fw, long Lo, long Hi)> Seen = [];
-        public readonly HashSet<long> RedCells = [];
-        public int ExIters, ExDps, ExUgs;
+        /// <summary><c>SwDriver::redAnchor_</c>: cells of the anchor alignments; one set for both mates of a pair.</summary>
+        public HashSet<long> RedCells = [];
+        /// <summary>The effort counters; one object for both mates of a pair.</summary>
+        public HeuristicEffort Effort = new();
         public int NSeeds;
         /// <summary><c>SwDriver::seedExRangeFw_/Rc_</c> of this read (cleared by <c>nextRead</c>, kept across the re-seed rounds): extended boundaries (5' offset, length, range size) of the seed hits already processed.</summary>
         public readonly List<(int Off, int Len, int Sz)> ExRangeFw = [], ExRangeRc = [];
@@ -936,14 +952,14 @@ public static partial class SequenceAssembler
                     if (sp.Score < st.Perfect) return ExtendResult.PerfectScore;
                 }
                 else if (sp.Score < st.MinSc) break;
-                if (st.ExDps >= h.EffDynamicPrograms || st.ExIters >= h.EffIterations || st.ExUgs >= h.EffUngapped) return ExtendResult.HardLimit;
+                if (st.Effort.ExDps >= h.EffDynamicPrograms || st.Effort.MateDps >= h.EffDynamicPrograms || st.Effort.ExIters >= h.EffIterations || st.Effort.ExUgs >= h.EffUngapped) return ExtendResult.HardLimit;
                 if (st.Pair is not null)
                 {
                     if (eeFail >= st.FailStreak) return ExtendResult.SoftLimit; // eeMode && prm.nEeFail >= maxEeStreak
                     if (mateStreaks[si] >= h.EffMateStreak) { sp.Rand.SetDone(); break; }      // mateStreaks_[i] >= maxMateStreak: this range is done
                 }
 
-                st.ExIters++;
+                st.Effort.ExIters++;
                 int elt = sp.Rand.Next(rnd);
                 int toff = index.RefOffset(index.Sa[sp.Top + elt], st.L, true, out _);
                 if (toff < 0) continue; // joinedToTextOff(eeMode = true): a hit straddling a fragment end (a removed N stretch) is rejected
@@ -1093,7 +1109,7 @@ public static partial class SequenceAssembler
             if (ltr)
             {
                 var (elo, ehi) = index.Range(q);
-                if (ehi > elo) res.Add((elo, ehi));                      // zero mismatches: reported at the end of zone 1 (acceptable: mms <= MAX)
+                if (ehi > elo && !LostAtTextEnd(index, q, elo)) res.Add((elo, ehi)); // zero mismatches: reported at the end of zone 1 (acceptable: mms <= MAX)
             }
 
             for (int pos = 0; pos < n; pos++)
@@ -1113,6 +1129,18 @@ public static partial class SequenceAssembler
         }
 
         return res;
+    }
+
+    /// <summary>
+    /// <c>searchSeedBi</c> in single-row mode inside a zone with an unused mismatch (F6210): <c>mapLF1(ntop, tloc)</c> takes the row by reference and moves it, and the exact
+    /// extension that follows, <c>mapLF1(ntop, tloc, c)</c>, rejects <c>ntop == _zOff</c>. Left to right, the last step lands on the mirror-index row of position 0 when the
+    /// match ends the joined text, so that exact hit is lost whenever only one row matches the seed without its last base.
+    /// </summary>
+    private static bool LostAtTextEnd(Bowtie2Index index, char[] seed, int lo)
+    {
+        if (seed.Length < 2 || index.Sa[lo] + seed.Length != index.Text.Length) return false;
+        var (plo, phi) = index.Range(seed.AsSpan(0, seed.Length - 1).ToArray());
+        return phi - plo == 1;
     }
 
     /// <summary>
@@ -1227,6 +1255,8 @@ public static partial class SequenceAssembler
         const int nsm = 5;
         var rnd = st.Rnd;
         st.Pair?.EntryTighten(st, h);
+        // `minsc == perfectScore` (paired: under msink->Mmode()) returns before prioritizeSATups, which draws random numbers (F6207)
+        if (st.MinSc == st.Perfect && (st.Pair is null || !h.KMode)) return ExtendResult.PerfectScore;
         int L = st.L, maxelt = h.EffIterations;
         long neltTotal = 0;
         // prioritizeSATups (seedmms == 0): a seed hit lying inside the extended boundaries of a hit already processed for this read (rank order, same strand),
@@ -1329,9 +1359,9 @@ public static partial class SequenceAssembler
                 while (!sp.Rand.Done && (first || isSmall))
                 {
                     if (st.MinSc == st.Perfect) return ExtendResult.PerfectScore;
-                    if (st.ExDps >= h.EffDynamicPrograms) return ExtendResult.HardLimit;
-                    if (st.ExUgs >= h.EffUngapped) return ExtendResult.HardLimit;
-                    if (st.ExIters >= h.EffIterations) return ExtendResult.HardLimit;
+                    if (st.Effort.ExDps >= h.EffDynamicPrograms || st.Effort.MateDps >= h.EffDynamicPrograms) return ExtendResult.HardLimit;
+                    if (st.Effort.ExUgs >= h.EffUngapped) return ExtendResult.HardLimit;
+                    if (st.Effort.ExIters >= h.EffIterations) return ExtendResult.HardLimit;
                     if (st.Pair is not null)
                     {
                         // extendSeedsPaired: perfect score and hard limits first, then the streak limits, then the per-range mate streak
@@ -1340,7 +1370,7 @@ public static partial class SequenceAssembler
                         if (mateStreaks[spi] >= h.EffMateStreak) { sp.Rand.SetDone(); break; }
                     }
 
-                    st.ExIters++;
+                    st.Effort.ExIters++;
                     first = false;
                     int elt = sp.Rand.Next(rnd);
                     neltLeft--;
@@ -1364,7 +1394,7 @@ public static partial class SequenceAssembler
                         if (refoff >= refStart && refoff + L <= refEnd)
                             code = UngappedAlign(fw ? st.Read : st.Rc, fw ? st.PenFw : st.PenRc, ctx.Upper, refoff, o, minsc, o.NCeilFor(L), !fw, out ug);
                         st.Seen.Add((fw, refoff + key, refoff + key + 1));
-                        st.ExUgs++;
+                        st.Effort.ExUgs++;
                         if (st.Pair is not null) ugFail++; // failed until proven successful
                         if (code == 0)
                         {
@@ -1395,7 +1425,7 @@ public static partial class SequenceAssembler
                         st.Seen.Add((fw, refoff + key - maxgap, refoff + key + maxgap + 1));
                         string oriented = fw ? st.Read : st.Rc;
                         int[] pens = fw ? st.PenFw : st.PenRc;
-                        st.ExDps++;
+                        st.Effort.ExDps++;
                         if (st.Pair is not null) dpFail++;
                         var probe = new DpProbe();
                         results = NextAlignments(oriented, pens, ctx.Upper, (int)rl, (int)rr + 1, o, h, minsc, fw,
@@ -1413,7 +1443,8 @@ public static partial class SequenceAssembler
 
                             dpFail = 0;
                         }
-                        else if (!any) continue;
+                        // swa.align() found no candidate cell: next anchor. A DP with candidates but no alignment still ends in mateStreaks_[i]++ (F6206)
+                        else if (!probe.Found) continue;
                     }
                     else
                     {

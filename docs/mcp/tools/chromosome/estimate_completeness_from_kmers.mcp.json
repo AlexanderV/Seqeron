@@ -172,7 +172,88 @@
     {
       "name": "Valley spectrum with assembly",
       "input": {
-        "kmerSpectrum": "[20 canonical 3-mers, histogram 1:5, 2:2, 3:1, 4:3, 5:6, 6:3]",
+        "kmerSpectrum": [
+          {
+            "kmer": "AAA",
+            "count": 1
+          },
+          {
+            "kmer": "AAC",
+            "count": 1
+          },
+          {
+            "kmer": "AAG",
+            "count": 1
+          },
+          {
+            "kmer": "AAT",
+            "count": 1
+          },
+          {
+            "kmer": "ACA",
+            "count": 1
+          },
+          {
+            "kmer": "ACC",
+            "count": 2
+          },
+          {
+            "kmer": "ACG",
+            "count": 2
+          },
+          {
+            "kmer": "ACT",
+            "count": 3
+          },
+          {
+            "kmer": "AGA",
+            "count": 4
+          },
+          {
+            "kmer": "AGC",
+            "count": 4
+          },
+          {
+            "kmer": "AGG",
+            "count": 4
+          },
+          {
+            "kmer": "ATA",
+            "count": 5
+          },
+          {
+            "kmer": "ATC",
+            "count": 5
+          },
+          {
+            "kmer": "ATG",
+            "count": 5
+          },
+          {
+            "kmer": "CAA",
+            "count": 5
+          },
+          {
+            "kmer": "CAC",
+            "count": 5
+          },
+          {
+            "kmer": "CAG",
+            "count": 5
+          },
+          {
+            "kmer": "CCA",
+            "count": 6
+          },
+          {
+            "kmer": "CCC",
+            "count": 6
+          },
+          {
+            "kmer": "CCG",
+            "count": 6
+          }
+        ],
         "assembly": [
           {
             "id": "a",
@@ -186,7 +267,7 @@
       },
       "output": {
         "completeness": 0.16666666666666666,
-        "errorRate": 0.05896397111897156,
+        "errorRate": 0.05896397111897145,
         "estimatedGenomeSize": 12,
         "k": 3,
         "solidThreshold": 3,

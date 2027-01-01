@@ -258,7 +258,7 @@ public static partial class GenomeAssemblyAnalyzer
     /// <param name="Identity">Identical columns / alignment columns (gap columns included; BLAST / EMBOSS identity), in [0, 1].</param>
     /// <param name="Coverage">Aligned marker span / marker length = (MarkerEnd − MarkerStart + 1) / length
     /// (compleasm <c>Protein_mapped_rate = (Protein_End − Protein_Start) / Protein_length</c>), in (0, 1].</param>
-    /// <param name="BitScore">BLAST bit score (λS − ln K)/ln 2 of the alignment (<see cref="BlastStatistics"/>); NaN when not computed.</param>
+    /// <param name="BitScore">BLAST bit score (λS − ln K)/ln 2 of the alignment (<see cref="BlastStatistics"/>); NaN when not computed (spliced hits), written to JSON as "NaN".</param>
     /// <param name="EValue">Karlin-Altschul E-value of the alignment against the whole assembly; NaN when not computed.
     /// For protein hits with HSP sum statistics it is the E-value of the whole linked HSP set.</param>
     /// <param name="LinkedHsps">Number of HSPs in the sum-statistics set this hit belongs to (1 = not linked).</param>
@@ -271,8 +271,8 @@ public static partial class GenomeAssemblyAnalyzer
         int MarkerEnd,
         double Identity,
         double Coverage,
-        double BitScore = double.NaN,
-        double EValue = double.NaN,
+        [property: System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals)] double BitScore = double.NaN,
+        [property: System.Text.Json.Serialization.JsonNumberHandling(System.Text.Json.Serialization.JsonNumberHandling.AllowNamedFloatingPointLiterals)] double EValue = double.NaN,
         int LinkedHsps = 1);
 
     /// <summary>

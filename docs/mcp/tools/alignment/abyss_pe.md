@@ -1,6 +1,6 @@
 # abyss_pe
 
-The abyss-pe pipeline of ABySS 2.3.7 for paired-end libraries, mate-pair libraries (mp=) and long sequences (long=), with the single-process ABYSS, with np1 mpirun -np 1 ABYSS-P, or with bloomSize (B=) abyss-bloom-dbg and abyss-rresolver-short: ABYSS (FASTQ reads are trimmed with q), AdjList, abyss-filtergraph, MergeContigs, PopBubbles (unitigs), abyss-map, abyss-fixmate, DistanceEst, abyss-todot, Overlap, SimpleGraph, MergePaths, PathOverlap, PathConsensus (contigs), abyss-scaffold (scaffolds), bwa mem and abyss-longseqdist (long scaffolds), abyss-fac and the .md/.html statistics. reads1/reads2 are the first paired-end library; libraries adds further ones. Returns unitigs, contigs, scaffolds, the scaffold graph, the stats table and, with longLibraries, long scaffolds; allFiles also returns every output file. K= without bloomSize assembles with the paired de Bruijn graph (abyss-paired-dbg, abyss-filtergraph --assemble). aligner=kaligner (KAligner, ParseAligns), bwamem, bwa, bowtie or bowtie2 replace abyss-map (aligner=dida is not offered); db=true returns the counters of the SQLite database (11 tables); cs=1 replaces PathConsensus by KAligner and Consensus (use contigsOnly: real abyss-pe cs=1 stops at scaffolding when Consensus writes contigs out of id order). Output files were compared byte for byte with real abyss-pe on generated runs; where real abyss-pe stops with an error (empty histogram, forward-forward library, range N for a mate-pair library, no contigs) the tool fails. Intended for small genomes (the k-mer table, the FM-index and all files are held in memory).
+The abyss-pe pipeline of ABySS 2.3.7 for paired-end libraries, mate-pair libraries (mp=) and long sequences (long=), with the single-process ABYSS, with np1 mpirun -np 1 ABYSS-P, or with bloomSize (B=) abyss-bloom-dbg and abyss-rresolver-short: ABYSS (FASTQ reads are trimmed with q), AdjList, abyss-filtergraph, MergeContigs, PopBubbles (unitigs), abyss-map, abyss-fixmate, DistanceEst, abyss-todot, Overlap, SimpleGraph, MergePaths, PathOverlap, PathConsensus (contigs), abyss-scaffold (scaffolds), bwa mem and abyss-longseqdist (long scaffolds), abyss-fac and the .md/.html statistics. reads1/reads2 are the first paired-end library; libraries adds further ones. Returns unitigs, contigs, scaffolds, the scaffold graph, the stats table and, with longLibraries, long scaffolds; allFiles also returns every output file. K= without bloomSize assembles with the paired de Bruijn graph (abyss-paired-dbg, abyss-filtergraph --assemble). aligner=kaligner (KAligner, ParseAligns), bwamem, bwa, bowtie or bowtie2 replace abyss-map (aligner=dida is not offered); db=true returns the counters of the SQLite database (11 tables); cs=1 replaces PathConsensus by KAligner and Consensus (use contigsOnly: real abyss-pe cs=1 stops at scaffolding when Consensus writes contigs out of id order). scaftigs=true adds the goal scaftigs (abyss-fatoagp), sealScaffolds the goal seal-scaffolds (abyss-sealer on the scaffolds with the paired-end and single-end reads). Output files were compared byte for byte with real abyss-pe on generated runs; where real abyss-pe stops with an error (empty histogram, forward-forward library, range N for a mate-pair library, no contigs) the tool fails. Intended for small genomes (the k-mer table, the FM-index and all files are held in memory).
 
 ## Overview
 
@@ -24,11 +24,13 @@ Verification against apt abyss 2.3.7: output files of 184 single-library runs, 1
 
 `aligner=bowtie` is `bowtie -S` of Bowtie 1.3.1 (`-n 2` seeded search; FASTQ reads). `db=true` returns the counter columns of the SQLite database (`database`: table and counters per tool run, 11 tables; no run id, time, path, command line or library names); like the real pipeline it fails with `aligner=kaligner|bwa|bwamem|bwasw|bowtie|bowtie2` and when `DistanceEst` sees a single contig. Comparisons with the real binaries (every table row, every output file): `abyss_bowtie_db_real_oracle.py`.
 
-Not ported: `aligner=dida` (no DIDA binary: `dida-wrapper` is not installed and not in the apt sources), `lr=` (needs the external tigmint and arcs programs).
+`scaftigs=true` is the goal `scaftigs` ([abyss_fatoagp](abyss_fatoagp.md) with `FATOAGP_OPTIONS` from `scaftigsMinScaffoldLength` / `scaftigsMinLength`; files `-scaffolds-agp.fa`, `-scaffolds.agp`, `-scaftigs.fa`, `-scaftigs.agp`). `sealScaffolds` is the goal `seal-scaffolds` ([abyss_sealer](abyss_sealer.md) on the scaffolds with the reads of the paired-end libraries and `se`, `sealer_ks` default 90..30; files `-scaffolds-sealed.fa` and `-8_*`); as in `abyss-pe`, no Bloom filter size is passed, so `bloomSize` must be given. Compared with real `abyss-pe ... scaftigs seal-scaffolds` on 100 libraries (`abyss_goals_real_oracle.py`).
+
+Not ported: `aligner=dida` (no DIDA binary: `dida-wrapper` is not installed and not in the apt sources), `lr=` (needs the external tigmint and arcs programs), and the goals that only call external programs (`bam`, `mp-bam`, alignment to a reference).
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L383](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L383)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L396](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L396)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md) (sections 5.16-5.20)
 
 ## Input Schema
@@ -78,6 +80,10 @@ Not ported: `aligner=dida` (no DIDA binary: `dida-wrapper` is not installed and 
 | `db` | boolean | No | db=: also return the counters each tool writes to the SQLite database (without run id, time, path, command line and library names), in execution order. Fails, as the real pipeline does, with aligner=kaligner, bwa, bwamem, bwasw, bowtie or bowtie2 and when DistanceEst has a single contig. |
 | `xtip` | boolean | No | xtip=1: abyss-filtergraph -t 2k removes tips shorter than 2k. (default: false) |
 | `simpleGraphMaxCost` | integer | No | SIMPLEGRAPH_OPTIONS=--max-cost=: search limit of SimpleGraph (0 to 4294967295; default 100000). |
+| `scaftigs` | boolean | No | Goal scaftigs: also return the scaftigs and their AGP. |
+| `scaftigsMinScaffoldLength` | integer | No | FATOAGP_OPTIONS -s (default 200). |
+| `scaftigsMinLength` | integer | No | FATOAGP_OPTIONS -S (default 50). |
+| `sealScaffolds` | object | No | Goal seal-scaffolds: bloomSize (required), kmerSizes (default 90,80,70,60,50,40,30), flankLength, maxGapLength, maxPaths, maxCost, maxBranches, maxMismatches, maxFlankMismatches, fixErrors, mask, trimQuality. |
 
 ## Output Schema
 
@@ -91,6 +97,9 @@ Not ported: `aligner=dida` (no DIDA binary: `dida-wrapper` is not installed and 
 | `files` | array | Every file (name, content) with allFiles |
 | `longScaffolds` | string | name-long-scaffs.fa (with longLibraries, else null) |
 | `database` | array | With db: one {table, counters} per tool run (the columns of the SQLite row), else null |
+| `scaftigs` | string | name-scaftigs.fa (with scaftigs, else null) |
+| `scaftigsAgp` | string | name-scaftigs.agp (with scaftigs, else null) |
+| `sealedScaffolds` | string | name-scaffolds-sealed.fa (with sealScaffolds, else null) |
 
 ## Errors
 
@@ -104,3 +113,4 @@ Not ported: `aligner=dida` (no DIDA binary: `dida-wrapper` is not installed and 
 - **R27c (F2580-F2585)**: several libraries, mate pairs, FASTQ trimming, long sequences, np=1, .md/.html statistics.
 - **R28a (F2620-F2627)**: `B=`, `cs=`, `aligner=kaligner|bwamem`, contigs-only goal.
 - **R31a (F2740-F2743)**: `aligner=bowtie` and `db=` (the counters of the SQLite database).
+- **B10 P35**: goals `scaftigs` and `seal-scaffolds`.

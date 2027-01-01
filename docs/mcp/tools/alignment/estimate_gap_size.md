@@ -59,7 +59,7 @@ Model: a spanning pair has outer insert X = o1 + o2 + d ~ N(mu, sigma^2); the ob
 
 ## Examples
 
-### Example 1
+### Example 1: Example 1
 
 **Tool Call:**
 ```json
@@ -71,10 +71,7 @@ Model: a spanning pair has outer insert X = o1 + o2 + d ~ N(mu, sigma^2); the ob
     "readLength": 100,
     "contig1Length": 1917,
     "contig2Length": 3688,
-    "observedDistances": [
-      279.89,
-      289.89
-    ]
+    "observedDistances": [279.89, 289.89]
   }
 }
 ```
@@ -82,10 +79,11 @@ Model: a spanning pair has outer insert X = o1 + o2 + d ~ N(mu, sigma^2); the ob
 **Response:**
 ```json
 {
-  "gap": -72.789,
-  "naiveGap": -84.89,
+  "gap": -72.78905075144422,
+  "naiveGap": -84.88999999999999,
   "observations": 2,
   "usedMaximumLikelihood": true,
-  "stdDevGivenGap": 27.5796
+  "stdDevGivenGap": 27.579553201063202
 }
 ```
+

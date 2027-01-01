@@ -212,6 +212,7 @@
         ],
         "kmerSize": 3,
         "minContigLength": 3,
+        "arcsFromReadAdjacencyOnly": false,
         "includeReverseComplement": false,
         "clipTips": false
       },

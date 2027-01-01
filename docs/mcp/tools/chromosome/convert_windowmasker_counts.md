@@ -62,7 +62,7 @@ windowmasker -convert: reads a WindowMasker unit-counts file (ascii or oascii te
 {
   "tool": "convert_windowmasker_counts",
   "arguments": {
-    "countsText": "##windowmasker-statistics-format-version:ascii 1.0.0\\n\u2026",
+    "countsText": "##windowmasker-statistics-format-version:ascii 1.0.0\n##windowmasker-statistics-algorithm-version:1.0.0\n##parameters:unit=3 t_low=4 t_high=4\n3\n1 4\n6 4\n\n>t_low 4\n>t_extend 4\n>t_threshold 4\n>t_high 4\n",
     "format": "oascii"
   }
 }
@@ -71,15 +71,14 @@ windowmasker -convert: reads a WindowMasker unit-counts file (ascii or oascii te
 **Response:**
 ```json
 {
-  "format": "ascii",
+  "format": "oascii",
   "unitSize": 3,
   "tLow": 4,
   "tExtend": 4,
   "tThreshold": 4,
   "tHigh": 4,
   "unitCount": 2,
-  "text": "##windowmasker-statistics-format-version:oascii 1.0.0\\n##windowmasker-statistics-algorithm-version:1.0.0\\n##parameters:unit=3 t_low=4 t_high=4\\nAAAA\\n3\\n\u2026",
-  "base64": null
+  "text": "##windowmasker-statistics-format-version:oascii 1.0.0\n##windowmasker-statistics-algorithm-version:1.0.0\n##parameters:unit=3 t_low=4 t_high=4\nAAAA\n3\n0 5 0 1\n4\n4\n4\n4\n0\n9\n0\n0\n0\n0\n9\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n0\n"
 }
 ```
 

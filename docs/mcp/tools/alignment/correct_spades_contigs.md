@@ -37,20 +37,22 @@ Correct substitutions and short indels of contigs or scaffolds with the reads, a
 
 | Code | Message |
 |------|---------|
-| 4001 | No contig or read, threads below 1, or a library that refers to a read that does not exist |
+| 4001 | No contig or read, threads below 1, or an invalid library (null entry, non-positive insert size, negative deviation, index outside reads, mate-pair libraries alone), as `spades.py` refuses them |
 
 ## Examples
 
-### One contig and a paired library
+### One contig with a wrong base and a paired library
+
+The contig differs from the sequenced fragment at position 61 (1-based); seven read pairs (2 x 50 bases, insert 100) correct it, as `spades-corrector-core` 3.15.5 does.
 
 **Input**
 
 ```json
-{"contigs": ["ACGT... (contig with a wrong base)"], "reads": ["... (mate 1)", "... (mate 2)"], "libraries": [{"insertSize": 300}]}
+{"contigs": ["ATCACATAGGTCCGTTTGCACCAAATCCGCTGGATGGGCGATCCGACGCGTAGGCGCCGAGTGCATCAGCATAGGTAGTCTGCCAACCCGGCTAAATATATCCATCATATTTGGTCCATACGCGACGGAG"], "reads": ["ATCACATAGGTCCGTTTGCACCAAATCCGCTGGATGGGCGATCCGACGCG", "TATATTTAGCCGGGTTGGCAGACTACCTATGCTGATGCAGTCGGCGCCTA", "ATAGGTCCGTTTGCACCAAATCCGCTGGATGGGCGATCCGACGCGTAGGC", "ATGGATATATTTAGCCGGGTTGGCAGACTACCTATGCTGATGCAGTCGGC", "TCCGTTTGCACCAAATCCGCTGGATGGGCGATCCGACGCGTAGGCGCCGA", "ATATGATGGATATATTTAGCCGGGTTGGCAGACTACCTATGCTGATGCAG", "TTGCACCAAATCCGCTGGATGGGCGATCCGACGCGTAGGCGCCGACTGCA", "ACCAAATATGATGGATATATTTAGCCGGGTTGGCAGACTACCTATGCTGA", "CCAAATCCGCTGGATGGGCGATCCGACGCGTAGGCGCCGACTGCATCAGC", "TATGGACCAAATATGATGGATATATTTAGCCGGGTTGGCAGACTACCTAT", "TCCGCTGGATGGGCGATCCGACGCGTAGGCGCCGACTGCATCAGCATAGG", "TCGCGTATGGACCAAATATGATGGATATATTTAGCCGGGTTGGCAGACTA", "TGGATGGGCGATCCGACGCGTAGGCGCCGACTGCATCAGCATAGGTAGTC", "CTCCGTCGCGTATGGACCAAATATGATGGATATATTTAGCCGGGTTGGCA"], "libraries": [{"insertSize": 100}]}
 ```
 
 **Output**
 
 ```json
-{"contigs": ["ACGT... (corrected)"], "changed": [0]}
+{"contigs": ["ATCACATAGGTCCGTTTGCACCAAATCCGCTGGATGGGCGATCCGACGCGTAGGCGCCGACTGCATCAGCATAGGTAGTCTGCCAACCCGGCTAAATATATCCATCATATTTGGTCCATACGCGACGGAG"], "changed": [0]}
 ```

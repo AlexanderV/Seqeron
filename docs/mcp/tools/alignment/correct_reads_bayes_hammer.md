@@ -30,11 +30,11 @@ The result lists the trimmed corrected reads (the real files pad the trimmed end
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `reads` | array<string> | No | Single reads (a library of unpaired reads); with `leftReads`/`rightReads` they are the library's single reads. |
-| `qualities` | array<string|null> | No | Phred quality strings of `reads` (one per read; omitted or a null element = constant quality 40). |
+| `qualities` | array<string\|null> | No | Phred quality strings of `reads` (one per read; omitted or a null element = constant quality 40). |
 | `leftReads` | array<string> | No | Left mates of a paired library (same order as `rightReads`). |
-| `leftQualities` | array<string|null> | No | Quality strings of `leftReads`. |
+| `leftQualities` | array<string\|null> | No | Quality strings of `leftReads`. |
 | `rightReads` | array<string> | No | Right mates of a paired library. |
-| `rightQualities` | array<string|null> | No | Quality strings of `rightReads`. |
+| `rightQualities` | array<string\|null> | No | Quality strings of `rightReads`. |
 | `qualityOffset` | integer | No | `input_qvoffset` (`spades.py --phred-offset`: 33 or 64 documented, any 0..255 accepted, 40 verified on 100 real rows; this tool is `--only-error-correction`); omitted = `determine_offset` (quality character < ';' = 33, > 'K' = 64 within the first 10000 reads, otherwise an error). |
 | `trimQuality` | integer | No | `input_trim_quality` (default 4). |
 | `filterSingletons` | boolean | No | `count_filter_singletons` (default false; `spades.py` sets it for `--meta`/`--large-genome`). |

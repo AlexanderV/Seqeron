@@ -81,7 +81,7 @@ Render a human-readable three-line alignment block (EMBOSS srspair legend: '|' i
 **Response:**
 ```json
 {
-  "formatted": "ACGT\n||  \nAC-T\n\n"
+  "formatted": "ACGT\n|| |\nAC-T\n\n"
 }
 ```
 

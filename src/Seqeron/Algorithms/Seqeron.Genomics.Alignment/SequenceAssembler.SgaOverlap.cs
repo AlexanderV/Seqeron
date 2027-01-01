@@ -26,11 +26,11 @@ public sealed record SgaPreprocessOptions
     /// <summary>The primer screen, on by default (false = <c>--no-primer-check</c>).</summary>
     public bool PrimerCheck { get; init; } = true;
 
-    /// <summary><c>--dust</c>: discard low-complexity reads.</summary>
+    /// <summary><c>--dust</c>: discard low-complexity reads (also switched on by a non-null <see cref="DustThreshold"/>).</summary>
     public bool DustFilter { get; init; }
 
-    /// <summary><c>--dust-threshold</c> (4.0): with <see cref="DustFilter"/>, a read with a score of at least this is discarded.</summary>
-    public double DustThreshold { get; init; } = 4.0;
+    /// <summary><c>--dust-threshold</c> (null = not given; the program's value is then 4.0): a read with a dust score of at least this is discarded. As in the program, giving the threshold switches the dust filter on, with or without <see cref="DustFilter"/>.</summary>
+    public double? DustThreshold { get; init; }
 
     /// <summary><c>-q/--quality-trim</c> (0 = off): 3' soft clip of reads that carry a quality string.</summary>
     public int QualityTrim { get; init; }
@@ -190,7 +190,7 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegative(options.MinLength);
         ArgumentOutOfRangeException.ThrowIfNegative(options.QualityTrim);
         ArgumentOutOfRangeException.ThrowIfNegative(options.HardClip);
-        if (double.IsNaN(options.DustThreshold)) throw new ArgumentOutOfRangeException(nameof(options), "The dust threshold is NaN.");
+        if (options.DustThreshold is double.NaN) throw new ArgumentOutOfRangeException(nameof(options), "The dust threshold is NaN.");
         if (double.IsNaN(options.SampleFraction) || options.MinGc is double.NaN || options.MaxGc is double.NaN)
             throw new ArgumentOutOfRangeException(nameof(options), "The sample fraction or a GC bound is NaN.");
         if (string.IsNullOrEmpty(options.AdapterForward) != string.IsNullOrEmpty(options.AdapterReverse))
@@ -263,7 +263,8 @@ public static partial class SequenceAssembler
         }
 
         if (options.QualityFilter >= 0 && q is not null && q.Count(c => c - 33 <= 3) > options.QualityFilter) return null;
-        if (options.DustFilter && !(SgaDustScore(s) < options.DustThreshold)) return null;
+        // preprocess.cpp: --dust-threshold sets bDustFilter as --dust does
+        if ((options.DustFilter || options.DustThreshold is not null) && !(SgaDustScore(s) < (options.DustThreshold ?? 4.0))) return null;
         if (options.MinGc is not null || options.MaxGc is not null)
         {
             double gc = (double)s.Count(c => c is 'G' or 'C') / s.Length; // NaN for an empty read: passes here, fails the length test
@@ -383,7 +384,7 @@ public static partial class SequenceAssembler
     /// The real SGA pipeline from reads to contigs, the default of <see cref="AssembleStringGraph(IEnumerable{string}, AssemblyParameters?, bool, bool, OverlapAlignment.Scoring?, StringGraphOptions?)"/>:
     /// <c>sga preprocess -p 0</c> (<see cref="SgaPreprocess(IReadOnlyList{SgaRead}, SgaPreprocessOptions)"/> with <see cref="StringGraphOptions.Preprocess"/>: reads shorter than 40 bases, with an ambiguous base or starting like a PCR-free primer are dropped, the rest upper-cased), <c>sga index</c> + <c>sga overlap -m MinOverlap -e 1 - MinIdentity</c>
     /// (<see cref="SgaOverlapAsqg"/>, irreducible overlaps, the ED record order of the real program) and <c>sga assemble</c> (<see cref="AssembleSgaAsqg"/>: <c>-m</c>, <c>-x</c> = TipRounds, <c>-l</c> = MinTipLength,
-    /// <c>-b</c> = BubbleRounds, <c>-d/-g/--max-indel</c>, <c>-r</c> = SmallRepeatResolveLength, <c>--max-edges</c>). Contigs come out in the order and on the strand of the real <c>-contigs.fa</c>.
+    /// <c>-b</c> = BubbleRounds, <c>-d/-g/--max-indel</c>, <c>-r</c> = SmallRepeatResolveLength, <c>--max-edges</c>, <c>--transitive-reduction</c> = SgaTransitiveReduction). Contigs come out in the order and on the strand of the real <c>-contigs.fa</c>.
     /// Uses <see cref="StringGraphOptions.ReadIds"/> (default <c>r0, r1, ...</c>) as the vertex ids. Where the real <c>sga overlap</c> exits ("substring read found ... run sga rmdup", an irreducible-overlap search that meets a substring read),
     /// the duplicate / substring reads are removed as <c>sga rmdup</c> / <c>sga filter --no-kmer-check</c> do and the overlap step is run again (<see cref="SgaStringGraphAssembly.RmdupRemoved"/>).
     /// </summary>
@@ -456,7 +457,8 @@ public static partial class SequenceAssembler
         }
 
         var sga = AssembleSgaAsqg(asqg, param.MinOverlap, opt.MaxEdges, true, opt.TipRounds, opt.MinTipLength, opt.BubbleRounds,
-            opt.MaxBubbleDivergence, opt.MaxBubbleGapDivergence, opt.MaxBubbleIndelLength, opt.SmallRepeatResolveLength > 0 ? opt.SmallRepeatResolveLength : -1);
+            opt.MaxBubbleDivergence, opt.MaxBubbleGapDivergence, opt.MaxBubbleIndelLength, opt.SmallRepeatResolveLength > 0 ? opt.SmallRepeatResolveLength : -1,
+            transitiveReduction: opt.SgaTransitiveReduction);
         var kept = sga.Contigs.Where(c => c.Sequence.Length >= minContigLength).ToList();
         int assembled = Math.Min(n, kept.Sum(c => c.Coverage));
         var result = CalculateStats(kept.Select(c => c.Sequence).ToList(), n, assembled);

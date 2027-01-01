@@ -44,31 +44,25 @@ None: every input in range is valid; out-of-range input is reported through the 
 
 **Tool Call:**
 ```json
-{
-  "tool": "agp_component_type_of",
-  "arguments": {
-    "length": 100
-  }
-}
+{"tool": "agp_component_type_of", "arguments": {"length": 100}}
 ```
 
-**Result:**
-componentType U, unknownSize true
+**Response:**
+```json
+{"componentType": "U", "unknownSize": true}
+```
 
 ### Example 2: Specified-size gap
 
 **Tool Call:**
 ```json
-{
-  "tool": "agp_component_type_of",
-  "arguments": {
-    "length": 99
-  }
-}
+{"tool": "agp_component_type_of", "arguments": {"length": 99}}
 ```
 
-**Result:**
-componentType N, unknownSize false
+**Response:**
+```json
+{"componentType": "N", "unknownSize": false}
+```
 
 ## References
 

@@ -103,7 +103,7 @@ public static partial class SequenceAssembler
         return n;
     }
 
-    /// <summary><c>XM</c>, <c>XO</c>, <c>XG</c> and <c>MD:Z</c> of an alignment (<c>sam.cpp</c> <c>printAlignedOptFlags</c>, <c>StackedAln::buildMdz</c>): soft-clipped read bases are not part of the alignment.</summary>
+    /// <summary><c>XM</c>, <c>XO</c>, <c>XG</c> and <c>MD:Z</c> of an alignment (<c>sam.cpp</c> <c>printAlignedOptFlags</c>, <c>StackedAln::buildMdz</c>): soft-clipped read bases are not part of the alignment; <c>XO</c> counts the gap runs of the edits, before <see cref="NormalizeGapsLeft"/>.</summary>
     private static (int Xm, int Xo, int Xg, string Md) SamTags(GappedHit hit, string orientedRead, string reference)
     {
         int xm = 0, xo = 0, xg = 0, run = 0, ri = 0, fi = hit.RefStart;
@@ -132,7 +132,7 @@ public static partial class SequenceAssembler
         }
 
         md.Append(run);
-        return (xm, xo, xg, md.ToString());
+        return (xm, hit.EditGapOpens ?? xo, xg, md.ToString());
     }
 
     #endregion

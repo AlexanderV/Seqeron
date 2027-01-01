@@ -72,7 +72,7 @@ Lists the local alignments of one protein marker to the six-frame translation of
 }
 ```
 
-**Response** (`bitScore` / `eValue` omitted here; with the default `sumStatistics = true` the E-value is the sum-statistics value, with `sumStatistics = false` the plain Spouge value):
+**Response:**
 ```json
 {
   "items": [
@@ -83,8 +83,11 @@ Lists the local alignments of one protein marker to the six-frame translation of
       "end": 286,
       "markerStart": 0,
       "markerEnd": 92,
-      "identity": 1.0,
-      "coverage": 1.0
+      "identity": 1,
+      "coverage": 1,
+      "bitScore": 191.43002659996034,
+      "eValue": 2.160519892870361e-70,
+      "linkedHsps": 1
     }
   ]
 }

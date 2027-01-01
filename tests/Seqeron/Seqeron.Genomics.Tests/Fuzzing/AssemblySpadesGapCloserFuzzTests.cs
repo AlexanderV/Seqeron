@@ -76,6 +76,13 @@ public class AssemblySpadesGapCloserFuzzTests
             bool careful = rng.Next(6) == 0;
 
             SequenceAssembler.AssemblyResult got = default;
+            if (SpadesFuzzAbort.NoKmers(reads, ks, options, new[] { library }))
+            {
+                Assert.That(() => SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, 0, options, library),
+                    NUnit.Framework.Throws.ArgumentException.With.Message.Contains("No kmers were extracted from reads"), $"iteration {it}");
+                continue;
+            }
+
             if (SpadesFuzzAbort.Expected(reads, ks, bound, mean, options, libraries: new[] { library }))
             {
                 Assert.Throws<InvalidOperationException>(() => SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, 0, options, library));
@@ -83,7 +90,14 @@ public class AssemblySpadesGapCloserFuzzTests
             }
 
             // F5801: a minimal intersection not below k closes no gap (the VERIFY of the reference is compiled out), it does not throw
-            got = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, 0, options, library);
+            try
+            {
+                got = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, 0, options, library);
+            }
+            catch (ArgumentException e) when (e.Message.Contains("No kmers were extracted") && SpadesFuzzAbort.NoReadKmerAtSomeK(reads, ks, options, new[] { library }))
+            {
+                continue;        // P38: a later k without a read (k + 1)-mer and no contig long enough
+            }
 
             verified++;
             var again = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, 0, options, library);

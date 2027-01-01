@@ -43,31 +43,25 @@ None: every input in range is valid; out-of-range input is reported through the 
 
 **Tool Call:**
 ```json
-{
-  "tool": "blast_karlin_p_to_e",
-  "arguments": {
-    "p": 0.5
-  }
-}
+{"tool": "blast_karlin_p_to_e", "arguments": {"p": 0.5}}
 ```
 
-**Result:**
-eValue 0.6931471805599453 (ln 2)
+**Response:**
+```json
+{"eValue": 0.6931471805599453}
+```
 
 ### Example 2: p = 1
 
 **Tool Call:**
 ```json
-{
-  "tool": "blast_karlin_p_to_e",
-  "arguments": {
-    "p": 1
-  }
-}
+{"tool": "blast_karlin_p_to_e", "arguments": {"p": 1}}
 ```
 
-**Result:**
-eValue 2147483647 (INT4_MAX, as BLAST)
+**Response:**
+```json
+{"eValue": 2147483647}
+```
 
 ## References
 

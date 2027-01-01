@@ -12,10 +12,9 @@ Independent transcription of loneknightpy/idba (master, opened as text):
   assembly/local_assembler.cpp  LocalAssembler::AddReadByHashAlignerRecord, LocalAssemble, IterativeAssemble, LocalAssembleThread
   assembly/assembly_utility.cpp IterateHashGraph, InsertExistKmers (counts), AlignReads, CorrectReads, EstimateDistance
 The hash graph / HashAligner / CorrectReads / EstimateDistance parts are imported from idba_oracle.py (R4-WP9a, already verified).
-Conventions fixed here because the reference is not reproducible (hash-table iteration order, thread interleaving):
-  single thread (omp = 1 thread, ascending index order); hash-graph contigs are emitted in ascending order of the contig string, each in
-  the ordinal-smaller of its two strand orientations; `std::sort` is libstdc++'s introsort (insertion sort for <= 16 elements).
-  gcc/x86-64: `unsigned half = size * p` with p < 0 wraps (cvttsd2si) -> Histgram::percentile returns 0.
+Single thread (omp = 1 thread, ascending index order); hash-graph contigs in the order and strand of the reference's chained hash
+table (idba_oracle.HashGraph); `std::sort` is libstdc++'s introsort (insertion sort for <= 16 elements).
+gcc/x86-64: `unsigned half = size * p` with p < 0 wraps (cvttsd2si) -> Histgram::percentile returns 0.
 
   python3 idba_contig_graph_oracle.py gen <seed> <n> <out.jsonl>
 """
@@ -599,50 +598,9 @@ class BranchGroup:
 # ----------------------------------------------------------------------------------------------------------------
 
 def hg_assemble(hg):
-    """HashGraph::Assemble(contigs, contig_infos); orientation = ordinal-smaller strand, sorted (see module doc)."""
-    k = hg.k
-    locked = set()
-    out = []
-    for key in sorted(hg.V):
-        if key in locked:
-            continue
-        locked.add(key)
-        v0 = hg.V[key]
-        st = dict(contig=key, counts=[v0[0]], ine=v0[1], oute=v0[2])
-
-        def brc(s):
-            s['contig'] = rc(s['contig'])
-            s['ine'], s['oute'] = s['oute'], s['ine']
-            s['counts'] = list(reversed(s['counts']))
-
-        if key != rc(key):
-            for _ in range(2):
-                cur = st['contig'][-k:]
-                while True:
-                    a = hg.find(cur)
-                    o = hg.get_out(a)
-                    if bits(o) != 1:
-                        break
-                    nxt = cur[1:] + 'ACGT'[o.bit_length() - 1]
-                    na = hg.find(nxt)
-                    if na is None or nxt == rc(nxt) or bits(hg.get_in(na)) != 1:
-                        break
-                    if st['contig'][:k] == nxt or st['contig'][-k:] == rc(nxt):
-                        raise B.Cycle()
-                    nk = hg.key(nxt)
-                    if nk in locked:
-                        raise B.Cycle()
-                    locked.add(nk)
-                    st['contig'] += nxt[-1]
-                    st['oute'] = hg.get_out(na)
-                    st['counts'].append(na[0][0])
-                    cur = nxt
-                brc(st)
-        if rc(st['contig']) < st['contig']:
-            brc(st)
-        out.append((st['contig'], Info(k, sum(st['counts']), st['counts'], st['ine'], st['oute'])))
-    out.sort(key=lambda t: t[0])
-    return [c for c, _ in out], [i for _, i in out]
+    """HashGraph::Assemble(contigs, contig_infos) in table order (idba_oracle.HashGraph)."""
+    rs = hg.assemble_records()
+    return [r[0] for r in rs], [Info(hg.k, sum(r[1]), r[1], r[2], r[3]) for r in rs]
 
 
 def hist_mean(counts):
@@ -685,41 +643,13 @@ class Opt:
 
 
 def first_graph(reads, k, min_count):
-    hg = B.HashGraph(k)
-    for r in reads:
-        hg.insert_kmers(r)
-    hg.refresh_vertices(min_count)
-    hg.refresh_edges()
-    for r in reads:
-        hg.insert_internal_kmers(r, min_count)
-    hg.restore_and_merge()
-    hg.refresh_edges()
-    return hg
+    return B.first_hash_graph(reads, k, min_count)
 
 
-def iterate_graph(reads, old_contigs, old_k, new_k, min_support):
-    """IterateHashGraph + Iterate's RefreshEdges; old_contigs = pieces (contigs + local contigs split at the separator + graph contigs)."""
-    hg = B.HashGraph(old_k)
-    for c in old_contigs:
-        hg.insert_kmers(c, count=False)
-    hg.add_all_edges()
-    contigs = hg.assemble()
-    old = B.HashGraph(old_k)
-    for c in contigs:
-        n = min(new_k, len(c))
-        old.insert_kmers(c[:n])
-        old.insert_kmers(c[len(c) - n:])
-    hg = B.HashGraph(new_k)
-    for r in reads:
-        B.insert_iterative(old, r, hg, new_k, old_k)
-    hg.refresh_vertices(min_support)
-    for c in old_contigs:
-        hg.insert_kmers(c, count=False)
-    hg.clear_count()
-    for r in reads:
-        hg.insert_exist_kmers(r)
-    hg.refresh_edges()
-    return hg
+def iterate_graph(reads, old_contigs, reserve, old_k, new_k, min_support):
+    """IterateHashGraph + Iterate's RefreshEdges; old_contigs = pieces (contigs + local contigs split at the separator + graph contigs),
+    reserve = summed length of the contigs (hash_graph.reserve(sum))."""
+    return B.iterate_hash_graph(reads, old_contigs, reserve, old_k, new_k, min_support)
 
 
 def assemble_stage(hg, k, kmax, o):
@@ -761,8 +691,11 @@ def iterative_assemble(reads, tail, o, read_length, local_range, maxk):
     """LocalAssembler::IterativeAssemble"""
     contigs = []
     kk = o.inner_mink
+    hg = B.HashGraph(kk)                                   # one table for all k: clear() keeps the buckets
+    hg.reserve(int(local_range * 4))
     while kk <= min(maxk, read_length):
-        hg = B.HashGraph(kk)
+        hg.clear()
+        hg.k = kk
         for r in reads:
             if len(r) < kk:
                 continue
@@ -857,7 +790,7 @@ def idba_run(c):
             hg.first = True
         else:
             pieces = list(contigs) + old_contigs_extra + list(graph_contigs)
-            hg = iterate_graph(reads, pieces, old_k, k, o.min_support)
+            hg = iterate_graph(reads, pieces, sum(map(len, contigs)), old_k, k, o.min_support)
             hg.first = False
         graph_contigs, contigs, infos = assemble_stage(hg, k, ks[-1], o)
         step = dict(k=k, graph=list(graph_contigs), contigs=list(contigs), counts=[i.count for i in infos], local=[])
@@ -877,7 +810,7 @@ def idba_run(c):
             step['valid'] = valid
         trace.append(step)
         old_k = k
-    final = sorted(set(min(x, rc(x)) for x in contigs if len(x) >= o.min_contig))
+    final = [x for x in contigs if len(x) >= o.min_contig]      # contig.fa: IDBA order and strand
     return dict(final=final, trace=trace)
 
 

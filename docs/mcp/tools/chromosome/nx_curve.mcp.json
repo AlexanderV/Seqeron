@@ -29,7 +29,109 @@
     { "code": 1001, "message": "Lengths cannot be null" }
   ],
   "examples": [
-    { "name": "Default deciles", "input": { "lengths": [100, 90, 80, 70, 60, 50, 40, 30, 20, 10] }, "output": { "items": "[9 entries for thresholds 10..90; N50 entry has nx=70, lx=4]" } },
-    { "name": "Explicit thresholds (sorted ascending)", "input": { "lengths": [100, 50], "thresholds": [90, 10] }, "output": { "items": "[threshold 10, threshold 90]" } }
+    {
+      "name": "Default deciles",
+      "input": {
+        "lengths": [
+          100,
+          90,
+          80,
+          70,
+          60,
+          50,
+          40,
+          30,
+          20,
+          10
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "threshold": 10,
+            "nx": 100,
+            "lx": 1,
+            "cumulativeLength": 100
+          },
+          {
+            "threshold": 20,
+            "nx": 90,
+            "lx": 2,
+            "cumulativeLength": 190
+          },
+          {
+            "threshold": 30,
+            "nx": 90,
+            "lx": 2,
+            "cumulativeLength": 190
+          },
+          {
+            "threshold": 40,
+            "nx": 80,
+            "lx": 3,
+            "cumulativeLength": 270
+          },
+          {
+            "threshold": 50,
+            "nx": 70,
+            "lx": 4,
+            "cumulativeLength": 340
+          },
+          {
+            "threshold": 60,
+            "nx": 70,
+            "lx": 4,
+            "cumulativeLength": 340
+          },
+          {
+            "threshold": 70,
+            "nx": 60,
+            "lx": 5,
+            "cumulativeLength": 400
+          },
+          {
+            "threshold": 80,
+            "nx": 50,
+            "lx": 6,
+            "cumulativeLength": 450
+          },
+          {
+            "threshold": 90,
+            "nx": 30,
+            "lx": 8,
+            "cumulativeLength": 520
+          }
+        ]
+      }
+    },
+    {
+      "name": "Explicit thresholds (sorted ascending)",
+      "input": {
+        "lengths": [
+          100,
+          50
+        ],
+        "thresholds": [
+          90,
+          10
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "threshold": 10,
+            "nx": 100,
+            "lx": 1,
+            "cumulativeLength": 100
+          },
+          {
+            "threshold": 90,
+            "nx": 50,
+            "lx": 2,
+            "cumulativeLength": 150
+          }
+        ]
+      }
+    }
   ]
 }

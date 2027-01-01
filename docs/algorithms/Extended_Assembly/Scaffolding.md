@@ -430,6 +430,14 @@ All opt-in (`AbyssPeOptions.BloomSize/BloomHashes/SpacedSeed/SingleKmer/Cs/Align
 
 Verification (apt abyss 2.3.7, bwa 0.7.17; source of tag 2.3.7 and `btllib` 1.4.10 read as text only): `abyss-bloom-dbg` 420 random runs, `abyss-rresolver-short` 200 random graphs (194 changed by resolution; contigs, graph and histograms), `abyss-pe` `B=` 150 runs (121 equal on every file, 29 fail in both), `cs=1` 40 runs, `aligner=kaligner` 40 runs (38 equal, 2 fail in both), `aligner=bwamem` 24 runs; no difference. `j` > 1 was not compared for `B=` here. Frozen corpus `abyss_r28a_real_oracle.jsonl.gz` (`tools/review/oracles/B10/abyss_r28a_real_oracle.py`).
 
+### 5.21 `abyss-pe seal-scaffolds`: ABySS 2.3.7 `abyss-sealer` (B10 P35)
+
+`SequenceAssembler.AbyssSealer` ports `Sealer/sealer.cc` with the Konnector code it calls. For every run of `N` the scaftig ends (`-L` 100) form a pseudo read pair (right end reverse complemented). The graph is implicit: a cascading two-level Bloom filter of the reads (`-b` bytes in total, one hash `CityHash64WithSeed(packed canonical k-mer)`), a k-mer being present when seen twice. Start and goal are the k-mers nearest the gap that begin a run of three present k-mers; `ConstrainedBidiBFSVisitor` searches both directions (maximum path length `G + 2L - k + 1` less the skipped bases; `-C` 100000 edges, `-P` 2 common edges, `-B`, `-s` memory estimate), `allPathsSearch` enumerates the paths through every common edge in the iteration order of the `std::unordered_set` (bucket count = the constructor hint `-P`), and several paths give their `alignGlobal` consensus. Each `-k` of `sealer_ks` (90..30) works on the gaps still open. Quirks kept: lower-case ends are trimmed (`trimMasked = 1`, although the help says no-trim), `-m` only changes counters, gaps with identical flank pairs share one entry, percentages of 0 gaps print `-nan`. `-P nolimit` / `-n` abort the binary with `std::bad_alloc` and are not offered; a filter under 2000 bytes divides by zero in `ConcurrentBloomFilter` and is rejected. `AbyssBuildKonnectorBloom` writes the `abyss-bloom build -t konnector` file that `-i` loads. Oracle: `abyss_sealer_real_oracle.py` (1300 runs, every output file including the per-gap search trace, equal).
+
+### 5.22 `abyss-pe scaftigs`: ABySS 2.3.7 `abyss-fatoagp` (B10 P35)
+
+`SequenceAssembler.AbyssFatoAgp` ports the Perl script: scaftigs shorter than `-S` (50) are masked with `N`, terminal `N` removed, scaffolds with fewer than `-s` (200) A, C, G, T skipped; AGP objects `scaffold<id>`, components `contig<id>_<n>`, gap rows `N len scaffold yes paired-ends`. Oracle: `abyss_goals_real_oracle.py` (400 script runs and 100 `abyss-pe ... scaftigs seal-scaffolds` runs, equal).
+
 ## 7. Examples and Related Material
 
 ### 7.1 Worked Example

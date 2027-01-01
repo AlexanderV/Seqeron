@@ -223,7 +223,7 @@
         "sequences": [
           {
             "id": "s",
-            "sequence": "ACGTACGT…(×100)"
+            "sequence": "ACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCAACGTTGCA"
           }
         ],
         "kmerSize": 8,
@@ -235,8 +235,8 @@
           {
             "sequenceId": "s",
             "start": 0,
-            "end": 799,
-            "copies": 398
+            "end": 159,
+            "copies": 39
           }
         ]
       }

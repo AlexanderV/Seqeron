@@ -2,6 +2,7 @@
 // Sources (ablab/spades v3.15.5, read as text): common/pipeline/library.{hpp,cpp}, projects/spades/{hybrid_aligning,pair_info_count,pipeline}.cpp, common/modules/alignment/long_read_mapper.cpp,
 //   common/modules/path_extend/pipeline/{launch_support,extenders_logic}.cpp, common/stages/construction.cpp, projects/hammer/hammer_tools.cpp, spades_pipeline/{support,options_parser}.py.
 // Oracle: the apt spades 3.15.5 (-t 1): tools/review/oracles/B10/spades_p30_yaml_libs_real.py -> TestData/Assembly/spades_p30_yaml_libs_real.jsonl.gz.
+// F6200 (common/modules/alignment/gap_info.cpp): tools/review/oracles/B10/spades_p33_tslr_n.py -> TestData/Assembly/spades_p33_tslr_n_real.jsonl.gz.
 
 using System.Text.Json;
 using Seqeron.Genomics.Alignment;
@@ -18,6 +19,12 @@ public class SequenceAssembler_SpadesYamlLibs_F5900_Tests
         => Rows.Where(r => r.TryGetProperty("error", out _) == error).Select(r => r.GetProperty("name").GetString()!).Select(n => new TestCaseData(n).SetName($"Real_{n}"));
 
     private static JsonElement Row(string name) => Rows.Single(r => r.GetProperty("name").GetString() == name);
+
+    // F6200: tslr reads with N (tools/review/oracles/B10/spades_p33_tslr_n.py)
+    private static readonly JsonElement[] NRows = OracleData.ReadRows("spades_p33_tslr_n_real.jsonl").ToArray();
+
+    private static IEnumerable<TestCaseData> NCases()
+        => NRows.Select(r => r.GetProperty("name").GetString()!).Select(n => new TestCaseData(n).SetName($"Real_{n}"));
 
     private static List<string> Strings(JsonElement row, string name)
         => row.TryGetProperty(name, out var value) ? value.EnumerateArray().Select(x => x.GetString()!).ToList() : new List<string>();
@@ -112,6 +119,15 @@ public class SequenceAssembler_SpadesYamlLibs_F5900_Tests
         var result = Assemble(row);
 
         Assert.That(Canon(result.Contigs), Is.EqualTo(Canon(Strings(row, "contigs"))), "contigs.fasta");
+    }
+
+    /// <summary><c>Subseq(SingleRead)</c>: a <c>tslr</c> gap whose filling holds N is not recorded; an N outside the filling changes nothing.</summary>
+    [TestCaseSource(nameof(NCases))]
+    public void TslrReadsWithN_EqualRealSpades(string name)
+    {
+        var row = NRows.Single(r => r.GetProperty("name").GetString() == name);
+
+        Assert.That(Canon(Assemble(row).Contigs), Is.EqualTo(Canon(Strings(row, "contigs"))), "contigs.fasta");
     }
 
     [TestCaseSource(nameof(Cases), new object[] { true })]

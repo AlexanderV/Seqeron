@@ -86,16 +86,13 @@ Assess assembly completeness with protein marker genes searched in the six-frame
         "id": "m1",
         "sequence": "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLY"
       },
-      {
-        "id": "m2",
-        "sequence": "WWCCHHMMWWCCHHMMWWCCHHMMWWCCHH"
-      }
+      {"id": "m2", "sequence": "WWCCHHMMWWCCHHMMWWCCHHMMWWCCHH"}
     ]
   }
 }
 ```
 
-**Response** (`bitScore` / `eValue` are computed values, not fixed in this example):
+**Response:**
 ```json
 {
   "totalGenes": 2,
@@ -104,8 +101,11 @@ Assess assembly completeness with protein marker genes searched in the six-frame
   "completeDuplicated": 0,
   "fragmented": 0,
   "missing": 1,
-  "completenessPercent": 50.0,
-  "duplicationPercent": 0.0,
+  "completenessPercent": 50,
+  "duplicationPercent": 0,
+  "singleCopyPercent": 50,
+  "fragmentedPercent": 0,
+  "missingPercent": 50,
   "buscoNotation": "C:50.0%[S:50.0%,D:0.0%],F:0.0%,M:50.0%,n:2"
 }
 ```

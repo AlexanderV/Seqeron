@@ -389,7 +389,7 @@ def idba_ud(c):
             hg.first = True
         else:
             pieces = list(contigs) + old_extra + list(graph_contigs)
-            hg = A.iterate_graph(reads + longs, pieces, old_k, k, o.min_support)
+            hg = A.iterate_graph(reads + longs, pieces, sum(map(len, contigs)), old_k, k, o.min_support)
             hg.first = False
         graph_contigs, contigs, infos = A.assemble_stage(hg, k, ks[-1], o)
         if idx < len(ks) - 1:
@@ -404,7 +404,7 @@ def idba_ud(c):
                 local = A.local_assembly(reads, contigs, recs, ks[idx + 1], o, mean, sd, read_length)
                 old_extra = [p for lst in local for p in lst]
         old_k = k
-    final = sorted(set(min(x, rc(x)) for x in contigs if len(x) >= o.min_contig))
+    final = [x for x in contigs if len(x) >= o.min_contig]
     res = dict(final=final, lastContigs=list(contigs))
     if c.get('scaffold'):
         so = dict(seed=o.seed, minLen=o.min_contig, similar=o.similar, minPairs=c['minPairs'])

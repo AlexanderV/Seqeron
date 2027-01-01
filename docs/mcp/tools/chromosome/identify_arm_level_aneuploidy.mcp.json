@@ -33,7 +33,84 @@
     { "code": 1003, "message": "A fraction, the ploidy, an expected copy number or a centromere is out of range" }
   ],
   "examples": [
-    { "name": "Loss of 3p", "input": { "copyNumberStates": "[chr3 bins: copy number 1 on the p arm, 2 on the q arm]", "centromeres": { "chr3": { "start": 87900000, "end": 93900000 } } }, "output": { "items": [ { "chromosome": "chr3", "region": "p", "type": "Loss", "start": 0, "end": 87899999, "copyNumber": 1, "fraction": 1.0 } ] } },
-    { "name": "Diploid", "input": { "copyNumberStates": "[bins of copy number 2]" }, "output": { "items": [] } }
+    {
+      "name": "Loss of 3p",
+      "input": {
+        "copyNumberStates": [
+          {
+            "chromosome": "chr3",
+            "start": 0,
+            "end": 87899999,
+            "copyNumber": 1,
+            "logRatio": -1.0
+          },
+          {
+            "chromosome": "chr3",
+            "start": 93900000,
+            "end": 198295558,
+            "copyNumber": 2,
+            "logRatio": 0.0
+          }
+        ],
+        "centromeres": {
+          "chr3": {
+            "start": 87900000,
+            "end": 93900000
+          }
+        }
+      },
+      "output": {
+        "items": [
+          {
+            "chromosome": "chr3",
+            "region": "p",
+            "type": "Loss",
+            "start": 0,
+            "end": 87899999,
+            "copyNumber": 1,
+            "fraction": 1
+          },
+          {
+            "chromosome": "chr3",
+            "region": "whole",
+            "type": "PartialLoss",
+            "start": 0,
+            "end": 87899999,
+            "copyNumber": 1,
+            "fraction": 0.4571088404594929
+          }
+        ]
+      }
+    },
+    {
+      "name": "Diploid",
+      "input": {
+        "copyNumberStates": [
+          {
+            "chromosome": "chr3",
+            "start": 0,
+            "end": 87899999,
+            "copyNumber": 2,
+            "logRatio": 0.0
+          },
+          {
+            "chromosome": "chr3",
+            "start": 93900000,
+            "end": 198295558,
+            "copyNumber": 2,
+            "logRatio": 0.0
+          }
+        ],
+        "centromeres": {
+          "chr3": {
+            "start": 87900000,
+            "end": 93900000
+          }
+        }
+      },
+      "output": {
+        "items": []
+      }
+    }
   ]
 }

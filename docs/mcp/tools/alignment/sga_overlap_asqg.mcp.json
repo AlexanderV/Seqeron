@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.SgaOverlapAsqg",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L332",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L333",
   "description": "sga index + sga overlap -m minOverlap -e errorRate (SGA 0.10.15) on preprocessed reads: the ASQG text (HT header, one VT record per read with the substring tag SS, ED records in the order of the real hits file). With targetReads (-f/--target-file) the reads are searched in the index of the target reads: VT records for the reads only, every hit with differing ids (duplicates included), as sga does. Feed a self-overlap to assemble_sga_asqg or process_sga_asqg. Reads are upper-cased and must be A, C, G, T only (run sga_preprocess first).",
   "inputSchema": {
     "type": "object",

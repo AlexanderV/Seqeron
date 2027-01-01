@@ -41,13 +41,14 @@ public sealed record SgaOverlapInput(
 /// <param name="FullAssemble">Run the steps in the order of <c>assemble.cpp</c> (<c>assemble()</c>): containment rounds, <c>simplify</c>, <c>-x</c> trim rounds of <c>SGTrimVisitor(-l)</c>, small-repeat resolution, <c>simplify</c>, smoothing rounds, <c>simplify</c>, <c>renameVertices</c> (default true, as the real program always does; false: small repeats before the first simplify, no trimming, no renaming).</param>
 /// <param name="TrimRounds">With <paramref name="FullAssemble"/>: <c>-x</c> (default 10).</param>
 /// <param name="TrimLength">With <paramref name="FullAssemble"/>: <c>-l</c> (default 300): a vertex with no edge in a direction (or no edge at all) shorter than this is removed.</param>
+/// <param name="TransitiveReduction"><c>sga assemble --transitive-reduction</c> (default off, as SGA): after the containment rounds and before <c>simplify</c>, <c>SGTransitiveReductionVisitor</c> (Myers 2005, fuzz 10) sorts every adjacency list by edge length, deletes the transitive edges with their twins and clears the transitive flag (<c>TE:i:0</c>). The sorted lists are what <c>--resolve-small</c> then reads. Needs a graph without containments (SGA asserts).</param>
 /// <param name="RenamePrefix">With <paramref name="FullAssemble"/>: the prefix of <c>renameVertices</c> (SGA <c>contig-</c>); null keeps the read ids.</param>
 /// <param name="Simplify"><c>sga assemble</c> step <c>pGraph-&gt;simplify()</c> (<c>Bigraph::simplify</c>, after the small-repeat resolution): every chain of vertices joined by single edges is merged into one vertex (<c>Bigraph::merge</c>, <c>Vertex::merge</c>, <c>Edge::join/extend</c>); the sequences and coverages of the result are then the contigs (default true; with <paramref name="FullAssemble"/> the step always runs).</param>
 public sealed record SgaGraphOptions(
     double ErrorRate = 0.0, int MinOverlap = 0, bool HasTransitive = false, bool ExactMode = true, int LoadMinOverlap = 0, int MaxEdges = 128,
     bool? HasContainmentHeader = null, int ResolveSmallRepeatLength = 0, bool Simplify = true,
     int SmoothingRounds = 3, double MaxBubbleDivergence = 0.05f, double MaxBubbleGapDivergence = 0.01f, int MaxBubbleIndelLength = 20,
-    bool HashOrder = true, bool FullAssemble = true, int TrimRounds = 10, int TrimLength = 300, string? RenamePrefix = "contig-")
+    bool HashOrder = true, bool FullAssemble = true, int TrimRounds = 10, int TrimLength = 300, string? RenamePrefix = "contig-", bool TransitiveReduction = false)
 {
     /// <summary>The graph primitives only (the default before F2265): remodelling containment removal, no <c>simplify</c>, trimming, smoothing or renaming. Refine with <c>with</c>.</summary>
     public static SgaGraphOptions GraphPrimitives { get; } = new(ExactMode: false, Simplify: false, SmoothingRounds: 0, FullAssemble: false);
@@ -151,6 +152,9 @@ public static partial class SequenceAssembler
                 rounds++;
             }
         }
+
+        if (options.TransitiveReduction)
+            g.TransitiveReductionVisitor(); // assemble.cpp: if(opt::bPerformTR) pGraph->visit(trVisit)
 
         if (options.FullAssemble)
         {
@@ -581,6 +585,7 @@ public static partial class SequenceAssembler
         private readonly SgaVertexTable _vertices;
         private readonly SgaGraphOptions _o;
         private readonly double _errorRate;
+        private bool _transitiveRemoved;
         public bool HasContainment;
 
         public SgaGraph(SgaGraphOptions o)
@@ -770,6 +775,68 @@ public static partial class SequenceAssembler
             }
 
             return n;
+        }
+
+        /// <summary>
+        /// <c>SGTransitiveReductionVisitor</c> (SGVisitors.cpp; Myers 2005): previsit sorts every adjacency list by edge length (<c>sortVertexAdjListsByLen</c>); per vertex and direction the neighbours are marked,
+        /// those reached through a neighbour within the longest edge + <c>FUZZ</c> (10), or by a neighbour's shortest edge or an edge shorter than <c>FUZZ</c>, are transitive; postvisit sweeps those edges and their twins
+        /// and clears the transitive flag. Containments must have been removed first (SGA asserts).
+        /// </summary>
+        public void TransitiveReductionVisitor()
+        {
+            if (HasContainment)
+                throw new InvalidOperationException("SGA assertion !pGraph->hasContainment() failed in SGTransitiveReductionVisitor: remove the contained reads first.");
+            const int Fuzz = 10;
+            SetColors(SgColor.White);
+            foreach (var v in _vertices.Values())
+                SortByLength(v);
+            foreach (var v in _vertices.Values())
+            {
+                foreach (bool dir in new[] { false, true })
+                {
+                    var edges = v.GetEdges(dir);
+                    if (edges.Count == 0)
+                        continue;
+                    foreach (var vw in edges)
+                        vw.End.Color = SgColor.Gray;
+                    int longest = edges[^1].SeqLen + Fuzz;
+                    foreach (var vw in edges) // stage 1
+                    {
+                        if (vw.End.Color != SgColor.Gray)
+                            continue;
+                        foreach (var wx in vw.End.GetEdges(!vw.Twin.Antisense))
+                        {
+                            if (vw.SeqLen + wx.SeqLen > longest)
+                                break;
+                            if (wx.End.Color == SgColor.Gray)
+                                wx.End.Color = SgColor.Black;
+                        }
+                    }
+
+                    foreach (var vw in edges) // stage 2
+                    {
+                        var wEdges = vw.End.GetEdges(!vw.Twin.Antisense);
+                        for (int j = 0; j < wEdges.Count; j++)
+                        {
+                            if (wEdges[j].SeqLen >= Fuzz && j != 0)
+                                break;
+                            if (wEdges[j].End.Color == SgColor.Gray)
+                                wEdges[j].End.Color = SgColor.Black;
+                        }
+                    }
+
+                    foreach (var vw in edges)
+                    {
+                        if (vw.End.Color == SgColor.Black)
+                            vw.Color = vw.Twin.Color = SgColor.Black;
+                        vw.End.Color = SgColor.White;
+                    }
+                }
+            }
+
+            foreach (var v in _vertices.Values())
+                v.Edges.RemoveAll(e => e.Color == SgColor.Black);
+            _transitiveRemoved = true; // pGraph->setTransitiveFlag(false)
         }
 
         /// <summary><c>SGIdenticalRemoveVisitor</c>.</summary>
@@ -1030,7 +1097,7 @@ public static partial class SequenceAssembler
         {
             var sb = new System.Text.StringBuilder();
             sb.Append("HT\tVN:i:1\tER:f:").Append(FormatCFloat((float)_o.ErrorRate)).Append("\tOL:i:").Append(_o.MinOverlap)
-              .Append("\tCN:i:").Append(HasContainment ? 1 : 0).Append("\tTE:i:").Append(_o.HasTransitive ? 1 : 0).Append('\n');
+              .Append("\tCN:i:").Append(HasContainment ? 1 : 0).Append("\tTE:i:").Append(_o.HasTransitive && !_transitiveRemoved ? 1 : 0).Append('\n');
             foreach (var v in _vertices.Values())
                 sb.Append("VT\t").Append(v.Id).Append('\t').Append(v.Seq).Append('\n');
             foreach (var v in _vertices.Values())

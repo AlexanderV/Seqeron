@@ -18,7 +18,7 @@ By default the whole of sga assemble 0.10.15 on an SGA string graph given as rec
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L117](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L117)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L118](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraphRemodel.cs#L118)
 - Algorithm: [String Graph Assembly](../../../algorithms/Assembly/String_Graph_Assembly.md)
 
 ## Input Schema
@@ -44,6 +44,7 @@ By default the whole of sga assemble 0.10.15 on an SGA string graph given as rec
 | `fullAssemble` | boolean | No | Run the whole sga assemble step order: containment rounds, simplify, trim rounds, simplify, smoothing, simplify, rename contig-N (default true). false together with exactMode=false, simplify=false, smoothingRounds=0 gives the containment-only graph primitive. (default: true) |
 | `trimRounds` | integer | No | -x trim rounds with fullAssemble (default 10). (default: 10) |
 | `trimLength` | integer | No | -l: branches and islands shorter than this are trimmed with fullAssemble (default 300, as the real program). (default: 300) |
+| `transitiveReduction` | boolean | No | sga assemble --transitive-reduction (default false): Myers' reduction (fuzz 10) after the containment rounds; sorts the adjacency lists by edge length and clears the TE flag. Needs a graph without containments (keep removeContained). (default: false) |
 
 ## Output Schema
 

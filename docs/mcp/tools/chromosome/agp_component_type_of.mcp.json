@@ -43,14 +43,20 @@
       "input": {
         "length": 100
       },
-      "output": "componentType U, unknownSize true"
+      "output": {
+        "componentType": "U",
+        "unknownSize": true
+      }
     },
     {
       "name": "Specified-size gap",
       "input": {
         "length": 99
       },
-      "output": "componentType N, unknownSize false"
+      "output": {
+        "componentType": "N",
+        "unknownSize": false
+      }
     }
   ]
 }

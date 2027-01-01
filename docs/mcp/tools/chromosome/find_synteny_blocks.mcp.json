@@ -30,6 +30,79 @@
     { "code": 1004, "message": "A gene ends before it starts" }
   ],
   "examples": [
-    { "name": "Five collinear orthologs", "input": { "orthologPairs": "[5 same-order chr1<->chrA pairs]", "minGenes": 3, "maxGap": 10 }, "output": { "items": [ { "species1Chromosome": "chr1", "species2Chromosome": "chrA", "strand": "+", "geneCount": 5, "sequenceIdentity": "NaN" } ] } }
+    {
+      "name": "Five collinear orthologs",
+      "input": {
+        "orthologPairs": [
+          {
+            "chr1": "chr1",
+            "start1": 0,
+            "end1": 500,
+            "gene1": "a0",
+            "chr2": "chrA",
+            "start2": 0,
+            "end2": 500,
+            "gene2": "b0"
+          },
+          {
+            "chr1": "chr1",
+            "start1": 1000,
+            "end1": 1500,
+            "gene1": "a1",
+            "chr2": "chrA",
+            "start2": 2000,
+            "end2": 2500,
+            "gene2": "b1"
+          },
+          {
+            "chr1": "chr1",
+            "start1": 2000,
+            "end1": 2500,
+            "gene1": "a2",
+            "chr2": "chrA",
+            "start2": 4000,
+            "end2": 4500,
+            "gene2": "b2"
+          },
+          {
+            "chr1": "chr1",
+            "start1": 3000,
+            "end1": 3500,
+            "gene1": "a3",
+            "chr2": "chrA",
+            "start2": 6000,
+            "end2": 6500,
+            "gene2": "b3"
+          },
+          {
+            "chr1": "chr1",
+            "start1": 4000,
+            "end1": 4500,
+            "gene1": "a4",
+            "chr2": "chrA",
+            "start2": 8000,
+            "end2": 8500,
+            "gene2": "b4"
+          }
+        ],
+        "minGenes": 3,
+        "maxGap": 10
+      },
+      "output": {
+        "items": [
+          {
+            "species1Chromosome": "chr1",
+            "species1Start": 0,
+            "species1End": 4500,
+            "species2Chromosome": "chrA",
+            "species2Start": 0,
+            "species2End": 8500,
+            "strand": "+",
+            "geneCount": 5,
+            "sequenceIdentity": "NaN"
+          }
+        ]
+      }
+    }
   ]
 }

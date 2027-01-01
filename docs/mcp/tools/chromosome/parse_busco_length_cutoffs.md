@@ -49,14 +49,16 @@ Parses the text of a BUSCO odb10 lengths_cutoff file ('busco_id ? sd length' per
 ```json
 {
   "tool": "parse_busco_length_cutoffs",
-  "arguments": {
-    "text": "10001at2\t0\t12.5\t312.0\n10002at2\t0\t0\t450\n"
-  }
+  "arguments": {"text": "10001at2\t0\t12.5\t312.0\n10002at2\t0\t0\t450\n"}
 }
 ```
 
-**Result:**
-items: [{id 10001at2, meanLength 312, sigma 12.5}, {id 10002at2, meanLength 450, sigma 1}]
+**Response:**
+```json
+{
+  "items": [{"id": "10001at2", "meanLength": 312, "sigma": 12.5}, {"id": "10002at2", "meanLength": 450, "sigma": 1}]
+}
+```
 
 ## References
 

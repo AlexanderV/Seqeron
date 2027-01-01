@@ -88,7 +88,8 @@ public static partial class SequenceAssembler
 
         if (contigGraph != null && includeReverseComplement)
         {
-            var (graphContigs, _) = AssembleIdbaContigGraphMultiK(folded, kSizes, minContigLength, minSupport, minCount, correctReads, correctionOptions, contigGraph);
+            var pairedReads = reads.Select(IdbaShortRead).ToList();
+            var (graphContigs, _) = AssembleIdbaContigGraphMultiK(pairedReads, kSizes, minContigLength, minSupport, minCount, correctReads, correctionOptions, contigGraph);
             return CalculateStats(graphContigs, reads.Count, CountReadsInContigs(folded, graphContigs, kSizes[^1], true));
         }
 

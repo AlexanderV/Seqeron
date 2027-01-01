@@ -76,10 +76,11 @@ Lists the local alignments of one nucleotide marker gene to an assembly, on both
       "end": 76,
       "markerStart": 0,
       "markerEnd": 73,
-      "identity": 1.0,
-      "coverage": 1.0,
+      "identity": 1,
+      "coverage": 1,
       "bitScore": 134.73559546738576,
-      "eValue": 1.3487825652134029e-37
+      "eValue": 1.3487825652134029e-37,
+      "linkedHsps": 1
     }
   ]
 }

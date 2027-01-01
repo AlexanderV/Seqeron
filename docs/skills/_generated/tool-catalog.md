@@ -4,7 +4,7 @@
 
 <!-- BEGIN generated: do not edit by hand -->
 
-## Alignment (118 tools)
+## Alignment (121 tools)
 
 | tool | Method ID | doc |
 |------|-----------|-----|
@@ -12,8 +12,10 @@
 | `abyss_contiguity_stats` | `SequenceAssembler.CalculateAbyssContiguity` | [doc](../../mcp/tools/alignment/abyss_contiguity_stats.md) |
 | `abyss_convert_graph` | `SequenceAssembler.ConvertAbyssGraph` | [doc](../../mcp/tools/alignment/abyss_convert_graph.md) |
 | `abyss_distance_est` | `SequenceAssembler.EstimateAbyssDistances` | [doc](../../mcp/tools/alignment/abyss_distance_est.md) |
+| `abyss_fatoagp` | `SequenceAssembler.AbyssFatoAgp` | [doc](../../mcp/tools/alignment/abyss_fatoagp.md) |
 | `abyss_filter_graph` | `SequenceAssembler.AbyssFilterGraph` | [doc](../../mcp/tools/alignment/abyss_filter_graph.md) |
 | `abyss_fixmate` | `SequenceAssembler.AbyssFixMate` | [doc](../../mcp/tools/alignment/abyss_fixmate.md) |
+| `abyss_long_seq_dist` | `SequenceAssembler.AbyssLongSeqDist` | [doc](../../mcp/tools/alignment/abyss_long_seq_dist.md) |
 | `abyss_map` | `SequenceAssembler.AbyssMap` | [doc](../../mcp/tools/alignment/abyss_map.md) |
 | `abyss_merge_contigs` | `SequenceAssembler.AbyssMergeContigs` | [doc](../../mcp/tools/alignment/abyss_merge_contigs.md) |
 | `abyss_merge_paths` | `SequenceAssembler.AbyssMergePaths` | [doc](../../mcp/tools/alignment/abyss_merge_paths.md) |
@@ -23,6 +25,7 @@
 | `abyss_pe` | `SequenceAssembler.AbyssPeWithLibraries` | [doc](../../mcp/tools/alignment/abyss_pe.md) |
 | `abyss_pop_bubbles` | `SequenceAssembler.AbyssPopBubbles` | [doc](../../mcp/tools/alignment/abyss_pop_bubbles.md) |
 | `abyss_scaffold` | `SequenceAssembler.AbyssScaffold` | [doc](../../mcp/tools/alignment/abyss_scaffold.md) |
+| `abyss_sealer` | `SequenceAssembler.AbyssSealer` | [doc](../../mcp/tools/alignment/abyss_sealer.md) |
 | `abyss_simple_graph` | `SequenceAssembler.AbyssSimpleGraph` | [doc](../../mcp/tools/alignment/abyss_simple_graph.md) |
 | `align_read` | `SequenceAssembler.AlignRead` | [doc](../../mcp/tools/alignment/align_read.md) |
 | `align_read_multi` | `SequenceAssembler.AlignReadMulti` | [doc](../../mcp/tools/alignment/align_read_multi.md) |

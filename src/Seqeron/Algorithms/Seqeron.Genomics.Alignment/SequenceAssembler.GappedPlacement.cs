@@ -600,6 +600,8 @@ public static partial class SequenceAssembler
         public bool Reverse;
         public int RefStart, RefEnd, Score, Matches, NColumns;
         public int ReadStart;                       // first aligned base (index in the oriented read)
+        public int? EditGapOpens;                    // gap runs before NormalizeGapsLeft (XO counts the edits, not the left-aligned columns)
+        public int FirstMismatchRow = int.MaxValue; // first mismatch or N column of a Bowtie 2 local DP alignment (oriented read index); read by RedundancyKeys
         public List<(char Op, int Length)> Ops = [];
         public List<(int Row, int Col)> Cells = []; // diagonal (M) cells: oriented read index, reference position
 
@@ -920,58 +922,67 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
-    /// Left-normalises the gaps of a reported alignment the way the real Bowtie 2 binary does (observed with bowtie2 2.5.2, F860): every
-    /// <c>I</c>/<c>D</c> run is moved left through aligned columns that are matches on both sides of the swap (a read base equal to the reference
-    /// base before the gap and to the base the gap would give up), for as long as one aligned column stays in front of the first gap.
-    /// The move keeps the score and the reference/read span, and it is applied after the search (the <c>--gbar</c> barrier only restricts where a
-    /// gap may open during the DP, not where the reported run ends up): 300/300 gapped end-to-end reads of the real-binary corpus move to the
-    /// leftmost equivalent placement, 0 moves where the real CIGAR stays right of it.
+    /// <c>StackedAln::leftAlign(false)</c> (aligner_result.cpp), which <c>AlnSinkWrap</c> runs on every record before the CIGAR and <c>MD:Z</c> are built: one left-to-right
+    /// pass over the aligned columns; every <c>I</c>/<c>D</c> run slides left while the column before it is a match and its unchanged character (the read for <c>I</c>,
+    /// the reference for <c>D</c>) equals that of the run's last column, never onto the first aligned column. A run that reaches an earlier run of the same kind keeps
+    /// sliding with its own length. The move keeps score and spans and does not change the edits <c>XM</c>/<c>XO</c>/<c>XG</c>/<c>NM</c> are counted from
+    /// (<see cref="GappedHit.EditGapOpens"/> keeps the gap count of the search).
     /// </summary>
     private static void NormalizeGapsLeft(GappedHit hit, string orientedRead, string reference)
     {
-        if (!hit.Ops.Exists(o => o.Op is 'I' or 'D')) return;
-        var ops = new List<char>();
+        if (hit.EditGapOpens is not null) return; // already a reported record
+        hit.EditGapOpens = hit.Ops.Count(o => o.Op is 'I' or 'D');
+        if (hit.EditGapOpens == 0) return;
+        var rel = new List<char>();          // stackRel_: 'M' (=), 'X', 'I', 'D'
+        var read = new List<char>();         // stackRead_
+        var refs = new List<char>();         // stackRef_
+        int ri = 0, fi = hit.RefStart, lead = 0, trail = 0;
         foreach (var (op, len) in hit.Ops)
-            for (int i = 0; i < len; i++) ops.Add(op);
-        var rr = new int[ops.Count];
-        var ff = new int[ops.Count];
-        bool moved = true;
-        while (moved)
         {
-            moved = false;
-            int ri = 0, fi = hit.RefStart;
-            for (int k = 0; k < ops.Count; k++)
+            if (op == 'S')
             {
-                rr[k] = ri; ff[k] = fi;
-                switch (ops[k])
-                {
-                    case 'M': ri++; fi++; break;
-                    case 'I': case 'S': ri++; break;
-                    case 'D': fi++; break;
-                }
+                if (rel.Count == 0) lead = len; else trail = len;
+                ri += len;
+                continue;
             }
 
-            for (int idx = 2; idx < ops.Count && !moved; idx++)
+            for (int i = 0; i < len; i++)
             {
-                char op = ops[idx];
-                if (op is not ('I' or 'D') || ops[idx - 1] != 'M' || ops[idx - 2] != 'M') continue; // keep one aligned column before the gap
-                int end = idx;
-                while (end < ops.Count && ops[end] == op) end++;
-                int g = end - idx, rp = rr[idx - 1], fp = ff[idx - 1];
-                char b = orientedRead[rp];
-                if (!IsUnambiguousBase(b) || b != reference[fp]) continue;
-                char swapped = op == 'D' ? reference[ff[idx] + g - 1] : orientedRead[rr[idx] + g - 1];
-                if (swapped != b) continue;
-                ops[idx - 1] = op; ops[end - 1] = 'M'; moved = true;
+                char r = op == 'D' ? '-' : orientedRead[ri++];
+                char f = op == 'I' ? '-' : reference[fi++];
+                bool mismatch = op == 'M' && (r != f || !IsUnambiguousBase(r));
+                rel.Add(mismatch ? 'X' : op);
+                read.Add(r);
+                refs.Add(f);
+            }
+        }
+
+        int length;
+        for (int i = 0; i < rel.Count; i += length)
+        {
+            length = 1;
+            char kind = rel[i];
+            if (kind is not ('I' or 'D')) continue;
+            while (i + length < rel.Count && rel[i + length] == kind) length++;
+            var gapped = kind == 'I' ? refs : read;
+            var other = kind == 'I' ? read : refs;
+            for (int l = i - 1, r = i - 1 + length; l > 0 && other[l] == other[r] && rel[l] != 'X'; l--, r--)
+            {
+                (gapped[l], gapped[r]) = (gapped[r], gapped[l]);
+                (rel[l], rel[r]) = (rel[r], rel[l]);
             }
         }
 
         hit.Ops.Clear();
-        foreach (char c in ops)
+        if (lead > 0) hit.Ops.Add(('S', lead));
+        foreach (char c in rel)
         {
-            if (hit.Ops.Count > 0 && hit.Ops[^1].Op == c) hit.Ops[^1] = (c, hit.Ops[^1].Length + 1);
-            else hit.Ops.Add((c, 1));
+            char op = c == 'X' ? 'M' : c;
+            if (hit.Ops.Count > 0 && hit.Ops[^1].Op == op) hit.Ops[^1] = (op, hit.Ops[^1].Length + 1);
+            else hit.Ops.Add((op, 1));
         }
+
+        if (trail > 0) hit.Ops.Add(('S', trail));
     }
 
     private static int[] OrientedPenalties(int[] penalties, bool reverse) => reverse ? penalties.Reverse().ToArray() : penalties;

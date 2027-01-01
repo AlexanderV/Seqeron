@@ -90,20 +90,21 @@ public static partial class SequenceAssembler
         List<string> reads, string tail, int maxK, int readLength, double localRange, int minContig, IdbaContigGraphOptions cg)
     {
         var contigs = new List<string>();
+        // one HashGraph for all k (clear() keeps the bucket count, which fixes the unitig order)
+        var hg = new IdbaHashGraph(cg.InnerMinK);
+        hg.Reserve((long)(localRange * 4));
         for (int kk = cg.InnerMinK; kk <= Math.Min(maxK, readLength); kk += cg.InnerStep)
         {
-            var hg = new IdbaHashGraph(kk);
+            hg.SetKmerSize(kk);
+            hg.Clear();
             foreach (string r in reads)
-                if (r.Length >= kk)
-                    hg.InsertKmers(r, counted: true);
-            var readCounts = hg.Counts();
-            int nv = readCounts.Count;
-            int threshold = nv == 0 ? 0 : IdbaPercentile(readCounts.Values.ToList(), 1 - 1.0 * localRange / nv);
+                hg.InsertKmers(r, counted: true);
+            int nv = (int)hg.Size;
+            int threshold = nv == 0 ? 0 : IdbaPercentile(hg.Counts(), 1 - 1.0 * localRange / nv);
             hg.InsertKmers(tail, counted: true);
             foreach (string c in contigs)
                 hg.InsertKmers(c, counted: false);
-            var (kmers, arcs) = hg.ToKmersAndArcs();
-            var records = IdbaUnitigRecords(kmers, arcs, kk, hg.Counts());
+            var records = hg.Assemble();
             var g = new IdbaContigGraph(kk, records.Select(r => r.Contig).ToList(),
                 records.Select(r => new IdbaCgInfo { KmerSize = kk, KmerCount = r.Counts.Sum(c => (long)c), Counts = r.Counts.ToList(), In = r.In, Out = r.Out }).ToList());
             g.RemoveDeadEnd(kk * 2);
@@ -223,7 +224,7 @@ public static partial class SequenceAssembler
         var o = correctionOptions ?? new IdbaCorrectionOptions();
         var reads = folded.ToArray();
         // long reads (idba_ud -l and --read_level_2..5): k-mer sources of every hash graph, never aligned or corrected
-        var longs = longReads == null ? Array.Empty<string>() : longReads.Select(r => FoldToAcgt(r ?? string.Empty)).ToArray();
+        var longs = longReads == null ? Array.Empty<string>() : longReads.Select(IdbaLongRead).ToArray();
         string[] GraphReads() => longs.Length == 0 ? reads : reads.Concat(longs).ToArray();
         int readLength = reads.Length == 0 ? 0 : reads.Select(r => r.Length).Order().ElementAt(reads.Length / 2);
         var contigs = new List<string>();
@@ -249,7 +250,8 @@ public static partial class SequenceAssembler
             if (idx == 0)
                 records = IdbaBuildHashGraphRecords(GraphReads(), k, minCount, out expected);
             else
-                records = IdbaIterateHashGraphRecords(GraphReads(), contigs.Concat(extra).Concat(graph).ToList(), oldK, k, minSupport, out expected);
+                records = IdbaIterateHashGraphRecords(
+                    GraphReads(), contigs.Concat(extra).Concat(graph).ToList(), contigs.Sum(c => (long)c.Length), oldK, k, minSupport, out expected);
             List<long> counts;
             (graph, contigs, counts) = IdbaAssembleStage(records, expected, k, ks[^1], idx == 0, minCount, minSupport, minContig, cg);
             var step = new IdbaTraceStep(k, graph.ToList(), contigs.ToList(), counts, null, null, new List<List<string>>());

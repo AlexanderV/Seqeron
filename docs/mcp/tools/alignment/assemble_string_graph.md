@@ -18,7 +18,7 @@ Default layout 'sga' (double-stranded, ungapped): the real SGA pipeline from rea
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L397](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L397)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L400](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L400)
 
 ## Input Schema
 
@@ -56,7 +56,8 @@ Default layout 'sga' (double-stranded, ungapped): the real SGA pipeline from rea
 | `readIds` | array<string> | No | layout = sga only: read identifiers (the vertex hash keys, hence the contig order); default r0, r1, ... by input index. One unique id per read. |
 | `primerCheck` | boolean | No | layout = sga only: the sga preprocess primer check (default true, as the program): drop a read whose first 14 bases occur in one of the two Sanger PCR-free primers; false = --no-primer-check. (default: true) |
 | `dustFilter` | boolean | No | layout = sga only: sga preprocess --dust (default off): drop low-complexity reads. (default: false) |
-| `dustThreshold` | number | No | dustFilter only: sga preprocess --dust-threshold (default 4.0). (default: 4.0) |
+| `dustThreshold` | number | No | layout = sga only: sga preprocess --dust-threshold (default none = 4.0 when dustFilter); giving it switches the dust filter on, as in sga. |
+| `transitiveReduction` | boolean | No | layout = sga only: sga assemble --transitive-reduction (default false). compact-unitig always reduces (fuzz). (default: false) |
 
 ## Output Schema
 
@@ -95,21 +96,19 @@ Default layout 'sga' (double-stranded, ungapped): the real SGA pipeline from rea
 
 ## Examples
 
-### Example 1: Opposite-strand reads (compact-unitig layout)
+### Example 1: Opposite-strand reads (compact-unitig layout, tip trimming off)
 
 **Tool Call:**
 ```json
 {
   "tool": "assemble_string_graph",
   "arguments": {
-    "reads": [
-      "ATGGCGTGCA",
-      "TCGGAACTTGCA"
-    ],
+    "reads": ["ATGGCGTGCA", "TCGGAACTTGCA"],
     "minOverlap": 4,
     "minIdentity": 1.0,
     "minContigLength": 1,
-    "layout": "compact-unitig"
+    "layout": "compact-unitig",
+    "minTipLength": 0
   }
 }
 ```
@@ -117,9 +116,7 @@ Default layout 'sga' (double-stranded, ungapped): the real SGA pipeline from rea
 **Response:**
 ```json
 {
-  "contigs": [
-    "ATGGCGTGCAAGTTCCGA"
-  ],
+  "contigs": ["ATGGCGTGCAAGTTCCGA"],
   "totalReads": 2,
   "assembledReads": 2,
   "n50": 18,
@@ -134,7 +131,11 @@ Default layout 'sga' (double-stranded, ungapped): the real SGA pipeline from rea
   "unitigs": 1,
   "complexBubbles": 0,
   "smallRepeatEdges": 0,
-  "superRepeatReads": 0
+  "superRepeatReads": 0,
+  "duplicateEdges": 0,
+  "inputStats": "Vertices: 2 Edges: 2 Islands: 0 Tips: 2 Monobranch: 0 Dibranch: 0 Simple: 2",
+  "finalStats": "Vertices: 1 Edges: 0 Islands: 1 Tips: 0 Monobranch: 0 Dibranch: 0 Simple: 0",
+  "layout": "compact-unitig"
 }
 ```
 
@@ -191,9 +192,9 @@ Default layout 'sga' (double-stranded, ungapped): the real SGA pipeline from rea
 
 ## Worked Example
 
-`TCGGAACTTGCA` is the reverse complement of bases 6-17 of `ATGGCGTGCAAGTTCCGA`; with the default double-stranded model its reverse complement shares the 4-mer `TGCA` suffix/prefix with `ATGGCGTGCA` (minOverlap 4), so both reads lie on one unbranched path and spell the 18-bp contig (compact-unitig layout; the default sga layout would drop both reads, `sga preprocess` discards reads shorter than 40 bases, and returns no contig).
+`TCGGAACTTGCA` is the reverse complement of bases 6-17 of `ATGGCGTGCAAGTTCCGA`; with the default double-stranded model its reverse complement shares the 4-mer `TGCA` suffix/prefix with `ATGGCGTGCA` (minOverlap 4), so both reads lie on one unbranched path and spell the 18-bp contig (compact-unitig layout with `minTipLength` 0; with the default 300 the 18-bp island is trimmed and no contig is returned, as by `sga assemble` without `-x 0`; the default sga layout would drop both reads, `sga preprocess` discards reads shorter than 40 bases, and returns no contig).
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L397](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L397)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L400](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.StringGraph.cs#L400)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

@@ -396,21 +396,125 @@
         "assembly1": [
           {
             "id": "r",
-            "sequence": "<3000 bp>"
+            "sequence": "TTTCCTCATGCAATTCAAAACCATGTCCGTAATGTAGGCGAAATAGTAAACCATTTTACGGAGGATACCAAATTCCTCCTTATTCAGGACCTAACCTGAGGTAAACCAGGTCTCTCCGCCCCCTTATAAAAGCTGTTGCACCTAGCCAAGTTCAACGGCAGCTGCAATGGAAATAGGCAATGACGGATATATATTAAAAAGTGTTTTAAGATACATTGAGGCCCGTTCGTGCTCCTCGCCCTGAAGCATTGCTTTGTGAAGAGGGACTTCAGCCAATAGACCTGCATACCGGCTCATTCTTCATGTGCAACCTAGGGAGAATGTGTACATACGCTCTTACTGCGGTCGCGTCTAATAATATACATTTGCTTCGTTGACTAGCAACCCAGGGCTATAGCTATTCCCCCCGCGGCCCACCCAGTATTCCTAACGGAGCATAAATCCCACCCGAACTAAGTTTGTCGAACCTTGGTCCAAGATCGGGACTCGGTCTCCAGGTAAGACGGGCTCATTCATAAACGTTACTAAGGGGTATAATCTTCTATTTGTGGGTGGGAACACTTAGTAGACTTGCAATCCAATTACAGCAGTCTTGTGCGC"
           }
         ],
         "assembly2": [
           {
             "id": "q",
-            "sequence": "<same, one base changed>"
+            "sequence": "TTTCCTCATGCAATTCAAAACCATGTCCGTAATGTAGGCGAAATAGTAAACCATTTTACGGAGGATACCAAATTCCTCCTTATTCAGGACCTAACCTGAGGTAAACCAGGTCTCTCCGCCCCCTTATAAAAGCTGTTGCACCTAGCCAAGTTCAACGGCAGCTGCAATGGAAATAGGCAATGACGGATATATATTAAAAAGTGTTTTAAGATACATTGAGGCCCGTTCGTGCTCCTCGCCCTGAAGCATTGCTTTGTGAAGAGGGACTTCAGCCAATAGACCTGCATACCGGCTCATTCATCATGTGCAACCTAGGGAGAATGTGTACATACGCTCTTACTGCGGTCGCGTCTAATAATATACATTTGCTTCGTTGACTAGCAACCCAGGGCTATAGCTATTCCCCCCGCGGCCCACCCAGTATTCCTAACGGAGCATAAATCCCACCCGAACTAAGTTTGTCGAACCTTGGTCCAAGATCGGGACTCGGTCTCCAGGTAAGACGGGCTCATTCATAAACGTTACTAAGGGGTATAATCTTCTATTTGTGGGTGGGAACACTTAGTAGACTTGCAATCCAATTACAGCAGTCTTGTGCGC"
           }
         ]
       },
       "output": {
+        "referenceSequences": 1,
+        "querySequences": 1,
+        "referenceAlignedSequences": 1,
+        "queryAlignedSequences": 1,
+        "referenceBases": 600,
+        "queryBases": 600,
+        "referenceAlignedBases": 600,
+        "queryAlignedBases": 600,
+        "oneToOne": {
+          "count": 1,
+          "referenceTotalLength": 600,
+          "queryTotalLength": 600,
+          "referenceAverageLength": 600,
+          "queryAverageLength": 600,
+          "averageIdentity": 99.83000000000001
+        },
+        "manyToMany": {
+          "count": 1,
+          "referenceTotalLength": 600,
+          "queryTotalLength": 600,
+          "referenceAverageLength": 600,
+          "queryAverageLength": 600,
+          "averageIdentity": 99.83000000000001
+        },
+        "reference": {
+          "breakpoints": 0,
+          "relocations": 0,
+          "translocations": 0,
+          "inversions": 0,
+          "insertions": 0,
+          "insertionSum": 0,
+          "tandemInsertions": 0,
+          "tandemInsertionSum": 0,
+          "insertionAverage": 0,
+          "tandemInsertionAverage": 0
+        },
+        "query": {
+          "breakpoints": 0,
+          "relocations": 0,
+          "translocations": 0,
+          "inversions": 0,
+          "insertions": 0,
+          "insertionSum": 0,
+          "tandemInsertions": 0,
+          "tandemInsertionSum": 0,
+          "insertionAverage": 0,
+          "tandemInsertionAverage": 0
+        },
         "totalSnps": 1,
-        "totalGoodSnps": 1,
         "totalIndels": 0,
-        "referenceAlignedPercent": 100.0
+        "totalGoodSnps": 1,
+        "totalGoodIndels": 0,
+        "variantCounts": {
+          "TA": 1
+        },
+        "goodVariantCounts": {
+          "TA": 1
+        },
+        "referenceFeatures": [],
+        "queryFeatures": [],
+        "oneToOneAlignments": [
+          {
+            "reference": "r",
+            "query": "q",
+            "referenceLength": 600,
+            "queryLength": 600,
+            "referenceStart": 1,
+            "referenceEnd": 600,
+            "queryStart": 1,
+            "queryEnd": 600,
+            "errors": 1,
+            "similarityErrors": 1,
+            "nonAlphas": 0,
+            "delta": [],
+            "isReverse": false,
+            "alignmentLength": 600,
+            "identity": 99.83333587646484,
+            "similarity": 99.83333587646484
+          }
+        ],
+        "manyToManyAlignments": [
+          {
+            "alignment": {
+              "reference": "r",
+              "query": "q",
+              "referenceLength": 600,
+              "queryLength": 600,
+              "referenceStart": 1,
+              "referenceEnd": 600,
+              "queryStart": 1,
+              "queryEnd": 600,
+              "errors": 1,
+              "similarityErrors": 1,
+              "nonAlphas": 0,
+              "delta": [],
+              "isReverse": false,
+              "alignmentLength": 600,
+              "identity": 99.83333587646484,
+              "similarity": 99.83333587646484
+            },
+            "isReferenceLis": true,
+            "isQueryLis": true
+          }
+        ],
+        "unalignedReferences": [],
+        "unalignedQueries": [],
+        "referenceAlignedPercent": 100,
+        "queryAlignedPercent": 100
       }
     }
   ]

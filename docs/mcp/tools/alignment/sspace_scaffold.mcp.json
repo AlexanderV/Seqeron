@@ -131,19 +131,27 @@
   ],
   "examples": [
     {
-      "name": "Placeholder shape",
+      "name": "Three read pairs joining two 300-bp contigs",
       "input": {
         "contigs": [
-          "<contig 0>",
-          "<contig 1>"
+          "CTTGTCTCCAAGTACCCATTTAGTAGACAAATCGTTCCATCACCAATTCGCTGGTTGTTGAACTATACGACCGGGGCACACTGCACTCAGTTCCCATTTAGAGGATCCTAGCCTAGCTACGCGTTTGCGCATCAGGCTGTCCCATACATCAAGCGGTTCCCCTCAAATTATCCGGACTCGGTAAGGGCAGCGAGTAAATATTTTACAATACGTTTCTTGTCAATCTGCTGCTTTGTACGCGTCACAGTTACTCGGCGAAGGCCCGTCTTTTTGCTGACCAGGAAATTTCACAGCTGAGCC",
+          "CCATCAGACGAGCTAAGGTCCAAGGGCTGCGGCTAGATGGTTCGGTAGTTAATGATTACCTAATCCATGCGGCTAACCAACTACTAATCGTTAGAGAACGAGACTGCAACGACGTACAGATCTGACACTACCTTATTGCCAGACCGAATCGATAGACTCTTCGGGATACGGGCGGCGTTCCTTGATCCAATGCACCGAGAAAAAACGGGTGGACGGACCAAGGAGAATGCCTGTTGCTGCCGATGCACCGCTAGCCATGCTAGCTCTTATTTGCGAAACTACTGCACGCCGTTCTTTGCC"
         ],
         "libraries": [
           {
             "name": "lib1",
             "pairs": [
               {
-                "read1": "<mate 1>",
-                "read2": "<mate 2>"
+                "read1": "GAGGATCCTAGCCTAGCTACGCGTTTGCGCATCAGGCTGT",
+                "read2": "GGCAATAAGGTAGTGTCAGATCTGTACGTCGTTGCAGTCT"
+              },
+              {
+                "read1": "ATCAGGCTGTCCCATACATCAAGCGGTTCCCCTCAAATTA",
+                "read2": "CGTATCCCGAAGAGTCTATCGATTCGGTCTGGCAATAAGG"
+              },
+              {
+                "read1": "CCTCAAATTATCCGGACTCGGTAAGGGCAGCGAGTAAATA",
+                "read2": "TCTCGGTGCATTGGATCAAGGAACGCCGCCCGTATCCCGA"
               }
             ],
             "insertSize": 400,
@@ -155,6 +163,58 @@
         "extensionMinOverlap": 25,
         "extensionMinReads": 3,
         "minLinks": 2
+      },
+      "output": {
+        "scaffolds": [
+          "CTTGTCTCCAAGTACCCATTTAGTAGACAAATCGTTCCATCACCAATTCGCTGGTTGTTGAACTATACGACCGGGGCACACTGCACTCAGTTCCCATTTAGAGGATCCTAGCCTAGCTACGCGTTTGCGCATCAGGCTGTCCCATACATCAAGCGGTTCCCCTCAAATTATCCGGACTCGGTAAGGGCAGCGAGTAAATATTTTACAATACGTTTCTTGTCAATCTGCTGCTTTGTACGCGTCACAGTTACTCGGCGAAGGCCCGTCTTTTTGCTGACCAGGAAATTTCACAGCTGAGCCNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNNCCATCAGACGAGCTAAGGTCCAAGGGCTGCGGCTAGATGGTTCGGTAGTTAATGATTACCTAATCCATGCGGCTAACCAACTACTAATCGTTAGAGAACGAGACTGCAACGACGTACAGATCTGACACTACCTTATTGCCAGACCGAATCGATAGACTCTTCGGGATACGGGCGGCGTTCCTTGATCCAATGCACCGAGAAAAAACGGGTGGACGGACCAAGGAGAATGCCTGTTGCTGCCGATGCACCGCTAGCCATGCTAGCTCTTATTTGCGAAACTACTGCACGCCGTTCTTTGCC"
+        ],
+        "extendedContigs": [
+          {
+            "header": "contig1|size300|read0|cov0.00|seed:contig0",
+            "sequence": "CTTGTCTCCAAGTACCCATTTAGTAGACAAATCGTTCCATCACCAATTCGCTGGTTGTTGAACTATACGACCGGGGCACACTGCACTCAGTTCCCATTTAGAGGATCCTAGCCTAGCTACGCGTTTGCGCATCAGGCTGTCCCATACATCAAGCGGTTCCCCTCAAATTATCCGGACTCGGTAAGGGCAGCGAGTAAATATTTTACAATACGTTTCTTGTCAATCTGCTGCTTTGTACGCGTCACAGTTACTCGGCGAAGGCCCGTCTTTTTGCTGACCAGGAAATTTCACAGCTGAGCC",
+            "reads": 0,
+            "coverage": 0,
+            "extended": false
+          },
+          {
+            "header": "contig2|size300|read0|cov0.00|seed:contig1",
+            "sequence": "CCATCAGACGAGCTAAGGTCCAAGGGCTGCGGCTAGATGGTTCGGTAGTTAATGATTACCTAATCCATGCGGCTAACCAACTACTAATCGTTAGAGAACGAGACTGCAACGACGTACAGATCTGACACTACCTTATTGCCAGACCGAATCGATAGACTCTTCGGGATACGGGCGGCGTTCCTTGATCCAATGCACCGAGAAAAAACGGGTGGACGGACCAAGGAGAATGCCTGTTGCTGCCGATGCACCGCTAGCCATGCTAGCTCTTATTTGCGAAACTACTGCACGCCGTTCTTTGCC",
+            "reads": 0,
+            "coverage": 0,
+            "extended": false
+          }
+        ],
+        "unmappedReads": 0,
+        "contigsWithN": 0,
+        "contigsExtended": 0,
+        "libraries": [
+          {
+            "library": "lib1",
+            "readsAligned": 6,
+            "pairsFound": 3,
+            "pairsUsed": 3,
+            "satisfiedWithinContigs": 0,
+            "unsatisfiedDistanceWithinContigs": 0,
+            "illogicalWithinContigs": 0,
+            "satisfiedAcrossContigs": 3,
+            "unsatisfiedAcrossContigs": 0,
+            "insertSizePairs": 0,
+            "meanInsertSize": 0,
+            "medianInsertSize": 0,
+            "links": [
+              {
+                "contig1": 0,
+                "contig2": 1,
+                "gapSize": 60,
+                "contig1Reversed": false,
+                "contig2Reversed": false,
+                "weight": 3,
+                "stdDev": 0
+              }
+            ]
+          }
+        ],
+        "evidence": ">scaffold1|size660|tigs2\nf_tig1|size300|links3|gaps60\nf_tig2|size300\n\n"
       }
     }
   ]

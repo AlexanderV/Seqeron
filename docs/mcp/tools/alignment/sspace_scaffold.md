@@ -28,7 +28,7 @@ Then each library: both mates are mapped with `bowtie -v maxMismatches -m 1` ont
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
 | `contigs` | array<string> | Yes | Contig sequences (non-empty). |
-| `libraries` | array<object> | Yes | Libraries in library-file order: `{name, pairs[{read1, read2}], insertSize, insertSizeError (0-1), orientation FR|RF|FF|RR}`. |
+| `libraries` | array<object> | Yes | Libraries in library-file order: `{name, pairs[{read1, read2}], insertSize, insertSizeError (0-1), orientation FR\|RF\|FF\|RR}`. |
 | `extend` | boolean | No | SSPACE `-x 1`: extend the contigs with the unmapped reads first (default false). |
 | `extensionMinOverlap` | integer | No | SSPACE `-m` (10-50, default 32). |
 | `extensionMinReads` | integer | No | SSPACE `-o` (>= 1, default 20). |

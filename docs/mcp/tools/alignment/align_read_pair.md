@@ -18,7 +18,7 @@ Aligns a read pair with the Bowtie 2 paired-end heuristic: both mates are search
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L499](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L499)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L496](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2Paired.cs#L496)
 - Algorithm: [Coverage Calculation](../../../algorithms/Assembly/Coverage_Calculation.md)
 
 ## Input Schema
@@ -41,8 +41,8 @@ Aligns a read pair with the Bowtie 2 paired-end heuristic: both mates are search
 | `mixed` | boolean | No | false = --no-mixed: no unpaired mate alignments (default true). (default: true) |
 | `discordant` | boolean | No | false = --no-discordant (default true). (default: true) |
 | `seedLength` | integer | No | -L seed length 1..32 (omit for the mode preset: 22 end-to-end, 20 local). (default: null) |
-| `failStreak` | integer | No | -D (omit for the preset value, 15 for the default sensitive preset; halved for pairs). (default: null) |
-| `reseeds` | integer | No | -R re-seed rounds (omit for the preset value, 2 for the default; halved, rounded up, for pairs). (default: null) |
+| `failStreak` | integer | No | -D (omit for the preset value, 15 for the default sensitive preset; 0 = the built-in 15, as Bowtie 2; halved for pairs). (default: null) |
+| `reseeds` | integer | No | -R re-seed rounds (omit for the preset value, 2 for the default; halved, rounded up, for pairs; 0 = no multiseed round). (default: null) |
 | `globalSeed` | integer | No | --seed global random seed (default 0). (default: 0) |
 | `placementMode` | string | No | Placement model: 'end-to-end' (default) or 'local' (Bowtie 2 --local: soft-clipped mates, --ma 2, --score-min G,20,8, TLEN over the soft-clipped coordinates). (default: "end-to-end") |
 | `seedIntervalCoefficient` | number | No | -i S,1,C coefficient of the seed interval (omit for the mode preset: 1.15 end-to-end, 0.75 local). (default: null) |

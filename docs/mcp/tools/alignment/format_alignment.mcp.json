@@ -74,7 +74,7 @@
         "lineWidth": 80
       },
       "output": {
-        "formatted": "ACGT\n||  \nAC-T\n\n"
+        "formatted": "ACGT\n|| |\nAC-T\n\n"
       }
     }
   ]

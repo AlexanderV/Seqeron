@@ -571,3 +571,47 @@ the reported locus of a multi-mapping read differed from bowtie2. Now `AlignRead
 to the read index, `PlaceReadPairs` to the pair index; an empty name counts as none. Oracle `tools/review/oracles/B10/unnamed_read_seed_real_oracle.py` (real tool, `-r` input,
 `--show-rand-seed`): 40 references with repeated units, 480 single reads (POS, MAPQ, strand) and 480 mates (POS, MAPQ, strand, ZS) equal;
 corpus `unnamed_read_seed_real_oracle.jsonl.gz`.
+
+## B10 P33 (2027-01-01): soft-clip redundancy, gap left-alignment, paired search (F6201-F6212)
+
+Sources read as text (BenLangmead/bowtie2 tag v2.5.2, nothing built or run): `aligner_result.cpp` (`RedundantAlns::add` / `overlap`, `AlnRes::setShape`, `StackedAln::init` / `leftAlign`), `aln_sink.cpp`, `sam.cpp`, `aligner_sw_driver.{cpp,h}`, `bt2_search.cpp`, `read.h`, `random_util.h`.
+Oracle: apt bowtie2 2.5.2, `tools/review/oracles/B10/bowtie2_p33_real_oracle.py` -> `TestData/Assembly/bowtie2_p33_real.jsonl.gz` (315 reads / pairs, 2,342 records; FLAG, POS, MAPQ, CIGAR, AS, XS, MD, TLEN, PNEXT, XO).
+
+| ID | Reference behaviour | Before |
+|----|---------------------|--------|
+| F6201 | `setShape` subtracts the left clip from the edit positions, `RedundantAlns` walks absolute rows: gaps act `clip` rows early, or never when the first edit lies below the clip | cells of the true alignment; `--local --ma 5 -a` repro 21 records, bowtie2 20 |
+| F6202 | `leftAlign(false)` on every record; `XO`/`XG`/`NM` from the edits | a gap needed two `M` columns in front and slid to a fixed point |
+| F6203 | `nextRead`: one `redAnchor_` per pair | one per mate; identical mates with `--ff -I 100` reported discordant, bowtie2 FLAG 73/133 |
+| F6204 | `prm` per pair: `nExIters` / `nExDps` / `nExUgs` / `nMateDps` | per mate, mate DPs not counted |
+| F6205 | `doneConcordant()`: no further opposite-mate alignment | all were enumerated (extra random draws and redundancy cells) |
+| F6206 | DP with candidates but no reported alignment: `mateStreaks_[i]++` | not counted |
+| F6207 | `minsc == perfectScore` returns before `prioritizeSATups` | random draws first |
+| F6208 | `ominsc` is `minsc[mate^1]`, passed by reference (tightened) | the untightened score |
+| F6209 | `-D 0` keeps 15 (`failStreakTmp > 0`), `-R 0` runs no seed round | both rejected |
+
+Also ported: the `doneWithMate` test before the second mate's extension of a seed round. No input was found on which F6204, F6207 or F6208 alone changes a record.
+
+Differential runs (differing items, library of 1b58df9f5 -> now):
+
+| Inputs | Items | Before | After |
+|--------|-------|--------|-------|
+| local single reads, tandem repeats, `--ma 3/4/5`, `-a` / `-k` / cheap gaps (generator seeds 1, 2, 4) | 9,000 | 588 | 0 |
+| the same and the two mixed-option generators of the B10 audit, seeds 7-24 (F6201/F6202 build) | 194,400 | - | 0 |
+| B10 audit pairs with sampled options, default reporting | 10,000 | 23 | 1 |
+| the same pairs with `-k` / `-a` | 10,000 | 20 | 0 |
+| tandem-repeat pairs, 7 option sets, seeds 1-6 | 6,300 | 231 | 6 |
+
+### The seven remaining pairs (F6210-F6212)
+
+Traced with the installed binary's own counters (`--met-file`: seed ranges and elements, extension and mate DPs, backtraces) against the same counters in an instrumented private build.
+
+| ID | Reference behaviour | Before | Pairs |
+|----|---------------------|--------|-------|
+| F6210 | `searchSeedBi`: in single-row mode inside a zone with an unused mismatch, `mapLF1(ntop, tloc)` takes the row by reference; the exact extension then rejects `ntop == _zOff`. Under `-N 1` an exact seed hit that ends the joined text is lost when one row matches the seed without its last base | the hit was reported: one range more, so three more `rankSeedHits` draws (not under `-a`) | audit seed 1371 pair 4 |
+| F6211 | `doneWithMate` before the 1-mismatch extension of a mate | only `done[mate]`: `sort1mmEe` drew random numbers for a finished mate | 5 tandem pairs |
+| F6212 | `uniquenessFactor` adds offset by offset, forward then reverse complement | all forward terms first: equal seed multisets tied bit for bit, and the other mate was extended first (under `-a` a different record SET: 190 against 566 records) | 1 tandem pair and one `-a` pair (generator seed 11) |
+
+F6210 on the binary (`--met-file`, single 22-mers, `-N 1`): `NRange` 0 for a seed ending the text, 1 one base before it, unchanged for a second occurrence elsewhere, and `-N 0` finds it.
+
+Differential runs after F6210-F6212 (all 0 differences): the four paired sets above (20,000 audit runs, 6,300 generated pairs); 20,000 audit runs on new seeds (2000-2399); tandem pairs seeds 7-24 (18,900);
+reads at the two ends of the reference with `-N 1` / `-k` / `-a` / `--local` (28,800 single, 28,800 paired records; the library of 1b58df9f5 differs on 3 and 55 of the first 9,600 each).

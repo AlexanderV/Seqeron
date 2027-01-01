@@ -118,7 +118,16 @@
         "databaseLength": 1000000,
         "databaseSequences": 1000
       },
-      "output": "lambda 0.267, k 0.041, h 0.14, alpha 1.9, beta -30, bitScore 43.12818987177933 (E-value from the same call)."
+      "output": {
+        "lambda": 0.267,
+        "k": 0.041,
+        "h": 0.14,
+        "alpha": 1.9,
+        "beta": -30,
+        "bitScore": 43.12818987177933,
+        "lengthAdjustment": 83,
+        "eValue": 2.0699042651158297e-05
+      }
     }
   ]
 }

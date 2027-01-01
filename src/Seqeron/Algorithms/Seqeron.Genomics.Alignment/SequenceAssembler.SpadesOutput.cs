@@ -83,12 +83,13 @@ public static partial class SequenceAssembler
         var contigs = new List<SpadesOutputRecord>();
         if (rna)
         {
-            if (info.Edges.Count > 0)
+            // written by RepeatResolution only (no filtered path sets = the stage did not run); an empty transcripts.fasta is not written
+            if (info.Edges.Count > 0 && assembly.FilteredPaths.Count > 0)
             {
                 var g = new PeGraph(new SpadesDeGraph(info.Edges), info.VertexPositions);
                 var paths = assembly.Scaffolds.Count > 0 ? assembly.Scaffolds : assembly.Contigs;
                 contigs = SpadesTranscriptNames(g, paths).Select(t => new SpadesOutputRecord(t.Name, t.Sequence, t.Coverage)).ToList();
-                files["transcripts.fasta"] = SpadesFasta(contigs);
+                if (contigs.Count > 0) files["transcripts.fasta"] = SpadesFasta(contigs);
                 foreach (string filter in new[] { "soft", "hard" })
                     if (assembly.FilteredPaths.TryGetValue(filter, out var kept))
                         files[filter + "_filtered_transcripts.fasta"] = SpadesFasta(SpadesTranscriptNames(g, kept).Select(t => new SpadesOutputRecord(t.Name, t.Sequence, t.Coverage)));

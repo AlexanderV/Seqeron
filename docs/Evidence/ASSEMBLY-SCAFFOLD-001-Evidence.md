@@ -603,3 +603,21 @@ Oracles `tools/review/oracles/B10/bwa_sw_real_oracle.py`, `abyss_bwasw_real_orac
 Missing before: `abyss-pe` passes `-t` 2k to `abyss-filtergraph` when `xtip` is set (make file `fgopt`), and `SimpleGraph --max-cost` (also reachable by `SIMPLEGRAPH_OPTIONS`) was the constant 100000.
 Oracle: apt abyss 2.3.7. `--max-cost` 0 / 1 / 3 / 10 changes the real output on 215 / 184 / 117 / 5 of the 233 `simplegraph` rows of the R25a corpus; 100 changes none. It is read as `unsigned` (-1 = 4294967295).
 `abyss_pe_xtip_maxcost_real_oracle.py`: 51 generated pipelines whose real output changes with `xtip=1` (12, two of them abort) or `--max-cost` 0-4 (39): every output file equal. Frozen: 4 + 4 pipelines and 33 SimpleGraph rows.
+
+## B10 P35: ABySS 2.3.7 `abyss-sealer` and `abyss-fatoagp` (abyss-pe goals `seal-scaffolds`, `scaftigs`)
+
+Sources read as text: `Sealer/sealer.cc`, `Konnector/konnector.h`, `DBGBloom.h`, `DBGBloomAlgorithms.h`, `Bloom/Bloom.h`, `BloomFilter.h`, `CascadingBloomFilter.h`, `ConcurrentBloomFilter.h`, `Graph/BidirectionalBFS.h`, `ConstrainedBidiBFSVisitor.h`, `AllPathsSearch.h`, `HashGraph.h`, `Common/Kmer.cpp`, `MemUtils.h`, `Align/alignGlobal.cc`, `DataLayer/FastaReader.cpp` (tag 2.3.7), the installed `abyss-pe` make file and the Perl script `/usr/lib/abyss/abyss-fatoagp`.
+
+Oracle (installed apt abyss 2.3.7 binaries; scripts `tools/review/oracles/B10/abyss_sealer_real_oracle.py`, `abyss_goals_real_oracle.py`):
+
+| Comparison | Runs | Result |
+|---|---|---|
+| `abyss-sealer -j1`, mixed options (k lists, -b 2000 B to 1M, -L -G -F -P -M -m -C -B -s -q -f -e --mask --lower --no-trim-masked --no-chastity, -i filters), seed 7 | 600 | all 7 output files equal |
+| same, variant-dense genomes with -P 3..100000 | 300 | equal (286 two-path, 265 closes over 3+ paths) |
+| same, genomes up to 3 kb, seed 99 | 400 | equal |
+| `abyss-fatoagp` | 400 | AGP and contig FASTA equal |
+| `abyss-pe ... scaftigs seal-scaffolds SEALER_OPTIONS=.. FATOAGP_OPTIONS=..` | 100 | scaftigs, AGP, sealed scaffolds, merged, log, flanks equal |
+
+Committed corpora: `abyss_sealer_real_oracle.jsonl.gz` (110 sealer runs, 24 `abyss-bloom build` files), `abyss_goals_real_oracle.jsonl.gz` (150 script runs, 24 pipeline runs). The trace column `mem_usage` (the binary's estimate from hash-table sizes) is reproduced, so `-s` aborts the same searches.
+
+Binary behaviour observed: `-P nolimit` and `-n` abort with `std::bad_alloc`; `-b` below 2000 bytes ends with SIGFPE (lock window 0); lower-case ends are trimmed although `--help` calls no-trim the default; without gaps the log prints `-nan%`.

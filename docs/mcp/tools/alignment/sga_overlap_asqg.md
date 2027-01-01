@@ -18,7 +18,7 @@ sga index + sga overlap -m minOverlap -e errorRate (SGA 0.10.15) on preprocessed
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L332](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L332)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L333](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SgaOverlap.cs#L333)
 - Algorithm: [String Graph Assembly](../../../algorithms/Assembly/String_Graph_Assembly.md)
 
 ## Input Schema

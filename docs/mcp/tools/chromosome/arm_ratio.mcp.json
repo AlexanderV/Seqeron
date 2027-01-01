@@ -26,7 +26,25 @@
     { "code": 1003, "message": "Centromere position must be less than chromosome length" }
   ],
   "examples": [
-    { "name": "Off-center", "input": { "centromerePosition": 40, "chromosomeLength": 100 }, "output": { "armRatio": 0.6667 } },
-    { "name": "Metacentric", "input": { "centromerePosition": 50, "chromosomeLength": 100 }, "output": { "armRatio": 1.0 } }
+    {
+      "name": "Off-center",
+      "input": {
+        "centromerePosition": 40,
+        "chromosomeLength": 100
+      },
+      "output": {
+        "armRatio": 0.6666666666666666
+      }
+    },
+    {
+      "name": "Metacentric",
+      "input": {
+        "centromerePosition": 50,
+        "chromosomeLength": 100
+      },
+      "output": {
+        "armRatio": 1.0
+      }
+    }
   ]
 }

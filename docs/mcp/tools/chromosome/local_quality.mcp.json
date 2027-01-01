@@ -29,6 +29,29 @@
     { "code": 1002, "message": "Step size must be positive" }
   ],
   "examples": [
-    { "name": "Single GC window", "input": { "sequences": [ { "id": "s", "sequence": "GCGCGCGCGC" } ], "windowSize": 1000 }, "output": { "items": [ { "sequenceId": "s", "position": 0, "windowSize": 10, "gcContent": 1.0, "nCount": 0 } ] } }
+    {
+      "name": "Single GC window",
+      "input": {
+        "sequences": [
+          {
+            "id": "s",
+            "sequence": "GCGCGCGCGC"
+          }
+        ],
+        "windowSize": 1000
+      },
+      "output": {
+        "items": [
+          {
+            "sequenceId": "s",
+            "position": 0,
+            "windowSize": 10,
+            "gcContent": 1,
+            "nCount": 0,
+            "complexity": 0.3877551020408163
+          }
+        ]
+      }
+    }
   ]
 }

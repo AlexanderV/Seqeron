@@ -1,6 +1,6 @@
 # assemble_spades_rna
 
-De novo transcriptome assembly of RNA-Seq reads as rnaSPAdes of SPAdes 3.15.5 (`spades.py --rna`): returns transcripts.fasta, soft_filtered_transcripts.fasta and hard_filtered_transcripts.fasta with the SPAdes record names NODE_i_length_L_cov_C_gG_iI (gene G: transcripts sharing an edge longer than 300 bases; isoform I). Stages: k from the read length (about one third and one half of it, e.g. 33 and 49 for 100 bp), poly-A/T removers, the RNA graph simplification, gap closing, mismatch correction, pair info and isoform-resolving multi-path repeat resolution; BayesHammer does not run. Verified record for record (names, sequences, strand, order) against the real program run with one thread. In memory and single-threaded: meant for small to medium datasets.
+De novo transcriptome assembly of RNA-Seq reads as rnaSPAdes of SPAdes 3.15.5 (`spades.py --rna`): returns transcripts.fasta, soft_filtered_transcripts.fasta and hard_filtered_transcripts.fasta with the SPAdes record names NODE_i_length_L_cov_C_gG_iI (gene G: transcripts sharing an edge longer than 300 bases; isoform I). Stages: k from the read length (about one third and one half of it, e.g. 33 and 49 for 100 bp), poly-A/T removers, the RNA graph simplification, gap closing, mismatch correction, pair info and isoform-resolving multi-path repeat resolution; BayesHammer does not run. Verified record for record (names, sequences, strand, order) against the real program run with one thread. In memory and single-threaded: meant for small to medium datasets. As rnaSPAdes, a dataset whose repeat resolution does not run (a paired library without an insert-size estimate: no edge of 500 bases or no properly mapped pair) or whose paths the filtration removes has no transcripts (before_rr.fasta is in outputFiles).
 
 ## Overview
 
@@ -44,20 +44,25 @@ De novo transcriptome assembly of RNA-Seq reads as rnaSPAdes of SPAdes 3.15.5 (`
 
 | Code | Message |
 |------|---------|
-| 4001 | --careful-like input that rnaSPAdes refuses (mate-pair library), an unknown strandSpecificity or contig library type, invalid k sizes or libraries |
+| 4001 | `SPAdes: No kmers were extracted from reads` - at a k no read or contig has k + 1 consecutive A/C/G/T (`spades-core`, kmer_index_builder) |
+| 4001 | `SPAdes: Failed to determine read length for library #N` - a library has reads but none with an A, C, G or T |
+| 4001 | `-k auto` leaves no usable k (reads of a few bases) |
+| 4001 | invalid libraries (null entry, non-positive insert size, negative deviation, odd readIndices, index outside reads, mate-pair libraries), unknown strandSpecificity or contig library type, invalid k sizes |
 
 ## Examples
 
-### Paired-end reads of one gene
+### One transcript from unpaired reads
+
+Fourteen unpaired 50-base reads of one 141-base transcript (`spades.py --rna -s`, k = 29); `rnaspades.py -t 1` 3.15.5 writes the same records. Paired libraries go into `libraries`; repeat resolution then needs an insert-size estimate (edges of at least 500 bases), without which rnaSPAdes writes no transcripts.
 
 **Input**
 
 ```json
-{"reads": ["ACGT... (mate 1)", "... (mate 2)"], "libraries": [{"insertSize": 250}], "strandSpecificity": "none"}
+{"reads": ["CTTGGGGATGAAGGCTCTGCCGGCTCCATATTACACGTCCCGTTCACGAA", "ATGAAGGCTCTGCCGGCTCCATATTACACGTCCCGTTCACGAAGCGTATT", "CTCTGCCGGCTCCATATTACACGTCCCGTTCACGAAGCGTATTTCTACAC", "GGCTCCATATTACACGTCCCGTTCACGAAGCGTATTTCTACACCCTCGAA", "TATTACACGTCCCGTTCACGAAGCGTATTTCTACACCCTCGAAGTAGCCA", "CGTCCCGTTCACGAAGCGTATTTCTACACCCTCGAAGTAGCCACATAGTT", "TTCACGAAGCGTATTTCTACACCCTCGAAGTAGCCACATAGTTAGCGGGC", "AGCGTATTTCTACACCCTCGAAGTAGCCACATAGTTAGCGGGCTGGCGTT", "TTCTACACCCTCGAAGTAGCCACATAGTTAGCGGGCTGGCGTTGATTCGT", "CCCTCGAAGTAGCCACATAGTTAGCGGGCTGGCGTTGATTCGTAGCGTCG", "AGTAGCCACATAGTTAGCGGGCTGGCGTTGATTCGTAGCGTCGCGACGTG", "ACATAGTTAGCGGGCTGGCGTTGATTCGTAGCGTCGCGACGTGAGAATGG", "TAGCGGGCTGGCGTTGATTCGTAGCGTCGCGACGTGAGAATGGATGCCCA", "CTGGCGTTGATTCGTAGCGTCGCGACGTGAGAATGGATGCCCATCTATAG"]}
 ```
 
 **Output**
 
 ```json
-{"transcripts": [{"name": "NODE_1_length_1099_cov_26.183810_g0_i0", "sequence": "...", "gene": 0, "isoform": 0, "coverage": 26.18381}], "softFilteredTranscripts": ["..."], "hardFilteredTranscripts": ["..."], "kSizes": [33, 49]}
+{"transcripts": [{"name": "NODE_1_length_141_cov_2.625000_g0_i0", "sequence": "CTTGGGGATGAAGGCTCTGCCGGCTCCATATTACACGTCCCGTTCACGAAGCGTATTTCTACACCCTCGAAGTAGCCACATAGTTAGCGGGCTGGCGTTGATTCGTAGCGTCGCGACGTGAGAATGGATGCCCATCTATAG", "gene": 0, "isoform": 0, "coverage": 2.625}], "softFilteredTranscripts": [{"name": "NODE_1_length_141_cov_2.625000_g0_i0", "sequence": "CTTGGGGATGAAGGCTCTGCCGGCTCCATATTACACGTCCCGTTCACGAAGCGTATTTCTACACCCTCGAAGTAGCCACATAGTTAGCGGGCTGGCGTTGATTCGTAGCGTCGCGACGTGAGAATGGATGCCCATCTATAG", "gene": 0, "isoform": 0, "coverage": 2.625}], "hardFilteredTranscripts": [], "kSizes": [29]}
 ```

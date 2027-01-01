@@ -128,8 +128,11 @@
             "end": 286,
             "markerStart": 0,
             "markerEnd": 92,
-            "identity": 1.0,
-            "coverage": 1.0
+            "identity": 1,
+            "coverage": 1,
+            "bitScore": 191.43002659996034,
+            "eValue": 2.160519892870361e-70,
+            "linkedHsps": 1
           }
         ]
       }

@@ -309,6 +309,14 @@
         "insertLength": 200,
         "insertStdDev": 15,
         "expectedCoverage": 10
+      },
+      "output": {
+        "contigs": [
+          "aAGCTTAGCCTGCATG"
+        ],
+        "contigCount": 1,
+        "longestContig": 16,
+        "totalLength": 16
       }
     }
   ]

@@ -59,6 +59,13 @@ public class AssemblySpadesDriverModesFuzzTests
             AssemblyResult result;
             double? bounds = null;
             var cut = cutoff?.ApplyTo(new SpadesSimplificationOptions()) ?? new SpadesSimplificationOptions();
+            if (SpadesFuzzAbort.NoKmers(reads, auto, cut))
+            {
+                Assert.That(() => SequenceAssembler.AssembleDeBruijnSpades(reads, null, null, null, careful, 0, null, null, null, mode, cutoff),
+                    NUnit.Framework.Throws.ArgumentException.With.Message.Contains("No kmers were extracted from reads"));
+                continue;
+            }
+
             if (SpadesFuzzAbort.Expected(reads, auto, null, null, cut, mode))
             {
                 Assert.Throws<InvalidOperationException>(() => SequenceAssembler.AssembleDeBruijnSpades(reads, null, null, null, careful, 0, null, null, null, mode, cutoff));
@@ -72,6 +79,10 @@ public class AssemblySpadesDriverModesFuzzTests
             catch (ArgumentOutOfRangeException) when (auto.Count == 0)
             {
                 tooShort++;
+                continue;
+            }
+            catch (ArgumentException e) when (e.Message.Contains("No kmers were extracted") && SpadesFuzzAbort.NoReadKmerAtSomeK(reads, auto, cut))
+            {
                 continue;
             }
 

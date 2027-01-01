@@ -150,10 +150,11 @@
             ],
             "gaps": [
               {
+                "sequenceId": "scaf1",
                 "start": 5,
                 "end": 14,
                 "length": 10,
-                "gapType": "Medium"
+                "agpComponentType": "N"
               }
             ],
             "totalLength": 20,

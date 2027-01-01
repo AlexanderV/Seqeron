@@ -1,0 +1,232 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_sealer",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssSealer",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssSealer.cs#L807",
+  "description": "ABySS 2.3.7 abyss-sealer: closes the gaps (runs of N) of scaffolds with reads. The scaftig ends on both sides of a gap are connected by Konnector's constrained bidirectional search on the de Bruijn graph of a Bloom filter of the reads (k-mers seen at least twice); several paths are replaced by their consensus; each k closes what the earlier ones left. Returns the _scaffold.fa, _merged.fa, _log.txt, flank, gap and search-trace files. Compared byte for byte with the real binary (-j1) on 900 generated runs. The binary's -P nolimit / -n (std::bad_alloc) are not offered.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "scaffoldFasta": {
+        "type": "string",
+        "description": "-S: scaffolds in FASTA format."
+      },
+      "reads": {
+        "type": "array",
+        "description": "The reads of all read files (empty when bloomFiltersBase64 covers every k)."
+      },
+      "bloomSize": {
+        "type": "string",
+        "description": "-b: Bloom filter size in bytes such as 500M (at least 2000 bytes). Needed unless bloomFiltersBase64 covers every k."
+      },
+      "kmerSizes": {
+        "type": "array",
+        "description": "-k: k-mer sizes in the order tried (default 90,80,70,60,50,40,30)."
+      },
+      "quality": {
+        "type": "array",
+        "description": "FASTQ quality strings of the reads."
+      },
+      "flankLength": {
+        "type": "integer",
+        "description": "-L (default 100)."
+      },
+      "maxGapLength": {
+        "type": "integer",
+        "description": "-G (default 800)."
+      },
+      "maxPaths": {
+        "type": "integer",
+        "description": "-P (0-100000, default 2)."
+      },
+      "maxCost": {
+        "type": "integer",
+        "description": "-C (default 100000; null = nolimit)."
+      },
+      "maxBranches": {
+        "type": "integer",
+        "description": "-B (default nolimit)."
+      },
+      "maxMismatches": {
+        "type": "integer",
+        "description": "-M (default nolimit)."
+      },
+      "maxFlankMismatches": {
+        "type": "integer",
+        "description": "-m (default nolimit; counters only)."
+      },
+      "fixErrors": {
+        "type": "boolean",
+        "description": "-e."
+      },
+      "mask": {
+        "type": "boolean",
+        "description": "--mask."
+      },
+      "lower": {
+        "type": "boolean",
+        "description": "--lower."
+      },
+      "trimMasked": {
+        "type": "boolean",
+        "description": "--trim-masked (default true)."
+      },
+      "trimQuality": {
+        "type": "integer",
+        "description": "-q (default 0)."
+      },
+      "illuminaQuality": {
+        "type": "boolean",
+        "description": "--illumina-quality."
+      },
+      "minFrag": {
+        "type": "integer",
+        "description": "-f (default 0)."
+      },
+      "searchMemory": {
+        "type": "string",
+        "description": "-s (default 500M)."
+      },
+      "bloomFiltersBase64": {
+        "type": "array",
+        "description": "-i: abyss-bloom build files, base64, for the first k-mer sizes in order."
+      }
+    },
+    "required": [
+      "scaffoldFasta",
+      "reads"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "scaffolds": {
+        "type": "string",
+        "description": "PREFIX_scaffold.fa"
+      },
+      "merged": {
+        "type": "string",
+        "description": "PREFIX_merged.fa: one record per closed gap, id scaffold_position_newgaplength"
+      },
+      "log": {
+        "type": "string",
+        "description": "PREFIX_log.txt"
+      },
+      "flanks1": {
+        "type": "string",
+        "description": "PREFIX_flanks_1.fa"
+      },
+      "flanks2": {
+        "type": "string",
+        "description": "PREFIX_flanks_2.fa"
+      },
+      "gaps": {
+        "type": "string",
+        "description": "The -g file"
+      },
+      "trace": {
+        "type": "string",
+        "description": "The -t file: one line per gap and k"
+      },
+      "gapsFound": {
+        "type": "integer",
+        "description": "Gaps in the scaffolds"
+      },
+      "gapsClosed": {
+        "type": "integer",
+        "description": "Gaps closed"
+      }
+    },
+    "required": [
+      "scaffolds",
+      "merged",
+      "log",
+      "flanks1",
+      "flanks2",
+      "gaps",
+      "trace",
+      "gapsFound",
+      "gapsClosed"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: null input, missing -b or -k, Bloom filter or limit out of range, unreadable scaffold FASTA or filter file"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Close one gap",
+      "input": {
+        "scaffoldFasta": ">s\nGGATCACAGTCTACACTGCTCACTCCAANNNNNNNNCCTGAGTCCGAGGAGAGGGTGCTTCAGA\n",
+        "reads": [
+          "GGATCACAGTCTACACTGCT",
+          "GGATCACAGTCTACACTGCT",
+          "ATCACAGTCTACACTGCTCA",
+          "ATCACAGTCTACACTGCTCA",
+          "CACAGTCTACACTGCTCACT",
+          "CACAGTCTACACTGCTCACT",
+          "CAGTCTACACTGCTCACTCC",
+          "CAGTCTACACTGCTCACTCC",
+          "GTCTACACTGCTCACTCCAA",
+          "GTCTACACTGCTCACTCCAA",
+          "CTACACTGCTCACTCCAACC",
+          "CTACACTGCTCACTCCAACC",
+          "ACACTGCTCACTCCAACCCC",
+          "ACACTGCTCACTCCAACCCC",
+          "ACTGCTCACTCCAACCCCGG",
+          "ACTGCTCACTCCAACCCCGG",
+          "TGCTCACTCCAACCCCGGCC",
+          "TGCTCACTCCAACCCCGGCC",
+          "CTCACTCCAACCCCGGCCCC",
+          "CTCACTCCAACCCCGGCCCC",
+          "CACTCCAACCCCGGCCCCTG",
+          "CACTCCAACCCCGGCCCCTG",
+          "CTCCAACCCCGGCCCCTGAG",
+          "CTCCAACCCCGGCCCCTGAG",
+          "CCAACCCCGGCCCCTGAGTC",
+          "CCAACCCCGGCCCCTGAGTC",
+          "AACCCCGGCCCCTGAGTCCG",
+          "AACCCCGGCCCCTGAGTCCG",
+          "CCCCGGCCCCTGAGTCCGAG",
+          "CCCCGGCCCCTGAGTCCGAG",
+          "CCGGCCCCTGAGTCCGAGGA",
+          "CCGGCCCCTGAGTCCGAGGA",
+          "GGCCCCTGAGTCCGAGGAGA",
+          "GGCCCCTGAGTCCGAGGAGA",
+          "CCCCTGAGTCCGAGGAGAGG",
+          "CCCCTGAGTCCGAGGAGAGG",
+          "CCTGAGTCCGAGGAGAGGGT",
+          "CCTGAGTCCGAGGAGAGGGT",
+          "TGAGTCCGAGGAGAGGGTGC",
+          "TGAGTCCGAGGAGAGGGTGC",
+          "AGTCCGAGGAGAGGGTGCTT",
+          "AGTCCGAGGAGAGGGTGCTT",
+          "TCCGAGGAGAGGGTGCTTCA",
+          "TCCGAGGAGAGGGTGCTTCA",
+          "CGAGGAGAGGGTGCTTCAGA",
+          "CGAGGAGAGGGTGCTTCAGA"
+        ],
+        "bloomSize": "4k",
+        "kmerSizes": [
+          9
+        ],
+        "flankLength": 20
+      },
+      "output": {
+        "scaffolds": ">s \nGGATCACAGTCTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGAGGGTGCTTCAGA\n",
+        "merged": ">s_28_8\nGTCTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGAGGGT\n",
+        "log": "Finding flanks\n1 gaps found\n1 flanks extracted\n\nBuilding bloom filter\nStarting K run with k = 9\nFlanks inserted into k run = 1\n1 unique gaps closed for k9\nNo start/goal kmer: 0\nNo path: 0\nUnique path: 1\nMultiple paths: 0\nToo many paths: 0\nToo many branches: 0\nToo many path/path mismatches: 0\nToo many path/read mismatches: 0\nContains cycle: 0\nMax cost exceeded: 0\nExceeded mem limit: 0\nSkipped: 0\n0 flanks left\nk9 run complete\nTotal gaps closed so far = 1\n\nK sweep complete\nCreating new scaffold with gaps closed...\nNew scaffold complete\nGaps closed = 1\n100%\n\n",
+        "flanks1": ">s_28_8/1\nGTCTACACTGCTCACTCCAA\n",
+        "flanks2": ">s_28_8/2\nACCCTCTCCTCGGACTCAGG\n",
+        "gaps": ">s_28-36 LN:i:48\nGTCTACACTGCTCACTCCAACCCCGGCCCCTGAGTCCGAGGAGAGGGT\n",
+        "trace": "k\tread_id\tsearch_result\tsearch_cost\tnum_paths\tpath_lengths\tstart_kmer_pos\tend_kmer_pos\tnodes_visited\tmax_breadth\tmax_depth_forward\tmax_depth_reverse\tpath_mismatches\tpath_identity\tread_mismatches\tread_identity\tmem_usage\n9\ts_28_8\tFOUND_PATH\t42\t1\t48\t9\t9\t22\t1\t10\t10\t0\t100\t0\t100\t5032\n",
+        "gapsFound": 1,
+        "gapsClosed": 1
+      }
+    }
+  ]
+}

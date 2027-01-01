@@ -71,20 +71,7 @@ Align each read to the reference and return per-base coverage depth (samtools de
 
 **Response:**
 ```json
-{
-  "coverage": [
-    1,
-    1,
-    2,
-    2,
-    2,
-    1,
-    1,
-    0,
-    0,
-    0
-  ]
-}
+{"coverage": [0, 0, 1, 1, 2, 2, 2, 1, 1, 0]}
 ```
 
 ### Example 2: No reads

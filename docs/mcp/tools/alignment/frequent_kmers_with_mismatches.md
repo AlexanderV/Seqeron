@@ -79,7 +79,7 @@ Find the most-frequent k-mers within sequence allowing up to d mismatches (each 
   "arguments": {
     "sequence": "AACAAGCTGATAAACATTTAAAGAG",
     "k": 3,
-    "d": 0
+    "d": 1
   }
 }
 ```
@@ -90,7 +90,7 @@ Find the most-frequent k-mers within sequence allowing up to d mismatches (each 
   "items": [
     {
       "kmer": "AAA",
-      "count": 2
+      "count": 13
     }
   ]
 }

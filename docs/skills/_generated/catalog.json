@@ -28,6 +28,13 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssDistanceEst.cs#L95"
   },
   {
+    "tool": "abyss_fatoagp",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AbyssFatoAgp",
+    "docPath": "docs/mcp/tools/alignment/abyss_fatoagp.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFatoAgp.cs#L33"
+  },
+  {
     "tool": "abyss_filter_graph",
     "server": "Alignment",
     "methodId": "SequenceAssembler.AbyssFilterGraph",
@@ -40,6 +47,13 @@
     "methodId": "SequenceAssembler.AbyssFixMate",
     "docPath": "docs/mcp/tools/alignment/abyss_fixmate.md",
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFixMate.cs#L129"
+  },
+  {
+    "tool": "abyss_long_seq_dist",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AbyssLongSeqDist",
+    "docPath": "docs/mcp/tools/alignment/abyss_long_seq_dist.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssLongSeqDist.cs#L24"
   },
   {
     "tool": "abyss_map",
@@ -88,7 +102,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AbyssPeWithLibraries",
     "docPath": "docs/mcp/tools/alignment/abyss_pe.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L379"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L396"
   },
   {
     "tool": "abyss_pop_bubbles",
@@ -105,11 +119,18 @@
     "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssScaffold.cs#L50"
   },
   {
+    "tool": "abyss_sealer",
+    "server": "Alignment",
+    "methodId": "SequenceAssembler.AbyssSealer",
+    "docPath": "docs/mcp/tools/alignment/abyss_sealer.md",
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssSealer.cs#L807"
+  },
+  {
     "tool": "abyss_simple_graph",
     "server": "Alignment",
     "methodId": "SequenceAssembler.AbyssSimpleGraph",
     "docPath": "docs/mcp/tools/alignment/abyss_simple_graph.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssSimpleGraph.cs#L31"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssSimpleGraph.cs#L32"
   },
   {
     "tool": "align_read",

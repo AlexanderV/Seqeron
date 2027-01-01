@@ -128,6 +128,40 @@ public static class LibstdcxxUnorderedKeys
         1725587117,
     ];
 
+    // _Prime_rehash_policy::_M_next_bkt for hints of 14 and more (printed by a compiled program, g++ 13.3): the bucket counts of the constructor std::unordered_set(n).
+    private static readonly int[] HintBucketCounts =
+    [
+        17, 19, 23, 29, 31, 37, 41, 43, 47, 53, 59, 61, 67, 71, 73, 79, 83, 89, 97, 103, 109, 113, 127, 137, 139, 149, 157, 167, 179, 193, 199, 211, 227, 241, 257, 277, 293, 313, 337, 359, 383, 409, 439, 467,
+        503, 541, 577, 619, 661, 709, 761, 823, 887, 953, 1031, 1109, 1193, 1289, 1381, 1493, 1613, 1741, 1879, 2029, 2179, 2357, 2549, 2753, 2971, 3209, 3469, 3739, 4027, 4349, 4703, 5087, 5503, 5953,
+        6427, 6949, 7517, 8123, 8783, 9497, 10273, 11113, 12011, 12983, 14033, 15173, 16411, 17749, 19183, 20753, 22447, 24281, 26267, 28411, 30727, 33223, 35933, 38873, 42043, 45481, 49201, 53201, 57557,
+        62233, 67307, 72817, 78779, 85229, 92203, 99733, 107897,
+    ];
+
+    /// <summary>The largest hint <see cref="BucketCountForHint"/> knows.</summary>
+    public const int MaxHint = 100000;
+
+    /// <summary>The bucket count of a newly constructed <c>std::unordered_set</c> or <c>std::unordered_map</c> given the bucket count hint <paramref name="hint"/>.</summary>
+    /// <param name="hint">The constructor argument (0 to <see cref="MaxHint"/>).</param>
+    public static int BucketCountForHint(int hint)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(hint);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(hint, MaxHint);
+        if (hint < 14) return ((ReadOnlySpan<int>)[1, 2, 2, 3, 5, 5, 7, 7, 11, 11, 11, 11, 13, 13])[hint];
+        int at = Array.BinarySearch(HintBucketCounts, hint);
+        return HintBucketCounts[at >= 0 ? at : ~at];
+    }
+
+    /// <summary>The bucket count of a <c>std::unordered_map</c> after <paramref name="elements"/> insertions one by one (1 for an empty map).</summary>
+    /// <param name="elements">The number of elements.</param>
+    public static int BucketCountAfter(int elements)
+    {
+        ArgumentOutOfRangeException.ThrowIfNegative(elements);
+        if (elements == 0) return 1;
+        int i = 0;
+        while (BucketCounts[i] < elements) i++;
+        return BucketCounts[i];
+    }
+
     /// <summary>The iteration order after inserting elements with these hashes one by one: the insertion numbers of the elements.</summary>
     /// <param name="hashes">The hash of every element, in insertion order.</param>
     public static int[] Order(IReadOnlyList<ulong> hashes)

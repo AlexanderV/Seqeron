@@ -18,7 +18,7 @@ Runs sga assemble 0.10.15 on ASQG text with its defaults and returns the graph a
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L176](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L176)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L177](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L177)
 - Algorithm: [String Graph Assembly](../../../algorithms/Assembly/String_Graph_Assembly.md)
 
 ## Input Schema
@@ -41,6 +41,7 @@ Runs sga assemble 0.10.15 on ASQG text with its defaults and returns the graph a
 | `fullAssemble` | boolean | No | Run the whole sga assemble step order: containment rounds, simplify, trim rounds, simplify, smoothing, simplify, rename contig-N (default true). false together with exactMode=false, simplify=false, smoothingRounds=0 gives the containment-only graph primitive. (default: true) |
 | `trimRounds` | integer | No | -x trim rounds with fullAssemble (default 10). (default: 10) |
 | `trimLength` | integer | No | -l: branches and islands shorter than this are trimmed with fullAssemble (default 300, as the real program). (default: 300) |
+| `transitiveReduction` | boolean | No | sga assemble --transitive-reduction (default false): Myers' reduction (fuzz 10) after the containment rounds; sorts the adjacency lists by edge length and clears the TE flag. Needs a graph without containments (keep removeContained). (default: false) |
 
 ## Output Schema
 
@@ -58,5 +59,5 @@ Runs sga assemble 0.10.15 on ASQG text with its defaults and returns the graph a
 
 ## References
 
-- [SequenceAssembler.ProcessSgaAsqg](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L176)
+- [SequenceAssembler.ProcessSgaAsqg](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Asqg.cs#L177)
 - Sources: jts/sga master `src/StringGraph/SGUtil.cpp`, `src/SQG/ASQG.cpp`, `src/SQG/SQG.h`, `src/Bigraph/Bigraph.cpp` (`writeASQG`), `src/Bigraph/Edge.cpp`, `src/Util/Match.cpp`; oracle `tools/review/oracles/B10/sga_asqg_oracle.py` (130 graphs, 11 rejected files).

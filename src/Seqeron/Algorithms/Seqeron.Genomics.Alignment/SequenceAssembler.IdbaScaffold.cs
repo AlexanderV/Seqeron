@@ -85,7 +85,7 @@ public static partial class SequenceAssembler
         if (reads.Count == 0)
             return new IdbaUdResult(new AssemblyResult(Array.Empty<string>(), 0, 0, 0, 0, 0), null);
 
-        var folded = reads.Select(r => r == null ? string.Empty : FoldToAcgt(r)).ToList();
+        var folded = reads.Select(IdbaShortRead).ToList();
         // idba_ud inserts --long_read first (ReadInput), then the extra levels
         var longOrdered = new List<string>();
         if (longReads != null)

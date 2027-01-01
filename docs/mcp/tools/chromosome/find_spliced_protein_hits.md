@@ -55,7 +55,7 @@ Aligns one protein marker to an assembly with splicing (miniprot model): tblastn
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `items` | array<object> | Per locus: `hit`, `score`, `exons`, `introns`, `frameshifts` and the miniprot stop accounting `stopCodons` (n_stop), `distStop` (dist_stop, -1 none), `terminalStop` (stop_codon feature or null), `exonStopCodons` (per exon n_stop). |
+| `items` | array<object> | Per locus: `hit`, `score`, `exons`, `introns`, `frameshifts` and the miniprot stop accounting `stopCodons` (n_stop), `distStop` (dist_stop, -1 none), `terminalStop` (stop_codon feature or null), `exonStopCodons` (per exon n_stop). Spliced alignments have no BLAST statistics: `hit.bitScore` and `hit.eValue` are the string `"NaN"`. |
 
 ## miniprot search layer (R4-WP10b)
 
@@ -87,12 +87,50 @@ Ported from lh3/miniprot `align.c` (`mp_extra_cal`: `n_stop` counts in-frame sto
 **Tool Call:**
 ```json
 {
-  "markerSequence": "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLY",
-  "assembly": [
+  "tool": "find_spliced_protein_hits",
+  "arguments": {
+    "markerSequence": "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLY",
+    "assembly": [
+      {
+        "id": "scaf",
+        "sequence": "ACGTTGCAATGAAAACTGCTTATATTGCTAAACAGCGTCAGATTTCTTTTGTTAAATCTCATTTTTCTCGTCAGCTGGAAGAACGTCTGGGTCTGATTGAAGTTCAGGCTCCTATTCTGTCTCGTGTTGGTGATGGTACTCAGGATAATCTGTCTGGTGTAAGTATGCATGCATGCATTTCTCTTTCTCTTTCCAGGCTGAAAAAGCTGTTCAGGTTAAAGTTAAAGCTCTGCCTGATGCTCAGTTTGAAGTTGTTCATTCTCTGGCTAAATGGAAACGTCAGACTCTGGGTCAGCATGATTTTTCTGCTGGTGAAGGTCTGTATTTGACCAG"
+      }
+    ]
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "items": [
     {
-      "id": "scaf",
-      "sequence": "<contig with a two-exon gene, see the algorithm document>"
+      "hit": {
+        "sequenceId": "scaf",
+        "strand": "+",
+        "start": 8,
+        "end": 324,
+        "markerStart": 0,
+        "markerEnd": 92,
+        "identity": 1,
+        "coverage": 1,
+        "bitScore": "NaN",
+        "eValue": "NaN",
+        "linkedHsps": 1
+      },
+      "score": 438,
+      "exons": [
+        {"start": 8, "end": 157, "markerStart": 0, "markerEnd": 49},
+        {"start": 196, "end": 324, "markerStart": 50, "markerEnd": 92}
+      ],
+      "introns": ["GT-AG"],
+      "frameshifts": 0,
+      "stopCodons": 0,
+      "distStop": -1,
+      "exonStopCodons": [0, 0],
+      "dpMax": 0
     }
   ]
 }
 ```
+

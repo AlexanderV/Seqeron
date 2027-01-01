@@ -678,8 +678,10 @@ public static partial class SequenceAssembler
                 int refPos = _ws + c;
                 hit.Cells.Add((r, refPos));
                 char rc = _read[r], fc = _ref[refPos];
-                if (!IsUnambiguousBase(rc) || !IsUnambiguousBase(fc)) hit.NColumns++;
+                bool ambiguous = !IsUnambiguousBase(rc) || !IsUnambiguousBase(fc);
+                if (ambiguous) hit.NColumns++;
                 else if (rc == fc) hit.Matches++;
+                if (_local && (ambiguous || rc != fc)) hit.FirstMismatchRow = Math.Min(hit.FirstMismatchRow, r);
             }
 
             return hit;

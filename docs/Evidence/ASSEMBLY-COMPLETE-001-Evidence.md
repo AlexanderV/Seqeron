@@ -660,3 +660,10 @@ adjustment. E-values still use each frame's own length. The AMRFinder and StxTyp
 
 Internal exceptions replaced by argument errors: protein-marker searches on an assembly without sequences (BLAST+ 2.12.0 / `makeblastdb` refuse an empty database, BUSCO an empty input file);
 `AlignProteinToWindow` with `minIntron` < 4 (the limit of the spliced searches); genome-mode BUSCO row classification of a target name without `|` or without `contig:start-end`.
+
+## B10 P37: spliced hits over MCP
+
+`find_spliced_protein_hits` failed over MCP for every non-empty result: spliced `MarkerHit`s carry `BitScore = EValue = NaN`
+and the record did not allow named floating-point literals, so serialization threw. Reproduction: marker = 93-residue protein,
+contig = `ACGTTGCA` + 150 coding bases + a 38-base GT-AG intron + the rest + `TTGACCAG`. Fixed by writing both fields as `"NaN"`
+(same convention as `SyntenyBlock.SequenceIdentity`); the call now returns one hit, exons [8,157] and [196,324], intron GT-AG.

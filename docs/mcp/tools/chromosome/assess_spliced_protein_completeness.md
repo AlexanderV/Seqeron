@@ -69,17 +69,39 @@ Assess assembly completeness with protein marker genes aligned with splicing (se
 **Tool Call:**
 ```json
 {
-  "assembly": [
-    {
-      "id": "scaf",
-      "sequence": "<contig with a two-exon gene, see the algorithm document>"
-    }
-  ],
-  "markerProteins": [
-    {
-      "id": "g",
-      "sequence": "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLY"
-    }
-  ]
+  "tool": "assess_spliced_protein_completeness",
+  "arguments": {
+    "assembly": [
+      {
+        "id": "scaf",
+        "sequence": "ACGTTGCAATGAAAACTGCTTATATTGCTAAACAGCGTCAGATTTCTTTTGTTAAATCTCATTTTTCTCGTCAGCTGGAAGAACGTCTGGGTCTGATTGAAGTTCAGGCTCCTATTCTGTCTCGTGTTGGTGATGGTACTCAGGATAATCTGTCTGGTGTAAGTATGCATGCATGCATTTCTCTTTCTCTTTCCAGGCTGAAAAAGCTGTTCAGGTTAAAGTTAAAGCTCTGCCTGATGCTCAGTTTGAAGTTGTTCATTCTCTGGCTAAATGGAAACGTCAGACTCTGGGTCAGCATGATTTTTCTGCTGGTGAAGGTCTGTATTTGACCAG"
+      }
+    ],
+    "markerProteins": [
+      {
+        "id": "g",
+        "sequence": "MKTAYIAKQRQISFVKSHFSRQLEERLGLIEVQAPILSRVGDGTQDNLSGAEKAVQVKVKALPDAQFEVVHSLAKWKRQTLGQHDFSAGEGLY"
+      }
+    ]
+  }
 }
 ```
+
+**Response:**
+```json
+{
+  "totalGenes": 1,
+  "complete": 1,
+  "completeSingleCopy": 1,
+  "completeDuplicated": 0,
+  "fragmented": 0,
+  "missing": 0,
+  "completenessPercent": 100,
+  "duplicationPercent": 0,
+  "singleCopyPercent": 100,
+  "fragmentedPercent": 0,
+  "missingPercent": 0,
+  "buscoNotation": "C:100.0%[S:100.0%,D:0.0%],F:0.0%,M:0.0%,n:1"
+}
+```
+

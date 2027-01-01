@@ -214,3 +214,11 @@ Harness: `tools/review/oracles/B10/wp4_oracle.py OUT.json 1500 SEED` writes case
 ## R1-WP28 addendum (2026-12-03): MCP surface audit (A16-1, A16-2, A16-3)
 
 New wrappers `filter_by_length` and `sort_by_length` (`FilterByLength`, `SortByLength`). Sources: QUAST `--min-contig` (`len(seq) >= min_contig`) and `seqkit seq -m/-M` for the inclusive bounds; the sort is LINQ's stable `OrderByDescending` / `OrderBy`. Checked by hand on lengths 4,6,2,6,1 (ids a..e; d = ACGTNN, N counted): [2,4] keeps a, c; descending order b, d, a, c, e.
+
+## B10 P37: MCP documented examples against installed tools
+
+The inputs of the rewritten examples were also given to the installed binaries; the server output equals theirs:
+`nucmer` 3.1 package (substitution, substring), `show-snps -T -H -C`, `show-tiling`, `delta-filter -i 95`, `promer` (delta body),
+`dnadiff` (report, `mummer323Format`; only the row order of the substitution tables differs, it follows Perl hash order),
+`windowmasker -mk_counts` / `-convert` (ascii and oascii bytes), ABySS `abyss-fatoagp`, `abyss-fixmate` (histogram, 348
+coverage lines), `abyss-longseqdist`, `DistanceEst` (`35,6,1.5`), `PathOverlap --trim -r`, `abyss-sealer -L20` (scaffold and merged).

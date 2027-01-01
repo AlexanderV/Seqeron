@@ -30,6 +30,39 @@
     { "code": 1002, "message": "Genome length must be positive" }
   ],
   "examples": [
-    { "name": "LINE + SINE", "input": { "repeats": "[LINE 0-99, SINE 100-149]", "genomeLength": 1000 }, "output": { "totalRepeatLength": 150, "repeatPercentage": 15.0, "repeatClassLengths": { "LINE": 100, "SINE": 50 } } }
+    {
+      "name": "LINE + SINE",
+      "input": {
+        "repeats": [
+          {
+            "sequenceId": "chr1",
+            "start": 0,
+            "end": 99,
+            "repeatClass": "LINE",
+            "repeatFamily": "L1",
+            "divergencePercent": 0.0,
+            "length": 100
+          },
+          {
+            "sequenceId": "chr1",
+            "start": 100,
+            "end": 149,
+            "repeatClass": "SINE",
+            "repeatFamily": "Alu",
+            "divergencePercent": 0.0,
+            "length": 50
+          }
+        ],
+        "genomeLength": 1000
+      },
+      "output": {
+        "totalRepeatLength": 150,
+        "repeatPercentage": 15,
+        "repeatClassLengths": {
+          "LINE": 100,
+          "SINE": 50
+        }
+      }
+    }
   ]
 }

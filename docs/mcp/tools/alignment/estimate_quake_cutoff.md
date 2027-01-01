@@ -51,8 +51,30 @@ Quake's trusted / untrusted q-mer count cut-off (cov_model_qmer.r): the counts a
 
 ### Example 1
 
+**Tool Call:**
 ```json
-{"tool": "estimate_quake_cutoff", "arguments": {"counts": [1, 1, 1, 2, 2, 3, 18, 19, 20, 20, 21, 22], "ratio": 200}}
+{
+  "tool": "estimate_quake_cutoff",
+  "arguments": {
+    "counts": [1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2, 2, 2, 3, 3, 4, 14, 15, 16, 17, 17, 18, 18, 19, 19, 19, 20, 20, 20, 20, 21, 21, 21, 22, 22, 23, 23, 24, 25, 26, 14, 15, 16, 17, 17, 18, 18, 19, 19, 19, 20, 20, 20, 20, 21, 21, 21, 22, 22, 23, 23, 24, 25, 26, 14, 15, 16, 17, 17, 18, 18, 19, 19, 19, 20, 20, 20, 20, 21, 21, 21, 22, 22, 23, 23, 24, 25, 26, 14, 15, 16, 17, 17, 18, 18, 19, 19, 19, 20, 20, 20, 20, 21, 21, 21, 22, 22, 23, 23, 24, 25, 26],
+    "ratio": 200
+  }
+}
 ```
 
-Illustrative argument shape; a real fit needs the full count histogram (hundreds of q-mer counts with an error peak followed by a true-coverage peak).
+**Response:**
+```json
+{
+  "cutoff": 6.64,
+  "zetaP": 15.17381574550092,
+  "errorProbability": 0.5151519385159657,
+  "errorShape": 1.2559165528825136,
+  "errorScale": 0.871721754216627,
+  "mean": 19.999998305232715,
+  "variance": 8.833543285442687,
+  "negativeLogLikelihood": 490.1198006736429
+}
+```
+
+An error peak at low counts and a true-coverage peak near 20; a real fit uses the full q-mer count histogram of the data set.
+

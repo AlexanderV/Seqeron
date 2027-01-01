@@ -503,7 +503,7 @@
 | alignment_statistics | Alignment | SequenceAligner.CalculateStatistics | Alignment/SequenceAligner.cs#L933 | 0/0 | – | – | Build-Ready |
 | assemble_de_bruijn | Alignment | SequenceAssembler.AssembleDeBruijn | Alignment/SequenceAssembler.cs#L367 | 0/0 | – | – | Build-Ready |
 | assemble_olc | Alignment | SequenceAssembler.AssembleOLC | Alignment/SequenceAssembler.cs#L244 | 0/0 | – | – | Build-Ready |
-| assemble_string_graph | Alignment | SequenceAssembler.AssembleStringGraph | Alignment/SequenceAssembler.StringGraph.cs#L397 | 0/0 | – | – | Build-Ready |
+| assemble_string_graph | Alignment | SequenceAssembler.AssembleStringGraph | Alignment/SequenceAssembler.StringGraph.cs#L400 | 0/0 | – | – | Build-Ready |
 | assembly_stats | Alignment | SequenceAssembler.CalculateStats | Alignment/SequenceAssembler.cs#L1474 | 0/0 | – | – | Build-Ready |
 | bowtie_mapq2 | Alignment | SequenceAssembler.BowtieMapq2 | Alignment/SequenceAssembler.cs#L3459 | 0/0 | – | – | Build-Ready |
 | build_de_bruijn_graph | Alignment | SequenceAssembler.BuildDeBruijnGraph | Alignment/SequenceAssembler.cs#L1156 | 0/0 | – | – | Build-Ready |
@@ -552,7 +552,7 @@
 | clean_string_graph | Alignment | SequenceAssembler.CleanStringGraph | Alignment/SequenceAssembler.StringGraphCleanup.cs#L84 | 0/0 | – | – | Build-Ready |
 | gap_observation_std_dev | Alignment | SequenceAssembler.GapObservationStdDev | Alignment/SequenceAssembler.BesstEstimators.cs#L26 | 0/0 | – | – | Build-Ready |
 | place_read_pairs | Alignment | SequenceAssembler.PlaceReadPairs | Alignment/SequenceAssembler.ReadPairs.cs#L30 | 0/0 | – | – | Build-Ready |
-| transitive_reduce_string_graph | Alignment | SequenceAssembler.TransitiveReduceStringGraph | Alignment/SequenceAssembler.StringGraph.cs#L168 | 0/0 | – | – | Build-Ready |
+| transitive_reduce_string_graph | Alignment | SequenceAssembler.TransitiveReduceStringGraph | Alignment/SequenceAssembler.StringGraph.cs#L171 | 0/0 | – | – | Build-Ready |
 | transitive_reduce_links | Alignment | SequenceAssembler.TransitiveReduceLinks | Alignment/SequenceAssembler.cs#L2862 | 0/0 | – | – | Build-Ready |
 | find_overlaps_fm_index | Alignment | SequenceAssembler.FindOverlapsFmIndex | Alignment/SequenceAssembler.FmIndex.cs | 0/0 | – | – | Build-Ready |
 | string_graph_stats | Alignment | SequenceAssembler.GetStringGraphStats | Alignment/SequenceAssembler.StringGraphVisitors.cs | 0/0 | – | – | Build-Ready |
@@ -561,11 +561,11 @@
 | correct_reads_bayes_hammer | Alignment | SequenceAssembler.CorrectReadsBayesHammer | Alignment/SequenceAssembler.BayesHammer.cs | 0/0 | – | – | Build-Ready |
 | estimate_spades_pair_info | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPairInfo | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPairInfo.cs#L196 | 0/0 | – | – | Build-Ready |
 | estimate_spades_distances | Alignment | SequenceAssembler.AssembleDeBruijnSpadesDistances | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesDistanceEstimation.cs#L130 | 0/0 | – | – | Build-Ready |
-| estimate_spades_paths | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPathExtend | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L697 | 0/0 | – | – | Build-Ready |
+| estimate_spades_paths | Alignment | SequenceAssembler.AssembleDeBruijnSpadesPathExtend | Seqeron.Genomics.Alignment/SequenceAssembler.SpadesPathExtend.cs#L701 | 0/0 | – | – | Build-Ready |
 | process_sga_string_graph | Alignment | SequenceAssembler.ProcessSgaStringGraph | Alignment/SequenceAssembler.StringGraphRemodel.cs | 0/0 | – | – | Build-Ready |
-| process_sga_asqg | Alignment | SequenceAssembler.ProcessSgaAsqg | SequenceAssembler.Asqg.cs#L176 | 0/0 | – | – | Build-Ready |
-| assemble_sga_asqg | Alignment | SequenceAssembler.AssembleSgaAsqg | SequenceAssembler.Asqg.cs#L212 | 0/0 | – | – | Build-Ready |
-| sga_overlap_asqg | Alignment | SequenceAssembler.SgaOverlapAsqg | SequenceAssembler.SgaOverlap.cs#L332 | 0/0 | – | – | Build-Ready |
+| process_sga_asqg | Alignment | SequenceAssembler.ProcessSgaAsqg | SequenceAssembler.Asqg.cs#L177 | 0/0 | – | – | Build-Ready |
+| assemble_sga_asqg | Alignment | SequenceAssembler.AssembleSgaAsqg | SequenceAssembler.Asqg.cs#L214 | 0/0 | – | – | Build-Ready |
+| sga_overlap_asqg | Alignment | SequenceAssembler.SgaOverlapAsqg | SequenceAssembler.SgaOverlap.cs#L333 | 0/0 | – | – | Build-Ready |
 | sga_filter_reads | Alignment | SequenceAssembler.SgaFilterReads | Seqeron.Genomics.Alignment/SequenceAssembler.SgaFilter.cs | 0/0 | – | – | Build-Ready |
 | assemble_de_bruijn_multik | Alignment | SequenceAssembler.AssembleDeBruijnMultiK | Seqeron.Genomics.Alignment/SequenceAssembler.MultiK.cs#L60 | 0/0 | – | – | Build-Ready |
 | assemble_de_bruijn_spades | Alignment | SequenceAssembler.AssembleDeBruijnSpades | Seqeron.Genomics.Alignment/SequenceAssembler.Spades.cs#L294 | 0/0 | – | – | Build-Ready |
@@ -579,7 +579,7 @@
 | merge_sequences | Alignment | SequenceAssembler.MergeSequences | Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L147 | 0/0 | – | – | Build-Ready |
 | resolve_repeats_with_long_reads | Alignment | SequenceAssembler.ResolveRepeatsWithLongReads | Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L40 | 0/0 | – | – | Build-Ready |
 | resolve_repeats_with_read_pairs | Alignment | SequenceAssembler.ResolveRepeatsWithReadPairs | Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L114 | 0/0 | – | – | Build-Ready |
-| abyss_pe | Alignment | SequenceAssembler.AbyssPeWithLibraries | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L383 | 0/0 | – | – | Build-Ready |
+| abyss_pe | Alignment | SequenceAssembler.AbyssPeWithLibraries | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L396 | 0/0 | – | – | Build-Ready |
 | abyss_adj_list | Alignment | SequenceAssembler.AbyssAdjList | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssAdjList.cs#L29 | 0/0 | – | – | Build-Ready |
 | abyss_convert_graph | Alignment | SequenceAssembler.ConvertAbyssGraph | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssGraphIO.cs#L42 | 0/0 | – | – | Build-Ready |
 | abyss_merge_contigs | Alignment | SequenceAssembler.AbyssMergeContigs | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergeContigs.cs#L38 | 0/0 | – | – | Build-Ready |

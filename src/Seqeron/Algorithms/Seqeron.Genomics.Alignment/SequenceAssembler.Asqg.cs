@@ -172,11 +172,12 @@ public static partial class SequenceAssembler
     /// <param name="fullAssemble">The step order of <c>assemble.cpp</c> with trimming and renaming (default true).</param>
     /// <param name="trimRounds"><c>-x</c> (default 10), with <paramref name="fullAssemble"/>.</param>
     /// <param name="trimLength"><c>-l</c> (default 300), with <paramref name="fullAssemble"/>.</param>
+    /// <param name="transitiveReduction"><c>--transitive-reduction</c> (default off): <see cref="SgaGraphOptions.TransitiveReduction"/>.</param>
     /// <returns>The graph result, the written ASQG and the warnings.</returns>
     public static SgaAsqgRun ProcessSgaAsqg(
         string asqg, int minOverlap = 0, int maxEdges = 128, bool exactMode = true, bool removeIdentical = false, bool removeContained = true, int resolveSmallRepeatLength = 0, bool simplify = true,
         int smoothingRounds = 3, double maxBubbleDivergence = 0.05f, double maxBubbleGapDivergence = 0.01f, int maxBubbleIndelLength = 20, bool hashOrder = true,
-        bool fullAssemble = true, int trimRounds = 10, int trimLength = 300)
+        bool fullAssemble = true, int trimRounds = 10, int trimLength = 300, bool transitiveReduction = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(trimRounds);
         ArgumentOutOfRangeException.ThrowIfNegative(trimLength);
@@ -184,13 +185,13 @@ public static partial class SequenceAssembler
         var file = ParseAsqg(asqg, minOverlap, maxEdges, exactMode);
         var run = RunSgaGraph(file.Vertices, file.Overlaps, file.Options with { HashOrder = hashOrder, ResolveSmallRepeatLength = resolveSmallRepeatLength, Simplify = simplify,
             SmoothingRounds = smoothingRounds, MaxBubbleDivergence = maxBubbleDivergence, MaxBubbleGapDivergence = maxBubbleGapDivergence, MaxBubbleIndelLength = maxBubbleIndelLength,
-            FullAssemble = fullAssemble, TrimRounds = trimRounds, TrimLength = trimLength }, removeIdentical, removeContained);
+            FullAssemble = fullAssemble, TrimRounds = trimRounds, TrimLength = trimLength, TransitiveReduction = transitiveReduction }, removeIdentical, removeContained);
         return new SgaAsqgRun(run.G.ToResult(run.Rounds, run.Identical, run.Contained, run.Dups), run.G.WriteAsqg(), file.Warnings);
     }
 
     /// <summary>
     /// The whole of <c>sga assemble</c> 0.10.15 (<c>assemble.cpp</c>, <c>assemble()</c>) on ASQG text: load, <c>while (hasContainment) SGContainRemoveVisitor</c> (exact mode, the 0.10.15 default),
-    /// <c>simplify</c>, <c>-x</c> rounds of <c>SGTrimVisitor(-l)</c>, <c>-r</c> small-repeat resolution, <c>simplify</c>, <c>-b</c> rounds of <c>SGSmoothingVisitor</c> + <c>simplify</c>, <c>renameVertices("contig-")</c>, then
+    /// the optional <c>--transitive-reduction</c>, <c>simplify</c>, <c>-x</c> rounds of <c>SGTrimVisitor(-l)</c>, <c>-r</c> small-repeat resolution, <c>simplify</c>, <c>-b</c> rounds of <c>SGSmoothingVisitor</c> + <c>simplify</c>, <c>renameVertices("contig-")</c>, then
     /// <c>SGFastaVisitor</c>. Opt-in next to <see cref="AssembleStringGraph(IEnumerable{string}, AssemblyParameters?, bool, bool, OverlapAlignment.Scoring?, StringGraphOptions?)"/>, which lays contigs out on the compact unitig graph.
     /// <para>With <paramref name="hashOrder"/> (default) the vertices are kept in the bucket order of <c>google::sparse_hash_map&lt;string, Vertex*, std::hash&lt;string&gt;&gt;</c> (<c>sparsehashtable.h</c>: 32 initial
     /// buckets, quadratic probing, 80 % enlarge threshold, tombstones; <c>std::hash</c> = libstdc++ <c>_Hash_bytes</c>), so the contig order, which vertex absorbs which during <c>simplify</c> (hence the contig strand) and
@@ -209,9 +210,10 @@ public static partial class SequenceAssembler
     /// <param name="maxBubbleIndelLength"><c>--max-indel</c>.</param>
     /// <param name="resolveSmallRepeatLength"><c>-r</c> (default off).</param>
     /// <param name="hashOrder">Model SGA's vertex hash order (default); false = ascending id order.</param>
+    /// <param name="transitiveReduction"><c>--transitive-reduction</c> (default off): <see cref="SgaGraphOptions.TransitiveReduction"/>.</param>
     public static SgaAssembleResult AssembleSgaAsqg(
         string asqg, int minOverlap = 0, int maxEdges = 128, bool exactMode = true, int trimRounds = 10, int trimLength = 300, int smoothingRounds = 3,
-        double maxBubbleDivergence = 0.05f, double maxBubbleGapDivergence = 0.01f, int maxBubbleIndelLength = 20, int resolveSmallRepeatLength = -1, bool hashOrder = true)
+        double maxBubbleDivergence = 0.05f, double maxBubbleGapDivergence = 0.01f, int maxBubbleIndelLength = 20, int resolveSmallRepeatLength = -1, bool hashOrder = true, bool transitiveReduction = false)
     {
         ArgumentOutOfRangeException.ThrowIfNegative(trimRounds);
         ArgumentOutOfRangeException.ThrowIfNegative(trimLength);
@@ -219,7 +221,7 @@ public static partial class SequenceAssembler
         var file = ParseAsqg(asqg, minOverlap, maxEdges, exactMode);
         var run = RunSgaGraph(file.Vertices, file.Overlaps, file.Options with
         {
-            HashOrder = hashOrder, FullAssemble = true, TrimRounds = trimRounds, TrimLength = trimLength, ResolveSmallRepeatLength = resolveSmallRepeatLength,
+            HashOrder = hashOrder, TransitiveReduction = transitiveReduction, FullAssemble = true, TrimRounds = trimRounds, TrimLength = trimLength, ResolveSmallRepeatLength = resolveSmallRepeatLength,
             SmoothingRounds = smoothingRounds, MaxBubbleDivergence = maxBubbleDivergence, MaxBubbleGapDivergence = maxBubbleGapDivergence, MaxBubbleIndelLength = maxBubbleIndelLength,
         }, false, true);
         var contigs = run.G.Contigs().Select(c => new SgaContig(c.Id, c.Seq, c.Coverage)).ToList();

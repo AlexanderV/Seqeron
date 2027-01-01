@@ -8,7 +8,7 @@ Independent transcription of loneknightpy/idba (master, opened as text):
   assembly/assembly_utility.cpp  IterateHashGraph, InsertIterativeKmers, InsertExistKmers, AlignReads, CorrectReads
   misc/hash_aligner.h/.cpp    HashAligner (seed k-mer index with step, AlignRead, Match, HashAlignerRecord.ReverseComplement)
 The data structures follow the C++ (canonical vertex table, 4-bit edge masks + shadow bits 4..7, adaptors), not the C# one
-(string k-mer set + (k+1)-mer arc set).  Single thread = read order (idba_ud --num_threads 1); only odd k (no palindromic k-mers).
+(dictionary look-up plus explicit chains).  Single thread = read order (idba_ud --num_threads 1); generated cases use odd k.
 
   python3 idba_oracle.py gen <seed> <n> <out.jsonl>
 """
@@ -29,17 +29,57 @@ class Cycle(Exception):
     pass
 
 
+def key_of(kmer):
+    """Kmer::unique_format: the smaller 2-bit integer, i.e. the comparison starts at the last base (kmer.h operator<)."""
+    r = rc(kmer)
+    return kmer if kmer[::-1] < r[::-1] else r
+
+
+def hash_of(kmer):
+    """Kmer::hash (kmer.h): xor of the four 64-bit words (base i at bits 2i, size in the top byte of word 3)."""
+    words = [0, 0, 0, 0]
+    for i, ch in enumerate(kmer):
+        words[i >> 5] |= 'ACGT'.index(ch) << ((i & 31) << 1)
+    words[3] |= len(kmer) << 56
+    x = words[0] ^ words[1] ^ words[2] ^ words[3]
+    return ((x * 1299709 + 104729) % (1 << 64)) % 323780508946331
+
+
 class HashGraph:
-    """HashGraph: canonical k-mer -> [count, in_edges, out_edges] (bit i of out = next base i; bit i of in = complement of previous base)."""
+    """HashGraph over the chained HashTable of container/hash_table.h: canonical k-mer -> [count, in_edges, out_edges]
+    (bit i of out = next base i; bit i of in = complement of previous base).  Iteration = bucket 0 upwards, chain head first;
+    4096 buckets, doubled before an insertion while size > 2 * buckets; insertion at the chain head; clear() keeps the buckets."""
 
     def __init__(self, k):
         self.k = k
-        self.V = {}
-        self.cycle = False          # an IsLoop / abandoned-lock stop: the reference's contig is then implementation-defined
+        self.buckets = 1 << 12
+        self.chains = {}            # bucket -> [key, ...] head first
+        self.V = {}                 # key -> vertex (lookup only; the order is that of the chains)
+
+    def clear(self):
+        self.chains, self.V = {}, {}
+
+    def reserve(self, capacity):
+        if capacity <= self.buckets * 2:
+            return
+        n = self.buckets
+        while capacity > n * 2:
+            n *= 2
+        old, self.chains, self.buckets = self.chains, {}, n
+        for b in sorted(old):
+            for key in old[b]:
+                self.chains.setdefault(hash_of(key) & (n - 1), []).insert(0, key)
+
+    def insert_node(self, key, vertex):                             # insert_unique of a new key
+        self.reserve(len(self.V))
+        self.chains.setdefault(hash_of(key) & (self.buckets - 1), []).insert(0, key)
+        self.V[key] = vertex
+
+    def keys(self):
+        return [key for b in sorted(self.chains) for key in self.chains[b]]
 
     def key(self, kmer):
-        r = rc(kmer)
-        return kmer if kmer < r else r
+        return key_of(kmer)
 
     def find(self, kmer):
         key = self.key(kmer)
@@ -48,7 +88,11 @@ class HashGraph:
 
     def find_or_insert(self, kmer):
         key = self.key(kmer)
-        v = self.V.setdefault(key, [0, 0, 0])
+        self.reserve(len(self.V))
+        v = self.V.get(key)
+        if v is None:
+            v = [0, 0, 0]
+            self.insert_node(key, v)
         return v, kmer != key
 
     @staticmethod
@@ -147,6 +191,7 @@ class HashGraph:
 
     # --- refresh ---------------------------------------------------------------------------------------------------
     def refresh_vertices(self, min_count):
+        self.chains = {b: [key for key in keys if self.V[key][0] >= min_count] for b, keys in self.chains.items()}
         self.V = {key: v for key, v in self.V.items() if v[0] >= min_count}
 
     def refresh_edges(self):                                        # RefreshEdgesFunc
@@ -177,42 +222,50 @@ class HashGraph:
             v[0] = 0
 
     # --- assemble --------------------------------------------------------------------------------------------------
-    def assemble(self):                                             # AssembleFunc + GetNextVertexAdaptor + IsLoop
+    def assemble_records(self):                                     # AssembleFunc + GetNextVertexAdaptor + IsLoop
+        """(contig, counts, in, out) in table order; a contig that meets a locked vertex is discarded (LockPreempt fails)."""
         k = self.k
         locked = set()
-        contigs = []
-        for key in sorted(self.V):
+        out = []
+        for key in self.keys():
             if key in locked:
                 continue
             locked.add(key)
-            contig = key
+            v0 = self.V[key]
+            contig, counts, ine, oute = key, [v0[0]], v0[1], v0[2]
+            dropped = False
             if key != rc(key):
-                for strand in range(2):
-                    cur_kmer = contig[-k:]
+                for _ in range(2):
+                    cur = contig[-k:]
                     while True:
-                        out = self.get_out(self.find(cur_kmer))
-                        if bin(out).count('1') != 1:
+                        o = self.get_out(self.find(cur))
+                        if bin(o).count('1') != 1:
                             break
-                        base = {1: 0, 2: 1, 4: 2, 8: 3}[out]
-                        nxt = cur_kmer[1:] + 'ACGT'[base]
+                        nxt = cur[1:] + 'ACGT'[o.bit_length() - 1]
                         a = self.find(nxt)
                         if a is None or nxt == rc(nxt) or bin(self.get_in(a)).count('1') != 1:
                             break
                         if contig[:k] == nxt or contig[-k:] == rc(nxt):
-                            self.cycle = True
                             break
                         nkey = self.key(nxt)
                         if nkey in locked:
-                            self.cycle = True
+                            dropped = True
                             break
                         locked.add(nkey)
                         contig += nxt[-1]
-                        cur_kmer = nxt
-                    contig = rc(contig)
-            contigs.append(contig)
-        if self.cycle:
-            raise Cycle()
-        return contigs
+                        oute = self.get_out(a)
+                        counts.append(a[0][0])
+                        cur = nxt
+                    if dropped:
+                        break
+                    contig, ine, oute = rc(contig), oute, ine
+                    counts = counts[::-1]
+            if not dropped:
+                out.append((contig, counts, ine, oute))
+        return out
+
+    def assemble(self):
+        return [r[0] for r in self.assemble_records()]
 
 
 def pair_unique(contigs):
@@ -228,18 +281,42 @@ def plain_first_iteration(reads, k, double):
     return hg.assemble()
 
 
-def idba_first_iteration(reads, k, min_count):
-    """BuildHashGraph: BuildKmerFile(min_count) + RefreshEdges + InsertInternalKmers + RestoreAndMergeEdges + RefreshEdges."""
+def first_hash_graph(reads, k, min_count):
+    """BuildHashGraph up to Assemble: BuildKmerFile (8 prefix partitions in one temporary table, dumped in table order) +
+    ReadKmerFile + RefreshEdges + InsertInternalKmers + RestoreAndMergeEdges + RefreshEdges."""
+    tmp = HashGraph(k)
+    dump = []
+    for prefix in range(8):
+        for r in reads:
+            c = code(r)
+            n = len(r)
+            for i, km in tmp.kmers_of(r):
+                key = tmp.key(km)
+                if ((hash_of(key) * 10619863 + 17977) % (1 << 64)) % 790738119649411319 & 7 != prefix:
+                    continue
+                a = tmp.find_or_insert(km)
+                a[0][0] += 1
+                if i + 1 > k:
+                    tmp.add_in(a, 3 - c[i - k])
+                if i + 1 < n:
+                    tmp.add_out(a, c[i + 1])
+        tmp.refresh_vertices(min_count)
+        dump += [(key, tmp.V[key]) for key in tmp.keys()]
+        tmp.clear()
     hg = HashGraph(k)
-    for r in reads:
-        hg.insert_kmers(r)
-    hg.refresh_vertices(min_count)
+    hg.reserve(len(dump))
+    for key, v in dump:
+        hg.insert_node(key, v)
     hg.refresh_edges()
     for r in reads:
         hg.insert_internal_kmers(r, min_count)
     hg.restore_and_merge()
     hg.refresh_edges()
-    return hg.assemble()
+    return hg
+
+
+def idba_first_iteration(reads, k, min_count):
+    return first_hash_graph(reads, k, min_count).assemble()
 
 
 def insert_iterative(old, seq, hg, new_k, old_k):                  # InsertIterativeKmers
@@ -261,18 +338,20 @@ def insert_iterative(old, seq, hg, new_k, old_k):                  # InsertItera
                 hg.add_out(a, c[j + 1])
 
 
-def iterate(reads, old_contigs, old_k, new_k, min_support):         # IterateHashGraph + Iterate (RefreshEdges)
+def iterate_hash_graph(reads, old_contigs, reserve, old_k, new_k, min_support):
+    """IterateHashGraph + Iterate (RefreshEdges) up to Assemble; one table, cleared between its two uses."""
     hg = HashGraph(old_k)
+    hg.reserve(reserve)
     for c in old_contigs:
         hg.insert_kmers(c, count=False)
     hg.add_all_edges()
-    contigs = hg.assemble()
     old = HashGraph(old_k)
-    for c in contigs:
+    for c in hg.assemble():
         n = min(new_k, len(c))
         old.insert_kmers(c[:n])
         old.insert_kmers(c[len(c) - n:])
-    hg = HashGraph(new_k)
+    hg.clear()
+    hg.k = new_k
     for r in reads:
         insert_iterative(old, r, hg, new_k, old_k)
     hg.refresh_vertices(min_support)
@@ -282,7 +361,11 @@ def iterate(reads, old_contigs, old_k, new_k, min_support):         # IterateHas
     for r in reads:
         hg.insert_exist_kmers(r)
     hg.refresh_edges()
-    return hg.assemble()
+    return hg
+
+
+def iterate(reads, old_contigs, old_k, new_k, min_support):
+    return iterate_hash_graph(reads, old_contigs, sum(map(len, old_contigs)), old_k, new_k, min_support).assemble()
 
 
 # ----------------------------------------------------------------------------------------------------------------

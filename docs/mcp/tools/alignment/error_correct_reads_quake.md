@@ -56,11 +56,106 @@ Quality-aware substitution error correction of Quake (Kelley, Schatz & Salzberg 
 
 ### Example 1: Explicit cut-off, no model
 
+**Tool Call:**
 ```json
 {
   "tool": "error_correct_reads_quake",
-  "arguments": { "reads": ["..."], "qualities": ["..."], "kmerSize": 15, "cutoff": 3.0 }
+  "arguments": {
+    "reads": ["ATATCACACCCAACCTTCAAATGCCGTGCC", "ATATCACACCCAACCTTCAAATGCCGTGCC", "ATATCACACCCAACCTTCAAATGCCGTGCC", "CAACCTTCAAATGCCGTGCCCTAACGCCCT", "CAACCTTCAAATGCCGTGCCCTAACGCCCT", "CAACCTTCAAATGCCGTGCCCTAACGCCCT", "ATGCCGTGCCCTAACGCCCTAATCCTGCGC", "ATGCCGTGCCCTAACGCCCTAATCCTGCGC", "ATGCCGTGCCCTAACGCCCTAATCCTGCGC", "CTAACGCCCTAATCCTGCGCTAGGGGTTGC", "CTAACGCCCTAATCCTGCGCTAGGGGTTGC", "CTAACGCCCTAATCCTGCGCTAGGGGTTGC", "CAACCTTCAAATGCGGTGCCCTAACGCCCT"],
+    "qualities": ["IIIIIIIIIIIIIIIIIIIIIIIIIIIIII", "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII", "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII", "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII", "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII", "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII", "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII", "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII", "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII", "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII", "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII", "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII", "IIIIIIIIIIIIII#IIIIIIIIIIIIIII"],
+    "kmerSize": 15,
+    "cutoff": 2.0
+  }
 }
 ```
 
-A read with a low-quality substitution whose region has a single trusted correction is returned with that base replaced and quality `#`.
+**Response:**
+```json
+{
+  "reads": [
+    {
+      "index": 0,
+      "sequence": "ATATCACACCCAACCTTCAAATGCCGTGCC",
+      "quality": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII",
+      "status": "Validated"
+    },
+    {
+      "index": 1,
+      "sequence": "ATATCACACCCAACCTTCAAATGCCGTGCC",
+      "quality": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII",
+      "status": "Validated"
+    },
+    {
+      "index": 2,
+      "sequence": "ATATCACACCCAACCTTCAAATGCCGTGCC",
+      "quality": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII",
+      "status": "Validated"
+    },
+    {
+      "index": 3,
+      "sequence": "CAACCTTCAAATGCCGTGCCCTAACGCCCT",
+      "quality": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII",
+      "status": "Validated"
+    },
+    {
+      "index": 4,
+      "sequence": "CAACCTTCAAATGCCGTGCCCTAACGCCCT",
+      "quality": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII",
+      "status": "Validated"
+    },
+    {
+      "index": 5,
+      "sequence": "CAACCTTCAAATGCCGTGCCCTAACGCCCT",
+      "quality": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII",
+      "status": "Validated"
+    },
+    {
+      "index": 6,
+      "sequence": "ATGCCGTGCCCTAACGCCCTAATCCTGCGC",
+      "quality": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII",
+      "status": "Validated"
+    },
+    {
+      "index": 7,
+      "sequence": "ATGCCGTGCCCTAACGCCCTAATCCTGCGC",
+      "quality": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII",
+      "status": "Validated"
+    },
+    {
+      "index": 8,
+      "sequence": "ATGCCGTGCCCTAACGCCCTAATCCTGCGC",
+      "quality": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII",
+      "status": "Validated"
+    },
+    {
+      "index": 9,
+      "sequence": "CTAACGCCCTAATCCTGCGCTAGGGGTTGC",
+      "quality": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII",
+      "status": "Validated"
+    },
+    {
+      "index": 10,
+      "sequence": "CTAACGCCCTAATCCTGCGCTAGGGGTTGC",
+      "quality": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII",
+      "status": "Validated"
+    },
+    {
+      "index": 11,
+      "sequence": "CTAACGCCCTAATCCTGCGCTAGGGGTTGC",
+      "quality": "IIIIIIIIIIIIIIIIIIIIIIIIIIIIII",
+      "status": "Validated"
+    },
+    {
+      "index": 12,
+      "sequence": "CAACCTTCAAATGCCGTGCCCTAACGCCCT",
+      "quality": "IIIIIIIIIIIIII#IIIIIIIIIIIIIII",
+      "status": "Corrected"
+    }
+  ],
+  "cutoff": 2,
+  "trustedKmers": 46
+}
+```
+
+The last read is bases 10-39 of the sequence with one low-quality (`#`) substitution at position 14; the single trusted correction is applied.
+

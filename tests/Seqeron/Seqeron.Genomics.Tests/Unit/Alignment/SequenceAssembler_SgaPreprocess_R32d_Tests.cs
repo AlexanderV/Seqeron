@@ -21,7 +21,8 @@ public class SequenceAssembler_SgaPreprocess_R32d_Tests
             var options = new SgaPreprocessOptions
             {
                 MinLength = o.GetProperty("minLength").GetInt32(), PrimerCheck = o.GetProperty("primerCheck").GetBoolean(),
-                DustFilter = o.GetProperty("dustFilter").GetBoolean(), DustThreshold = o.GetProperty("dustThreshold").GetDouble(),
+                // the oracle passes --dust-threshold only for the dust rows (the option alone switches the filter on)
+                DustFilter = o.GetProperty("dustFilter").GetBoolean(), DustThreshold = o.GetProperty("dustFilter").GetBoolean() ? o.GetProperty("dustThreshold").GetDouble() : null,
                 QualityTrim = o.GetProperty("qualityTrim").GetInt32(), QualityFilter = o.GetProperty("qualityFilter").GetInt32(),
                 HardClip = o.GetProperty("hardClip").GetInt32(),
             };

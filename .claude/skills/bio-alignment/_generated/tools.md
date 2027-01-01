@@ -10,8 +10,10 @@
 | `abyss_contiguity_stats` | Alignment | `SequenceAssembler.CalculateAbyssContiguity` | [doc](../../../../docs/mcp/tools/alignment/abyss_contiguity_stats.md) |
 | `abyss_convert_graph` | Alignment | `SequenceAssembler.ConvertAbyssGraph` | [doc](../../../../docs/mcp/tools/alignment/abyss_convert_graph.md) |
 | `abyss_distance_est` | Alignment | `SequenceAssembler.EstimateAbyssDistances` | [doc](../../../../docs/mcp/tools/alignment/abyss_distance_est.md) |
+| `abyss_fatoagp` | Alignment | `SequenceAssembler.AbyssFatoAgp` | [doc](../../../../docs/mcp/tools/alignment/abyss_fatoagp.md) |
 | `abyss_filter_graph` | Alignment | `SequenceAssembler.AbyssFilterGraph` | [doc](../../../../docs/mcp/tools/alignment/abyss_filter_graph.md) |
 | `abyss_fixmate` | Alignment | `SequenceAssembler.AbyssFixMate` | [doc](../../../../docs/mcp/tools/alignment/abyss_fixmate.md) |
+| `abyss_long_seq_dist` | Alignment | `SequenceAssembler.AbyssLongSeqDist` | [doc](../../../../docs/mcp/tools/alignment/abyss_long_seq_dist.md) |
 | `abyss_map` | Alignment | `SequenceAssembler.AbyssMap` | [doc](../../../../docs/mcp/tools/alignment/abyss_map.md) |
 | `abyss_merge_contigs` | Alignment | `SequenceAssembler.AbyssMergeContigs` | [doc](../../../../docs/mcp/tools/alignment/abyss_merge_contigs.md) |
 | `abyss_merge_paths` | Alignment | `SequenceAssembler.AbyssMergePaths` | [doc](../../../../docs/mcp/tools/alignment/abyss_merge_paths.md) |
@@ -21,6 +23,7 @@
 | `abyss_pe` | Alignment | `SequenceAssembler.AbyssPeWithLibraries` | [doc](../../../../docs/mcp/tools/alignment/abyss_pe.md) |
 | `abyss_pop_bubbles` | Alignment | `SequenceAssembler.AbyssPopBubbles` | [doc](../../../../docs/mcp/tools/alignment/abyss_pop_bubbles.md) |
 | `abyss_scaffold` | Alignment | `SequenceAssembler.AbyssScaffold` | [doc](../../../../docs/mcp/tools/alignment/abyss_scaffold.md) |
+| `abyss_sealer` | Alignment | `SequenceAssembler.AbyssSealer` | [doc](../../../../docs/mcp/tools/alignment/abyss_sealer.md) |
 | `abyss_simple_graph` | Alignment | `SequenceAssembler.AbyssSimpleGraph` | [doc](../../../../docs/mcp/tools/alignment/abyss_simple_graph.md) |
 | `align_read` | Alignment | `SequenceAssembler.AlignRead` | [doc](../../../../docs/mcp/tools/alignment/align_read.md) |
 | `align_read_multi` | Alignment | `SequenceAssembler.AlignReadMulti` | [doc](../../../../docs/mcp/tools/alignment/align_read_multi.md) |

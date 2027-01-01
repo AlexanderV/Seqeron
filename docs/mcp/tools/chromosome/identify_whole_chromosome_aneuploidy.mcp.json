@@ -30,7 +30,75 @@
     { "code": 1003, "message": "Expected ploidy level must be positive; copy numbers cannot be negative" }
   ],
   "examples": [
-    { "name": "Trisomy", "input": { "copyNumberStates": "[3 bins all copy number 3]", "minFraction": 0.8 }, "output": { "items": [ { "chromosome": "chr1", "copyNumber": 3, "type": "Trisomy" } ] } },
-    { "name": "Diploid", "input": { "copyNumberStates": "[bins copy number 2]", "minFraction": 0.8 }, "output": { "items": [] } }
+    {
+      "name": "Trisomy",
+      "input": {
+        "copyNumberStates": [
+          {
+            "chromosome": "chr1",
+            "start": 0,
+            "end": 999999,
+            "copyNumber": 3,
+            "logRatio": 0.584963
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1000000,
+            "end": 1999999,
+            "copyNumber": 3,
+            "logRatio": 0.584963
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2000000,
+            "end": 2999999,
+            "copyNumber": 3,
+            "logRatio": 0.584963
+          }
+        ],
+        "minFraction": 0.8
+      },
+      "output": {
+        "items": [
+          {
+            "chromosome": "chr1",
+            "copyNumber": 3,
+            "type": "Trisomy"
+          }
+        ]
+      }
+    },
+    {
+      "name": "Diploid",
+      "input": {
+        "copyNumberStates": [
+          {
+            "chromosome": "chr1",
+            "start": 0,
+            "end": 999999,
+            "copyNumber": 2,
+            "logRatio": 0.0
+          },
+          {
+            "chromosome": "chr1",
+            "start": 1000000,
+            "end": 1999999,
+            "copyNumber": 2,
+            "logRatio": 0.0
+          },
+          {
+            "chromosome": "chr1",
+            "start": 2000000,
+            "end": 2999999,
+            "copyNumber": 2,
+            "logRatio": 0.0
+          }
+        ],
+        "minFraction": 0.8
+      },
+      "output": {
+        "items": []
+      }
+    }
   ]
 }

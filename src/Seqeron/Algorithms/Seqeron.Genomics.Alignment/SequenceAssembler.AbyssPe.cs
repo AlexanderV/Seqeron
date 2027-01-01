@@ -81,6 +81,13 @@ public sealed record AbyssPeOptions(int K)
     /// <summary><c>db=FILE</c>: collect the statistics the tools write to SQLite (<see cref="AbyssPeResult.Database"/>). As in the real pipeline, not with
     /// <c>aligner=kaligner</c>, <c>bwa</c>, <c>bwamem</c>, <c>bwasw</c>, <c>bowtie</c> or <c>bowtie2</c> (their programs or wrappers refuse <c>--db</c>).</summary>
     public bool Db { get; init; }
+    /// <summary>The goal <c>scaftigs</c>: <see cref="SequenceAssembler.AbyssFatoAgp"/> of the scaffolds (<c>-scaftigs.fa</c>, <c>-scaftigs.agp</c>); the value is
+    /// <c>FATOAGP_OPTIONS</c>.</summary>
+    public AbyssFatoAgpOptions? Scaftigs { get; init; }
+    /// <summary>The goal <c>seal-scaffolds</c>: <see cref="SequenceAssembler.AbyssSealer"/> on the scaffolds with the reads of the paired-end libraries and
+    /// <c>se</c> (<c>-scaffolds-sealed.fa</c>, <c>-8_*</c> files). The value is <c>sealer_ks</c> (<c>abyss-pe</c>: <see cref="AbyssSealerOptions.AbyssPeKmerSizes"/>) and
+    /// <c>SEALER_OPTIONS</c>, which must give <c>-b</c> (<see cref="AbyssSealerOptions.BloomSize"/>): <c>abyss-pe</c> passes none.</summary>
+    public AbyssSealerOptions? Sealer { get; init; }
 }
 
 /// <summary>The <c>aligner</c> variable of <c>abyss-pe</c>.</summary>
@@ -155,6 +162,12 @@ public sealed record AbyssPeResult(IReadOnlyDictionary<string, string> Files, st
     public string? LongScaffolds { get; init; }
     /// <summary>With <see cref="AbyssPeOptions.Db"/>: the rows of the database, in the order the pipeline runs the tools.</summary>
     public IReadOnlyList<AbyssDbRow> Database { get; init; } = [];
+    /// <summary><c>name-scaftigs.fa</c> (null without <see cref="AbyssPeOptions.Scaftigs"/>).</summary>
+    public string? Scaftigs { get; init; }
+    /// <summary><c>name-scaftigs.agp</c>.</summary>
+    public string? ScaftigsAgp { get; init; }
+    /// <summary><c>name-scaffolds-sealed.fa</c> (null without <see cref="AbyssPeOptions.Sealer"/>).</summary>
+    public string? SealedScaffolds { get; init; }
 }
 
 public static partial class SequenceAssembler
@@ -409,6 +422,8 @@ public static partial class SequenceAssembler
         if (peLibraries.Count == 0) throw new ArgumentException("libraries: at least one paired-end library is required.", nameof(libraries));
         int k = options.K;
         var o = options;
+        if (o.ContigsOnly && (o.Scaftigs != null || o.Sealer != null))
+            throw new ArgumentException("options: the goals scaftigs and seal-scaffolds need the scaffolds (not with contigsOnly).", nameof(options));
         var (scaffoldS, scaffoldSEnd) = ParseAbyssRange(o.ScaffoldS, nameof(o.ScaffoldS));
         var (scaffoldN, scaffoldNEnd) = ParseAbyssRange(o.ScaffoldN, nameof(o.ScaffoldN));
         string x = o.Name;
@@ -777,10 +792,35 @@ public static partial class SequenceAssembler
         string markdown = AbyssTabToMd(stats.ToString());
         files[$"{x}-stats.md"] = markdown;
         files[$"{x}-stats.html"] = PandocAbyssTableHtml(stats.ToString(), markdown);
+
+        AbyssFatoAgpResult? scaftigs = null;
+        if (o.Scaftigs is { } agpOptions)
+        {
+            scaftigs = AbyssFatoAgp(scaffolds, agpOptions);
+            files[$"{x}-scaffolds-agp.fa"] = files[$"{x}-scaftigs.fa"] = scaftigs.Contigs;
+            files[$"{x}-scaffolds.agp"] = files[$"{x}-scaftigs.agp"] = scaftigs.Agp;
+        }
+
+        string? sealedScaffolds = null;
+        if (o.Sealer is { } sealerOptions)
+        {
+            // abyss-pe: $(in) $(se) - the files of lib (not of mp), then the single-end reads
+            var reads = peLibraries.SelectMany(l => l.Pairs.Select(p => p.Read1).Concat(l.Pairs.Select(p => p.Read2))).Concat(singleReads ?? []).ToList();
+            var sealing = AbyssSealer(scaffolds, reads, sealerOptions);
+            files[$"{x}-8_scaffold.fa"] = files[$"{x}-scaffolds-sealed.fa"] = sealedScaffolds = sealing.Scaffolds;
+            files[$"{x}-8_merged.fa"] = sealing.Merged;
+            files[$"{x}-8_log.txt"] = sealing.Log;
+            files[$"{x}-8_flanks_1.fa"] = sealing.Flanks1;
+            files[$"{x}-8_flanks_2.fa"] = sealing.Flanks2;
+        }
+
         return new AbyssPeResult(files, unitigs, contigs, scaffolds, graph8, stats.ToString())
         {
             LongScaffolds = longs.Count > 0 ? levels[^1].Fasta : null,
             Database = o.Db ? database.Rows : [],
+            Scaftigs = scaftigs?.Contigs,
+            ScaftigsAgp = scaftigs?.Agp,
+            SealedScaffolds = sealedScaffolds,
         };
     }
 

@@ -31,7 +31,7 @@ sga preprocess (SGA 0.10.15): upper-cases reads, cuts an adapter (-r/-c), permut
 | `minLength` | integer | No | -m/--min-length (default 40). (default: 40) |
 | `primerCheck` | boolean | No | Primer check (default true); false = --no-primer-check. (default: true) |
 | `dustFilter` | boolean | No | --dust (default off). (default: false) |
-| `dustThreshold` | number | No | --dust-threshold (default 4.0): a dust score at or above it drops the read. (default: 4.0) |
+| `dustThreshold` | number | No | --dust-threshold (default none = 4.0 when dustFilter): a dust score at or above it drops the read. As in sga, giving it switches the dust filter on, with or without dustFilter. |
 | `qualityTrim` | integer | No | -q/--quality-trim (default 0 = off). (default: 0) |
 | `qualityFilter` | integer | No | -f/--quality-filter: drop a read with more bases of Phred <= 3 than this (default -1 = off). (default: -1) |
 | `hardClip` | integer | No | -h/--hard-clip (default 0 = off). (default: 0) |

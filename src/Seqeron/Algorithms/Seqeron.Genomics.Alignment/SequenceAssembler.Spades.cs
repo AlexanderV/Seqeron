@@ -619,12 +619,20 @@ public static partial class SequenceAssembler
             contigs = graph.CanonicalEdgeSequences();
         }
 
+        if (loaded == null) RequireSpadesReadLengths(readPairs, paired, singleLibraries);
+
         for (int i = 0; loaded == null && i < kSizes.Count; i++)
         {
             bool last = i == kSizes.Count - 1;
             // cqf_filter (--read-cov-threshold): the reads of the construction of this k
             var constructionReads = SpadesReadCoverageFilter(folded, kSizes[i], options.ReadCoverageThreshold);
             var counts = CountCanonicalKPlusOneMers(constructionReads, kSizes[i]);
+            // kmer_index_builder.hpp: the index is built over the reads, the previous contigs and the trusted contigs of this k
+            int minLength = kSizes[i] + 1;
+            // (the k list of spades.py; DriverIterationSettings false runs any list as given and gives an empty graph)
+            if (options.DriverIterationSettings && !constructionReads.Any(r => r.Length >= minLength) && !contigs.Any(c => c.Length >= minLength) && !(trustedContigs?.Any(c => c.Length >= minLength) ?? false))
+                throw new ArgumentException(
+                    $"SPAdes: No kmers were extracted from reads. Check the read lengths and k-mer length settings (k = {kSizes[i]}: no read or contig has {minLength} consecutive A/C/G/T).", nameof(folded));
             double ecBound = coverageBound ?? 0, mean = meanCoverage ?? 0, trusted = 0;
             // uneven_depth (--sc, mode mda): the threshold finder works on the graph (below); no coverage model, estimated mean and trusted bound stay 0
             // --meta: GenomicInfoFiller is not part of the pipeline (bounds and mean stay 0)
@@ -688,6 +696,32 @@ public static partial class SequenceAssembler
     /// <summary>The k values whose iteration builds the early tip clipper stage: <c>early_tc.enable &amp;&amp; !gap_closer_enable</c> (<c>construction.cpp</c>), also without a paired library (F1221).</summary>
     internal static IReadOnlyList<int> SpadesEarlyTipClipperKs(IReadOnlyList<int> kSizes, SpadesSimplificationOptions options)
         => options.EarlyTipClipper ? kSizes.Where((_, i) => !SpadesGapCloserEnabledAt(options, i, kSizes)).ToList() : Array.Empty<int>();
+
+    private static string SpadesNoReadLength(int library)
+        => $"SPAdes: Failed to determine read length for library #{library}. Check that not only merged reads are present (no read of the library has an A, C, G or T).";
+
+    /// <summary>
+    /// <c>construction.cpp</c>: <c>spades-core</c> stops when a library of the graph construction (paired-end, HQ mate pairs, single reads; not <c>--mp</c>) has reads but none with a nucleotide.
+    /// </summary>
+    private static void RequireSpadesReadLengths(IReadOnlyList<SpadesReadPairs>? readPairs, IReadOnlyList<SpadesPairedLibrary> paired, IReadOnlyList<IReadOnlyList<string>> singleLibraries)
+    {
+        int library = 0;
+        for (int i = 0; readPairs != null && i < readPairs.Count; i++, library++)
+        {
+            if (paired[i].Type == SpadesLibraryType.MatePairs) continue;
+            var p = readPairs[i];
+            var reads = p.Pairs.SelectMany(x => new[] { x.First, x.Second }).Concat(p.Singles).Concat(p.Merged.Select(m => m.Read)).ToList();
+            if (reads.Count > 0 && reads.All(r => r.Length == 0))
+                throw new ArgumentException(SpadesNoReadLength(library), nameof(readPairs));
+        }
+
+        foreach (var single in singleLibraries)
+        {
+            if (single.Count > 0 && single.All(r => r.Length == 0))
+                throw new ArgumentException(SpadesNoReadLength(library), nameof(singleLibraries));
+            library++;
+        }
+    }
 
     private static KPlusOneMers CountCanonicalKPlusOneMers(IReadOnlyList<string> reads, int k) => KPlusOneMers.Of(reads, k + 1);
 
