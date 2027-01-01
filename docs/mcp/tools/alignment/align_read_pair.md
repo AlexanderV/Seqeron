@@ -28,8 +28,8 @@ Aligns a read pair with the Bowtie 2 paired-end heuristic: both mates are search
 | `reference` | string | Yes | Reference sequence. |
 | `read1` | string | Yes | Mate 1 as sequenced. |
 | `read2` | string | Yes | Mate 2 as sequenced. |
-| `name1` | string | No | Name of mate 1 (read seed; part before '/'). (default: "") |
-| `name2` | string | No | Name of mate 2. (default: "") |
+| `name1` | string | No | Name of mate 1 (read seed; part before '/'); empty = "0", as bowtie2 names the mates of an unnamed first pair. (default: "") |
+| `name2` | string | No | Name of mate 2; empty = "0". (default: "") |
 | `quality1` | string | No | Phred+33 qualities of mate 1 (same length) or omit. (default: null) |
 | `quality2` | string | No | Phred+33 qualities of mate 2 or omit. (default: null) |
 | `minFragment` | integer | No | -I minimum fragment length (default 0). (default: 0) |

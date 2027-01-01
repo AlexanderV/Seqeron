@@ -79,12 +79,21 @@ public static partial class SequenceAssembler
         public Dictionary<ReadOnlyMemory<char>, (int edge, int offset)> BuildEdgeIndex()
         {
             if (_edgeIndex != null) return _edgeIndex.Snapshot();
+            return FillEdgeIndex(EdgeIds);
+        }
+
+        /// <summary>
+        /// <c>EdgeIndex::Refill</c> over <paramref name="edges"/> (which name both strands): every (k+1)-mer that occurs exactly once among them, with its (edge, offset). A (k+1)-mer met twice is
+        /// NOT_FOUND (a repeated key falls through every level of the <c>boomphf</c> function, and <c>PutInIndex</c> removes an entry that is put again).
+        /// </summary>
+        private Dictionary<ReadOnlyMemory<char>, (int edge, int offset)> FillEdgeIndex(IEnumerable<int> edges)
+        {
             int k1 = _k + 1;
             int windows = 0;        // sized once: growing the dictionary would allocate it several times over
-            foreach (var edge in _edges.Values) windows += Math.Max(0, edge.Seq.Length - k1 + 1);
+            foreach (int e in edges) windows += Math.Max(0, _edges[e].Seq.Length - k1 + 1);
             var index = new Dictionary<ReadOnlyMemory<char>, (int edge, int offset)>(windows, SpadesKmerSliceComparer.Instance);
             var repeated = new List<ReadOnlyMemory<char>>();
-            foreach (int e in EdgeIds)
+            foreach (int e in edges)
             {
                 string s = _edges[e].Seq;
                 for (int off = 0; off + k1 <= s.Length; off++)

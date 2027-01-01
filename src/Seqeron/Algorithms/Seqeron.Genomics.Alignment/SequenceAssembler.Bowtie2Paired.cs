@@ -526,7 +526,7 @@ public static partial class SequenceAssembler
         if (read1.Length < 1 || read2.Length < 1 || ctx.Upper.Length == 0) return null;
         var index = HeuristicIndices.GetValue(ctx, c => new Bowtie2Index(c.Upper));
         var sts = new HeuristicRead[2];
-        string[] reads = [read1, read2], names = [name1, name2];
+        string[] reads = [read1, read2], names = [Bowtie2ReadName(name1), Bowtie2ReadName(name2)]; // unnamed pair: both mates carry its ordinal
         string?[] quals = [quality1, quality2];
         bool[] filt = [true, true];
         for (int m = 0; m < 2; m++)

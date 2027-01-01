@@ -439,8 +439,6 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegative(options.GapCloser.MaxDistToTip);
         if (double.IsNaN(options.GapCloser.WeightThreshold))
             throw new ArgumentOutOfRangeException(nameof(options), "gap_closer.weight_threshold must not be NaN.");
-        if (options.GapCloser.BeforeRawSimplify && options.GapCloser.BeforeSimplify)
-            throw new ArgumentOutOfRangeException(nameof(options), "gap_closer.before_raw_simplify and gap_closer.before_simplify are mutually exclusive (pipeline.cpp VERIFY).");
         var libraries = CollectSpadesLibraries(pairedLibrary, additionalPairedLibraries, reads?.Count ?? 0);
 
         ArgumentOutOfRangeException.ThrowIfLessThan(options.BulgeBufferSize, 1);
@@ -463,26 +461,14 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegative(options.ComplexTipMaxEdgeLength);
         ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeEdgeDisconnectorEdgeSum);
         ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeEdgeDisconnectorUnconditionalMultiplier);
-        if (options.RelativeEdgeDisconnector)
-        {
-            // RelativeAvgCovHelper: VERIFY(math::gr(min_coverage_gap, 1.))
-            if (!(options.RelativeEdgeDisconnectorDiffMultiplier > 1.0))
-                throw new ArgumentOutOfRangeException(nameof(options), options.RelativeEdgeDisconnectorDiffMultiplier, "red.diff_mult must be greater than 1.");
-            if (options.RelativeEdgeDisconnectorUnconditionalMultiplier > 0 && !(options.RelativeEdgeDisconnectorUnconditionalMultiplier > 1.0))
-                throw new ArgumentOutOfRangeException(nameof(options), options.RelativeEdgeDisconnectorUnconditionalMultiplier, "red.unconditional_diff_mult must be 0 or greater than 1.");
-        }
+        // The VERIFYs of the reference on these settings (pipeline.cpp before_raw_simplify / before_simplify, red.diff_mult > 1, rcc.coverage_gap > 1 and with-tips bound >= length bound, the mfec lengths)
+        // are asserts that release builds compile out, so such values run (verified against spades.py --configs-dir); both gap_closer.before_* stages are then added
         if (options.RelativeCoverageComponentRemover)
         {
-            // RelativeCovComponentFinder: VERIFY(math::gr(min_coverage_gap, 1.)), VERIFY(tip_allowing_length_bound >= length_bound)
-            if (!(options.RelativeCoverageComponentGap > 1.0))
-                throw new ArgumentOutOfRangeException(nameof(options), options.RelativeCoverageComponentGap, "rcc.coverage_gap must be greater than 1.");
             ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeCoverageComponentLengthCoefficient);
             ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeCoverageComponentLengthWithTipsCoefficient);
             ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeCoverageComponentMaxVertexCount);
             ArgumentOutOfRangeException.ThrowIfNegative(options.RelativeCoverageComponentMaxEcLengthCoefficient);
-            int maxRl = reads == null || reads.Count == 0 ? 0 : reads.Max(r => r?.Length ?? 0);
-            if ((long)((double)maxRl * options.RelativeCoverageComponentLengthWithTipsCoefficient) < (long)((double)maxRl * options.RelativeCoverageComponentLengthCoefficient))
-                throw new ArgumentOutOfRangeException(nameof(options), "rcc.max_length_with_tips_coeff must not be smaller than rcc.max_length_coeff.");
         }
 
         if (options.ComplexBulgeRemover)
@@ -507,14 +493,9 @@ public static partial class SequenceAssembler
             ArgumentOutOfRangeException.ThrowIfNegative(t.TtcUniquenessLength);
             if (t.MaxFlowEcRemover)
             {
-                // MaxFlowECRemover constructor: VERIFY(uniqueness_length >= plausibility_length), VERIFY(plausibility_length > max_ec_length)
                 ArgumentOutOfRangeException.ThrowIfNegative(t.MfecMaxEcLengthCoefficient);
                 ArgumentOutOfRangeException.ThrowIfNegative(t.MfecUniquenessLength);
                 ArgumentOutOfRangeException.ThrowIfNegative(t.MfecPlausibilityLength);
-                if (t.MfecUniquenessLength < t.MfecPlausibilityLength)
-                    throw new ArgumentOutOfRangeException(nameof(options), "mfec.uniqueness_length must not be smaller than mfec.plausibility_length.");
-                if (t.MfecPlausibilityLength <= kSizes[^1] + t.MfecMaxEcLengthCoefficient)
-                    throw new ArgumentOutOfRangeException(nameof(options), "mfec.plausibility_length must be greater than k + mfec.max_ec_length_coefficient.");
             }
         }
         if (reads == null || reads.Count == 0)
@@ -615,7 +596,8 @@ public static partial class SequenceAssembler
             }).ToList();
         // dataset.no_merge_RL: the longest read that is not a merged one (the coverage model's fallback when k >= the average read length)
         var merged = libraries.SelectMany(l => l.MergedReadIndices ?? Array.Empty<int>()).ToHashSet();
-        int unmergedReadLength = merged.Count == 0 ? 0 : folded.Where((_, i) => !merged.Contains(i)).Select(r => r.Length).DefaultIfEmpty(0).Max();
+        int unmergedReadLength = merged.Count == 0 ? 0
+            : SpadesConstructionReads(folded.Select((r, i) => merged.Contains(i) ? string.Empty : r).ToList(), libraries).Select(r => r.Length).DefaultIfEmpty(0).Max();
         folded = SpadesConstructionReads(folded, libraries);        // the reads of the graph-constructable libraries only (not of `--mp` libraries)
         var gapCloser = readPairs != null && options.GapCloser.Enabled ? (options.GapCloser, readPairs) : ((SpadesGapCloserOptions, IReadOnlyList<SpadesReadPairs>)?)null;
         int readLength = folded.Count == 0 ? 0 : folded.Max(r => r.Length);

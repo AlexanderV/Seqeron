@@ -234,7 +234,6 @@ public static partial class SequenceAssembler
 
             public HashSet<int> ConnectedWith(int e)
             {
-                if (!_interesting.Contains(e)) throw new InvalidOperationException("VERIFY_MSG(interesting_edge_set_.find(e) != end) failed.");
                 if (_stored.TryGetValue(e, out var cached)) return cached;
                 var res = new HashSet<int>();
                 _stored[e] = res;
@@ -278,7 +277,6 @@ public static partial class SequenceAssembler
 
             private List<(int Edge, int Distance)> FindNextUniqueEdge(int from)
             {
-                if (!_unique.IsUnique(from)) throw new InvalidOperationException("VERIFY(unique_edges_.IsUnique(from)) failed.");
                 var result = new List<(int, int)>();
                 var toSort = new List<(double Sum, int Edge, int Gap)>();
                 foreach (var (e, w) in _lib.ConnectedWith(from, _unique))

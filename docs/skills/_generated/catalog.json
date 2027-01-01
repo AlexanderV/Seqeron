@@ -655,14 +655,14 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.ResolveRepeatsWithLongReads",
     "docPath": "docs/mcp/tools/alignment/resolve_repeats_with_long_reads.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L37"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L40"
   },
   {
     "tool": "resolve_repeats_with_read_pairs",
     "server": "Alignment",
     "methodId": "SequenceAssembler.ResolveRepeatsWithReadPairs",
     "docPath": "docs/mcp/tools/alignment/resolve_repeats_with_read_pairs.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L102"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L114"
   },
   {
     "tool": "scaffold_contigs",
@@ -3896,7 +3896,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.CompareAssemblies",
     "docPath": "docs/mcp/tools/chromosome/compare_assemblies.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2651"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2659"
   },
   {
     "tool": "compare_assemblies_minhash",
@@ -3910,7 +3910,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.ConvertWindowMaskerCounts",
     "docPath": "docs/mcp/tools/chromosome/convert_windowmasker_counts.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L924"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L937"
   },
   {
     "tool": "decompose_alpha_satellite",
@@ -4022,7 +4022,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.FilterByLength",
     "docPath": "docs/mcp/tools/chromosome/filter_by_length.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3362"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3370"
   },
   {
     "tool": "find_cenp_b_boxes",
@@ -4113,7 +4113,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.FindRepetitiveRegions",
     "docPath": "docs/mcp/tools/chromosome/find_repetitive_regions.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1569"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1570"
   },
   {
     "tool": "find_spliced_protein_hits",
@@ -4127,14 +4127,14 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.FindSuspiciousRegions",
     "docPath": "docs/mcp/tools/chromosome/find_suspicious_regions.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3256"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3264"
   },
   {
     "tool": "find_syntenic_blocks_assemblies",
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.FindSyntenicBlocks",
     "docPath": "docs/mcp/tools/chromosome/find_syntenic_blocks_assemblies.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2740"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2748"
   },
   {
     "tool": "find_synteny_blocks",
@@ -4155,7 +4155,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.FindTandemRepeats",
     "docPath": "docs/mcp/tools/chromosome/find_tandem_repeats.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2501"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2509"
   },
   {
     "tool": "fit_genomescope_model",
@@ -4211,14 +4211,14 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.CalculateLengthDistribution",
     "docPath": "docs/mcp/tools/chromosome/length_distribution.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3403"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3411"
   },
   {
     "tool": "local_quality",
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.CalculateLocalQuality",
     "docPath": "docs/mcp/tools/chromosome/local_quality.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3160"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3168"
   },
   {
     "tool": "map_miniprot_protein",
@@ -4302,7 +4302,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.CalculateRepeatContent",
     "docPath": "docs/mcp/tools/chromosome/repeat_content.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2573"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L2581"
   },
   {
     "tool": "show_aligns",
@@ -4337,21 +4337,21 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.SortByLength",
     "docPath": "docs/mcp/tools/chromosome/sort_by_length.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3383"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3391"
   },
   {
     "tool": "window_masker_thresholds",
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.ComputeWindowMaskerThresholds",
     "docPath": "docs/mcp/tools/chromosome/window_masker_thresholds.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1654"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L1659"
   },
   {
     "tool": "windowmasker_counts",
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.GenerateWindowMaskerCounts",
     "docPath": "docs/mcp/tools/chromosome/windowmasker_counts.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L525"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.WindowMaskerCounts.cs#L526"
   },
   {
     "tool": "calculate_similarity",

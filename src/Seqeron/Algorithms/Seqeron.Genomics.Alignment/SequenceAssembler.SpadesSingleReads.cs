@@ -29,7 +29,8 @@ public static partial class SequenceAssembler
     /// paired-end library (<c>spades.py -1 -2 -s</c> writes the <c>-s</c> file as the <c>single reads</c> of the paired-end library). Without a paired-end library they are the separate
     /// single-read library of <c>spades.py -s</c> (<c>Single</c>).
     /// </summary>
-    private static (IReadOnlyList<List<string>> PerLibrary, IReadOnlyList<string> Single) SpadesUnpairedReads(IReadOnlyList<string> folded, IReadOnlyList<SpadesPairedLibrary> libraries)
+    private static (IReadOnlyList<List<string>> PerLibrary, IReadOnlyList<string> Single) SpadesUnpairedReads(IReadOnlyList<string> folded, IReadOnlyList<SpadesPairedLibrary> libraries,
+        bool mergedOfSingleLibraries = true)
     {
         var perLibrary = libraries.Select(_ => new List<string>()).ToList();
         if (libraries.Count == 0) return (perLibrary, folded);
@@ -58,9 +59,14 @@ public static partial class SequenceAssembler
                 perLibrary[li].Add(folded[i]);
             }
 
-            // merged reads are neither mates nor single reads (the mismatch corrector does not read them either)
+            // merged reads are neither mates nor single reads (the mismatch corrector does not read them either); in an --s<i> library they are mapped with its
+            // single reads (single_binary_readers, including_paired_and_merged)
             foreach (int i in library.MergedReadIndices ?? Array.Empty<int>())
-                if (i >= 0 && i < folded.Count) used[i] = true;
+            {
+                if (i < 0 || i >= folded.Count) continue;
+                used[i] = true;
+                if (mergedOfSingleLibraries && library.Type == SpadesLibraryType.SingleReads) perLibrary[li].Add(folded[i]);
+            }
         }
 
         var rest = folded.Where((_, i) => !used[i]).ToList();

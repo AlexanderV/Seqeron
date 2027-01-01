@@ -401,7 +401,7 @@ public static partial class SequenceAssembler
         var mainStorage = new PeMate.UniqueStorage();
         var extra = new List<PeMate.UniqueStorage>();
         var mate = new List<LoopDetectingExtender>();
-        bool needsUniqueStorage = !options.OldScaffoldingMode && (hasMatePairs || contigLibs.Any(l => !l.FirstPhaseContigs));      // PELaunchSupport::NeedsUniqueEdgeStorage: false for sm_old
+        bool needsUniqueStorage = !options.OldScaffoldingMode && (hasMatePairs || contigLibs.Any(l => l.Type != SpadesContigLibraryType.PathExtendContigs));      // PELaunchSupport::NeedsUniqueEdgeStorage: false for sm_old
         if (needsUniqueStorage)
         {
             long minUnique = options.UniqueLengthUpperBound;
@@ -473,16 +473,16 @@ public static partial class SequenceAssembler
                 {
                     // PathStorage -> PathContainer (paths of at least two edges, with their weight, and their conjugates) -> LongReadsExtensionChooser
                     lmap = PeSingle.BuildCoverageMap(g, new SpadesSingleReadLibrary(lib.Paths.Select(p => new SpadesReadPath(p.Edges, (int)p.Weight)).ToList(), 0, 0));
-                    bool firstPhase = lib.FirstPhaseContigs;
+                    bool pathExtendContigs = lib.Type == SpadesContigLibraryType.PathExtendContigs;
                     bool untrusted = lib.Type == SpadesContigLibraryType.Untrusted;
                     var parameters = untrusted ? options.ContigsLongReads : options.PacBioLongReads;
-                    if (firstPhase) parameters = options.FirstPhaseContigsLongReads;
+                    if (pathExtendContigs) parameters = options.FirstPhaseContigsLongReads;
                     var chooser = new PeSingle.LongReadsChooser(g, lmap, parameters, options.MaxRepeatLength, options.UnevenDepth);
-                    // ExtenderTriplet::GetPriority: PathExtendContigs and UntrustedContigs extend after the paired-end extenders
-                    (untrusted || firstPhase ? untrustedBasic : longBasic).Add(new SimpleExtender(g, map, chooser, true, 10000, 0.0, false));
+                    // ExtenderTriplet::GetPriority: TSLReads, PathExtendContigs and UntrustedContigs extend after the paired-end extenders
+                    (untrusted || pathExtendContigs || lib.Type == SpadesContigLibraryType.Tslr ? untrustedBasic : longBasic).Add(new SimpleExtender(g, map, chooser, true, 10000, 0.0, false));
                 }
 
-                if (!lib.FirstPhaseContigs) longMaps.Add(lmap);        // no scaffolding extender (IsForSingleReadScaffolder)
+                if (lib.Type != SpadesContigLibraryType.PathExtendContigs) longMaps.Add(lmap);        // no scaffolding extender (IsForSingleReadScaffolder)
             }
 
             // ScaffoldingUniqueEdgeAnalyzer(gp, 500, 0.5).FillUniqueEdgeStorage (not uneven depth); sm_old: "Will not use new long read scaffolding algorithm in this mode" (no PB storage, no scaffolder)
@@ -658,8 +658,10 @@ public static partial class SequenceAssembler
         SpadesContigLibraryType.PacBio => 1,
         SpadesContigLibraryType.Nanopore => 2,
         SpadesContigLibraryType.Trusted => 3,
-        SpadesContigLibraryType.FlRna => 5,
-        _ => 4,
+        SpadesContigLibraryType.Tslr => 4,
+        SpadesContigLibraryType.PathExtendContigs => 5,
+        SpadesContigLibraryType.FlRna => 7,
+        _ => 6,
     };
 
     private static List<SpadesPathExtendPath> BeforeRepeatResolutionContigs(SpadesPairInfoResult info)

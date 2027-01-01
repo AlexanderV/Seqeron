@@ -161,7 +161,10 @@ public class SequenceAssembler_SpadesMeta_R34b_Tests
             Refused(() => AssembleDeBruijnSpades(reads, new[] { 21 }, pairedLibrary: one[0], mode: SpadesAssemblyMode.Meta, coverageCutoff: SpadesCoverageCutoff.Auto));
             Refused(() => AssembleDeBruijnSpades(reads, new[] { 21 }, pairedLibrary: one[0], additionalPairedLibraries: one, mode: SpadesAssemblyMode.Meta));
             Refused(() => AssembleDeBruijnSpadesPairInfo(reads, new[] { 21 }, one, mode: SpadesAssemblyMode.Meta,
-                contigLibraries: new[] { new SpadesContigLibrary(new[] { reads[0] }, SpadesContigLibraryType.Trusted) }));
+                contigLibraries: new[] { new SpadesContigLibrary(new[] { reads[0] }, SpadesContigLibraryType.Trusted), new SpadesContigLibrary(new[] { reads[0] }, SpadesContigLibraryType.Untrusted) }));
+            // one further library of another kind is accepted (spades.py --meta with --trusted-contigs exits 0), also on a graph without edges (F5900: it used to fail with an index error)
+            Assert.That(() => AssembleDeBruijnSpadesPairInfo(reads, new[] { 21 }, one, mode: SpadesAssemblyMode.Meta,
+                contigLibraries: new[] { new SpadesContigLibrary(new[] { reads[0] }, SpadesContigLibraryType.Trusted) }), NUnit.Framework.Throws.Nothing);
         });
     }
 

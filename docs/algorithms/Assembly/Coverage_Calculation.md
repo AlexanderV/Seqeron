@@ -216,3 +216,7 @@ double breadth = depth.Count(d => d >= 1) / (double)depth.Length; // 1.0
 8. Bowtie 2 `unique.h` (`BowtieMapq2`). https://raw.githubusercontent.com/BenLangmead/bowtie2/master/unique.h
 
 **`--score-min` with one to three tokens (R33b).** `BowtieFunction.ParseScoreMin(text, local)` reads the argument as `bowtie2-align` 2.5.2 does (`ARG_SCORE_MIN`, `PARSE_FUNC`): tokens are type, constant, coefficient; missing parts keep the mode defaults (`L,-0.6,-0.6`, local `G,20,8`); repeated and trailing commas collapse; a non-number reads as 0; more than three tokens, a leading comma or a missing type are errors. With a match bonus (`--local`, `--ma` > 0) `ParseScoreMin` also rejects a function that is not positive at length 1 or has a negative coefficient (`SimpleFunc::alwaysPositive`); `ReadPlacementOptions` objects built directly are not restricted. MCP `bowtie_min_score` takes `local`.
+
+**Read names and the per-read seed.** The read name is part of Bowtie 2's per-read random seed, which breaks ties between equal loci. A read without a name (null or empty) is named by
+its 0-based ordinal, as bowtie2 does: `"0"` for a single `AlignRead` / `AlignReadMulti` / `AlignReadPair` call, the read index in `AlignReads` and `CalculateCoverage`, the pair
+index for both mates in `PlaceReadPairs`.

@@ -4,8 +4,11 @@ using System.Text;
 
 namespace Seqeron.Genomics.Alignment;
 
-/// <summary>A read given to <see cref="SequenceAssembler.SgaFilterReads"/> (an id and a DNA sequence).</summary>
-public sealed record SgaFilterInput(string Id, string Sequence);
+/// <summary>A read given to <see cref="SequenceAssembler.SgaFilterReads"/> (an id, a DNA sequence and, for a FASTQ record, its quality string).</summary>
+/// <param name="Id">Read id.</param>
+/// <param name="Sequence">Bases.</param>
+/// <param name="Quality">FASTQ quality line; null or empty = a FASTA record. It is copied to the output unchanged, as sga does (no length or range check).</param>
+public sealed record SgaFilterInput(string Id, string Sequence, string? Quality = null);
 
 /// <summary>
 /// Parameters of <c>sga filter</c> (jts/sga master <c>filter.cpp</c> defaults; <c>QCParameters</c> of <c>QCProcess.h</c>).
@@ -41,8 +44,8 @@ public sealed record SgaFilterRead(string Id, string Sequence, int Rank, bool Pa
 /// <param name="FailedDuplicate">Reads failing the duplicate / substring check.</param>
 /// <param name="FailedHomopolymer">Reads failing the homopolymer check.</param>
 /// <param name="FailedLowComplexity">Reads failing the low-complexity ("degenerate") check.</param>
-/// <param name="PassFasta">FASTA of the kept reads (<c>&gt;id\nSEQ\n</c>, as <c>SeqItem::write</c>).</param>
-/// <param name="DiscardFasta">FASTA of the discarded reads, ids carrying <c>,seqrank=N</c>.</param>
+/// <param name="PassFasta">Text of <c>.filter.pass.fa</c>: each kept read in its own format, as <c>SeqItem::write</c> — FASTA <c>&gt;id\nSEQ\n</c>, or FASTQ <c>@id\nSEQ\n+\nQUAL\n</c> for a read with a quality (sga keeps the <c>.fa</c> file name).</param>
+/// <param name="DiscardFasta">Text of <c>.discard.fa</c>: the discarded reads in the same formats, ids carrying <c>,seqrank=N</c>.</param>
 public sealed record SgaFilterResult(
     IReadOnlyList<SgaFilterRead> Reads, int Kept, int Discarded, int FailedKmer, int FailedDuplicate, int FailedHomopolymer, int FailedLowComplexity,
     string PassFasta, string DiscardFasta);
@@ -124,18 +127,28 @@ public static partial class SequenceAssembler
             }
 
             outReads.Add(new SgaFilterRead(reads[i].Id, w, i, ok, failure));
+            string? quality = reads[i].Quality;
             if (ok)
             {
-                pass.Append('>').Append(reads[i].Id).Append('\n').Append(w).Append('\n');
+                SgaWriteRecord(pass, reads[i].Id, w, quality);
                 kept++;
             }
             else
             {
-                discard.Append('>').Append(reads[i].Id).Append(",seqrank=").Append(i.ToString(CultureInfo.InvariantCulture)).Append('\n').Append(w).Append('\n');
+                SgaWriteRecord(discard, reads[i].Id + ",seqrank=" + i.ToString(CultureInfo.InvariantCulture), w, quality);
             }
         }
 
         return new SgaFilterResult(outReads, kept, seqs.Length - kept, failKmer, failDup, failHp, failDegen, pass.ToString(), discard.ToString());
+    }
+
+    /// <summary><c>SeqItem::write</c>: FASTQ when the record carries a quality string, FASTA otherwise.</summary>
+    private static void SgaWriteRecord(StringBuilder output, string id, string sequence, string? quality)
+    {
+        bool fastq = !string.IsNullOrEmpty(quality);
+        output.Append(fastq ? '@' : '>').Append(id).Append('\n').Append(sequence).Append('\n');
+        if (fastq)
+            output.Append("+\n").Append(quality).Append('\n');
     }
 
     /// <summary><c>QCProcess::performKmerCheck</c> (the two-stage window of the source only avoids recomputing intervals; the verdict is: every k-mer count &gt; threshold).</summary>

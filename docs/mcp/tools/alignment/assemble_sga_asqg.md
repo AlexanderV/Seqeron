@@ -25,7 +25,7 @@ The whole of sga assemble 0.10.15 (SGA/assemble.cpp assemble()) on ASQG text fro
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `asqg` | string | No | ASQG file text (sga overlap output, tab-separated records). (default: ) |
+| `asqg` | string | Yes | ASQG file text (sga overlap output, tab-separated records). |
 | `minOverlap` | integer | No | sga assemble -m: overlaps with a smaller match are not loaded (default 0). (default: 0) |
 | `maxEdges` | integer | No | --max-edges (default 128): super-repeat threshold. (default: 128) |
 | `exactMode` | boolean | No | --exact (0.10.15 default true): containment removal without remodelling. (default: true) |

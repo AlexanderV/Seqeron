@@ -40,7 +40,7 @@ majority-vote consensus (§2, §3). It returns the same `AssemblyResult` as `Ass
    - **Compaction** (`Bigraph::simplify`): every unbranched chain becomes one vertex (coverage = sum of the reads' coverage; edge length = |target unitig| − overlap on the target).
    - **Tips** (`MinTipLength` default 300 = SGA `assemble.cpp:73` `trimLengthThreshold`, 0 = off; `TipRounds`): a vertex with no edge on one side (or isolated) shorter than `MinTipLength` is removed (`SGTrimVisitor`); rounds do not re-compact, as in SGA.
    - **Small repeats** (`SmallRepeatResolveLength` = SGA `-r LEN`, off by default): for a vertex with 2–10 edges in a direction the edge X→Y with the largest label (shortest overlap) is removed with its twin when Y
-     has a longer other edge on that side and both overlap differences (X side, Y side) exceed LEN (`SGSmallRepeatResolveVisitor`); repeated until no change.
+     has a longer other edge on that side and both overlap differences (X side, Y side) exceed LEN (`SGSmallRepeatResolveVisitor`); repeated until no change. The adjacency lists are taken in the order the earlier graph operations left them: `sga assemble` sorts them by length only under `--transitive-reduction`, which is off by default (F5804). With `-b` > 0 the real program orders the walks of a bubble by the heap addresses of its search nodes (`std::set<GraphSearchNode*>`), so which of two equal-coverage branches is kept depends on the allocator; the port uses the allocation order (it equals `sga` run with a never-reusing allocator).
    - **Bubbles** (`BubbleRounds`, default 3; `SGSmoothingVisitor` + `SGSearch::findVariantWalks`): from every vertex with ≥ 2 edges in a direction a breadth-first walk tree is grown (≤ 500 tree nodes, no
      expansion beyond `MaxBubbleDistance` 5000 bases) until all branches share one vertex; the walks to that vertex (2 … `MaxBubbleWalks` 10, same end orientation, every edge of X, of the end vertex and of the
      inner vertices staying inside the walk set) are a bubble, simple (2 walks) or complex. The walk with the highest summed coverage of its inner vertices (first on ties) is kept; the others are removed when
@@ -207,3 +207,6 @@ Repeats longer than the reads end unitigs (no read-pair resolution). The edge ca
 - **`sga overlap` ASQG from reads** is exposed as the MCP tool `sga_overlap_asqg` (`SgaOverlapAsqg`); its output feeds `assemble_sga_asqg` / `process_sga_asqg`.
 
 `assemble_string_graph` takes `primerCheck` / `dustFilter` / `dustThreshold` (`StringGraphOptions.Preprocess`); `sga_preprocess` exposes all switches and the paired modes.
+
+**`sga filter` record format.** `SgaFilterInput.Quality` (optional) is the FASTQ quality line. As `SeqItem::write` in sga 0.10.15, each output record keeps its own format: `@id` /
+sequence / `+` / quality for a read with a quality, `>id` / sequence otherwise, in both `.filter.pass.fa` and `.discard.fa` (the file names stay `.fa`); the quality is not validated.

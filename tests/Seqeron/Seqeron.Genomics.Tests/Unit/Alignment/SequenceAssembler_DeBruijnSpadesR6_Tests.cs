@@ -255,8 +255,9 @@ public class SequenceAssembler_DeBruijnSpadesR6_Tests
     public void AssembleDeBruijnSpades_RelativeEdgeDisconnector_Validation()
     {
         var reads = ErrorReads(5);
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnector = true, RelativeEdgeDisconnectorDiffMultiplier = 1.0 }, disableRepeatResolution: true));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnector = true, RelativeEdgeDisconnectorUnconditionalMultiplier = 0.5 }, disableRepeatResolution: true));
+        // F5803: VERIFY(min_coverage_gap > 1) of RelativeAvgCovHelper is compiled out of release builds
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnector = true, RelativeEdgeDisconnectorDiffMultiplier = 1.0 }, disableRepeatResolution: true));
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnector = true, RelativeEdgeDisconnectorUnconditionalMultiplier = 0.5 }, disableRepeatResolution: true));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnectorEdgeSum = -1 }, disableRepeatResolution: true));
         // a disabled disconnector ignores its parameters (as a disabled block of the config)
         Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, [15], 0.0, 0.0, false, 0, new SpadesSimplificationOptions { RelativeEdgeDisconnectorDiffMultiplier = 0.5 }, disableRepeatResolution: true));

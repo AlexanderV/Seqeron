@@ -168,8 +168,8 @@ public static partial class SequenceAssembler
     }
 
     /// <summary>
-    /// The read length <c>spades.py</c> estimates before choosing the k list (<c>support.get_primary_max_reads_length</c>): the maximum over the files of the paired-end, single and mate-pair libraries of the
-    /// longest of the first 10,000 reads of each file; files of merged reads are ignored (<see cref="SpadesPairedLibrary.MergedReadIndices"/>). A library contributes its two mate files (the first mates, the second mates); the reads that belong to no library are one single-read file.
+    /// The read length <c>spades.py</c> estimates before choosing the k list (<c>support.get_primary_max_reads_length</c>): the maximum over the files of the paired-end, single and high-quality mate-pair libraries of the
+    /// longest of the first 10,000 reads of each file; the mate-pair (<c>--mp</c>) libraries are not read, files of merged reads are ignored (<see cref="SpadesPairedLibrary.MergedReadIndices"/>). A library contributes its two mate files (the first mates, the second mates); the reads that belong to no library are one single-read file.
     /// </summary>
     /// <param name="reads">The reads (consecutive mates for a library without explicit pairs).</param>
     /// <param name="libraries">The paired libraries over <paramref name="reads"/> (may be empty or null).</param>
@@ -191,7 +191,8 @@ public static partial class SequenceAssembler
             if (library.Type == SpadesLibraryType.SingleReads)
             {
                 var own = (library.SingleReadIndices ?? Array.Empty<int>()).Where(i => i >= 0 && i < reads.Count).ToList();
-                foreach (int i in own) inLibrary[i] = true;
+                foreach (int i in own.Concat(library.MergedReadIndices ?? Array.Empty<int>()))
+                    if (i >= 0 && i < reads.Count) inLibrary[i] = true;
                 best = Math.Max(best, Sample(own));
                 continue;
             }
@@ -202,6 +203,14 @@ public static partial class SequenceAssembler
             // spades_stage.generateK: get_primary_max_reads_length ignores the "merged reads" files
             foreach (int i in library.MergedReadIndices ?? Array.Empty<int>())
                 if (i >= 0 && i < reads.Count) inLibrary[i] = true;
+            // and reads only the libraries used in the construction (paired-end, single, hq-mate-pairs), not those of --mp
+            if (library.Type == SpadesLibraryType.MatePairs)
+            {
+                foreach (int i in library.SingleReadIndices ?? Array.Empty<int>())
+                    if (i >= 0 && i < reads.Count) inLibrary[i] = true;
+                continue;
+            }
+
             best = Math.Max(best, Math.Max(Sample(list.Select(p => p.Item1)), Sample(list.Select(p => p.Item2))));
         }
 

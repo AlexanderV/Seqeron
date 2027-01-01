@@ -18,7 +18,7 @@ Local spliced alignment of one protein to one nucleotide window on the coding st
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L101](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L101)
+- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L103](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L103)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema
@@ -27,7 +27,7 @@ Local spliced alignment of one protein to one nucleotide window on the coding st
 |-----------|------|----------|-------------|
 | `protein` | string | Yes | Protein (amino-acid letters). |
 | `nucleotides` | string | Yes | Nucleotide window on the coding strand. |
-| `minIntron` | integer | No | Minimum intron length in nucleotides (default 30). (default: SourceGa.DefaultSplicedMinIntron) |
+| `minIntron` | integer | No | Minimum intron length in nucleotides (default 30, at least 4). (default: SourceGa.DefaultSplicedMinIntron) |
 | `geneticCode` | integer | No | NCBI genetic code (translation table) number of the codon scoring, default 1 = Standard. (default: 1) |
 
 ## Output Schema

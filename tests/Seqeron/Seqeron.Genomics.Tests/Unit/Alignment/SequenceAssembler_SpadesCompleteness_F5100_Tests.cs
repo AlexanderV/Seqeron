@@ -160,7 +160,8 @@ public class SequenceAssembler_SpadesCompleteness_F5100_Tests
         {
             Assert.Throws<ArgumentException>(() => Assemble(library with { Pairs = null }), "explicit pairs");
             Assert.Throws<ArgumentException>(() => Assemble(library with { Pairs = Array.Empty<(int, int)>() }), "merged reads only (spades-core: failed to determine read length)");
-            Assert.Throws<ArgumentException>(() => Assemble(library with { Type = SpadesLibraryType.HighQualityMatePairs }), "--hqmp has no -m");
+            // --hqmp has no -m on the command line, but a dataset-YAML hq-mate-pairs library takes "merged reads" (F5900, real row merged_hqmp); alone they are refused
+            Assert.Throws<ArgumentException>(() => Assemble(library with { Type = SpadesLibraryType.HighQualityMatePairs, Pairs = Array.Empty<(int, int)>() }), "hq-mate-pairs of merged reads only");
             Assert.Throws<ArgumentException>(() => Assemble(library with { MergedReadIndices = new[] { 1 } }), "a mate");
             Assert.Throws<ArgumentOutOfRangeException>(() => Assemble(library with { MergedReadIndices = new[] { 3 } }));
         });

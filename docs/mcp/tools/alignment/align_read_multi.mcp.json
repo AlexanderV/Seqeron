@@ -32,7 +32,7 @@
       },
       "readName": {
         "type": "string",
-        "description": "Read name for the per-read random seed (part before '/'). (default: null)"
+        "description": "Read name for the per-read random seed (part before '/'); omit or empty = \"0\", as bowtie2 names an unnamed first read. (default: null)"
       },
       "reportLimit": {
         "type": "integer",

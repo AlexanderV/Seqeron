@@ -29,6 +29,9 @@ public static partial class SequenceAssembler
             set[path] = set.GetValueOrDefault(path) + weight;
         }
 
+        /// <summary><c>AddPath(path, 1, add_rc = false)</c>.</summary>
+        public void Add(IReadOnlyList<int> path) => Add(path.ToArray(), 1);
+
         /// <summary><c>AddPath(path, 1, add_rc = true)</c>.</summary>
         public void AddWithConjugate(IReadOnlyList<int> path, Func<int, int> conjugate)
         {
@@ -185,25 +188,31 @@ public static partial class SequenceAssembler
         public SortedDictionary<int, SpadesPathStorage> AlignHybridLibraries(IReadOnlyList<SpadesContigLibrary> libraries, BwaLrand48 random, bool rna = false)
         {
             var storages = new SortedDictionary<int, SpadesPathStorage>();
-            if (libraries.Any(l => l.Type != SpadesContigLibraryType.Trusted)) ClearIdState();       // a new pipeline stage
+            // is_hybrid_lib: every contig and long-read library but path-extend-contigs (mapped later, by PairInfoCount)
+            if (libraries.Any(l => l.Type is not (SpadesContigLibraryType.Trusted or SpadesContigLibraryType.PathExtendContigs))) ClearIdState();       // a new pipeline stage
             for (int li = libraries.Count - 1; li >= 0; li--)
             {
                 var library = libraries[li];
-                if (library.Type == SpadesContigLibraryType.Trusted || _edges.Count == 0) continue;
+                if (library.Type is SpadesContigLibraryType.Trusted or SpadesContigLibraryType.PathExtendContigs || _edges.Count == 0) continue;
                 bool contigs = library.Type == SpadesContigLibraryType.Untrusted;
                 var sequences = contigs
                     ? library.Contigs.SelectMany(PreprocessContig).ToList()
                     : library.Contigs.Select(FixLongRead).ToList();
 
                 var deGraph = new SpadesDeGraph(PairInfoEdges());
-                var aligner = new SpadesGAligner(deGraph, random, rna);
                 var storage = storages[li] = new SpadesPathStorage();
                 var gaps = new SpadesGapStorage(Conj);
-                foreach (string sequence in sequences)
+                if (library.Type == SpadesContigLibraryType.Tslr)
+                    MapTslrReads(deGraph, library.Contigs, storage, gaps);
+                else
                 {
-                    var (paths, descriptions) = aligner.Align(sequence);
-                    foreach (var gap in descriptions) gaps.Add(gap);
-                    foreach (var path in paths) storage.AddWithConjugate(path, deGraph.Conj);
+                    var aligner = new SpadesGAligner(deGraph, random, rna);
+                    foreach (string sequence in sequences)
+                    {
+                        var (paths, descriptions) = aligner.Align(sequence);
+                        foreach (var gap in descriptions) gaps.Add(gap);
+                        foreach (var path in paths) storage.AddWithConjugate(path, deGraph.Conj);
+                    }
                 }
 
                 // rna_mode.info: enable_gap_closing false, enable_fl_gap_closing true
@@ -215,6 +224,43 @@ public static partial class SequenceAssembler
             }
 
             return storages;
+        }
+
+        /// <summary>
+        /// <c>HybridLibrariesAligning</c> of a <c>tslr</c> library (no <c>GAligner</c>): every single read is mapped by <c>BasicSequenceMapper::MapRead</c> (split at non-nucleotides, the pieces are joined);
+        /// <c>GapTrackingListener::InferGaps</c> describes the gap between two consecutive mapped edges where the first ends in a tip and the second starts in one, and <c>LongReadMapper</c> stores the paths of
+        /// <c>GappedPathExtractor</c> (without their conjugates).
+        /// </summary>
+        private void MapTslrReads(SpadesDeGraph deGraph, IReadOnlyList<string> reads, SpadesPathStorage storage, SpadesGapStorage gaps)
+        {
+            int k1 = _k + 1;
+            var index = BuildEdgeIndex();
+            NormalizeKmerMap();
+            bool IsTip(string v) => deGraph.Incoming(v).Count + deGraph.Outgoing(v).Count == 1;        // TerminalVertexCondition
+            foreach (string? raw in reads)
+            {
+                string read = (raw ?? string.Empty).ToUpperInvariant();
+                var mapping = new List<(int edge, int initStart, int initEnd, int mapStart, int mapEnd)>();
+                for (int l = 0, i = 0; i <= read.Length; i++)
+                {
+                    if (i < read.Length && read[i] is 'A' or 'C' or 'G' or 'T') continue;
+                    if (i > l)
+                        foreach (var m in MapSequence(read[l..i], k1, index))
+                            mapping.Add((m.edge, m.initStart + l, m.initEnd + l, m.mapStart, m.mapEnd));
+                    l = i + 1;
+                }
+
+                for (int i = 0; i + 1 < mapping.Count; i++)
+                {
+                    var (a, b) = (mapping[i], mapping[i + 1]);
+                    int e1 = a.edge, e2 = b.edge;
+                    if (e1 == e2 || e1 == Conj(e2) || e1 == Conj(e1) || e2 == Conj(e2) || !IsTip(deGraph.End(e1)) || !IsTip(deGraph.Start(e2))) continue;
+                    var gap = SpadesGapInfo.TryCreate(deGraph, read, a.initEnd + _k, b.initStart, e1, a.mapEnd, e2, b.mapStart);
+                    if (gap != null) gaps.Add(gap);
+                }
+
+                foreach (var path in GappedContigPaths(deGraph, mapping)) storage.Add(path);
+            }
         }
 
         /// <summary><c>FixingWrapper</c>: a symbol of a read that is not a nucleotide becomes the nucleotide <c>position % 4</c>.</summary>

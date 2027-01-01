@@ -286,12 +286,13 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
     }
 
     [Test]
-    public void AssembleDeBruijnSpades_MinimalIntersectionNotBelowK_ThrowsLikeTheVerify()
+    public void AssembleDeBruijnSpades_MinimalIntersectionNotBelowK_ClosesNoGap()
     {
-        // GapCloser constructor: VERIFY(min_intersection_ < g_.k()) - reached once the tip area is not empty
+        // F5801: VERIFY(min_intersection_ < g_.k()) is compiled out of release builds and ProcessPair loops over gaps 1 .. k - minimal_intersection (none here)
         var reads = TwoSegmentPairs(spanning: 2);
         var options = new SpadesSimplificationOptions { CorrectMismatches = false, GapCloser = new SpadesGapCloserOptions { MinimalIntersection = 15 } };
-        Assert.Throws<InvalidOperationException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, options, new SpadesPairedLibrary(150), disableRepeatResolution: true));
+        var got = AssembleDeBruijnSpades(reads, new[] { 15 }, 0.0, 0.0, false, 0, options, new SpadesPairedLibrary(150), disableRepeatResolution: true);
+        Assert.That(got.Contigs.Select(c => c.Length).OrderBy(x => x), Is.EqualTo(new[] { 250, 262 }));
     }
 
     [Test]
@@ -305,7 +306,8 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0, null, new SpadesPairedLibrary(100, 1, (SpadesLibraryOrientation)9), disableRepeatResolution: true));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0, null, new SpadesPairedLibrary(100, 1, SpadesLibraryOrientation.ForwardReverse, new[] { (0, reads.Count) }), disableRepeatResolution: true));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0, null, new SpadesPairedLibrary(100, 1, SpadesLibraryOrientation.ForwardReverse, new[] { (-1, 0) }), disableRepeatResolution: true));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0,
+        // F5803: both early stages run (the VERIFY of pipeline.cpp is compiled out)
+        Assert.DoesNotThrow(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0,
             new SpadesSimplificationOptions { GapCloser = new SpadesGapCloserOptions { BeforeRawSimplify = true, BeforeSimplify = true } }, ok, disableRepeatResolution: true));
         Assert.Throws<ArgumentOutOfRangeException>(() => AssembleDeBruijnSpades(reads, new[] { 15 }, 0, 0, false, 0,
             new SpadesSimplificationOptions { GapCloser = new SpadesGapCloserOptions { MinimalIntersection = -1 } }, ok, disableRepeatResolution: true));

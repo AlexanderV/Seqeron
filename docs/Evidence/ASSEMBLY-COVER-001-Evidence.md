@@ -563,3 +563,11 @@ First run on a 9,352-row corpus: 3 rows differed (2 x F1600, 1 x the F1358 mirro
 ## R33b: `--score-min` with one to three tokens (bowtie2 2.5.2)
 
 Sources read as text (tag v2.5.2): `bt2_search.cpp` (`ARG_SCORE_MIN`, match-bonus check), `aligner_seed_policy.cpp` (`PARSE_FUNC`, `MIN=`), `simple_func.h`, `tokenize.h`. Oracle `tools/review/oracles/B10/bowtie2_scoremin_real_oracle.py` (apt bowtie2 2.5.2): 25 forms x end-to-end/local, corpus `bowtie2_scoremin_real_oracle.jsonl.gz`. Examples (aligned reads of 30): `C` end-to-end 10 (constant -0.6), local 21 (constant 20); `C,-20` end-to-end 20, local rejected ("match penalty is greater than 0 ... --score-min ... can be less than or equal to zero"); `-0.6`, `,L`, `L,1,2,3`, `Q,1` rejected.
+
+## B10 P31 (2027-01-01): per-read seed of unnamed reads (A22b-1)
+
+Reference: bowtie2 2.5.2 names a read without a name by its 0-based ordinal before `genRandSeed` (`pat.cpp`, `finalize`); both mates of pair i get i. The library seeded `""`, so
+the reported locus of a multi-mapping read differed from bowtie2. Now `AlignRead`, `AlignReadMulti`, `AlignReadPair(Multi)` default to `"0"`, `AlignReads` and `CalculateCoverage`
+to the read index, `PlaceReadPairs` to the pair index; an empty name counts as none. Oracle `tools/review/oracles/B10/unnamed_read_seed_real_oracle.py` (real tool, `-r` input,
+`--show-rand-seed`): 40 references with repeated units, 480 single reads (POS, MAPQ, strand) and 480 mates (POS, MAPQ, strand, ZS) equal;
+corpus `unnamed_read_seed_real_oracle.jsonl.gz`.

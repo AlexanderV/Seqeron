@@ -1985,7 +1985,7 @@ public partial class ChromosomeTools
     public static SplicedWindowResult AlignProteinToWindow(
         [Description("Protein (amino-acid letters).")] string protein,
         [Description("Nucleotide window on the coding strand.")] string nucleotides,
-        [Description("Minimum intron length in nucleotides (default 30).")] int minIntron = SourceGa.DefaultSplicedMinIntron,
+        [Description("Minimum intron length in nucleotides (default 30, at least 4).")] int minIntron = SourceGa.DefaultSplicedMinIntron,
         [Description("NCBI genetic code (translation table) number of the codon scoring, default 1 = Standard.")] int geneticCode = 1)
     {
         if (protein is null)

@@ -14,7 +14,7 @@ Quality-aware substitution error correction of Quake (Kelley, Schatz & Salzberg 
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L681](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L681)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L680](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.Quake.cs#L680)
 - Algorithm: [Error_Correction.md](../../../algorithms/Assembly/Error_Correction.md) section 5.3 (Quake)
 
 ## Input Schema

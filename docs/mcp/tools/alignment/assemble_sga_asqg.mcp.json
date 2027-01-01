@@ -12,7 +12,7 @@
     "properties": {
       "asqg": {
         "type": "string",
-        "description": "ASQG file text (sga overlap output, tab-separated records). (default: )"
+        "description": "ASQG file text (sga overlap output, tab-separated records)."
       },
       "minOverlap": {
         "type": "integer",
@@ -59,7 +59,9 @@
         "description": "Model the vertex hash order of the real program (default true); false = ascending id order. (default: true)"
       }
     },
-    "required": []
+    "required": [
+      "asqg"
+    ]
   },
   "outputSchema": {
     "type": "object",

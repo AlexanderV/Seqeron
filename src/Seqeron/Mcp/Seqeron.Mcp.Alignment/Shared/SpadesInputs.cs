@@ -6,12 +6,13 @@ namespace Seqeron.Mcp.Alignment.Tools;
 
 /// <summary>A paired library of the SPAdes tools (<c>--pe1-ins</c>, <c>--pe1-fr</c>): insert size, deviation, orientation (fr, rf, ff, rr), explicit mate indices (flat [mate1, mate2, ...]; omitted = consecutive mates of the reads)
 /// and the library type: <c>paired-end</c> (default) or <c>hq-mate-pairs</c> (<c>--hqmp1-*</c>: raw unfiltered paired index, mate-pair scaffolding in PathExtend) or
-/// <c>mate-pairs</c> (<c>--mp1-*</c>), or <c>single</c> (<c>--s1</c>, <c>--s2</c>, ...: <c>ReadIndices</c> lists the unpaired reads of this library of its own; the other fields are ignored; paired libraries then need <c>ReadIndices</c>).
+/// <c>mate-pairs</c> (<c>--mp1-*</c>), or <c>single</c> (<c>--s1</c>, <c>--s2</c>, ...: <c>ReadIndices</c> lists the unpaired reads of this library of its own, <c>MergedReadIndices</c> its merged reads; the other fields are ignored; paired libraries then need <c>ReadIndices</c>).
 /// <c>SeparateSingleReads</c>: the reads of no library are a library of their own (<c>--s1</c>) instead of the single reads of this paired-end library (<c>-s</c>).</summary>
 public record SpadesLibraryInput(double InsertSize = 0.0, double InsertSizeDeviation = 0.0, string Orientation = "fr", int[]? ReadIndices = null, string Type = "paired-end", bool SeparateSingleReads = false, int[]? MergedReadIndices = null);
 
-/// <summary>A contig or long-read library of <c>spades.py</c>: the sequences and the kind (<c>trusted-contigs</c> default, <c>untrusted-contigs</c>, <c>pacbio</c>, <c>nanopore</c>, <c>sanger</c>).</summary>
-public record SpadesContigLibraryInput(string[] Contigs, string? Type = "trusted-contigs");
+/// <summary>A contig or long-read library of <c>spades.py</c>: the sequences and the kind (<c>trusted-contigs</c> default, <c>untrusted-contigs</c>, <c>pacbio</c>, <c>nanopore</c>, <c>sanger</c>, <c>fl-rna</c>, <c>tslr</c>, <c>path-extend-contigs</c>).
+/// <c>Qualities</c>: FASTQ qualities of the reads of a <c>tslr</c> library, used by the read error correction only.</summary>
+public record SpadesContigLibraryInput(string[] Contigs, string? Type = "trusted-contigs", string?[]? Qualities = null);
 
 /// <summary>Conversion of the tool inputs to the library types.</summary>
 internal static class SpadesInputs
@@ -29,9 +30,7 @@ internal static class SpadesInputs
         {
             if (readIndices is null)
                 throw new ArgumentException("A single-read library needs readIndices (its reads).", parameter);
-            if (mergedReadIndices is not null)
-                throw new ArgumentException("Merged reads belong to a paired-end library.", parameter);
-            return SpadesPairedLibrary.Unpaired(readIndices);
+            return SpadesPairedLibrary.Unpaired(readIndices) with { MergedReadIndices = mergedReadIndices };
         }
 
         var o = (orientation ?? "fr").ToLowerInvariant() switch
@@ -77,9 +76,11 @@ internal static class SpadesInputs
                 "nanopore" => SpadesContigLibraryType.Nanopore,
                 "sanger" => SpadesContigLibraryType.Sanger,
                 "fl-rna" => SpadesContigLibraryType.FlRna,
-                _ => throw new ArgumentException("The contig library type must be trusted-contigs, untrusted-contigs, pacbio, nanopore, sanger or fl-rna (mode rna).", nameof(libraries))
+                "tslr" => SpadesContigLibraryType.Tslr,
+                "path-extend-contigs" => SpadesContigLibraryType.PathExtendContigs,
+                _ => throw new ArgumentException("The contig library type must be trusted-contigs, untrusted-contigs, pacbio, nanopore, sanger, tslr, path-extend-contigs or fl-rna (mode rna).", nameof(libraries))
             };
-            result.Add(new SpadesContigLibrary(l.Contigs, t));
+            result.Add(new SpadesContigLibrary(l.Contigs, t) { Qualities = l.Qualities });
         }
 
         return result;

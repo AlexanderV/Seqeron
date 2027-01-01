@@ -18,7 +18,7 @@ Aligns one protein marker to an assembly with splicing (miniprot model): tblastn
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L495](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L495)
+- Source: [GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L500](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L500)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema

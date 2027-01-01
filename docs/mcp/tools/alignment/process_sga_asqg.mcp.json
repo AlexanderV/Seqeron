@@ -75,7 +75,9 @@
         "description": "-l: branches and islands shorter than this are trimmed with fullAssemble (default 300, as the real program). (default: 300)"
       }
     },
-    "required": []
+    "required": [
+      "asqg"
+    ]
   },
   "outputSchema": {
     "type": "object",

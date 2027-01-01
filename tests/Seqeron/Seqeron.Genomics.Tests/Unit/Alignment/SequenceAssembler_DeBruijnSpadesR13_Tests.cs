@@ -287,9 +287,9 @@ public class SequenceAssembler_DeBruijnSpadesR13_Tests
         Assert.Throws<ArgumentNullException>(() => EstimateSpadesDistances(null!));
         Assert.Throws<ArgumentOutOfRangeException>(() => EstimateSpadesDistances(info, new SpadesDistanceEstimationOptions { ClusteredFilterThreshold = -1 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => EstimateSpadesDistances(info, new SpadesDistanceEstimationOptions { MaxDistanceCoefficient = -1 }));
-        // SPAdes aborts (VERIFY) when insert size + deviation does not exceed k + 2 (PairInfoPathLengthUpperBound)
+        // F5802: insert size + deviation below k + 2: the VERIFY of PairInfoPathLengthUpperBound is compiled out of release builds (the bound wraps around), the stage runs
         var tooShort = Build(seqs, cov, k, 10, 2, 50, Gauss(10, 2), Array.Empty<(int, int, int, double)>());
-        Assert.Throws<InvalidOperationException>(() => EstimateSpadesDistances(tooShort));
+        Assert.That(EstimateSpadesDistances(tooShort).Libraries, Has.Count.EqualTo(1));
     }
 
     [Test]

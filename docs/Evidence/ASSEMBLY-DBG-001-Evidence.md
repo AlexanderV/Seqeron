@@ -1638,3 +1638,28 @@ Oracle: apt `velveth` / `velvetg` 1.2.10, `tools/review/oracles/B10/velvet_optio
 | F5701 (missing): `-max_branch_length`, `-max_divergence`, `-max_gap_count` not exposed by the repeat-resolution entry points | `run2.c` (`setMaxReadLength`/`setLocalMaxReadLength` etc.), `correctedGraph.c`, `locallyCorrectedGraph.c` | 3600/3600 generated diploid read sets (unpaired, paired, paired + `-long`) with random option values: contigs identical including letter case; the options changed `velvetg`'s output on 2131 of them |
 
 Frozen rows: `velvet_two_lib_f5700_real.jsonl.gz` (8), `velvet_bubble_options_f5701_real.jsonl.gz` (31).
+
+## F5800-F5803 - audit 22: gap closer index, checks compiled out of the release binary
+
+Sources (ablab/spades v3.15.5, read as text): `common/utils/verify.hpp` (`#define VERIFY(expr) do { assert(expr); } while(0);`; `VERIFY_MSG` prints and then asserts), `projects/spades/gap_closer.cpp`, `common/paired_info/pair_info_bounds.hpp`, `common/assembly_graph/paths/{path_utils,path_processor}.hpp`, `common/paired_info/pair_info_improver.hpp`, `projects/spades/pipeline.cpp`, `common/modules/path_extend/path_extender.hpp`. `strings /usr/libexec/spades/spades-core` has none of the asserted expressions: the apt binary is built with `NDEBUG`.
+
+| Finding | Reference behaviour (probed with the binary) | Before |
+|---------|----------------------------------------------|--------|
+| F5800 | the (k+1)-mer index of the tip area drops a (k+1)-mer met twice | the first occurrence was kept: 22-pair `--sc -k 33` case differed in all 8 result files |
+| F5801 | k <= 10 with paired reads: exit 0, no gap tried (`ProcessPair` loops over `gap <= k - min_intersection`, int) | `InvalidOperationException`; 300 random cases k = 3..11 now byte-identical |
+| F5802 | insert size below k + 2 + deviation: exit 0, `(size_t)floor(negative)` = 2^64 - n (`g++ -O2`: -2.5 gives 18446744073709551613) | `InvalidOperationException` on 53 of 200 short-insert cases; now 0 differences where both tools finish |
+| F5803 | `before_raw_simplify` + `before_simplify`, `red.diff_mult` / `unconditional_diff_mult` 0.5, `rcc.coverage_gap` 0.5, `rcc.max_length_with_tips_coeff` 0.5, `mfec` lengths 100/200 and 1500/20 (`--configs-dir`): exit 0 | `ArgumentOutOfRangeException`; 420 runs now identical |
+
+Not VERIFY-related, observed in the same sweep and not changed: one Default-mode case on which `spades-core` aborts inside the GSL coverage-model fit ("simplex that was too small", exit 4) while the port finishes. The `min_len` wrap of the contradictory-point search (F5802) follows from the source and the compiled conversion only: no input that reaches it was found, also with `max_repeat_length` 1.
+
+## F5900 - dataset-YAML libraries (B10 P30)
+
+Oracle: apt `spades.py` 3.15.5, `-t 1 --only-assembler` (BayesHammer rows: `--phred-offset 33`), generated datasets of `tools/review/oracles/B10/spades_p30_yaml_libs_real.py`. Contig lengths of `contigs.fasta`:
+
+| Dataset | Without the library | With it |
+|---------|---------------------|---------|
+| 7463 bp, three copies of a 600 bp repeat, insert 300; 1600 bp sequences | 1548, 1525, 1508, 1408, 600 | `tslr` and `path-extend-contigs`: 7463 |
+| 100 bp stretch without paired reads; 900 bp reads (0.4 % errors, one N each) | 4797, 688 | `tslr` (also `pacbio`, `untrusted-contigs`): 5588; `path-extend-contigs` and one `tslr` read: 4797, 688 |
+| 60 bp stretch without paired reads (cov 12), 260 merged reads | 2452, 1986 | merged in paired-end, hq-mate-pairs or `single`: 4527; in `mate-pairs`: 2452, 1986 |
+
+Before the change the port could not express `tslr` / `path-extend-contigs`, refused merged reads outside paired-end libraries, built the graph from the single reads of `--mp` libraries and read their files for `-k auto`.

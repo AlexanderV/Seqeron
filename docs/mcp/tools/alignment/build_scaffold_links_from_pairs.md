@@ -18,7 +18,7 @@ End-to-end SSPACE-Basic scaffolding links from unaligned read pairs, as sspace 2
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L114](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L114)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L117](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.ReadPairs.cs#L117)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md) (section 5.7.1)
 
 ## Input Schema

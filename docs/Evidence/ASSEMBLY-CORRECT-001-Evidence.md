@@ -284,3 +284,9 @@ Distro packages `jellyfish 2.3.1-3build1` (pre-installed) and `kmc 3.2.4+dfsg-1`
 ## R24c addendum (F2276)
 
 MCP `correct_reads_bayes_hammer` takes `libraries` (several libraries, one k-mer index; `CorrectReadsBayesHammerLibraries`). Checked through the tool on row 0 of `spades_hammer_libs_real` (real `spades.py` 3.15.5): per-library corrected read counts equal the real `corrected/*.cor.fastq` files and the reads equal the library method (full read-by-read equality is `SequenceAssembler_BayesHammerLibrariesReal_R16WP12_Tests`).
+
+## B10 P31 (2027-01-01): invalid and extreme inputs of the Quake cut-off fit (A22b-5)
+
+`EstimateQuakeCutoff` raised `IndexOutOfRangeException` for a count of -1 and allocated one histogram bin per unit of the largest count (1e9: no answer). Counts must now be finite and in
+[0, 2^31 - 3], `sampleSize` >= 1 (`ArgumentException`). The histogram of `est.cov` and the error-component bins of `cov_model_qmer.r` / `cov_model.r` are computed for occupied bins only
+(same floating-point operations); one 1e9 count added to a data set leaves the fitted model identical, as the script drops counts above 1.25 * 30 * est.cov.

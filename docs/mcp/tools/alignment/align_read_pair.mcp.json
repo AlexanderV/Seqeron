@@ -24,11 +24,11 @@
       },
       "name1": {
         "type": "string",
-        "description": "Name of mate 1 (read seed; part before '/'). (default: \"\")"
+        "description": "Name of mate 1 (read seed; part before '/'); empty = \"0\", as bowtie2 names the mates of an unnamed first pair. (default: \"\")"
       },
       "name2": {
         "type": "string",
-        "description": "Name of mate 2. (default: \"\")"
+        "description": "Name of mate 2; empty = \"0\". (default: \"\")"
       },
       "quality1": {
         "type": "string",

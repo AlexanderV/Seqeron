@@ -6,7 +6,7 @@
   "stability": "stable",
   "methodId": "SequenceAssembler.Bowtie2ReferenceIndex.AlignReads",
   "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.Bowtie2ReferenceIndex.cs#L47",
-  "description": "Indexes the reference once (the role of bowtie2-build) and aligns every read with the Bowtie 2 heuristic search: each result equals align_read for the same reference, read, quality and name. Results are in input order (aligned = false for an unaligned read). Use align_read for the gap / penalty switches.",
+  "description": "Indexes the reference once (the role of bowtie2-build) and aligns every read with the Bowtie 2 heuristic search: each result equals align_read for the same reference, read, quality and name (a read without a name is seeded with its 0-based index, as bowtie2 does). Results are in input order (aligned = false for an unaligned read). Use align_read for the gap / penalty switches.",
   "inputSchema": {
     "type": "object",
     "properties": {
@@ -24,7 +24,7 @@
       },
       "readNames": {
         "type": "array",
-        "description": "Read names, one per read (optional; part of the per-read random seed)."
+        "description": "Read names, one per read (optional; part of the per-read random seed). Omitted or empty names = the 0-based read index, as bowtie2 names unnamed reads."
       },
       "includeReverseComplement": {
         "type": "boolean",

@@ -12,23 +12,23 @@
     "properties": {
       "deltaText": {
         "type": "string",
-        "description": "Delta file text (NUCMER or PROMER). (default: )"
+        "description": "Delta file text (NUCMER or PROMER)."
       },
       "referenceId": {
         "type": "string",
-        "description": "Reference sequence id of the delta record. (default: )"
+        "description": "Reference sequence id of the delta record."
       },
       "queryId": {
         "type": "string",
-        "description": "Query sequence id of the delta record. (default: )"
+        "description": "Query sequence id of the delta record."
       },
       "reference": {
         "type": "array",
-        "description": "Reference sequences (id, DNA). (default: )"
+        "description": "Reference sequences (id, DNA)."
       },
       "query": {
         "type": "array",
-        "description": "Query sequences (id, DNA). (default: )"
+        "description": "Query sequences (id, DNA)."
       },
       "sortByQuery": {
         "type": "boolean",
@@ -59,7 +59,13 @@
         "description": "Print the layout of the MUMmer 3.23 binary: 11-character id column, no position markers, an extra blank line before the END line, screen width must exceed 11, and for a PROMER delta the match line is printed between the reference and the query line (default false = 4.0.1). (default: false)"
       }
     },
-    "required": []
+    "required": [
+      "deltaText",
+      "referenceId",
+      "queryId",
+      "reference",
+      "query"
+    ]
   },
   "outputSchema": {
     "type": "object",

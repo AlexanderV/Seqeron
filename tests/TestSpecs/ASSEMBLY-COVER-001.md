@@ -379,3 +379,10 @@ Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R21b).
 ## R33b: `--score-min` with one to three tokens
 
 `SequenceAssembler_ScoreMin_R33b_Tests`: `ParseScoreMin_KeepsModeDefaultsForMissingParts` (8 cases), `ParseScoreMin_RejectsWhatBowtie2Rejects` (4), `LocalMode_FloorThatCanBeNonPositive_IsRejected_AsByBowtie2` (at argument parsing; option objects stay unrestricted, `AssemblyCoverageFuzzTests` unchanged), `ShortScoreMin_AlignsTheSameReadsAsBowtie2` (50 real bowtie2 2.5.2 runs of 30 reads each: flag, position, MAPQ, CIGAR, AS equal; rejected arguments rejected).
+
+## B10 P31: unnamed reads (`SequenceAssembler_UnnamedReadSeed_Tests`)
+
+- `AlignReads_Unnamed_AreSeededByOrdinal_AsBowtie2`, `AlignReadMulti_Unnamed_UsesNameZero`, `CalculateCoverage_Unnamed_PlacesRepeatReadsWhereBowtie2Does`,
+  `PlaceReadPairs_MateOneOfPairI_IsNamedI`, `AlignReadPair_Unnamed_BothMatesCarryThePairOrdinal`: POS / ZS of real bowtie2 2.5.2.
+- `UnnamedReadsAndPairs_MatchRealBowtie2_Corpus`: 480 single reads and 480 mates.
+- MCP `Audit22bToolTests.AlignReads_Unnamed_ReportsBowtie2Positions`.

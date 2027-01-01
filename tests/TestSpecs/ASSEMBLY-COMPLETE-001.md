@@ -424,3 +424,7 @@ X; comp_based_stats 0 and 2), `UngappedKarlinBlock_CountsTheLettersBlastCounts` 
 `BlastTranslatedSubjectSet_Tests` (Alignment): `CutoffsFollowTheShortestSubject` (4 cases: the reported extent of the F4303
 HSP on both sides of the BLAST+ 2.12.0 switch points `-evalue` 989/990 and 911/912), `RecordedBlast212Runs_AreReproduced`
 (frozen runs of `blast_special_residues_oracle.py` and `tblastn_subject_set_oracle.py`, 2-60 subjects of unequal length).
+
+## B10 P31: input validation (`GenomeAssemblyAnalyzer_InputValidation_Tests`)
+
+- `ProteinSearches_EmptyAssembly_ArgumentException`, `AlignProteinToWindow_MinIntronBelowFour_ArgumentOutOfRange`, `ClassifyProfileDomainRows_GenomeModeBadTargetName_ArgumentException`.

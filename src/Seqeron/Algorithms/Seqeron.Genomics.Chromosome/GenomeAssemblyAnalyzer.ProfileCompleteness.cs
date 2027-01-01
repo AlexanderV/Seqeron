@@ -568,6 +568,8 @@ public static partial class GenomeAssemblyAnalyzer
     {
         if (proteinsMode) return target;
         var parts = target.Split('|');
+        if (parts.Length < 2)
+            throw new ArgumentException($"Target name '{target}' has no '|': genome mode reads the gene id from 'x|contig:start-end|strand' (set proteinsMode for protein targets).", nameof(target));
         return parts.Length > 2 ? string.Join("|", parts[1..^1]) : parts[^2];
     }
 
@@ -590,7 +592,10 @@ public static partial class GenomeAssemblyAnalyzer
         int c = gene.LastIndexOf(':');
         string coords = gene[(c + 1)..];
         int d = coords.IndexOf('-');
-        return (gene[..c], long.Parse(coords[..d], CultureInfo.InvariantCulture), long.Parse(coords[(d + 1)..], CultureInfo.InvariantCulture));
+        if (c < 0 || d < 0 || !long.TryParse(coords[..d], NumberStyles.Integer, CultureInfo.InvariantCulture, out long start)
+            || !long.TryParse(coords[(d + 1)..], NumberStyles.Integer, CultureInfo.InvariantCulture, out long end))
+            throw new ArgumentException($"Gene id '{gene}' of a genome-mode target name is not 'contig:start-end'.", nameof(gene));
+        return (gene[..c], start, end);
     }
 
     // sum_hmm_len: regions sorted by start; a region starting inside a used one extends it (first match only).

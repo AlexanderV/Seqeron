@@ -12,6 +12,8 @@ SPAdes assembly followed by the HMM-guided gene-cluster stage (`spades.py --cust
 | **Version** | 1.0.0 |
 | **Stability** | Stable |
 
+**Dataset-YAML libraries (B10 P30, F5900-).** `contigLibraries[].type` also takes `tslr` (long reads mapped like short reads, gaps closed by the POA consensus of at least two reads, a long-read extender and scaffolder; with BayesHammer the reads are corrected too, `qualities` = their FASTQ qualities) and `path-extend-contigs` (mapped for repeat resolution only: an extender after the paired-end ones, no scaffolder, no gap closing; refused with BayesHammer, as `spades.py` needs FASTA for it). Both are refused in mode rna. Merged reads (`mergedReadIndices`) are accepted for every paired-library type and for `single` libraries.
+
 ## Description
 
 Assembles the reads as SPAdes 3.15.5 does, breaks the final scaffolds at gaps, searches both strands with your HMMER3 profiles or

@@ -44,12 +44,15 @@ public static partial class SequenceAssembler
         }
 
         var result = new List<ReadPairPlacement>();
+        int ordinal = -1;
         foreach (var (read1, read2) in pairs)
         {
+            ordinal++;
             if (read1 is null || read2 is null)
                 throw new ArgumentException("Pairs must not contain null mates.", nameof(pairs));
-            if (PlaceMate(contexts, read1, options, uniqueOnly) is not { } m1 ||
-                PlaceMate(contexts, read2, options, uniqueOnly) is not { } m2)
+            string name = Bowtie2ReadName(null, ordinal); // both mates of pair i, as bowtie2 -1/-2
+            if (PlaceMate(contexts, read1, name, options, uniqueOnly) is not { } m1 ||
+                PlaceMate(contexts, read2, name, options, uniqueOnly) is not { } m2)
                 continue;
             result.Add(new ReadPairPlacement(
                 m1.Contig, m1.Start, m1.Length, m1.Reverse, m2.Contig, m2.Start, m2.Length, m2.Reverse,
@@ -60,7 +63,7 @@ public static partial class SequenceAssembler
     }
 
     private static (int Contig, int Start, int Length, bool Reverse, string Bases)? PlaceMate(
-        PlacementContext[] contexts, string read, ReadPlacementOptions options, bool uniqueOnly)
+        PlacementContext[] contexts, string read, string readName, ReadPlacementOptions options, bool uniqueOnly)
     {
         if (read.Length == 0)
             return null;
@@ -69,7 +72,7 @@ public static partial class SequenceAssembler
         bool second = false;
         for (int c = 0; c < contexts.Length; c++)
         {
-            if (PlaceReadGapped(contexts[c], read, null, 1, true, false, 0, options, out int? secondBest, out _, alwaysSecond: true) is not { } hit)
+            if (PlaceReadGapped(contexts[c], read, null, 1, true, false, 0, options, out int? secondBest, out _, alwaysSecond: true, readName) is not { } hit)
                 continue;
             hitContigs++;
             second |= secondBest is not null;

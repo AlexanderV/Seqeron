@@ -396,7 +396,7 @@ public class SequenceAssembler_DeBruijnSpadesR15c_Tests
         Assert.That(connected, Is.EquivalentTo(new[] { id["B"] }), "D starts at distance 4100, the bound is exclusive for the vertex distance");
         // a bound shorter than R: no vertex but the end of A itself is reached, and no unique edge starts there
         Assert.That(new PeMate.AssemblyGraphConnectionCondition(g, 100, unique).ConnectedWith(id["A"]), Is.Empty);
-        Assert.Throws<InvalidOperationException>(() => new PeMate.AssemblyGraphConnectionCondition(g, 4000, unique).ConnectedWith(id["R"]), "only unique edges are applicable");
+        Assert.That(new PeMate.AssemblyGraphConnectionCondition(g, 4000, unique).ConnectedWith(id["R"]), Is.EquivalentTo(new[] { id["B"] }), "a non-unique edge: release SPAdes only prints its VERIFY_MSG and goes on");
     }
 
     [Test]

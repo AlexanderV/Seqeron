@@ -102,7 +102,8 @@ public static partial class SequenceAssembler
     /// <param name="pairInfo">Result of <see cref="AssembleDeBruijnSpadesPairInfo"/>.</param>
     /// <param name="options">Stage options; <c>null</c> = SPAdes defaults of the mode of <paramref name="pairInfo"/> (<see cref="SpadesPairInfoResult.Mode"/>, <see cref="SpadesDistanceEstimationOptions.ForMode"/>).</param>
     /// <exception cref="ArgumentNullException"><paramref name="pairInfo"/> is null.</exception>
-    /// <exception cref="InvalidOperationException">A <c>VERIFY</c> of the reference fails (a library whose insert size does not exceed k + 2, which SPAdes aborts on).</exception>
+    /// <remarks>The <c>VERIFY</c>s of the path bounds are <c>assert</c>s that SPAdes release builds compile out: a library whose insert size does not exceed k + 2 + deviation is estimated with the
+    /// wrapped-around <c>size_t</c> bounds of the reference (no error).</remarks>
     public static SpadesDistanceEstimationResult EstimateSpadesDistances(SpadesPairInfoResult pairInfo, SpadesDistanceEstimationOptions? options = null)
     {
         ArgumentNullException.ThrowIfNull(pairInfo);
@@ -529,12 +530,18 @@ public static partial class SequenceAssembler
             return errorCode | (called || usageTriggered ? 1 : 0);
         }
 
+        /// <summary>
+        /// A negative value of the reference that ends up in a <c>size_t</c> wraps to 2^64 − n: longer than any path of the graph. Held as a value this large that adding path lengths to it cannot
+        /// overflow.
+        /// </summary>
+        private const long WrappedSizeT = long.MaxValue / 2;
+
+        private static long AsSizeT(long value) => value < 0 ? WrappedSizeT : value;
+
+        /// <summary><c>PairInfoPathLengthUpperBound</c>: <c>(size_t) floor(insert_size + delta − k − 2)</c>. Its <c>VERIFY(answer &gt; 0)</c> is compiled out of release builds, so a library whose insert
+        /// size is below k + 2 − delta gets an unlimited bound (and one at exactly k + 2 − delta the bound 0).</summary>
         private static long UpperBound(int k, long insertSize, double delta)
-        {
-            double ans = 0.0 + insertSize + delta - k - 2.0;
-            if (!XMath.Gr(ans, 0.0)) throw new InvalidOperationException("VERIFY(math::gr(answer, 0.)) failed in PairInfoPathLengthUpperBound: the insert size does not exceed k + 2 + deviation.");
-            return (long)Math.Floor(ans);
-        }
+            => AsSizeT((long)Math.Floor(0.0 + insertSize + delta - k - 2.0));
 
         private static long LowerBound(int k, int l1, int l2, int gap, double delta)
         {
@@ -750,7 +757,7 @@ public static partial class SequenceAssembler
             var dj = new Dijkstra(g, maxD, MaxDijkstraVertices);
             dj.Run(g.End(e1));
             int count = 0;
-            ProcessPaths(g, dj, g.End(e1), g.Start(e2), minD, maxD, _ => count++);
+            ProcessPaths(g, dj, g.End(e1), g.Start(e2), AsSizeT(minD), maxD, _ => count++);        // min_len is a size_t: floor(negative) wraps, no path is long enough
             return count;
         }
 
@@ -798,11 +805,12 @@ public static partial class SequenceAssembler
             return cnt;
         }
 
-        private static List<int> CommonPathEnd(SpadesDeGraph g, int e1, int e2, long minDist, long maxDist, Dijkstra dj)
+        /// <summary><c>GetCommonPathsEnd</c>. Its <c>VERIFY</c>s (<c>min_dist</c>, <c>max_dist</c> ≥ length(e1)) are compiled out of release builds: <c>min_dist</c> is used nowhere else, and
+        /// <c>max_dist − length(e1)</c> wraps around as a <c>size_t</c>.</summary>
+        private static List<int> CommonPathEnd(SpadesDeGraph g, int e1, int e2, long maxDist, Dijkstra dj)
         {
-            if (minDist < g.Length(e1) || maxDist < g.Length(e1)) throw new InvalidOperationException("VERIFY(min_dist >= length(e1)) failed in GetCommonPathsEnd.");
             var res = new List<int>();
-            long dist = maxDist - g.Length(e1);
+            long dist = AsSizeT(maxDist - g.Length(e1));
             string cv = g.Start(e2);
             if (!dj.Dist.TryGetValue(cv, out long cur) || cur > dist) return res;
             long suffix = 0;
@@ -891,7 +899,7 @@ public static partial class SequenceAssembler
                     var (second, p) = infos[i - 1];
                     double d = p.D;
                     if (XMath.Le(d, 0.0) || used[i - 1]) continue;
-                    var common = CommonPathEnd(g, cur, second, (long)(d - p.V), (long)(d + p.V), dj);
+                    var common = CommonPathEnd(g, cur, second, (long)(d + p.V), dj);
                     var sub = new List<(int, DePoint)>();
                     if (common.Count > 0)
                     {

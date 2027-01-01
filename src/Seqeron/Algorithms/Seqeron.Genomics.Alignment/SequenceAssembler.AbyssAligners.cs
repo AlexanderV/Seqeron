@@ -95,7 +95,7 @@ public static partial class SequenceAssembler
         {
             var phred = new QualitySequence(read.Sequence, read.Quality!, PhredAsciiOffset).Qualities;
             string header = string.IsNullOrEmpty(read.Comment) ? read.Name : read.Name + " " + read.Comment; // the read seed hashes the whole header line
-            var outcome = PlaceReadHeuristicAll(context, read.Sequence, phred, header, true, options);
+            var outcome = PlaceReadHeuristicAll(context, read.Sequence, phred, Bowtie2ReadName(header, lines.Count - contigs.Count), true, options);
             if (outcome is null || outcome.Selected.Count == 0)
             {
                 lines.Add($"{read.Name}\t4\t*\t0\t0\t*\t*\t0\t0\t{read.Sequence}\t{read.Quality}");

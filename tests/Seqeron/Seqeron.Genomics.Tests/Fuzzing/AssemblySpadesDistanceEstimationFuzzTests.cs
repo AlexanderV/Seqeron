@@ -5,7 +5,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 
 /// <summary>
 /// Fuzz tests for ASSEMBLY-DBG-001 R13-WP1 (SPAdes DistanceEstimation, F1000-F1019): random graphs (loops, parallel edges, self-conjugate edges, edges up to 9000 k-mers), random libraries and random
-/// raw paired indices never throw (except the documented <c>VERIFY</c> of an insert size that does not exceed k + 2 + deviation), are deterministic, keep the conjugate symmetry of every index
+/// raw paired indices never throw, are deterministic, keep the conjugate symmetry of every index
 /// (a point (a, b, d) has the point (conj b, conj a, d - |a| + |b|) of the same weight), report <c>ClusteredIndexSize</c> equal to the number of listed points, never increase the number of
 /// points through the weight filter, keep every clustered weight at or above the filter threshold, and the scaffolding switch / the improver switch change only their own index.
 /// </summary>
@@ -74,16 +74,8 @@ public class AssemblySpadesDistanceEstimationFuzzTests
 
             var info = SequenceAssembler_DeBruijnSpadesR13_Tests.Build(seqs, cov, k, mean, dev, 100, dist, raw
                 .GroupBy(r => (r.Item1, r.Item2, r.Item3)).Select(g => (g.Key.Item1, g.Key.Item2, g.Key.Item3, g.Sum(r => r.Item4))));
-            SpadesDistanceEstimationResult got;
-            try
-            {
-                got = SequenceAssembler.EstimateSpadesDistances(info);
-            }
-            catch (InvalidOperationException)
-            {
-                Assert.That(mean + Math.Floor(dev), Is.LessThanOrEqualTo(k + 2 + 1), "VERIFY only for insert sizes that do not exceed k + 2 + deviation");
-                continue;
-            }
+            // F5802: also insert sizes at or below k + 2 + deviation run (the VERIFY of the reference is compiled out)
+            var got = SequenceAssembler.EstimateSpadesDistances(info);
 
             usableRuns++;
             var again = SequenceAssembler.EstimateSpadesDistances(info);

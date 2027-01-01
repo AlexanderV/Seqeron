@@ -12,7 +12,7 @@
     "properties": {
       "deltaText": {
         "type": "string",
-        "description": "Delta file text: 'refPath queryPath', 'NUCMER' or 'PROMER', then '>ref query lenR lenQ' records with alignments (sR eR sQ eQ errors simErrors nonAlphas, delta values, closing 0). (default: )"
+        "description": "Delta file text: 'refPath queryPath', 'NUCMER' or 'PROMER', then '>ref query lenR lenQ' records with alignments (sR eR sQ eQ errors simErrors nonAlphas, delta values, closing 0)."
       },
       "brief": {
         "type": "boolean",
@@ -91,7 +91,9 @@
         "description": "Print promer coordinates in amino acids ((s+2)/3, e/3 of the forward-strand coordinates); not what 4.0.1 prints. (default: false)"
       }
     },
-    "required": []
+    "required": [
+      "deltaText"
+    ]
   },
   "outputSchema": {
     "type": "object",

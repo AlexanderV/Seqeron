@@ -32,7 +32,7 @@ Bowtie 2 2.5.2 prints neither an `NH` tag nor (without `--show-rand-seed`) `ZS:i
 | `includeReverseComplement` | boolean | No | Also align the read's reverse complement (default true; false = --norc). (default: true) |
 | `quality` | string | No | Optional FASTQ quality string of the read (same length). (default: null) |
 | `phredOffset` | integer | No | ASCII offset of quality: 33 (default) or 64. (default: 33) |
-| `readName` | string | No | Read name for the per-read random seed (part before '/'). (default: null) |
+| `readName` | string | No | Read name for the per-read random seed (part before '/'); omit or empty = "0", as bowtie2 names an unnamed first read. (default: null) |
 | `reportLimit` | integer | No | -k: report up to this many alignments (>= 1). Omit for the default -M mode. (default: null) |
 | `reportAll` | boolean | No | -a: report all alignments (overrides reportLimit). (default: false) |
 | `seedMismatches` | integer | No | -N seed mismatches, 0 (default) or 1. (default: 0) |
