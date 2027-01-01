@@ -31,7 +31,7 @@ public sealed record SgaOverlapInput(
 /// <param name="ExactMode"><c>setExactMode(true)</c>: no remodelling (default true: <c>sga assemble</c> 0.10.15; false = remodel the neighbours of a removed contained vertex).</param>
 /// <param name="LoadMinOverlap">The <c>-m</c> argument of <c>loadASQG</c> (default 0): overlaps whose smaller match is shorter are not loaded.</param>
 /// <param name="MaxEdges"><c>--max-edges</c> (default 128): a vertex with more edges is marked a super repeat and has all edges deleted after loading.</param>
-/// <param name="ResolveSmallRepeatLength"><c>sga assemble --resolve-small</c> (<c>opt::resolveSmallRepeatLen</c>, default off = 0): when positive, <c>SGSmallRepeatResolveVisitor(minDiff)</c> runs repeatedly (<c>while (visit)</c>) after the containment rounds, on adjacency lists sorted by length as the preceding transitive-reduction visitor leaves them.</param>
+/// <param name="ResolveSmallRepeatLength"><c>sga assemble --resolve-small</c> (<c>opt::resolveSmallRepeatLen</c>, default off = 0): when positive, <c>SGSmallRepeatResolveVisitor(minDiff)</c> runs repeatedly (<c>while (visit)</c>) after the containment rounds, on the adjacency lists in the order the graph operations left them (only <c>--transitive-reduction</c>, off by default, sorts them by length first).</param>
 /// <param name="HasContainmentHeader">ASQG header <c>CN</c> (<c>setContainmentFlag</c>): null = no tag, SGA conservatively assumes containments are present; the flag is raised again by every contained vertex or containment edge.</param>
 /// <param name="SmoothingRounds"><c>sga assemble --bubble</c> (SGA default 3; 0 = off): rounds of <c>SGSmoothingVisitor</c> after the first <c>simplify()</c>, followed by a second <c>simplify()</c> (implies <paramref name="Simplify"/>).</param>
 /// <param name="MaxBubbleDivergence"><c>-d</c> (<c>maxBubbleDivergence = 0.05f</c>, the double of the float literal).</param>
@@ -160,7 +160,6 @@ public static partial class SequenceAssembler
 
         if (options.ResolveSmallRepeatLength > 0)
         {
-            g.SortAllByLength(); // SGTransitiveReductionVisitor::previsit: sortVertexAdjListsByLen
             int resolveRounds = 0;
             while (g.SmallRepeatResolveVisitor(options.ResolveSmallRepeatLength))
                 resolveRounds++; // assemble.cpp: while (pGraph->visit(smallRepeatVisit)) ++totalSmallRepeatRounds
@@ -190,7 +189,6 @@ public static partial class SequenceAssembler
             g.TrimVisitor(options.TrimLength);
         if (options.ResolveSmallRepeatLength > 0)
         {
-            g.SortAllByLength();
             bool modified;
             do
                 modified = g.SmallRepeatResolveVisitor(options.ResolveSmallRepeatLength);
@@ -1083,12 +1081,6 @@ public static partial class SequenceAssembler
 
         /// <summary>The vertices in iteration order with their sequence and coverage (what <c>SGFastaVisitor</c> writes).</summary>
         public List<(string Id, string Seq, int Coverage)> Contigs() => _vertices.Values().Select(v => (v.Id, v.Seq, (int)v.Coverage)).ToList();
-
-        public void SortAllByLength()
-        {
-            foreach (var v in _vertices.Values())
-                SortByLength(v);
-        }
 
         /// <summary>
         /// <c>SGSmallRepeatResolveVisitor</c> (SGVisitors.cpp): per vertex and direction with 2-10 edges, the shortest edge X-&gt;Y is deleted together with its twin when Y has a longer

@@ -4,7 +4,7 @@ namespace Seqeron.Genomics.Tests.Fuzzing;
 
 /// <summary>
 /// Fuzz tests for ASSEMBLY-DBG-001 R9-WP3 (SPAdes GapCloser): random paired libraries over coverage-hole genomes plus junk (N, empty and short reads, odd read counts,
-/// random orientations, explicit pairs, random <c>gap_closer</c> parameters) never throw except the documented argument errors and the <c>VERIFY(min_intersection &lt; k)</c>,
+/// random orientations, explicit pairs, random <c>gap_closer</c> parameters) never throw except the documented argument errors,
 /// contigs are ACGT-only, canonical, sorted, the result is deterministic and a disabled gap closer equals the run without a library.
 /// </summary>
 [TestFixture]
@@ -76,21 +76,14 @@ public class AssemblySpadesGapCloserFuzzTests
             bool careful = rng.Next(6) == 0;
 
             SequenceAssembler.AssemblyResult got = default;
-            bool verify = gc.Enabled && ks.Any(x => gc.MinimalIntersection >= x);
             if (SpadesFuzzAbort.Expected(reads, ks, bound, mean, options, libraries: new[] { library }))
             {
                 Assert.Throws<InvalidOperationException>(() => SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, 0, options, library));
                 (bound, mean) = (bound ?? 0, mean ?? 0);        // F3900: the other invariants with the coverage model replaced
             }
 
-            try
-            {
-                got = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, 0, options, library);
-            }
-            catch (InvalidOperationException) when (verify)
-            {
-                continue;                       // GapCloser VERIFY(min_intersection_ < g_.k()): only reachable when the minimal intersection is not below k
-            }
+            // F5801: a minimal intersection not below k closes no gap (the VERIFY of the reference is compiled out), it does not throw
+            got = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, 0, options, library);
 
             verified++;
             var again = SequenceAssembler.AssembleDeBruijnSpades(reads, ks, bound, mean, careful, 0, options, library);

@@ -156,9 +156,9 @@ public class SpadesAssemblyTests
             relativeCoverageComponentRemover: true, rccCoverageGap: 2.0, rccMaxLengthCoefficient: 3.0, rccMaxLengthWithTipsCoefficient: 4.0,
             rccMaxVertexCount: 50, rccMaxEcLengthCoefficient: 40, rccMaxCoverageCoefficient: -1.0);
         Assert.That(tool.Contigs, Is.EqualTo(core.Contigs));
-        // the documented checks of the reference constructors are reported
-        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], topologySimplification: true, maxFlowEcRemover: true, mfecPlausibilityLength: 20));
-        Assert.Throws<ArgumentOutOfRangeException>(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], relativeCoverageComponentRemover: true, rccCoverageGap: 1.0));
+        // F5803: the VERIFYs of the reference constructors are compiled out of release builds: such values run as in spades-core
+        Assert.DoesNotThrow(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], topologySimplification: true, maxFlowEcRemover: true, mfecPlausibilityLength: 20));
+        Assert.DoesNotThrow(() => AlignmentTools.AssembleDeBruijnSpades(arr, [15], relativeCoverageComponentRemover: true, rccCoverageGap: 1.0));
     }
 
     [Test]

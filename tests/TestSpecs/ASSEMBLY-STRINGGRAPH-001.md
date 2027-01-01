@@ -176,3 +176,12 @@ Real-binary evidence outside the stored corpora (not re-runnable offline): 520 g
 `SequenceAssembler_SgaBamTools_Tests` (Genomics): `SgaAStat_EqualsRealScript` and `SgaBamToDe_EqualsRealScript` (53 frozen rows of the real scripts, `sga_bamtools_real_oracle.jsonl.gz`: standard output of `sga-astat`; `.de` and `.hist` of `sga-bam2de`), `SgaAStat_ValuesOfOneContig`, `SgaBamTools_RejectBadInput`. MCP: `SgaBamToolsToolTests` (values; bam2de output fed to `sga_scaffold`).
 
 `SequenceAssembler_SgaFilterBam_Tests` (Genomics): `SgaFilterBam_EqualsRealSga` (65 frozen rows of real sga 0.10.15, `sga_filterbam_real_oracle.jsonl.gz`: decompressed output BAM, counter lines, aborts), `SgaFilterBam_AppliesTheFiltersOfTheProgram`, `SgaFilterBam_WithAGraph_KeepsOnlyShortPairs`, `SgaFilterBam_RewritesTheHeaderAsBamTools`, `SgaFilterBam_RejectsWhatTheProgramRejects`, `ReadRaw_WriteRaw_KeepsTheRecordBlocks`. MCP: `SgaFilterBamToolTests`.
+
+## B10 P31: FASTQ records of `sga filter`
+
+- `SequenceAssembler_UnnamedReadSeed_Tests.SgaFilterReads_FastqInput_WritesFastqWithQualities_AsSga`: pass and discard text equal to sga 0.10.15.
+- MCP `Audit22bToolTests.SgaFilterReads_Quality_WritesFastq`.
+
+## B10 p29: adjacency order of `--resolve-small` (F5804)
+
+`SequenceAssembler_SpadesSgaAudit22_F5800_Tests.SgaAssemble_ResolveSmallRepeats_KeepsTheAdjacencyOrderWithoutTransitiveReduction`: four reads, four overlaps, `sga assemble -x 0 -l 150 -b 0 -r 20`; the `-graph.asqg` records (without the header) and contigs of the real sga 0.10.15. Fails on the previous code (edge records in the order of a length sort).

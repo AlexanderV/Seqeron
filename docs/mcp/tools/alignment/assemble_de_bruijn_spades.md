@@ -102,19 +102,19 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 | `finalTipClipperCondition` | string | No | final_tc.condition (default empty = none): ConditionParser string, e.g. '{ tc_lb 3.5, cb auto }' (tokens tc_lb rlmk rl to_ec_lb ec_lb lb cb icb rctc disabled, optional 'loop N'). |
 | `deadEndCondition` | string | No | dead_end.condition (default empty = dead_end.enabled false): ConditionParser string of the dead-end clipper inside the simplification cycle. |
 | `relativeEdgeDisconnector` | boolean | No | `red.enabled` (default false): RelativelyLowCoverageDisconnector in the post simplification (trims the first (k+1)-mer of edges whose start vertex has highly covered edges on both sides). |
-| `redDiffMultiplier` | number | No | `red.diff_mult` (default 20; must be > 1). |
+| `redDiffMultiplier` | number | No | `red.diff_mult` (default 20; SPAdes expects > 1, not enforced by release builds). |
 | `redEdgeSum` | integer | No | `red.edge_sum` (default 10000): minimal total length of the highly covered neighbourhood. |
-| `redUnconditionalDiffMultiplier` | number | No | `red.unconditional_diff_mult` (default 0 = off; otherwise > 1). |
+| `redUnconditionalDiffMultiplier` | number | No | `red.unconditional_diff_mult` (default 0 = off; SPAdes expects > 1, not enforced by release builds). |
 | `complexTipClipper` | boolean | No | `complex_tc.enabled` (default false): ComplexTipClipper (components dominated by a source vertex, DominatedSetFinder) in the post simplification. |
 | `complexTipMaxRelativeCoverage` | number | No | `complex_tc.max_relative_coverage` (default -1 = no relative coverage test). |
 | `complexTipMaxEdgeLength` | integer | No | `complex_tc.max_edge_len` (default 100). |
 | `complexTipCondition` | string | No | `complex_tc.condition` (default `{ tc_lb 3.5 }`): only the largest length bound of the parsed condition (longest tip path) is used. |
 | `maxFlowEcRemover` | boolean | No | `mfec.enabled` (default false; needs `topologySimplification`): MaxFlowECRemover in the topology block of the last k. |
 | `mfecMaxEcLengthCoefficient` | integer | No | `mfec.max_ec_length_coefficient` (default 30; max EC length = k + value). |
-| `mfecUniquenessLength` | integer | No | `mfec.uniqueness_length` (default 1500; must be >= plausibility length). |
-| `mfecPlausibilityLength` | integer | No | `mfec.plausibility_length` (default 200; must exceed k + max_ec_length_coefficient of the last k). |
+| `mfecUniquenessLength` | integer | No | `mfec.uniqueness_length` (default 1500; SPAdes expects >= plausibility length, not enforced by release builds). |
+| `mfecPlausibilityLength` | integer | No | `mfec.plausibility_length` (default 200; SPAdes expects > k + max_ec_length_coefficient, not enforced by release builds). |
 | `relativeCoverageComponentRemover` | boolean | No | `rcc.enabled` (default false): RelativeCoverageComponentRemover in the post simplification (after rcec, before red). |
-| `rccCoverageGap` | number | No | `rcc.coverage_gap` (default 5; must be > 1). |
+| `rccCoverageGap` | number | No | `rcc.coverage_gap` (default 5; SPAdes expects > 1, not enforced by release builds). |
 | `rccMaxLengthCoefficient` | number | No | `rcc.max_length_coeff` (default 2.0): component length bound = read length x value. |
 | `rccMaxLengthWithTipsCoefficient` | number | No | `rcc.max_length_with_tips_coeff` (default 3.0; not below max_length_coeff). |
 | `rccMaxVertexCount` | integer | No | `rcc.max_vertex_cnt` (default 30). |
@@ -131,7 +131,7 @@ For every odd k the compressed double-stranded de Bruijn graph of the (k+1)-mers
 | `pairedOrientation` | string | No | Library orientation `fr` (default, second mate reverse-complemented), `rf`, `ff` or `rr` (io::LibraryOrientation). |
 | `pairedReadIndices` | array<integer> | No | Explicit mate indices into `reads`, flat [mate1, mate2, ...] (even length); omitted = consecutive mates. |
 | `gapCloserEnabled` | boolean | No | `gap_closer_enable` (default true): with a paired library the early/late gap closer runs; with the per-k driver settings it is true for the last k and k >= 55 only, and where it is true `earlyTipClipper` does not run (construction.cpp). |
-| `gapCloserMinimalIntersection` | integer | No | `gap_closer.minimal_intersection` (default 10; must be below every k). |
+| `gapCloserMinimalIntersection` | integer | No | `gap_closer.minimal_intersection` (default 10; with k not above it no gap is closed, as in release SPAdes). |
 | `gapCloserWeightThreshold` | number | No | `gap_closer.weight_threshold` (default 2.0): minimal number of read pairs between two tips. |
 | `gapCloserMaxDistToTip` | integer | No | `gap_closer.max_dist_to_tip` (default 5000): depth of the tip neighbourhood. |
 | `avoidRcConnections` | boolean | No | `avoid_rc_connections` (default true): a tip is not joined to itself or its own conjugate. |

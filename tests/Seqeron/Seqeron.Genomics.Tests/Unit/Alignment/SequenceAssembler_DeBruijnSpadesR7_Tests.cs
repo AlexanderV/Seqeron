@@ -174,21 +174,19 @@ public class SequenceAssembler_DeBruijnSpadesR7_Tests
     {
         var reads = TwoAlleleReads(1);
         void Run(SpadesSimplificationOptions o, params int[] ks) => _ = AssembleDeBruijnSpades(reads, ks, 0.0, 0.0, false, 0, o);
-        // RelativeCovComponentFinder: VERIFY(math::gr(min_coverage_gap, 1.)), VERIFY(tip_allowing_length_bound >= length_bound)
-        Assert.Throws<ArgumentOutOfRangeException>(() => Run(new SpadesSimplificationOptions { RelativeCoverageComponentRemover = true, RelativeCoverageComponentGap = 1.0 }, 15));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Run(new SpadesSimplificationOptions { RelativeCoverageComponentRemover = true, RelativeCoverageComponentLengthCoefficient = 4.0, RelativeCoverageComponentLengthWithTipsCoefficient = 2.0 }, 15));
+        // F5803: the VERIFYs of RelativeCovComponentFinder (min_coverage_gap > 1, tip_allowing_length_bound >= length_bound) are compiled out of release builds: such values run
+        Assert.DoesNotThrow(() => Run(new SpadesSimplificationOptions { RelativeCoverageComponentRemover = true, RelativeCoverageComponentGap = 1.0 }, 15));
+        Assert.DoesNotThrow(() => Run(new SpadesSimplificationOptions { RelativeCoverageComponentRemover = true, RelativeCoverageComponentLengthCoefficient = 4.0, RelativeCoverageComponentLengthWithTipsCoefficient = 2.0 }, 15));
         Assert.Throws<ArgumentOutOfRangeException>(() => Run(new SpadesSimplificationOptions { RelativeCoverageComponentRemover = true, RelativeCoverageComponentMaxVertexCount = -1 }, 15));
         Assert.DoesNotThrow(() => Run(new SpadesSimplificationOptions { RelativeCoverageComponentRemover = true, RelativeCoverageComponentMaxCoverageCoefficient = -1.0 }, 15));
         Assert.Throws<ArgumentOutOfRangeException>(() => Run(new SpadesSimplificationOptions { ComplexBulgeRemover = true, ComplexBulgeMaxRelativeLength = -1.0 }, 15));
         Assert.Throws<ArgumentOutOfRangeException>(() => Run(new SpadesSimplificationOptions { ComplexBulgeRemover = true, ComplexBulgeMaxLengthDifference = -1 }, 15));
         Assert.DoesNotThrow(() => Run(new SpadesSimplificationOptions { ComplexBulgeRemover = true, ComplexBulgeMaxRelativeLength = 0.0 }, 15));
-        // MaxFlowECRemover constructor: VERIFY(uniqueness_length >= plausibility_length), VERIFY(plausibility_length > max_ec_length) with max_ec_length = k + coefficient
-        Assert.Throws<ArgumentOutOfRangeException>(() => Run(new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { MaxFlowEcRemover = true, MfecUniquenessLength = 100, MfecPlausibilityLength = 200 } }, 15));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Run(new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { MaxFlowEcRemover = true, MfecMaxEcLengthCoefficient = 190 } }, 15));
+        // F5803: likewise the MaxFlowECRemover constructor (k + max_ec_length_coefficient < plausibility_length <= uniqueness_length)
+        Assert.DoesNotThrow(() => Run(new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { MaxFlowEcRemover = true, MfecUniquenessLength = 100, MfecPlausibilityLength = 200 } }, 15));
+        Assert.DoesNotThrow(() => Run(new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { MaxFlowEcRemover = true, MfecMaxEcLengthCoefficient = 190 } }, 15));
         Assert.Throws<ArgumentOutOfRangeException>(() => Run(new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { MaxFlowEcRemover = true, MfecUniquenessLength = -1 } }, 15));
-        // the check concerns the last k (the only one with the topology block)
-        Assert.DoesNotThrow(() => Run(new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { MaxFlowEcRemover = true, MfecMaxEcLengthCoefficient = 180 } }, 11));
-        Assert.Throws<ArgumentOutOfRangeException>(() => Run(new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { MaxFlowEcRemover = true, MfecMaxEcLengthCoefficient = 180 } }, 11, 25));
+        Assert.DoesNotThrow(() => Run(new SpadesSimplificationOptions { Topology = new SpadesTopologyOptions { MaxFlowEcRemover = true, MfecMaxEcLengthCoefficient = 180 } }, 11, 25));
         // disabled by default: invalid values are not looked at
         Assert.DoesNotThrow(() => Run(new SpadesSimplificationOptions { RelativeCoverageComponentGap = 0.5, ComplexBulgeMaxLengthDifference = -1 }, 15));
     }

@@ -238,7 +238,7 @@
       },
       "redDiffMultiplier": {
         "type": "number",
-        "description": "red.diff_mult (default 20; must be > 1).",
+        "description": "red.diff_mult (default 20; SPAdes expects > 1, not enforced by release builds).",
         "default": 20.0
       },
       "redEdgeSum": {
@@ -248,7 +248,7 @@
       },
       "redUnconditionalDiffMultiplier": {
         "type": "number",
-        "description": "red.unconditional_diff_mult (default 0 = off; otherwise > 1).",
+        "description": "red.unconditional_diff_mult (default 0 = off; SPAdes expects > 1, not enforced by release builds).",
         "default": 0.0
       },
       "complexTipClipper": {
@@ -283,12 +283,12 @@
       },
       "mfecUniquenessLength": {
         "type": "integer",
-        "description": "mfec.uniqueness_length (default 1500; must be >= plausibility length).",
+        "description": "mfec.uniqueness_length (default 1500; SPAdes expects >= plausibility length, not enforced by release builds).",
         "default": 1500
       },
       "mfecPlausibilityLength": {
         "type": "integer",
-        "description": "mfec.plausibility_length (default 200; must exceed k + max_ec_length_coefficient of the last k).",
+        "description": "mfec.plausibility_length (default 200; SPAdes expects > k + max_ec_length_coefficient, not enforced by release builds).",
         "default": 200
       },
       "relativeCoverageComponentRemover": {
@@ -298,7 +298,7 @@
       },
       "rccCoverageGap": {
         "type": "number",
-        "description": "rcc.coverage_gap (default 5; must be > 1).",
+        "description": "rcc.coverage_gap (default 5; SPAdes expects > 1, not enforced by release builds).",
         "default": 5.0
       },
       "rccMaxLengthCoefficient": {
@@ -378,7 +378,7 @@
       },
       "gapCloserMinimalIntersection": {
         "type": "integer",
-        "description": "`gap_closer.minimal_intersection` (default 10; must be below every k).",
+        "description": "`gap_closer.minimal_intersection` (default 10; with k not above it no gap is closed, as in release SPAdes).",
         "default": 10
       },
       "gapCloserWeightThreshold": {

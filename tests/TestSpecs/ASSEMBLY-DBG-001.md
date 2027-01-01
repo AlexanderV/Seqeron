@@ -556,7 +556,7 @@ Oracles: `tools/review/oracles/B10/spades_de_oracle.py` (independent Python tran
 | `Chain_PointsFartherThanMaxDistanceFromEveryPathLength_AreNotAttached` | no path length within 2 x deviation of the raw points: nothing estimated |
 | `Chain_ImproverAddsTheMissingPointOfTheSplitPath` | (A, C) at 400 implies (A, B) at 300 (common part of the paths); `ImprovePairedInfo = false` does not add it |
 | `GapPairs_FillTheScaffoldingIndex_AndOnlyThem` | two edges without a path: nothing in the clustered index, one smoothed peak in the scaffolding index (and its conjugate); `ScaffoldingIndex = false` empties it |
-| `UnusableLibraries_AreSkipped_AndInvalidOptionsRejected` | unusable library skipped, empty graph, null, negative options, the `VERIFY` of `PairInfoPathLengthUpperBound` as `InvalidOperationException` |
+| `UnusableLibraries_AreSkipped_AndInvalidOptionsRejected` | unusable library skipped, empty graph, null, negative options, an insert size below k + 2 runs (F5802) |
 | `ConjugateSymmetry_AndDeterminism_OnTheSyntheticRows` | every point has its conjugate point (conj b, conj a, d - |a| + |b|) of the same weight; two runs equal |
 
 Fuzz (`AssemblySpadesDistanceEstimationFuzzTests`, 2 tests): 120 random graphs / libraries / raw indices (loops, self-conjugate edges, edges up to 9000 k-mers): deterministic, conjugate-symmetric, `ClusteredIndexSize` = number of points, filter never grows the index, clustered weights >= threshold, the scaffolding / improver switches touch only their own index; 12 random paired read sets through the full pipeline never throw and agree with the pair info stage.
@@ -1220,3 +1220,16 @@ Rows `spades_f5600_real.jsonl.gz`: apt `spades` 3.15.5 `-t 1 --only-assembler` (
 | F5701-02 | `...LongReadEntryPoint_EqualsVelvetg`, `...PairEntryPointAndMultiKDriver_PassThemOn` | every entry point passes the options on |
 | F5701-03 | `BubbleOptions_ValuesVelvetgRejects_Throw` | negative length / gap count, divergence outside [0, 1] |
 | F5701-04 | `Binding_BubbleOptions_ReachTheCore` (MCP) | tool parameters reach the core |
+
+## F5800-F5803 - repeated (k+1)-mers in the gap closer index; VERIFYs of the release binary
+
+`SequenceAssembler_SpadesSgaAudit22_F5800_Tests`, rows `spades_f5800_real.jsonl.gz` from apt `spades` 3.15.5 `-t 1 --only-assembler` (`tools/review/oracles/B10/spades_p29_real.py freeze <dir>`). All eight result files of each run are compared. All rows fail on the previous code.
+
+| ID | Test | Expected |
+|----|------|----------|
+| F5800 | `GapCloserIndex_KPlusOneMerMetTwice_IsNotIndexed` (`--sc -k 33`, 22 pairs) | the repeated (k+1)-mer is not found, as in `EdgeIndex` |
+| F5801 | `PairedLibrary_KNotAboveMinimalIntersection_ClosesNoGapAndDoesNotThrow` (k = 5, 7, 9) | files of the real run |
+| F5802 | `PairedLibrary_InsertSizeNotAboveKPlusTwo_IsEstimatedWithWrappedBounds` (4 rows) | files of the real run |
+| F5803 | `ConfigurationValuesExcludedByVerify_RunAsInReleaseSpades` (both early gap closers, `red` x 2, `rcc` x 2, `mfec` x 2, `--configs-dir`) | files of the real run |
+
+The R6 / R7 / R9 / R13 validation tests and the gap closer, DistanceEstimation, PathExtend and MCP tests that expected an exception for a `VERIFY` now expect the run to complete.

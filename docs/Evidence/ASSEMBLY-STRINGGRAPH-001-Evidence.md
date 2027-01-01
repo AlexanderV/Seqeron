@@ -268,3 +268,14 @@ Sources read as text (jts/sga v0.10.15): `SGA/preprocess.cpp`, `Util/SeqReader.c
 - **Sources (read as text):** jts/sga v0.10.15 `SGA/filterBAM.cpp`, `StringGraph/{SGUtil,SGSearch,SGWalk}.cpp`, `Util/SeqCoord.cpp`; BamTools v2.5.2 `BamAlignment.{h,cpp}`, `SamHeader.cpp`, `internal/{bam,sam}/*`.
 - **Oracle:** installed `sga` 0.10.15-7build1 (libbamtools 2.5.2), `tools/review/oracles/B10/sga_filterbam_real_oracle.py` (own BAM writer: every NM type, stored bins, padding nibbles, missing qualities, CG long CIGARs, header variants; random ASQG graphs; `sga index` for `-p`). Decompressed output BAM and counter lines equal on 2,400 of 2,400 runs (seeds 1: 400; 2: 1200; `--stress` 3: 500; 4: 300), aborts included. The BGZF compression itself differs.
 - **Found against the binary:** see the algorithm page, section 2.4; also any BamTools header parse error empties the whole header text, and a header field shorter than 3 characters aborts.
+
+## B10 P31 (2027-01-01): `sga filter` on FASTQ input (A22b-4)
+
+Real sga 0.10.15 (`sga index` + `sga filter --no-kmer-check`) on a mixed FASTQ / FASTA file writes FASTQ records (`@id`, upper-case bases, bare `+`, the quality unchanged; discard ids with
+`,seqrank=N`) and FASTA records for the reads without quality; a quality of another length is passed through. The port wrote FASTA only. Command and output: `tools/review/oracles/B10/unnamed_read_seed_real_oracle.py`.
+
+## B10 p29 - F5804: no length sort before `SGSmallRepeatResolveVisitor`
+
+`SGSmallRepeatResolveVisitor::previsit` is empty (`StringGraph/SGVisitors.cpp`); `sortVertexAdjListsByLen` is called by `SGTransitiveReductionVisitor::previsit`, and `SGA/assemble.cpp` runs that visitor only with `--transitive-reduction` (default off). The port sorted before resolving: on the audit sweep (600 random read sets, seed 1000) the graph records differed on the `-r` cases; after the change 16 differences remain, all with `-b` > 0, and they disappear with `-b 0`.
+
+Those 16 are allocator order: `GraphSearchTree::buildWalksContainingVertex` collects the walk ends in a `std::set<GraphSearchNode*>`, so bubble walks are in heap-address order. The same `sga` binary changes its own output on them under `GLIBC_TUNABLES=glibc.malloc.tcache_count=0:glibc.malloc.mxfast=0`, and with a preloaded never-reusing bump allocator (addresses in allocation order) it equals the port on all 576 completed runs (contigs, variants, graph); a second block (seed 5000) gave 557 completed runs, again all equal.

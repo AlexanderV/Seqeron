@@ -71,15 +71,8 @@ public class AssemblySpadesPathExtendFuzzTests
         for (int it = 0; it < 10; it++)
         {
             var (reads, libs, k) = RandomCase(rng);
-            SpadesPathExtendResult r;
-            try
-            {
-                r = SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, new[] { k }, libs);
-            }
-            catch (InvalidOperationException e) when (e.Message.Contains("insert size"))
-            {
-                continue;   // the documented VERIFY of a library whose insert size does not exceed k + 2
-            }
+            // F5802: a library whose insert size does not exceed k + 2 runs too (the VERIFY of the reference is compiled out)
+            var r = SequenceAssembler.AssembleDeBruijnSpadesPathExtend(reads, new[] { k }, libs);
 
             runs++;
             var again = SequenceAssembler.ExtendSpadesPaths(r.Distances);
