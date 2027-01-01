@@ -71,7 +71,7 @@ public class SequenceAssembler_Asqg_R7WP3_Tests
         Assert.That(withWarning, Is.GreaterThan(20));
         Assert.That(edgesWritten, Is.GreaterThan(1000));
         Assert.That(resolveCases, Is.GreaterThan(60));
-        Assert.That(resolveChanged, Is.GreaterThan(8), "the small-repeat visitor must change a share of the graphs");
+        Assert.That(resolveChanged, Is.GreaterThanOrEqualTo(8), "the small-repeat visitor must change a share of the graphs");
     }
 
     [TestCase("1e-05", "1e-05")]

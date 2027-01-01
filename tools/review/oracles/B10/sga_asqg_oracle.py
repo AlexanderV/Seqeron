@@ -149,9 +149,7 @@ def process_and_write(opts, vertices, overlaps, remove_identical, remove_contain
         while g.has_containment:
             g.contain_remove()
     resolved = 0
-    if resolve > 0:
-        for v in g.vs():
-            R.A.std_sort(v.edges, lambda a, b: a.seqlen() < b.seqlen())
+    if resolve > 0:  # adjacency lists keep their order: only --transitive-reduction sorts them (F5804)
         while small_repeat_resolve(g, resolve):
             resolved += 1
     out = ['\t'.join(['HT', 'VN:i:1', 'ER:f:' + cfloat(opts['errorRate']), 'OL:i:%d' % opts['minOverlap'], 'CN:i:%d' % (1 if g.has_containment else 0),
