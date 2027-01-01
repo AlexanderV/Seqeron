@@ -323,8 +323,13 @@ public class SequenceAssembler_DeBruijnSpadesR9_Tests
         var lib = new SpadesPairedLibrary(150, 15);
         Assert.That(AssembleDeBruijnSpades(Array.Empty<string>(), new[] { 15 }, 0, 0, false, 0, null, lib, disableRepeatResolution: true).Contigs, Is.Empty);
         var odd = TwoSegmentPairs(spanning: 2);
-        odd.Add(Genome[..60]);                                              // an unpaired last read is ignored as a mate
+        odd.Add(Genome[..60]);
         var options = new SpadesSimplificationOptions { CorrectMismatches = false };
-        Assert.That(AssembleDeBruijnSpades(odd, new[] { 15 }, 0, 0, false, 0, options, lib, disableRepeatResolution: true).Contigs, Is.EqualTo(new[] { Canonical(Genome) }));
+        // consecutive mates of an odd number of reads: spades.py "Unequal number of read-pairs"
+        Assert.That(() => AssembleDeBruijnSpades(odd, new[] { 15 }, 0, 0, false, 0, options, lib, disableRepeatResolution: true),
+            NUnit.Framework.Throws.ArgumentException.With.Message.Contains("Unequal number of read-pairs"));
+        // explicit pairs: the read in no pair is unpaired
+        var paired = lib with { Pairs = Enumerable.Range(0, odd.Count / 2).Select(i => (2 * i, 2 * i + 1)).ToList() };
+        Assert.That(AssembleDeBruijnSpades(odd, new[] { 15 }, 0, 0, false, 0, options, paired, disableRepeatResolution: true).Contigs, Is.EqualTo(new[] { Canonical(Genome) }));
     }
 }
