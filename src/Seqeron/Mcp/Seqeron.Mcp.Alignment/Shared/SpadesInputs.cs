@@ -21,7 +21,11 @@ internal static class SpadesInputs
         => string.IsNullOrWhiteSpace(text) ? null : SpadesCoverageCutoff.Parse(text);
 
     internal static SpadesPairedLibrary ToSpadesLibrary(SpadesLibraryInput library, string parameter)
-        => ToSpadesLibrary(library.InsertSize, library.InsertSizeDeviation, library.Orientation, library.ReadIndices, library.Type, parameter, library.SeparateSingleReads, library.MergedReadIndices);
+    {
+        if (library is null)
+            throw new ArgumentException("A library must not be null.", parameter);
+        return ToSpadesLibrary(library.InsertSize, library.InsertSizeDeviation, library.Orientation, library.ReadIndices, library.Type, parameter, library.SeparateSingleReads, library.MergedReadIndices);
+    }
 
     internal static SpadesPairedLibrary ToSpadesLibrary(double insertSize, double deviation, string? orientation, int[]? readIndices, string? type, string parameter, bool separateSingleReads = false,
         int[]? mergedReadIndices = null)

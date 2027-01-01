@@ -192,8 +192,8 @@ public static partial class SequenceAssembler
     /// <param name="readCoverageThreshold"><c>--read-cov-threshold</c> (<see cref="SpadesSimplificationOptions.ReadCoverageThreshold"/>).</param>
     /// <param name="outputFiles">Also return the files <c>spades.py</c> writes (<see cref="SpadesRnaResult.Files"/>).</param>
     /// <exception cref="ArgumentNullException"><paramref name="reads"/> is null.</exception>
-    /// <exception cref="ArgumentException">A library type that RNA mode refuses.</exception>
-    /// <exception cref="ArgumentOutOfRangeException">Invalid k sizes, libraries or strand specificity.</exception>
+    /// <exception cref="ArgumentException">A library type that RNA mode refuses; reads without nucleotides, or no (k+1)-mer in the reads and contigs of a k stage.</exception>
+    /// <exception cref="ArgumentOutOfRangeException">Invalid k sizes, libraries or strand specificity; reads too short for <c>-k auto</c>.</exception>
     public static SpadesRnaResult AssembleDeBruijnSpadesRna(
         IReadOnlyList<string> reads, IReadOnlyList<SpadesPairedLibrary>? libraries = null, IReadOnlyList<int>? kSizes = null,
         SpadesStrandSpecificity strandSpecificity = SpadesStrandSpecificity.None, SpadesCoverageCutoff? coverageCutoff = null,
@@ -212,6 +212,8 @@ public static partial class SequenceAssembler
             pairOptions: SpadesPairInfoOptions.ForMode(mode) with { StrandSpecificity = strandSpecificity },
             pathExtendOptions: SpadesRnaPathExtendOptions() with { StrandSpecificity = strandSpecificity },
             mode: mode, coverageCutoff: coverageCutoff, contigLibraries: contigLibraries);
+        // no edge survives construction and simplification (e.g. one read pair): spades.py ends normally and writes no transcripts
+        if (extended.Distances.PairInfo.Edges.Count == 0) return new SpadesRnaResult(empty, empty, empty, k);
 
         var g = new PeGraph(new SpadesDeGraph(extended.Distances.PairInfo.Edges), extended.Distances.PairInfo.VertexPositions);
         var soft = extended.FilteredPaths.TryGetValue("soft", out var s) ? s : (IReadOnlyList<SpadesPathExtendPath>)Array.Empty<SpadesPathExtendPath>();

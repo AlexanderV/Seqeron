@@ -33,6 +33,8 @@ public static partial class SequenceAssembler
         if (libraries != null && libraries.Any(l => l == null || (l.Pairs?.Any(p => p.Read1 < 0 || p.Read2 < 0 || p.Read1 >= reads.Count || p.Read2 >= reads.Count) ?? false)
                 || (l.SingleReadIndices?.Any(i => i < 0 || i >= reads.Count) ?? false) || (l.MergedReadIndices?.Any(i => i < 0 || i >= reads.Count) ?? false)))
             throw new ArgumentOutOfRangeException(nameof(libraries), "A library index refers to a read that does not exist.");
+        // the library rules of spades.py and of the other SPAdes entry points (positive insert size, single-read libraries, not --mp mate pairs alone)
+        if (libraries is { Count: > 0 }) RequireSpadesNonMatePairLibrary(CollectSpadesLibraries(null, libraries, reads.Count), reads.Count);
         var used = sequences.Select((s, i) => (s, i)).Where(x => x.s.Length > 0).ToList();
         if (used.Count == 0) return sequences;
 

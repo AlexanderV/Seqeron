@@ -221,6 +221,10 @@ public static partial class SequenceAssembler
     private static IReadOnlyList<int> ResolveSpadesKSizes(IReadOnlyList<int>? kSizes, IReadOnlyList<string> reads, IReadOnlyList<SpadesPairedLibrary> libraries, SpadesAssemblyMode mode)
     {
         if (kSizes != null) return kSizes;
+        // the RNA k lists are derived from the read length and kept as they are: without nucleotides spades-core stops on the first k
+        bool rnaList = mode is SpadesAssemblyMode.Rna or SpadesAssemblyMode.RnaViral;
+        if (rnaList && reads.Count > 0 && reads.All(r => SpadesLongestValidRead(r).Length == 0))
+            throw new ArgumentException(SpadesNoReadLength(0), nameof(reads));
         int readLength = SpadesEstimatedReadLength(reads, libraries);
         // auto_K_allowed is false for --sc and --meta; --rna, --rnaviral and --plasmid have their own k lists
         var auto = mode switch
@@ -233,6 +237,8 @@ public static partial class SequenceAssembler
         };
         if (auto.Count == 0)
             throw new ArgumentOutOfRangeException(nameof(kSizes), "-k auto: the reads are not longer than the smallest k (21); no k size is left.");
+        if (rnaList && auto.Any(k => k < 3))
+            throw new ArgumentOutOfRangeException(nameof(reads), "-k auto: the read length is too short for an RNA k size (about half the read length; at least 3 is needed).");
         return auto;
     }
 
