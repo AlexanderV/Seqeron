@@ -22,6 +22,9 @@ public partial class ChromosomeTools
         [Description("Blocks with an E-value of at least this are dropped (-e, default 1e-5).")] double maxEValue = 1e-5,
         [Description("Matches of a gene to partners at most this many genes apart are collapsed (-w, default 5).")] int overlapWindow = 5)
     {
+        RequireItems(orthologPairs);
+        RequireItems(species1Genes);
+        RequireItems(species2Genes);
         ArgumentNullException.ThrowIfNull(orthologPairs);
         return ToResult(SourceCa.FindCollinearBlocks(orthologPairs.Select(ToTuple),
             species1Genes?.Select(ToTuple), species2Genes?.Select(ToTuple),
@@ -40,6 +43,8 @@ public partial class ChromosomeTools
         [Description("Blocks with an E-value of at least this are dropped (-e, default 1e-5).")] double maxEValue = 1e-5,
         [Description("Matches of a gene to partners at most this many genes apart are collapsed (-w, default 5).")] int overlapWindow = 5)
     {
+        RequireItems(paralogPairs);
+        RequireItems(genes);
         ArgumentNullException.ThrowIfNull(paralogPairs);
         return ToResult(SourceCa.FindCollinearBlocksWithinGenome(paralogPairs.Select(ToTuple), genes?.Select(ToTuple),
             new CollinearityChainer.Options(matchScore, matchSize, gapPenalty, maxGaps, maxEValue, overlapWindow)));
@@ -51,6 +56,8 @@ public partial class ChromosomeTools
         [Description("Blocks from find_collinear_blocks or find_collinear_blocks_within_genome, or both.")] IReadOnlyList<CollinearBlockItem> blocks,
         [Description("All genes of the genomes (chromosome, start, gene); names must be unique.")] IReadOnlyList<GeneLocation> genes)
     {
+        RequireItems(blocks);
+        RequireItems(genes);
         ArgumentNullException.ThrowIfNull(blocks);
         ArgumentNullException.ThrowIfNull(genes);
         return new(SourceCa.AlignCollinearBlocks(
@@ -65,6 +72,8 @@ public partial class ChromosomeTools
         [Description("Homologous gene pairs (gene1, gene2).")] IReadOnlyList<GenePair> homologousPairs,
         [Description("All genes of the genomes (chromosome, start, gene); names must be unique.")] IReadOnlyList<GeneLocation> genes)
     {
+        RequireItems(homologousPairs);
+        RequireItems(genes);
         ArgumentNullException.ThrowIfNull(homologousPairs);
         ArgumentNullException.ThrowIfNull(genes);
         return new(SourceCa.FindTandemPairs(homologousPairs.Select(p => (p.Gene1, p.Gene2)), genes.Select(ToTuple))
