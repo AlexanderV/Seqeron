@@ -950,17 +950,19 @@ public static partial class SequenceAssembler
             {
                 char r = op == 'D' ? '-' : orientedRead[ri++];
                 char f = op == 'I' ? '-' : reference[fi++];
-                rel.Add(op != 'M' ? op : r == f && IsUnambiguousBase(r) ? 'M' : 'X');
+                bool mismatch = op == 'M' && (r != f || !IsUnambiguousBase(r));
+                rel.Add(mismatch ? 'X' : op);
                 read.Add(r);
                 refs.Add(f);
             }
         }
 
-        for (int i = 0; i < rel.Count; i++)
+        int length;
+        for (int i = 0; i < rel.Count; i += length)
         {
+            length = 1;
             char kind = rel[i];
             if (kind is not ('I' or 'D')) continue;
-            int length = 1;
             while (i + length < rel.Count && rel[i + length] == kind) length++;
             var gapped = kind == 'I' ? refs : read;
             var other = kind == 'I' ? read : refs;
@@ -969,8 +971,6 @@ public static partial class SequenceAssembler
                 (gapped[l], gapped[r]) = (gapped[r], gapped[l]);
                 (rel[l], rel[r]) = (rel[r], rel[l]);
             }
-
-            i += length - 1;
         }
 
         hit.Ops.Clear();

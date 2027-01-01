@@ -1259,3 +1259,14 @@ Oracle: apt spades 3.15.5 (`-t 1`), `tools/review/oracles/B10/spades_p30_yaml_li
 | F6103 | `UncheckedLongLibraryValues_EqualVelvetg` (3 rows) | negative `-ins_length_long[_sd]` |
 
 The argument tests that expected 0 to throw (`PebbleVelvetResidual`, `Pebble`, `PebbleExtensions`, `VelvetReference_R13`, MCP `ResolveRepeatsPebbleExtensions`) now expect negative / NaN values to throw and 0 to run, as the binary does.
+
+## F6200: tslr reads with N (B10 P33)
+
+- `SequenceAssembler_SpadesYamlLibs_F5900_Tests.TslrReadsWithN_EqualRealSpades` (21 rows of spades.py 3.15.5): no gap is recorded when the filling holds N.
+
+## B10 R49 (p36): IDBA-UD record order and strand
+
+- `SequenceAssembler_IdbaOrder_R49_Tests` (oracle `tools/review/oracles/B10/idba_ud_order_real_oracle.py`, frozen `idba_ud_order_real_oracle.jsonl.gz`, 94 real idba_ud 1.1.3 runs):
+  `AssembleIdbaUd_ContigsAndScaffolds_EqualRealIdbaUd_OrderAndStrand` (`contig.fa` and every `scaffold*.fa` level as ordered lists), `AssembleDeBruijnMultiK_ContigGraph_TrailingNonAcgtIsTrimmedAsShortSequenceDoes`.
+- `SequenceAssembler_IdbaContigGraph_Tests` / `SequenceAssembler_IdbaScaffold_R6WP2_Tests`: final contigs are now compared directly (order and strand), no longer strand-folded and sorted.
+- MCP `AssemblyStatsTests.AssemblyStats_Schema_ValidatesCorrectly`: no contigs give `assembledReads` 0.

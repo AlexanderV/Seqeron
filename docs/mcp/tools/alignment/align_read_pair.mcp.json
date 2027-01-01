@@ -76,11 +76,11 @@
       },
       "failStreak": {
         "type": "integer",
-        "description": "-D (omit for the preset value, 15 for the default sensitive preset; halved for pairs). (default: null)"
+        "description": "-D (omit for the preset value, 15 for the default sensitive preset; 0 = the built-in 15, as Bowtie 2; halved for pairs). (default: null)"
       },
       "reseeds": {
         "type": "integer",
-        "description": "-R re-seed rounds (omit for the preset value, 2 for the default; halved, rounded up, for pairs). (default: null)"
+        "description": "-R re-seed rounds (omit for the preset value, 2 for the default; halved, rounded up, for pairs; 0 = no multiseed round). (default: null)"
       },
       "globalSeed": {
         "type": "integer",

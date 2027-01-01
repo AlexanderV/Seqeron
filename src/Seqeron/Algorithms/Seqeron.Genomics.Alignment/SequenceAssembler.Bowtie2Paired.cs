@@ -381,7 +381,7 @@ public static partial class SequenceAssembler
             long l1 = Sts[0].L, l2 = Sts[1].L, ordlen = ost.L;
             bool fw = !aln.Reverse;
             long off = aln.RefStart;
-            int ominsc = ost.MinScOrig;
+            int ominsc = ost.MinSc; // minsc[mate^1] is passed by reference: it carries the tightening the opposite mate got as an anchor (F6208)
             int ominscCur = ominsc;
             int perfectPair = Sts[0].Perfect + Sts[1].Perfect;
             if (TightenPairScore(h, perfectPair) is { } ps)
@@ -404,6 +404,7 @@ public static partial class SequenceAssembler
                 long rl = refl + triml, rr = refr - trimr;
                 if (rr >= rl)
                 {
+                    st.Effort.MateDps++; // prm.nMateDps: every mate-rescue DP counts against maxDp
                     string oread = ofw ? ost.Read : ost.Rc;
                     int[] opens = ofw ? ost.PenFw : ost.PenRc;
                     results = NextAlignments(oread, opens, ctx.Upper, (int)rl, (int)rr + 1, o, h, ominscCur, ofw,
@@ -431,13 +432,9 @@ public static partial class SequenceAssembler
                 var oa = mateEnum.Current;
                 if (DoneConcordant())
                 {
-                    if (!didAnchor)
-                    {
-                        didAnchor = true;
-                        if (AnchorOnly(m, aln) == AnchorResult.Policy) return AnchorResult.Policy;
-                    }
-
-                    continue;
+                    // `doneConcordant()`: foundMate = false, so the do-loop asks the opposite aligner for no further alignment (no more random draws, no more redAnchor_ cells; F6205)
+                    if (!didAnchor && AnchorOnly(m, aln) == AnchorResult.Policy) return AnchorResult.Policy;
+                    break;
                 }
 
                 var a1 = m == 0 ? aln : oa;
@@ -560,6 +557,10 @@ public static partial class SequenceAssembler
         if (both) foreach (var s in sts) s.FailStreak = (int)(((long)h.EffFailStreak + 1) / 2);
         var pair = new HeuristicPair { Pe = pe, Sts = sts, Rep = new ReportingState(pe.Mixed, pe.Discordant, h.MaxAlignments, h.ReportAll ? long.MaxValue : h.ReportLimit), Filt = filt, Mixed = pe.Mixed, Discordant = pe.Discordant };
         foreach (var s in sts) s.Pair = pair;
+        // SwDriver::nextRead resets one redAnchor_ per pair (F6203): the anchors of both mates and the rescued mates share it (redMate1_ / redMate2_ are per mate).
+        sts[1].RedCells = sts[0].RedCells;
+        // prm.reset() is per pair too (F6204): nExIters / nExDps / nExUgs / nMateDps count both mates
+        sts[1].Effort = sts[0].Effort;
         int nr = both ? (h.Rounds + 1) / 2 : h.Rounds;
         bool local = options.IsLocal;
         int[] intervals = [IntervalFor(h, sts[0].L, local, both), IntervalFor(h, sts[1].L, local, both)];
@@ -646,7 +647,8 @@ public static partial class SequenceAssembler
             if (shs[0] is not null && shs[1] is not null && uniq[1] > uniq[0]) matemap = [1, 0];
             foreach (int m in matemap)
             {
-                if (done[m] || shs[m] is null) continue;
+                if (done[m] || pair.Rep.DoneWithMate(m)) { done[m] = true; continue; } // the mate before may have finished this one
+                if (shs[m] is null) continue;
                 pair.M = m;
                 RankSeedHits(shs[m]!, sts[m], h.ReportAll);
                 var ret = ExtendSeeds(index, sts[m], options, h, ctx, shs[m]!);

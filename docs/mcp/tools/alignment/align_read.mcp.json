@@ -92,11 +92,11 @@
       },
       "failStreak": {
         "type": "integer",
-        "description": "-D consecutive failed extensions before giving up (heuristic; omit for the preset value, 15 for the default sensitive preset). (default: null)"
+        "description": "-D consecutive failed extensions before giving up (heuristic; omit for the preset value, 15 for the default sensitive preset; 0 is accepted as by Bowtie 2 and means the built-in 15). (default: null)"
       },
       "reseeds": {
         "type": "integer",
-        "description": "-R re-seed rounds (heuristic; omit for the preset value, 2 for the default sensitive preset). (default: null)"
+        "description": "-R re-seed rounds (heuristic; omit for the preset value, 2 for the default sensitive preset; 0 = no multiseed round, only the exact and 1-mismatch searches align). (default: null)"
       },
       "globalSeed": {
         "type": "integer",

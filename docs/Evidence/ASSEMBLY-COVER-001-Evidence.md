@@ -571,3 +571,34 @@ the reported locus of a multi-mapping read differed from bowtie2. Now `AlignRead
 to the read index, `PlaceReadPairs` to the pair index; an empty name counts as none. Oracle `tools/review/oracles/B10/unnamed_read_seed_real_oracle.py` (real tool, `-r` input,
 `--show-rand-seed`): 40 references with repeated units, 480 single reads (POS, MAPQ, strand) and 480 mates (POS, MAPQ, strand, ZS) equal;
 corpus `unnamed_read_seed_real_oracle.jsonl.gz`.
+
+## B10 P33 (2027-01-01): soft-clip redundancy, gap left-alignment, paired search (F6201-F6209)
+
+Sources read as text (BenLangmead/bowtie2 tag v2.5.2, nothing built or run): `aligner_result.cpp` (`RedundantAlns::add` / `overlap`, `AlnRes::setShape`, `StackedAln::init` / `leftAlign`), `aln_sink.cpp`, `sam.cpp`, `aligner_sw_driver.{cpp,h}`, `bt2_search.cpp`, `read.h`, `random_util.h`.
+Oracle: apt bowtie2 2.5.2, `tools/review/oracles/B10/bowtie2_p33_real_oracle.py` -> `TestData/Assembly/bowtie2_p33_real.jsonl.gz` (211 reads / pairs, 1,646 records; FLAG, POS, MAPQ, CIGAR, AS, XS, MD, TLEN, PNEXT, XO).
+
+| ID | Reference behaviour | Before |
+|----|---------------------|--------|
+| F6201 | `setShape` subtracts the left clip from the edit positions, `RedundantAlns` walks absolute rows: gaps act `clip` rows early, or never when the first edit lies below the clip | cells of the true alignment; `--local --ma 5 -a` repro 21 records, bowtie2 20 |
+| F6202 | `leftAlign(false)` on every record; `XO`/`XG`/`NM` from the edits | a gap needed two `M` columns in front and slid to a fixed point |
+| F6203 | `nextRead`: one `redAnchor_` per pair | one per mate; identical mates with `--ff -I 100` reported discordant, bowtie2 FLAG 73/133 |
+| F6204 | `prm` per pair: `nExIters` / `nExDps` / `nExUgs` / `nMateDps` | per mate, mate DPs not counted |
+| F6205 | `doneConcordant()`: no further opposite-mate alignment | all were enumerated (extra random draws and redundancy cells) |
+| F6206 | DP with candidates but no reported alignment: `mateStreaks_[i]++` | not counted |
+| F6207 | `minsc == perfectScore` returns before `prioritizeSATups` | random draws first |
+| F6208 | `ominsc` is `minsc[mate^1]`, passed by reference (tightened) | the untightened score |
+| F6209 | `-D 0` keeps 15 (`failStreakTmp > 0`), `-R 0` runs no seed round | both rejected |
+
+Also ported: the `doneWithMate` test before the second mate's extension of a seed round. No input was found on which F6204, F6207 or F6208 alone changes a record.
+
+Differential runs (differing items, library of 1b58df9f5 -> now):
+
+| Inputs | Items | Before | After |
+|--------|-------|--------|-------|
+| local single reads, tandem repeats, `--ma 3/4/5`, `-a` / `-k` / cheap gaps (generator seeds 1, 2, 4) | 9,000 | 588 | 0 |
+| the same and the two mixed-option generators of the B10 audit, seeds 7-24 (F6201/F6202 build) | 194,400 | - | 0 |
+| B10 audit pairs with sampled options, default reporting | 10,000 | 23 | 1 |
+| the same pairs with `-k` / `-a` | 10,000 | 20 | 0 |
+| tandem-repeat pairs, 7 option sets, seeds 1-6 | 6,300 | 231 | 6 |
+
+**Open (not explained).** 7 default-mode (`-M`) pairs choose another of two equal-scoring placements: audit seed 1371 pair 4 (`-N 1`; shrinks to a 284-base reference with `-N 1 -k 7`, `-a` agrees) and 6 pairs of the tandem generator (`--rdg 2,1 --rfg 2,1` or `--local`; `-a`, `-k 100` and `--no-mixed` agree).

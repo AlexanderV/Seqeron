@@ -51,8 +51,8 @@ Bowtie 2 2.5.2 prints neither an `NH` tag nor (without `--show-rand-seed`) `ZS:i
 | `nCeil` | string | No | --n-ceil function (see align_read); omit for L,0,0.15. (default: null) |
 | `ignoreQuals` | boolean | No | --ignore-quals (default false). (default: false) |
 | `seedLength` | integer | No | -L seed length 1..32 (omit for the preset). (default: null) |
-| `failStreak` | integer | No | -D (omit for the preset). (default: null) |
-| `reseeds` | integer | No | -R (omit for the preset). (default: null) |
+| `failStreak` | integer | No | -D (omit for the preset; 0 = the built-in 15, as Bowtie 2). (default: null) |
+| `reseeds` | integer | No | -R (omit for the preset; 0 = no multiseed round). (default: null) |
 | `globalSeed` | integer | No | --seed global random seed (default 0). (default: 0) |
 | `preset` | string | No | Bowtie 2 preset ('very-fast' .. 'very-sensitive', optionally with the -local suffix). (default: null) |
 | `seedInterval` | string | No | -i as a function 'T,constant,coefficient'. (default: null) |

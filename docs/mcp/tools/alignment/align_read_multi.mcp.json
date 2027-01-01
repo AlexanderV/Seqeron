@@ -108,11 +108,11 @@
       },
       "failStreak": {
         "type": "integer",
-        "description": "-D (omit for the preset). (default: null)"
+        "description": "-D (omit for the preset; 0 = the built-in 15, as Bowtie 2). (default: null)"
       },
       "reseeds": {
         "type": "integer",
-        "description": "-R (omit for the preset). (default: null)"
+        "description": "-R (omit for the preset; 0 = no multiseed round). (default: null)"
       },
       "globalSeed": {
         "type": "integer",

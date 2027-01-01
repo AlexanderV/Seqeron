@@ -215,6 +215,7 @@
     <EmbeddedResource Include="TestData\Assembly\spades_f5800_real.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_p30_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_p33_*.jsonl.gz" />
+    <EmbeddedResource Include="TestData\Assembly\bowtie2_p33_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_f4521_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\spades_f4800_*.jsonl.gz" />
     <EmbeddedResource Include="TestData\Assembly\hmm_single_builder_real.jsonl.gz" />
