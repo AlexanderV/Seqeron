@@ -51,16 +51,27 @@ public static partial class GenomeAssemblyAnalyzer
     {
         /// <summary><c>--extensive-mis-size</c> (<c>DEFAULT_EXT_MIS_SIZE</c> = 1000): larger inconsistencies are relocations.</summary>
         public int ExtensiveMisassemblySize { get; init; } = 1000;
-        /// <summary><c>--local-mis-size</c> (<c>local_misassembly_min_length</c> = 200): smaller inconsistencies are indels.</summary>
+        /// <summary><c>--local-mis-size</c> (<c>local_misassembly_min_length</c> = 200): smaller inconsistencies are indels; above 5
+        /// (<c>SHORT_INDEL_THRESHOLD</c>) and at most <see cref="ExtensiveMisassemblySize"/>.</summary>
         public int LocalMisassemblySize { get; init; } = 200;
         /// <summary><c>--scaffold-gap-max-size</c> (<c>scaffolds_gap_threshold</c> = 10000 in qconfig.py).</summary>
         public int ScaffoldGapMaxSize { get; init; } = 10000;
         /// <summary><c>--min-alignment</c> (<c>DEFAULT_MIN_ALIGNMENT</c> = 65).</summary>
         public int MinAlignment { get; init; } = 65;
-        /// <summary><c>--min-identity</c> (<c>DEFAULT_MIN_IDY</c> = 95.0).</summary>
+        /// <summary><c>--min-identity</c> (<c>DEFAULT_MIN_IDY</c> = 95.0); in [80, 100].</summary>
         public double MinIdentity { get; init; } = 95.0;
-        /// <summary><c>--ambiguity-score</c> (0.99): alignments scoring at least this fraction of the best one are equally good.</summary>
+        /// <summary>
+        /// <c>--ambiguity-score</c> (0.99): alignments scoring at least this fraction of the best one are equally good; in [0.8, 1]
+        /// (<c>check_arg_value</c>). This property is QUAST's <c>qconfig.ambiguity_score</c> and leaves <see cref="AmbiguityUsage"/>
+        /// unchanged; for the effect of the command-line option use <see cref="WithAmbiguityScore"/>.
+        /// </summary>
         public double AmbiguityScore { get; init; } = 0.99;
+
+        /// <summary>
+        /// The command-line option <c>--ambiguity-score S</c>: sets <see cref="AmbiguityScore"/> and, as <c>options_parser.py</c> does
+        /// whenever the option is given (whatever its value), forces <see cref="AmbiguityUsage"/> to <see cref="QuastAmbiguityUsage.All"/>.
+        /// </summary>
+        public QuastOptions WithAmbiguityScore(double score) => this with { AmbiguityScore = score, AmbiguityUsage = QuastAmbiguityUsage.All };
         /// <summary>
         /// <c>--ambiguity-usage</c> (QUAST default <see cref="QuastAmbiguityUsage.One"/>): which alignments of an ambiguously mapped contig
         /// are used — none (the contig is skipped), the best one / best set, or all of them (extra aligned bases are counted).
@@ -323,18 +334,20 @@ public static partial class GenomeAssemblyAnalyzer
         IReadOnlyDictionary<string, string>? referenceLabels)
     {
         var o = options;
-        ArgumentOutOfRangeException.ThrowIfNegative(o.ExtensiveMisassemblySize);
-        ArgumentOutOfRangeException.ThrowIfNegative(o.LocalMisassemblySize);
+        // bounds of quast_libs/options_parser.py: set_extensive_mis_size, set_local_mis_size, check_arg_value
+        if (o.LocalMisassemblySize <= QuastShortIndelThreshold || o.LocalMisassemblySize > o.ExtensiveMisassemblySize)
+            throw new ArgumentOutOfRangeException(nameof(options), o.LocalMisassemblySize,
+                $"LocalMisassemblySize must be above {QuastShortIndelThreshold} and at most ExtensiveMisassemblySize ({o.ExtensiveMisassemblySize}).");
         ArgumentOutOfRangeException.ThrowIfNegative(o.ScaffoldGapMaxSize);
         ArgumentOutOfRangeException.ThrowIfNegative(o.MinAlignment);
         ArgumentOutOfRangeException.ThrowIfNegative(o.UnalignedPartSize);
         ArgumentOutOfRangeException.ThrowIfNegative(o.NsBreakThreshold);
-        if (!(o.AmbiguityScore >= 0 && o.AmbiguityScore <= 1))
-            throw new ArgumentOutOfRangeException(nameof(options), o.AmbiguityScore, "AmbiguityScore must be in [0, 1].");
+        if (!(o.AmbiguityScore >= 0.8 && o.AmbiguityScore <= 1))
+            throw new ArgumentOutOfRangeException(nameof(options), o.AmbiguityScore, "AmbiguityScore must be in [0.8, 1].");
         if (!(o.UnalignedMisassemblyThreshold >= 0 && o.UnalignedMisassemblyThreshold <= 1))
             throw new ArgumentOutOfRangeException(nameof(options), o.UnalignedMisassemblyThreshold, "UnalignedMisassemblyThreshold must be in [0, 1].");
-        if (double.IsNaN(o.MinIdentity))
-            throw new ArgumentOutOfRangeException(nameof(options), o.MinIdentity, "MinIdentity must not be NaN.");
+        if (!(o.MinIdentity >= 80 && o.MinIdentity <= 100))
+            throw new ArgumentOutOfRangeException(nameof(options), o.MinIdentity, "MinIdentity must be in [80, 100].");
 
         ArgumentOutOfRangeException.ThrowIfNegative(o.MinContig);
         if (o.FragmentedMaxIndent < 0 || o.FragmentedMaxIndent > o.ExtensiveMisassemblySize)

@@ -879,40 +879,41 @@ public partial class ChromosomeTools
     }
 
     [McpServerTool(Name = "evaluate_assembly_reference", Title = "Assembly — QUAST reference evaluation (misassemblies, NA50/NGA50)", ReadOnly = true)]
-    [Description("QUAST reference-based evaluation of an assembly: extensive misassemblies (relocation, translocation, inversion), local misassemblies, scaffold-gap errors, aligned blocks with NA50/NGA50/LA50/LGA50, genome fraction and duplication ratio. Alignments are computed with the nucmer pipeline incl. anchor extension (real block identity; extend=false = MUM-cluster blocks with identity 100) unless supplied as QUAST coords (1-based; contigStart > contigEnd = reverse strand). Defaults of quast_libs/qconfig.py: extensive 1000, local 200, scaffold gap 10000, min alignment 65, min identity 95, circular reference, ambiguity usage one, ambiguity score 0.99, unaligned part size 500, unaligned misassembly threshold 0.5, Ns break threshold 10.")]
+    [Description("QUAST reference-based evaluation of an assembly: extensive misassemblies (relocation, translocation, inversion), local misassemblies, scaffold-gap errors, aligned blocks with NA50/NGA50/LA50/LGA50, genome fraction and duplication ratio. Alignments are computed with the nucmer pipeline incl. anchor extension (real block identity; extend=false = MUM-cluster blocks with identity 100) unless supplied as QUAST coords (1-based; contigStart > contigEnd = reverse strand). Defaults of quast_libs/qconfig.py: extensive 1000, local 200, scaffold gap 10000, min alignment 65, min identity 95, circular reference, ambiguity usage one (all when ambiguityScore is given), ambiguity score 0.99, unaligned part size 500, unaligned misassembly threshold 0.5, Ns break threshold 10.")]
     public static SourceGa.ReferenceMisassemblyReport EvaluateAssemblyReference(
         [Description("Reference sequences.")] IReadOnlyList<NamedSequence> reference,
         [Description("Assembly contigs/scaffolds.")] IReadOnlyList<NamedSequence> assembly,
         [Description("Optional alignments {reference, contig, referenceStart, referenceEnd, contigStart, contigEnd, identity}; omitted = nucmer alignments (extend).")] IReadOnlyList<SourceGa.ReferenceAlignment>? alignments = null,
-        [Description("QUAST --extensive-mis-size (default 1000).")] int extensiveMisassemblySize = 1000,
-        [Description("QUAST --local-mis-size (default 200).")] int localMisassemblySize = 200,
+        [Description("QUAST --extensive-mis-size (default 1000; 7000 with large); must be >= localMisassemblySize.")] int? extensiveMisassemblySize = null,
+        [Description("QUAST --local-mis-size (default 200); above 5 and at most extensiveMisassemblySize.")] int localMisassemblySize = 200,
         [Description("QUAST --scaffold-gap-max-size (default 10000).")] int scaffoldGapMaxSize = 10000,
-        [Description("QUAST --min-alignment (default 65).")] int minAlignment = 65,
-        [Description("QUAST --min-identity in percent (default 95).")] double minIdentity = 95.0,
+        [Description("QUAST --min-alignment (default 65; 500 with large).")] int? minAlignment = null,
+        [Description("QUAST --min-identity in percent, in [80, 100] (default 95).")] double minIdentity = 95.0,
         [Description("Treat references as circular (QUAST prokaryote default true).")] bool circularReference = true,
         [Description("QUAST --strict-NA: local misassemblies also break aligned blocks.")] bool strictNA = false,
         [Description("QUAST --unaligned-part-size (qconfig.unaligned_part_size, default 500): a contig with an unaligned (non-N) part of at least this length is partially unaligned.")] int unalignedPartSize = 500,
         [Description("QUAST unaligned_mis_threshold (qconfig, default 0.5): a misassembled contig aligned below this fraction counts as unaligned, not misassembled; in [0, 1].")] double unalignedMisassemblyThreshold = 0.5,
         [Description("QUAST Ns_break_threshold (qconfig, default 10): an N run of at least this length is a scaffold gap.")] int nsBreakThreshold = 10,
         [Description("Use the full nucmer pipeline with anchor extension for the alignments (real block identity, so minIdentity is effective); default true (QUAST <= 4.x runs nucmer with extension, QUAST >= 5 uses minimap2: both give real identity); false = nucmer --noextend mode, MUM-cluster blocks with identity 100. Ignored when alignments are supplied.")] bool extend = true,
-        [Description("QUAST --ambiguity-usage none|one|all (default one): contigs with several equally good alignments/sets are skipped (none), use only the best one/set (one) or all of them with the extra aligned bases counted (all). Above 100 alignments per contig QUAST skips the ambiguity check unless all.")] string ambiguityUsage = "one",
-        [Description("QUAST --ambiguity-score in [0, 1] (default 0.99): alignments scoring at least this fraction of the best are equally good.")] double ambiguityScore = 0.99,
+        [Description("QUAST --ambiguity-usage none|one|all (default one; all whenever ambiguityScore is given): contigs with several equally good alignments/sets are skipped (none), use only the best one/set (one) or all of them with the extra aligned bases counted (all). Above 100 alignments per contig QUAST skips the ambiguity check unless all.")] string ambiguityUsage = "one",
+        [Description("QUAST --ambiguity-score in [0.8, 1] (default 0.99): alignments scoring at least this fraction of the best are equally good. As in QUAST, giving it (any value) sets the ambiguity usage to all (see keepAmbiguityUsage).")] double? ambiguityScore = null,
         [Description("QUAST --large (QUAST-LG preset): extensive size 7000, min alignment 500, min contig 3000, linear references, possible-transposable-element rule; every parameter given a non-default value overrides the preset.")] bool large = false,
-        [Description("QUAST --min-contig: contigs shorter than this are dropped before the analysis (default 0 = none; QUAST 500, large 3000).")] int minContig = 0,
+        [Description("QUAST --min-contig: contigs shorter than this are dropped before the analysis (default 0 = none, 3000 with large; QUAST 500).")] int? minContig = null,
         [Description("QUAST --fragmented: the reference may be fragmented; a translocation whose alignments lie within fragmentedMaxIndent of the fragment ends is no misassembly (disables circularReference).")] bool fragmented = false,
         [Description("QUAST --fragmented-max-indent (default 200); in [0, extensiveMisassemblySize].")] int fragmentedMaxIndent = 200,
         [Description("QUAST --sv-bed: text of a tab-separated 'chr1 start1 end1 chr2 start2 end2 type' file of known structural variations; matching extensive misassemblies are counted as matched structural variations.")] string? svBed = null,
         [Description("QUAST -g/--features: text of a GFF / BED / TXT file with reference features whose coverage by the aligned blocks is reported (complete / partial).")] string? features = null,
         [Description("Feature type to take from a GFF features file (QUAST --features type:file; default all).")] string featureType = "all",
         [Description("Features file format: auto (QUAST detection: TXT then GFF), gff, bed, txt.")] string featureFormat = "auto",
-        [Description("QUAST min_gene_overlap (default 100): minimum overlap for a partially covered feature.")] int featureMinOverlap = 100)
+        [Description("QUAST min_gene_overlap (default 100): minimum overlap for a partially covered feature.")] int featureMinOverlap = 100,
+        [Description("Non-QUAST mode: a given ambiguityScore does not change ambiguityUsage (default false = QUAST).")] bool keepAmbiguityUsage = false)
     {
         // Null, size-threshold and [0, 1] range validation is the library's (ArgumentNullException / ArgumentOutOfRangeException).
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(assembly);
         var options = BuildQuastOptions(extensiveMisassemblySize, localMisassemblySize, scaffoldGapMaxSize, minAlignment, minIdentity,
             circularReference, strictNA, ambiguityUsage, ambiguityScore, unalignedPartSize, unalignedMisassemblyThreshold, nsBreakThreshold,
-            large, minContig, fragmented, fragmentedMaxIndent, svBed, features, featureType, featureFormat, featureMinOverlap);
+            large, minContig, fragmented, fragmentedMaxIndent, svBed, features, featureType, featureFormat, featureMinOverlap, keepAmbiguityUsage);
         var refs = reference.Select(s => (s.Id, s.Sequence)).ToList();
         var asm = assembly.Select(s => (s.Id, s.Sequence)).ToList();
         return alignments is null
@@ -927,11 +928,11 @@ public partial class ChromosomeTools
         [Description("Assembly contigs/scaffolds.")] IReadOnlyList<NamedSequence> assembly,
         [Description("Optional alignments to the combined reference {reference: '<name>_<sequence id>', contig, referenceStart, referenceEnd, contigStart, contigEnd, identity}; omitted = nucmer alignments.")] IReadOnlyList<SourceGa.ReferenceAlignment>? alignments = null,
         [Description("QUAST --unique-mapping: do not use all alignments of ambiguously mapped contigs in the combined run (then ambiguityUsage applies).")] bool uniqueMapping = false,
-        [Description("QUAST --min-identity in percent (metaQUAST default 90).")] double minIdentity = 90.0,
+        [Description("QUAST --min-identity in percent, in [80, 100] (metaQUAST default 90).")] double minIdentity = 90.0,
         [Description("QUAST --min-contig (default 500).")] int minContig = 500,
         [Description("QUAST --min-alignment (default 65).")] int minAlignment = 65,
-        [Description("QUAST --extensive-mis-size (default 1000).")] int extensiveMisassemblySize = 1000,
-        [Description("QUAST --local-mis-size (default 200).")] int localMisassemblySize = 200,
+        [Description("QUAST --extensive-mis-size (default 1000); must be >= localMisassemblySize.")] int extensiveMisassemblySize = 1000,
+        [Description("QUAST --local-mis-size (default 200); above 5 and at most extensiveMisassemblySize.")] int localMisassemblySize = 200,
         [Description("QUAST --scaffold-gap-max-size (default 10000).")] int scaffoldGapMaxSize = 10000,
         [Description("QUAST --unaligned-part-size (default 500).")] int unalignedPartSize = 500,
         [Description("QUAST --ambiguity-usage none|one|all of the per-reference runs (and of the combined run with uniqueMapping); default one.")] string ambiguityUsage = "one",
@@ -943,7 +944,7 @@ public partial class ChromosomeTools
         ArgumentNullException.ThrowIfNull(references);
         ArgumentNullException.ThrowIfNull(assembly);
         var options = BuildQuastOptions(extensiveMisassemblySize, localMisassemblySize, scaffoldGapMaxSize, minAlignment, minIdentity,
-            circularReference, strictNA, ambiguityUsage, ambiguityScore: 0.99, unalignedPartSize: unalignedPartSize,
+            circularReference, strictNA, ambiguityUsage, ambiguityScore: null, unalignedPartSize: unalignedPartSize,
             fragmented: fragmented) with { MinContig = minContig };
         var refs = references.Select(r => new SourceGa.MetaQuastReference(r?.Name ?? string.Empty,
             r?.Sequences?.Select(s => (s.Id, s.Sequence)).ToList() ?? [])).ToList();
@@ -959,34 +960,35 @@ public partial class ChromosomeTools
         [Description("Reference sequences.")] IReadOnlyList<NamedSequence> reference,
         [Description("Assembly contigs/scaffolds.")] IReadOnlyList<NamedSequence> assembly,
         [Description("Alignments {reference, contig, referenceStart, referenceEnd, contigStart, contigEnd, identity}.")] IReadOnlyList<SourceGa.ReferenceAlignment> alignments,
-        [Description("QUAST --extensive-mis-size (default 1000).")] int extensiveMisassemblySize = 1000,
-        [Description("QUAST --local-mis-size (default 200).")] int localMisassemblySize = 200,
+        [Description("QUAST --extensive-mis-size (default 1000; 7000 with large); must be >= localMisassemblySize.")] int? extensiveMisassemblySize = null,
+        [Description("QUAST --local-mis-size (default 200); above 5 and at most extensiveMisassemblySize.")] int localMisassemblySize = 200,
         [Description("QUAST --scaffold-gap-max-size (default 10000).")] int scaffoldGapMaxSize = 10000,
-        [Description("QUAST --min-alignment (default 65).")] int minAlignment = 65,
-        [Description("QUAST --min-identity in percent (default 95).")] double minIdentity = 95.0,
+        [Description("QUAST --min-alignment (default 65; 500 with large).")] int? minAlignment = null,
+        [Description("QUAST --min-identity in percent, in [80, 100] (default 95).")] double minIdentity = 95.0,
         [Description("Treat references as circular (QUAST prokaryote default true).")] bool circularReference = true,
         [Description("QUAST --strict-NA: local misassemblies also break aligned blocks.")] bool strictNA = false,
         [Description("QUAST --unaligned-part-size (qconfig.unaligned_part_size, default 500): a contig with an unaligned (non-N) part of at least this length is partially unaligned.")] int unalignedPartSize = 500,
         [Description("QUAST unaligned_mis_threshold (qconfig, default 0.5): a misassembled contig aligned below this fraction counts as unaligned, not misassembled; in [0, 1].")] double unalignedMisassemblyThreshold = 0.5,
         [Description("QUAST Ns_break_threshold (qconfig, default 10): an N run of at least this length is a scaffold gap.")] int nsBreakThreshold = 10,
-        [Description("QUAST --ambiguity-usage none|one|all (default one).")] string ambiguityUsage = "one",
-        [Description("QUAST --ambiguity-score in [0, 1] (default 0.99).")] double ambiguityScore = 0.99,
-        [Description("QUAST --large preset (extensive size 7000, min alignment 500, min contig 3000, linear references, possible-transposable-element rule); non-default parameters override it.")] bool large = false,
-        [Description("QUAST --min-contig (default 0 = none).")] int minContig = 0,
+        [Description("QUAST --ambiguity-usage none|one|all (default one; all whenever ambiguityScore is given).")] string ambiguityUsage = "one",
+        [Description("QUAST --ambiguity-score in [0.8, 1] (default 0.99). As in QUAST, giving it (any value) sets the ambiguity usage to all (see keepAmbiguityUsage).")] double? ambiguityScore = null,
+        [Description("QUAST --large preset (extensive size 7000, min alignment 500, min contig 3000, linear references, possible-transposable-element rule); parameters that are given override it.")] bool large = false,
+        [Description("QUAST --min-contig (default 0 = none; 3000 with large).")] int? minContig = null,
         [Description("QUAST --fragmented (disables circularReference).")] bool fragmented = false,
         [Description("QUAST --fragmented-max-indent (default 200).")] int fragmentedMaxIndent = 200,
         [Description("QUAST --sv-bed file text ('chr1 start1 end1 chr2 start2 end2 type' per line).")] string? svBed = null,
         [Description("QUAST --features file text (GFF / BED / TXT).")] string? features = null,
         [Description("Feature type of a GFF features file (default all).")] string featureType = "all",
         [Description("Features file format: auto, gff, bed, txt.")] string featureFormat = "auto",
-        [Description("QUAST min_gene_overlap (default 100).")] int featureMinOverlap = 100)
+        [Description("QUAST min_gene_overlap (default 100).")] int featureMinOverlap = 100,
+        [Description("Non-QUAST mode: a given ambiguityScore does not change ambiguityUsage (default false = QUAST).")] bool keepAmbiguityUsage = false)
     {
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(assembly);
         ArgumentNullException.ThrowIfNull(alignments);
         var options = BuildQuastOptions(extensiveMisassemblySize, localMisassemblySize, scaffoldGapMaxSize, minAlignment, minIdentity,
             circularReference, strictNA, ambiguityUsage, ambiguityScore, unalignedPartSize, unalignedMisassemblyThreshold, nsBreakThreshold,
-            large, minContig, fragmented, fragmentedMaxIndent, svBed, features, featureType, featureFormat, featureMinOverlap);
+            large, minContig, fragmented, fragmentedMaxIndent, svBed, features, featureType, featureFormat, featureMinOverlap, keepAmbiguityUsage);
         return SourceGa.AnalyzeReferenceAlignments(
             reference.Select(s => (s.Id, s.Sequence)).ToList(), assembly.Select(s => (s.Id, s.Sequence)).ToList(), alignments, options);
     }
@@ -1036,33 +1038,32 @@ public partial class ChromosomeTools
         => new(SourceGa.AgpComponentTypeOf(length), SourceGa.IsAgpUnknownSizeLength(length));
 
     private static SourceGa.QuastOptions BuildQuastOptions(
-        int extensiveMisassemblySize, int localMisassemblySize, int scaffoldGapMaxSize, int minAlignment, double minIdentity,
-        bool circularReference, bool strictNA, string ambiguityUsage, double ambiguityScore,
+        int? extensiveMisassemblySize, int localMisassemblySize, int scaffoldGapMaxSize, int? minAlignment, double minIdentity,
+        bool circularReference, bool strictNA, string ambiguityUsage, double? ambiguityScore,
         int unalignedPartSize = 500, double unalignedMisassemblyThreshold = 0.5, int nsBreakThreshold = 10,
-        bool large = false, int minContig = 0, bool fragmented = false, int fragmentedMaxIndent = 200,
-        string? svBed = null, string? features = null, string featureType = "all", string featureFormat = "auto", int featureMinOverlap = 100)
+        bool large = false, int? minContig = null, bool fragmented = false, int fragmentedMaxIndent = 200,
+        string? svBed = null, string? features = null, string featureType = "all", string featureFormat = "auto", int featureMinOverlap = 100, bool keepAmbiguityUsage = false)
     {
         if (!Enum.TryParse<SourceGa.QuastAmbiguityUsage>(ambiguityUsage, ignoreCase: true, out var usage) || !Enum.IsDefined(usage))
             throw new ArgumentException("Ambiguity usage must be none, one or all", nameof(ambiguityUsage));
         if (!Enum.TryParse<SourceGa.QuastFeatureFormat>(featureFormat, ignoreCase: true, out var format) || !Enum.IsDefined(format))
             throw new ArgumentException("Feature format must be auto, gff, bed or txt", nameof(featureFormat));
-        // --large: the QUAST-LG preset supplies the values of the three options it changes while the caller left them at the standard default
+        // --large: the QUAST-LG preset supplies the values of the three options it changes when the caller does not give them
         var preset = large ? SourceGa.QuastOptions.Large : new SourceGa.QuastOptions();
-        return new SourceGa.QuastOptions
+        var options = new SourceGa.QuastOptions
         {
-            ExtensiveMisassemblySize = extensiveMisassemblySize != 1000 ? extensiveMisassemblySize : preset.ExtensiveMisassemblySize,
+            ExtensiveMisassemblySize = extensiveMisassemblySize ?? preset.ExtensiveMisassemblySize,
             LocalMisassemblySize = localMisassemblySize,
             ScaffoldGapMaxSize = scaffoldGapMaxSize,
-            MinAlignment = minAlignment != 65 ? minAlignment : preset.MinAlignment,
+            MinAlignment = minAlignment ?? preset.MinAlignment,
             MinIdentity = minIdentity,
             CircularReference = !large && circularReference,
             StrictNA = strictNA,
             AmbiguityUsage = usage,
-            AmbiguityScore = ambiguityScore,
             UnalignedPartSize = unalignedPartSize,
             UnalignedMisassemblyThreshold = unalignedMisassemblyThreshold,
             NsBreakThreshold = nsBreakThreshold,
-            MinContig = minContig != 0 ? minContig : preset.MinContig,
+            MinContig = minContig ?? preset.MinContig,
             LargeGenome = large,
             FragmentedReference = fragmented,
             FragmentedMaxIndent = fragmentedMaxIndent,
@@ -1070,6 +1071,9 @@ public partial class ChromosomeTools
             Features = features is null ? null : SourceGa.ParseQuastFeatures(features, featureType, format),
             FeatureMinOverlap = featureMinOverlap,
         };
+        if (ambiguityScore is not { } score)
+            return options;
+        return keepAmbiguityUsage ? options with { AmbiguityScore = score } : options.WithAmbiguityScore(score);
     }
 
     [McpServerTool(Name = "local_quality", Title = "Assembly — Local quality windows", ReadOnly = true)]
