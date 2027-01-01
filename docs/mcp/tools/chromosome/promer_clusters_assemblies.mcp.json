@@ -178,6 +178,8 @@
           {
             "reference": "r",
             "query": "q",
+            "referenceLength": 78,
+            "queryLength": 78,
             "referenceFrame": 1,
             "queryFrame": 1,
             "matches": [
@@ -188,8 +190,38 @@
               }
             ]
           },
-          "…"
-        ]
+          {
+            "reference": "r",
+            "query": "q",
+            "referenceLength": 78,
+            "queryLength": 78,
+            "referenceFrame": 2,
+            "queryFrame": 2,
+            "matches": [
+              {
+                "referenceStart": 1,
+                "queryStart": 1,
+                "length": 25
+              }
+            ]
+          },
+          {
+            "reference": "r",
+            "query": "q",
+            "referenceLength": 78,
+            "queryLength": 78,
+            "referenceFrame": -1,
+            "queryFrame": -1,
+            "matches": [
+              {
+                "referenceStart": 1,
+                "queryStart": 1,
+                "length": 26
+              }
+            ]
+          }
+        ],
+        "clusterText": "reference.fa query.fa\nPROMER\n>r q 78 78\n 1  1\n       1        1     78      -      -\n 2  2\n       2        2     75      -      -\n-1 -1\n      78       78     78      -      -\n"
       }
     }
   ]

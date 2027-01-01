@@ -160,7 +160,11 @@
       },
       "dustThreshold": {
         "type": "number",
-        "description": "dustFilter only: sga preprocess --dust-threshold (default 4.0). (default: 4.0)"
+        "description": "layout = sga only: sga preprocess --dust-threshold (default none = 4.0 when dustFilter); giving it switches the dust filter on, as in sga."
+      },
+      "transitiveReduction": {
+        "type": "boolean",
+        "description": "layout = sga only: sga assemble --transitive-reduction (default false). compact-unitig always reduces (fuzz). (default: false)"
       }
     },
     "required": [
@@ -291,7 +295,7 @@
   ],
   "examples": [
     {
-      "name": "Opposite-strand reads (compact-unitig layout)",
+      "name": "Opposite-strand reads (compact-unitig layout, tip trimming off)",
       "input": {
         "reads": [
           "ATGGCGTGCA",
@@ -300,7 +304,8 @@
         "minOverlap": 4,
         "minIdentity": 1.0,
         "minContigLength": 1,
-        "layout": "compact-unitig"
+        "layout": "compact-unitig",
+        "minTipLength": 0
       },
       "output": {
         "contigs": [
@@ -320,7 +325,11 @@
         "unitigs": 1,
         "complexBubbles": 0,
         "smallRepeatEdges": 0,
-        "superRepeatReads": 0
+        "superRepeatReads": 0,
+        "duplicateEdges": 0,
+        "inputStats": "Vertices: 2 Edges: 2 Islands: 0 Tips: 2 Monobranch: 0 Dibranch: 0 Simple: 2",
+        "finalStats": "Vertices: 1 Edges: 0 Islands: 1 Tips: 0 Monobranch: 0 Dibranch: 0 Simple: 0",
+        "layout": "compact-unitig"
       }
     },
     {

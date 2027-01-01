@@ -38,7 +38,77 @@
     { "code": 1006, "message": "GC fraction missing for an occupied bin or outside [0, 1], or gcSpan covers fewer than 10 bins" }
   ],
   "examples": [
-    { "name": "Diploid bin at median depth", "input": { "depthData": "[5 positions in bin 0, depth 30]", "medianDepth": 30.0, "binSize": 1000000 }, "output": { "items": [ { "chromosome": "chr1", "start": 0, "end": 999999, "copyNumber": 2, "logRatio": 0.0, "unroundedCopyNumber": 2.0 } ] } },
-    { "name": "Trisomy in 30% of the cells", "input": { "depthData": [ { "chromosome": "chr21", "position": 0, "depth": 34.5 } ], "medianDepth": 30.0, "purity": 0.3 }, "output": { "items": [ { "chromosome": "chr21", "start": 0, "end": 999999, "copyNumber": 3, "logRatio": 0.2016338611696504, "unroundedCopyNumber": 3.0 } ] } }
+    {
+      "name": "Diploid bin at median depth",
+      "input": {
+        "depthData": [
+          {
+            "chromosome": "chr1",
+            "position": 0,
+            "depth": 30.0
+          },
+          {
+            "chromosome": "chr1",
+            "position": 200000,
+            "depth": 30.0
+          },
+          {
+            "chromosome": "chr1",
+            "position": 400000,
+            "depth": 30.0
+          },
+          {
+            "chromosome": "chr1",
+            "position": 600000,
+            "depth": 30.0
+          },
+          {
+            "chromosome": "chr1",
+            "position": 800000,
+            "depth": 30.0
+          }
+        ],
+        "medianDepth": 30.0,
+        "binSize": 1000000
+      },
+      "output": {
+        "items": [
+          {
+            "chromosome": "chr1",
+            "start": 0,
+            "end": 999999,
+            "copyNumber": 2,
+            "logRatio": 0,
+            "unroundedCopyNumber": 2
+          }
+        ]
+      }
+    },
+    {
+      "name": "Trisomy in 30% of the cells",
+      "input": {
+        "depthData": [
+          {
+            "chromosome": "chr21",
+            "position": 0,
+            "depth": 34.5
+          }
+        ],
+        "medianDepth": 30.0,
+        "purity": 0.3
+      },
+      "output": {
+        "items": [
+          {
+            "chromosome": "chr21",
+            "start": 0,
+            "end": 999999,
+            "copyNumber": 3,
+            "logRatio": 0.2016338611696504,
+            "unroundedCopyNumber": 3.0
+          }
+        ]
+      }
+    }
   ]
 }

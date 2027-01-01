@@ -50,7 +50,18 @@
       "input": {
         "text": "10001at2\t45.5\n\n10002at2 120\n10001at2 50\n"
       },
-      "output": "items: [{id 10001at2, score 50}, {id 10002at2, score 120}]"
+      "output": {
+        "items": [
+          {
+            "id": "10001at2",
+            "score": 50
+          },
+          {
+            "id": "10002at2",
+            "score": 120
+          }
+        ]
+      }
     }
   ]
 }

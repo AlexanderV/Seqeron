@@ -1,0 +1,68 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_long_seq_dist",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssLongSeqDist",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssLongSeqDist.cs#L24",
+  "description": "ABySS 2.3.7 abyss-longseqdist (abyss-pe long= stage): from SAM alignments of long sequences to contigs (the records of one query adjacent), every pair of alignments to two different contigs gives an edge of the contig graph, counted over the sequences; returns the dot graph. Unmapped and mapping-quality-0 records are skipped.",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "samLines": {
+        "type": "array",
+        "description": "SAM lines, header first."
+      },
+      "k": {
+        "type": "integer",
+        "description": "-k k-mer size."
+      },
+      "minGap": {
+        "type": "integer",
+        "description": "--min-gap (default 200)."
+      }
+    },
+    "required": [
+      "samLines",
+      "k"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "result": {
+        "type": "string",
+        "description": "The dot graph"
+      }
+    },
+    "required": [
+      "result"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: null input or no @SQ record"
+    },
+    {
+      "message": "InvalidOperationException: no alignment lines"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two contigs",
+      "input": {
+        "samLines": [
+          "@SQ\tSN:c1\tLN:1000",
+          "@SQ\tSN:c2\tLN:1000",
+          "r\t0\tc1\t501\t60\t500M500S\t*\t0\t0\t*\t*",
+          "r\t0\tc2\t1\t60\t500S500M\t*\t0\t0\t*\t*"
+        ],
+        "k": 21
+      },
+      "output": {
+        "text": "digraph adj {\ngraph [k=21]\nedge [d=-20]\n\"c1+\" [l=1000]\n\"c1-\" [l=1000]\n\"c2+\" [l=1000]\n\"c2-\" [l=1000]\n\"c1+\" -> \"c2+\" [d=200 e=200.0 n=1]\n\"c2-\" -> \"c1-\" [d=200 e=200.0 n=1]\n}\n"
+      }
+    }
+  ]
+}

@@ -62,17 +62,23 @@ NCBI BLAST statistics of a gapped BLOSUM62 protein alignment score (blast_stat.c
 ```json
 {
   "tool": "blast_evalue",
-  "arguments": {
-    "rawScore": 100,
-    "queryLength": 300,
-    "databaseLength": 1000000,
-    "databaseSequences": 1000
-  }
+  "arguments": {"rawScore": 100, "queryLength": 300, "databaseLength": 1000000, "databaseSequences": 1000}
 }
 ```
 
-**Result:**
-lambda 0.267, k 0.041, h 0.14, alpha 1.9, beta -30, bitScore 43.12818987177933 (E-value from the same call).
+**Response:**
+```json
+{
+  "lambda": 0.267,
+  "k": 0.041,
+  "h": 0.14,
+  "alpha": 1.9,
+  "beta": -30,
+  "bitScore": 43.12818987177933,
+  "lengthAdjustment": 83,
+  "eValue": 2.0699042651158297e-05
+}
+```
 
 ## References
 

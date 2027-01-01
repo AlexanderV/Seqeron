@@ -30,6 +30,26 @@
     { "code": 1003, "message": "gapAsymmetryRatio is below 1 or maxMergeDistance is negative" }
   ],
   "examples": [
-    { "name": "Single forward block", "input": { "syntenyBlocks": "[one collinear forward block]" }, "output": { "items": [] } }
+    {
+      "name": "Single forward block",
+      "input": {
+        "syntenyBlocks": [
+          {
+            "species1Chromosome": "chr1",
+            "species1Start": 0,
+            "species1End": 4500,
+            "species2Chromosome": "chrA",
+            "species2Start": 0,
+            "species2End": 8500,
+            "strand": "+",
+            "geneCount": 5,
+            "sequenceIdentity": 1.0
+          }
+        ]
+      },
+      "output": {
+        "items": []
+      }
+    }
   ]
 }

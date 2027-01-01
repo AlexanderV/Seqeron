@@ -36,7 +36,7 @@ metaQUAST with supplied references (metaquast.py -R): the references are combine
 | `localMisassemblySize` | integer | No | QUAST --local-mis-size (default 200). |
 | `scaffoldGapMaxSize` | integer | No | QUAST --scaffold-gap-max-size (default 10000). |
 | `unalignedPartSize` | integer | No | QUAST --unaligned-part-size (default 500). |
-| `ambiguityUsage` | string | No | QUAST --ambiguity-usage none|one|all of the per-reference runs (and of the combined run with uniqueMapping); default one. |
+| `ambiguityUsage` | string | No | QUAST --ambiguity-usage none\|one\|all of the per-reference runs (and of the combined run with uniqueMapping); default one. |
 | `circularReference` | boolean | No | Treat references as circular (QUAST prokaryote default true). |
 | `strictNA` | boolean | No | QUAST --strict-NA. |
 | `fragmented` | boolean | No | QUAST --fragmented: a translocation between sequences of the SAME genome near their ends is no misassembly. |
@@ -71,16 +71,259 @@ metaQUAST with supplied references (metaquast.py -R): the references are combine
   "tool": "evaluate_assembly_metaquast",
   "arguments": {
     "references": [
-      { "name": "g1", "sequences": [ { "id": "chr", "sequence": "<4000-base random sequence>" } ] },
-      { "name": "g2", "sequences": [ { "id": "chr", "sequence": "<another 4000-base random sequence>" } ] }
+      {
+        "name": "g1",
+        "sequences": [
+          {
+            "id": "chr",
+            "sequence": "TGCCTGGTACATCCGCGAAATGCAGTCAAACCAGGCACTAGTCAATATTCAACATTTGAATGCCAAACTATACCTGTTTAGCCGTGTGTACCCACCTCACCTGACTATCTTGGGACCCCTAAGCTGGCGTCAGTGTTCATTCTCTGACTTTAACTTGGCTACCTCATACGACTCAGCTAACGCGTATAGAGTAGTGCAAGTGCTCGCAAAGGGGACATAACGGGCTTTGGCCAGACGGGGGGGAAGGCTAGCGTTTCACAGGACTTATAATTAAAAGTTTGACATTGTCGACGCCGGTTACCCAAAGGCCCGCCGATAAAAGCACGGCACGACACTCCGTCGAGTTGTTGTGCAATCGTTTCTGCAGAAGGGCGCATTATCATCTCAATCCTGTCTTGGTATGCGCCAGTATATTGCTCTTACTAACCGAAGAGTGGGGCACAATTAATCACTTAAACTCCCATCCAACAAATGAGGACGGTATTGCGTAAATTTGCGAGATCGCCTCCTCAACGCCTAGGCATCGTGTAATCGAAGAGTGGCCGAGCCACCTGGCGCTAGTTGATAGATTAATAAGACAGCCCTTTAGAGCCCTGTCTCCACGATGATCGAAAATCTGCGCTTTCTAGTGACCTGTATCTCATTGACCCACGGTTCGCCTATGCGTAGTCTTGACACCCTTCTCGCAGTCTTCAAAGGGCCTTACTTTTAGTGACTTAATTCCATCAAATTGAGACCAAGACCGGCTCGTTGTGGGCTGTTGATATAGAAAAACCACAGTATTGCAACGGGTGACGTAA"
+          }
+        ]
+      },
+      {
+        "name": "g2",
+        "sequences": [
+          {
+            "id": "chr",
+            "sequence": "AAGCCCAATAAACCACTCTGACTGGCCGAATAGGGATATAGGCAACGACATGTGCGGCGACCCTTGCGACAGTGACGCTTTCGCCGTTGCCTAAACCTATTTGAAGGAGTCTAGCAGCCGCAGTAAGGCACAATACCTCGTCCGTGTTACCAGACCAAACAAGACGTCCTCTTCAATGTTTAAATGACCCTCTCGTCATAAAACCTTTCTACTATGTGTTCCGCAAGAATCAACAACTACAATGGCGCGTCGTGAATAACGCGACGGCTGAGACGAACGGCGCGTGAATGAAGCGCTTAAACAGCTCAGGAGCCAGTCCCCTACGTCGCATATCCTGGCCACTGGAGGTGAAGCGAATGGTATCGATACGTAGGAGGTGTGCCTTCGTAGGCTGTTTCTCAGGACGCCCAACTATTCTTTCCAATCCTACATCTGTTTCTTGCGTCGTAGCGGGACCCTCCATTGTTACTTATTAGGTTCTCGTTATGTCTCATAATCTCAGTGCTGGTGTGATAAGCAAACCACCCTACTGGCACGAAGTTCACAGAAGTGAGATTATGTCTCGTTTGGCAGTCTTGATGCTCGGGGGACACTTCTTTAAGCTCGGTGTGGTGGGCACGACCCTGGACGCGCGACGAAGCTAAGTTTGCAGTAATTAACCGACATCTTTGTGAACCGACCCACATTTGACGGTACGCTACCGCAACGGTATGTGTTAATGGAACAGACTTGCTTATGTGGACGTTGTATAGGGATATTACGTTACGCGTTAACCGATACATACTGGTTTCTCTCCAGTG"
+          }
+        ]
+      }
     ],
-    "assembly": [ { "id": "chimera", "sequence": "<g1 bases 501..2000 followed by g2 bases 1001..2500>" } ]
+    "assembly": [
+      {
+        "id": "chimera",
+        "sequence": "CTGACTATCTTGGGACCCCTAAGCTGGCGTCAGTGTTCATTCTCTGACTTTAACTTGGCTACCTCATACGACTCAGCTAACGCGTATAGAGTAGTGCAAGTGCTCGCAAAGGGGACATAACGGGCTTTGGCCAGACGGGGGGGAAGGCTAGCGTTTCACAGGACTTATAATTAAAAGTTTGACATTGTCGACGCCGGTTACCCAAAGGCCCGCCGATAAAAGCACGGCACGACACTCCGTCGAGTTGTTGTGCAATCGTTTCTGCAGAAGGGCGCATTATCATCTCAATCCTGTCTTGGTATGCGCCAGTATATTGCTCTTACTAACCGAAGAGTGGGGCACAATTAATCACTTAAACTCCCATCCAACAAATGAGGACGGTATTGCGTAAATTTGCGAGAAACCTTTCTACTATGTGTTCCGCAAGAATCAACAACTACAATGGCGCGTCGTGAATAACGCGACGGCTGAGACGAACGGCGCGTGAATGAAGCGCTTAAACAGCTCAGGAGCCAGTCCCCTACGTCGCATATCCTGGCCACTGGAGGTGAAGCGAATGGTATCGATACGTAGGAGGTGTGCCTTCGTAGGCTGTTTCTCAGGACGCCCAACTATTCTTTCCAATCCTACATCTGTTTCTTGCGTCGTAGCGGGACCCTCCATTGTTACTTATTAGGTTCTCGTTATGTCTCATAATCTCAGTGCTGGTGTGATAAGCAAACCACCCTACTGGCACGAAGTTCACAGAAGTGAGATTATGTCTCGTTTGGCAGTCTTGATGCTCGGGGGACACTTCTTTA"
+      }
+    ]
   }
 }
 ```
 
-**Result:**
-combined.interspeciesTranslocations 1; perReference contigIds ["chimera"] for both; interspeciesTranslocationsByPair [[0,1],[1,0]]
+**Response:**
+```json
+{
+  "references": ["g1", "g2"],
+  "sequenceNames": [
+    {"combinedName": "g1_chr", "reference": "g1", "id": "chr"},
+    {"combinedName": "g2_chr", "reference": "g2", "id": "chr"}
+  ],
+  "combined": {
+    "relocations": 0,
+    "translocations": 0,
+    "inversions": 0,
+    "localMisassemblies": 0,
+    "scaffoldGapsExtensive": 0,
+    "scaffoldGapsLocal": 0,
+    "scaffoldRelocations": 0,
+    "scaffoldTranslocations": 0,
+    "scaffoldInversions": 0,
+    "misassembledContigs": 1,
+    "misassembledContigsLength": 800,
+    "misassemblyInternalOverlap": 0,
+    "unalignedContigs": 0,
+    "partiallyUnalignedContigs": 0,
+    "unalignedBases": 0,
+    "ambiguousContigs": 0,
+    "alignedBlockLengths": [401, 399],
+    "alignedAssemblyBases": 800,
+    "alignedReferenceBases": 800,
+    "genomeSize": 1600,
+    "genomeFraction": 50,
+    "duplicationRatio": 1,
+    "nA50": 401,
+    "lA50": 1,
+    "ngA50": 399,
+    "lgA50": 2,
+    "ambiguousContigsLength": 0,
+    "ambiguousExtraBases": 0,
+    "mismatches": 0,
+    "insertedBases": 0,
+    "deletedBases": 0,
+    "indelLengths": [],
+    "editCountsAvailable": true,
+    "mismatchesPer100Kbp": 0,
+    "indelsPer100Kbp": 0,
+    "uncalledBases": 0,
+    "nsPer100Kbp": 0,
+    "fragmentedMisassemblies": 0,
+    "matchedStructuralVariations": 0,
+    "possibleTransposableElements": 0,
+    "featuresFull": 0,
+    "featuresPartial": 0,
+    "featuresTotal": 0,
+    "misassemblyEvents": [{"contig": "chimera", "type": "interspecies translocation", "start": 401, "end": 402, "note": ""}],
+    "interspeciesTranslocations": 1,
+    "scaffoldInterspeciesTranslocations": 0,
+    "potentiallyMisassembledContigs": 0,
+    "possibleMisassemblies": 0,
+    "extensiveMisassemblies": 1,
+    "indels": 0,
+    "indelsLength": 0,
+    "shortIndels": 0,
+    "longIndels": 0,
+    "featuresCovered": 0,
+    "misassembliesGff": "chimera\tQUAST\tpossible_assembly_error\t401\t402\t.\t.\t.\tName=Extensive misassembly;type=interspecies translocation\n"
+  },
+  "perReference": [
+    {
+      "name": "g1",
+      "contigIds": ["chimera"],
+      "report": {
+        "relocations": 0,
+        "translocations": 0,
+        "inversions": 0,
+        "localMisassemblies": 0,
+        "scaffoldGapsExtensive": 0,
+        "scaffoldGapsLocal": 0,
+        "scaffoldRelocations": 0,
+        "scaffoldTranslocations": 0,
+        "scaffoldInversions": 0,
+        "misassembledContigs": 0,
+        "misassembledContigsLength": 0,
+        "misassemblyInternalOverlap": 0,
+        "unalignedContigs": 0,
+        "partiallyUnalignedContigs": 0,
+        "unalignedBases": 0,
+        "ambiguousContigs": 0,
+        "alignedBlockLengths": [401],
+        "alignedAssemblyBases": 401,
+        "alignedReferenceBases": 401,
+        "genomeSize": 800,
+        "genomeFraction": 50.125,
+        "duplicationRatio": 1,
+        "nA50": 401,
+        "lA50": 1,
+        "ngA50": 401,
+        "lgA50": 1,
+        "ambiguousContigsLength": 0,
+        "ambiguousExtraBases": 0,
+        "mismatches": 0,
+        "insertedBases": 0,
+        "deletedBases": 0,
+        "indelLengths": [],
+        "editCountsAvailable": true,
+        "mismatchesPer100Kbp": 0,
+        "indelsPer100Kbp": 0,
+        "uncalledBases": 0,
+        "nsPer100Kbp": 0,
+        "fragmentedMisassemblies": 0,
+        "matchedStructuralVariations": 0,
+        "possibleTransposableElements": 0,
+        "featuresFull": 0,
+        "featuresPartial": 0,
+        "featuresTotal": 0,
+        "misassemblyEvents": [],
+        "interspeciesTranslocations": 0,
+        "scaffoldInterspeciesTranslocations": 0,
+        "potentiallyMisassembledContigs": 0,
+        "possibleMisassemblies": 0,
+        "extensiveMisassemblies": 0,
+        "indels": 0,
+        "indelsLength": 0,
+        "shortIndels": 0,
+        "longIndels": 0,
+        "featuresCovered": 0,
+        "misassembliesGff": ""
+      },
+      "combinedCounts": {
+        "reference": "g1",
+        "relocations": 0,
+        "translocations": 0,
+        "inversions": 0,
+        "interspeciesTranslocations": 1,
+        "localMisassemblies": 0,
+        "possibleMisassemblies": 0,
+        "potentiallyMisassembledContigs": 0,
+        "scaffoldGapsExtensive": 0,
+        "scaffoldGapsLocal": 0,
+        "fragmentedMisassemblies": 0,
+        "extensiveMisassemblies": 1
+      }
+    },
+    {
+      "name": "g2",
+      "contigIds": ["chimera"],
+      "report": {
+        "relocations": 0,
+        "translocations": 0,
+        "inversions": 0,
+        "localMisassemblies": 0,
+        "scaffoldGapsExtensive": 0,
+        "scaffoldGapsLocal": 0,
+        "scaffoldRelocations": 0,
+        "scaffoldTranslocations": 0,
+        "scaffoldInversions": 0,
+        "misassembledContigs": 0,
+        "misassembledContigsLength": 0,
+        "misassemblyInternalOverlap": 0,
+        "unalignedContigs": 0,
+        "partiallyUnalignedContigs": 0,
+        "unalignedBases": 0,
+        "ambiguousContigs": 0,
+        "alignedBlockLengths": [400],
+        "alignedAssemblyBases": 400,
+        "alignedReferenceBases": 400,
+        "genomeSize": 800,
+        "genomeFraction": 50,
+        "duplicationRatio": 1,
+        "nA50": 400,
+        "lA50": 1,
+        "ngA50": 400,
+        "lgA50": 1,
+        "ambiguousContigsLength": 0,
+        "ambiguousExtraBases": 0,
+        "mismatches": 0,
+        "insertedBases": 0,
+        "deletedBases": 0,
+        "indelLengths": [],
+        "editCountsAvailable": true,
+        "mismatchesPer100Kbp": 0,
+        "indelsPer100Kbp": 0,
+        "uncalledBases": 0,
+        "nsPer100Kbp": 0,
+        "fragmentedMisassemblies": 0,
+        "matchedStructuralVariations": 0,
+        "possibleTransposableElements": 0,
+        "featuresFull": 0,
+        "featuresPartial": 0,
+        "featuresTotal": 0,
+        "misassemblyEvents": [],
+        "interspeciesTranslocations": 0,
+        "scaffoldInterspeciesTranslocations": 0,
+        "potentiallyMisassembledContigs": 0,
+        "possibleMisassemblies": 0,
+        "extensiveMisassemblies": 0,
+        "indels": 0,
+        "indelsLength": 0,
+        "shortIndels": 0,
+        "longIndels": 0,
+        "featuresCovered": 0,
+        "misassembliesGff": ""
+      },
+      "combinedCounts": {
+        "reference": "g2",
+        "relocations": 0,
+        "translocations": 0,
+        "inversions": 0,
+        "interspeciesTranslocations": 1,
+        "localMisassemblies": 0,
+        "possibleMisassemblies": 0,
+        "potentiallyMisassembledContigs": 0,
+        "scaffoldGapsExtensive": 0,
+        "scaffoldGapsLocal": 0,
+        "fragmentedMisassemblies": 0,
+        "extensiveMisassemblies": 1
+      }
+    }
+  ],
+  "interspeciesTranslocationsByPair": [[0, 1], [1, 0]],
+  "intergenomicMisassembliesByReference": [1, 1],
+  "notAlignedContigIds": []
+}
+```
+
+The contig is g1 bases 101-500 followed by g2 bases 201-600: one interspecies translocation between the two references.
 
 ## References
 

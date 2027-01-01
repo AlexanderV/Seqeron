@@ -44,20 +44,36 @@ Fields: `totalSequences`, `totalLength`, `totalLengthNoGaps`, `n50`, `l50`, `n90
 |------|---------|
 | 1001 | Sequences cannot be null |
 
-## Example
+## Examples
 
-`s1 = "ACGTACGTGG"` (10 bp, 6 GC), `s2 = "ACGTAC"` (6 bp, 3 GC):
+### Example 1: Two contigs
 
+**Tool Call:**
+```json
+{
+  "tool": "assembly_statistics",
+  "arguments": {"sequences": [{"id": "s1", "sequence": "ACGTACGTGG"}, {"id": "s2", "sequence": "ACGTAC"}]}
+}
+```
+
+**Response:**
 ```json
 {
   "totalSequences": 2,
   "totalLength": 16,
+  "totalLengthNoGaps": 16,
+  "n50": 10,
+  "l50": 1,
+  "n90": 6,
+  "l90": 2,
   "largestContig": 10,
   "smallestContig": 6,
-  "meanLength": 8.0,
+  "meanLength": 8,
+  "medianLength": 8,
   "gcContent": 0.5625,
-  "n50": 10,
-  "l50": 1
+  "totalGaps": 0,
+  "totalGapLength": 0,
+  "gapPercentage": 0
 }
 ```
 

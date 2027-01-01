@@ -97,7 +97,7 @@ Given percentiles must be ordered low ≤ extend ≤ threshold ≤ high; a deriv
 
 ## Example
 
-`"ACGTACGT"` × 100 (800 bp), `kmerSize = 8`, `windowSize = 50` → one region `[0, 799]`; ACGTACGT is its own reverse complement (199 occurrences × 2 strands), so `copies = 398`.
+`"ACGTACGT"` × 100 (800 bp), `kmerSize = 8`, `windowSize = 50`, `minCopies = 3` (the fixed-count mode; the default percentile thresholds mask nothing in a uniform repeat) → one region `[0, 799]`; ACGTACGT is its own reverse complement (199 occurrences × 2 strands), so `copies = 398`.
 
 ## References
 

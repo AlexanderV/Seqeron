@@ -47,13 +47,37 @@
   "examples": [
     {
       "name": "Pure 3' TTAGGG tract (600 bp)",
-      "input": { "chromosomeName": "chrT", "sequence": "TTAGGG…(100×)" },
-      "output": { "chromosome": "chrT", "has5PrimeTelomere": false, "telomereLength5Prime": 0, "has3PrimeTelomere": true, "telomereLength3Prime": 600, "repeatPurity3Prime": 1.0, "isCriticallyShort": true }
+      "input": {
+        "chromosomeName": "chrT",
+        "sequence": "TTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGG"
+      },
+      "output": {
+        "chromosome": "chrT",
+        "has5PrimeTelomere": false,
+        "telomereLength5Prime": 0,
+        "has3PrimeTelomere": true,
+        "telomereLength3Prime": 600,
+        "repeatPurity5Prime": 0,
+        "repeatPurity3Prime": 1,
+        "isCriticallyShort": true
+      }
     },
     {
       "name": "No telomere",
-      "input": { "chromosomeName": "chr1", "sequence": "ACGTACGTACGTACGTACGT" },
-      "output": { "has3PrimeTelomere": false, "telomereLength3Prime": 0 }
+      "input": {
+        "chromosomeName": "chr1",
+        "sequence": "ACGTACGTACGTACGTACGT"
+      },
+      "output": {
+        "chromosome": "chr1",
+        "has5PrimeTelomere": false,
+        "telomereLength5Prime": 0,
+        "has3PrimeTelomere": false,
+        "telomereLength3Prime": 0,
+        "repeatPurity5Prime": 0,
+        "repeatPurity3Prime": 0,
+        "isCriticallyShort": false
+      }
     }
   ]
 }

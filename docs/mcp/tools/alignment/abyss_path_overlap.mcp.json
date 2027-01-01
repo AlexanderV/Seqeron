@@ -75,6 +75,14 @@
         "adj": "0 50 100\t; 1+\t; \n1 60 100\t; 2+\t; 0+\n2 70 100\t;\t; 1+\n",
         "paths": "9\t0+ 1+\n10\t1+ 2+\n",
         "mode": "trim"
+      },
+      "output": {
+        "paths": [],
+        "repeatContigs": [
+          "1"
+        ],
+        "overlapRounds": 1,
+        "graph": "0 50 100\t; 1+\t;\n1 60 100\t; 2+\t; 0+\n2 70 100\t;\t; 1+\n"
       }
     }
   ]

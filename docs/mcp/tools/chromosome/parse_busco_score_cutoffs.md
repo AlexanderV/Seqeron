@@ -46,16 +46,13 @@ Parses the text of a BUSCO scores_cutoff file (one 'busco_id score' pair per lin
 
 **Tool Call:**
 ```json
-{
-  "tool": "parse_busco_score_cutoffs",
-  "arguments": {
-    "text": "10001at2\t45.5\n\n10002at2 120\n10001at2 50\n"
-  }
-}
+{"tool": "parse_busco_score_cutoffs", "arguments": {"text": "10001at2\t45.5\n\n10002at2 120\n10001at2 50\n"}}
 ```
 
-**Result:**
-items: [{id 10001at2, score 50}, {id 10002at2, score 120}]
+**Response:**
+```json
+{"items": [{"id": "10001at2", "score": 50}, {"id": "10002at2", "score": 120}]}
+```
 
 ## References
 

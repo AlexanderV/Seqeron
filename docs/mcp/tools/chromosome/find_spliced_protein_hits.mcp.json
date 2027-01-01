@@ -251,7 +251,52 @@
         "assembly": [
           {
             "id": "scaf",
-            "sequence": "<contig with a two-exon gene, see the algorithm document>"
+            "sequence": "ACGTTGCAATGAAAACTGCTTATATTGCTAAACAGCGTCAGATTTCTTTTGTTAAATCTCATTTTTCTCGTCAGCTGGAAGAACGTCTGGGTCTGATTGAAGTTCAGGCTCCTATTCTGTCTCGTGTTGGTGATGGTACTCAGGATAATCTGTCTGGTGTAAGTATGCATGCATGCATTTCTCTTTCTCTTTCCAGGCTGAAAAAGCTGTTCAGGTTAAAGTTAAAGCTCTGCCTGATGCTCAGTTTGAAGTTGTTCATTCTCTGGCTAAATGGAAACGTCAGACTCTGGGTCAGCATGATTTTTCTGCTGGTGAAGGTCTGTATTTGACCAG"
+          }
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "hit": {
+              "sequenceId": "scaf",
+              "strand": "+",
+              "start": 8,
+              "end": 324,
+              "markerStart": 0,
+              "markerEnd": 92,
+              "identity": 1,
+              "coverage": 1,
+              "bitScore": "NaN",
+              "eValue": "NaN",
+              "linkedHsps": 1
+            },
+            "score": 438,
+            "exons": [
+              {
+                "start": 8,
+                "end": 157,
+                "markerStart": 0,
+                "markerEnd": 49
+              },
+              {
+                "start": 196,
+                "end": 324,
+                "markerStart": 50,
+                "markerEnd": 92
+              }
+            ],
+            "introns": [
+              "GT-AG"
+            ],
+            "frameshifts": 0,
+            "stopCodons": 0,
+            "distStop": -1,
+            "exonStopCodons": [
+              0,
+              0
+            ],
+            "dpMax": 0
           }
         ]
       }

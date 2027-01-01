@@ -68,19 +68,8 @@ cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, m
 {
   "tool": "trim_adapters",
   "arguments": {
-    "reads": [
-      "mysequen",
-      "mysequenceADAP",
-      "mysequenceADAPTER",
-      "mysequenceADAPTERsomethingelse",
-      "ADAPTERsomething"
-    ],
-    "adapters": [
-      {
-        "sequence": "ADAPTER",
-        "type": "back"
-      }
-    ],
+    "reads": ["mysequen", "mysequenceADAP", "mysequenceADAPTER", "mysequenceADAPTERsomethingelse", "ADAPTERsomething"],
+    "adapters": [{"sequence": "ADAPTER", "type": "back"}],
     "adapterWildcards": false
   }
 }
@@ -90,10 +79,7 @@ cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, m
 ```json
 {
   "reads": [
-    {
-      "sequence": "mysequen",
-      "matches": []
-    },
+    {"sequence": "mysequen", "matches": [], "reverseComplemented": false},
     {
       "sequence": "mysequence",
       "matches": [
@@ -108,7 +94,8 @@ cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, m
           "score": 4,
           "errors": 0
         }
-      ]
+      ],
+      "reverseComplemented": false
     },
     {
       "sequence": "mysequence",
@@ -124,7 +111,8 @@ cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, m
           "score": 7,
           "errors": 0
         }
-      ]
+      ],
+      "reverseComplemented": false
     },
     {
       "sequence": "mysequence",
@@ -140,7 +128,8 @@ cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, m
           "score": 7,
           "errors": 0
         }
-      ]
+      ],
+      "reverseComplemented": false
     },
     {
       "sequence": "",
@@ -156,10 +145,12 @@ cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, m
           "score": 7,
           "errors": 0
         }
-      ]
+      ],
+      "reverseComplemented": false
     }
   ],
-  "readsWithAdapter": 4
+  "readsWithAdapter": 4,
+  "reverseComplementedReads": 0
 }
 ```
 
@@ -170,15 +161,8 @@ cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, m
 {
   "tool": "trim_adapters",
   "arguments": {
-    "reads": [
-      "ADAPTERADAPTERADAPTERmysequence"
-    ],
-    "adapters": [
-      {
-        "sequence": "ADAPTER",
-        "type": "anchored_front"
-      }
-    ],
+    "reads": ["ADAPTERADAPTERADAPTERmysequence"],
+    "adapters": [{"sequence": "ADAPTER", "type": "anchored_front"}],
     "times": 5,
     "adapterWildcards": false
   }
@@ -225,10 +209,12 @@ cutadapt adapter removal (src/cutadapt _align.pyx Aligner.locate, adapters.py, m
           "score": 7,
           "errors": 0
         }
-      ]
+      ],
+      "reverseComplemented": false
     }
   ],
-  "readsWithAdapter": 1
+  "readsWithAdapter": 1,
+  "reverseComplementedReads": 0
 }
 ```
 

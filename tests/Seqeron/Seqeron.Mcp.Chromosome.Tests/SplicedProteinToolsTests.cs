@@ -54,6 +54,21 @@ public class SplicedProteinToolsTests
         Assert.That((r.CompleteSingleCopy, r.Missing), Is.EqualTo((1, 0)));
     }
 
+    /// <summary>Spliced hits carry no bit score / E-value (NaN); the server's JSON options must still serialize them.</summary>
+    [Test]
+    public void FindSplicedProteinHits_Result_SerializesWithServerJsonOptions()
+    {
+        var result = ChromosomeTools.FindSplicedProteinHits(Protein, [new("scaf", Gene())]);
+        string json = System.Text.Json.JsonSerializer.Serialize(result, ModelContextProtocol.McpJsonUtilities.DefaultOptions);
+        using var doc = System.Text.Json.JsonDocument.Parse(json);
+        var hit = doc.RootElement.GetProperty("items")[0].GetProperty("hit");
+        Assert.Multiple(() =>
+        {
+            Assert.That(hit.GetProperty("bitScore").GetString(), Is.EqualTo("NaN"));
+            Assert.That(hit.GetProperty("eValue").GetString(), Is.EqualTo("NaN"));
+        });
+    }
+
     [Test]
     public void SplicedTools_InvalidArguments_Throw()
     {

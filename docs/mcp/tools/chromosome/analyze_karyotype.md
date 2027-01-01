@@ -59,15 +59,33 @@ length, and the list of abnormalities.
 
 ## Examples
 
-### Example 1: Normal diploid set
+### Example 1: Normal diploid set (2 autosome pairs + XY)
 
-Two autosome pairs (`chr1`, `chr2`) plus `chrX`/`chrY`.
+**Tool Call:**
+```json
+{
+  "tool": "analyze_karyotype",
+  "arguments": {
+    "chromosomes": [
+      {"name": "chr1_1", "length": 248956422, "isSexChromosome": false},
+      {"name": "chr1_2", "length": 248956422, "isSexChromosome": false},
+      {"name": "chr2_1", "length": 242193529, "isSexChromosome": false},
+      {"name": "chr2_2", "length": 242193529, "isSexChromosome": false},
+      {"name": "chrX", "length": 156040895, "isSexChromosome": true},
+      {"name": "chrY", "length": 57227415, "isSexChromosome": true}
+    ]
+  }
+}
+```
 
+**Response:**
 ```json
 {
   "totalChromosomes": 6,
   "autosomeCount": 4,
   "sexChromosomes": ["chrX", "chrY"],
+  "totalGenomeSize": 1195568212,
+  "meanChromosomeLength": 199261368.66666666,
   "ploidyLevel": 2,
   "hasAneuploidy": false,
   "abnormalities": []
@@ -76,11 +94,29 @@ Two autosome pairs (`chr1`, `chr2`) plus `chrX`/`chrY`.
 
 ### Example 2: Trisomy 21
 
-Three copies of `chr21` where diploid is expected.
-
+**Tool Call:**
 ```json
 {
+  "tool": "analyze_karyotype",
+  "arguments": {
+    "chromosomes": [
+      {"name": "chr21_1", "length": 46709983, "isSexChromosome": false},
+      {"name": "chr21_2", "length": 46709983, "isSexChromosome": false},
+      {"name": "chr21_3", "length": 46709983, "isSexChromosome": false}
+    ]
+  }
+}
+```
+
+**Response:**
+```json
+{
+  "totalChromosomes": 3,
   "autosomeCount": 3,
+  "sexChromosomes": [],
+  "totalGenomeSize": 140129949,
+  "meanChromosomeLength": 46709983,
+  "ploidyLevel": 2,
   "hasAneuploidy": true,
   "abnormalities": ["Trisomy chr21"]
 }

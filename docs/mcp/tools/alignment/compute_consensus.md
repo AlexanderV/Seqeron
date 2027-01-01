@@ -1,6 +1,6 @@
 # compute_consensus
 
-Build a consensus from pre-aligned reads of equal length with Biopython `dumb_consensus` semantics: per column the gaps '-' and '.' are skipped (every other character, `N` included, is a residue); the unique most frequent residue is emitted if its fraction of the non-gap residues is >= `threshold` (default 0.5), otherwise the ambiguous symbol (default 'N'). Optional `requireMultiple` (Biopython `require_multiple`) and `ignoreCase` (default true; false = Biopython's exact comparison).
+Build a consensus from pre-aligned reads of equal length with Biopython `dumb_consensus` semantics: per column the gaps '-' and '.' are skipped (every other character, `N` included, is a residue); the unique most frequent residue is emitted if its fraction of the non-gap residues is >= `threshold` (default 0.7, Biopython's), otherwise the ambiguous symbol (default 'N'). Optional `requireMultiple` (Biopython `require_multiple`) and `ignoreCase` (default true; false = Biopython's exact comparison).
 
 ## Overview
 
@@ -14,7 +14,7 @@ Build a consensus from pre-aligned reads of equal length with Biopython `dumb_co
 
 ## Description
 
-Build a consensus from pre-aligned reads of equal length with Biopython `dumb_consensus` semantics: per column the gaps '-' and '.' are skipped (every other character, `N` included, is a residue); the unique most frequent residue is emitted if its fraction of the non-gap residues is >= `threshold` (default 0.5), otherwise the ambiguous symbol (default 'N'). Optional `requireMultiple` (Biopython `require_multiple`) and `ignoreCase` (default true; false = Biopython's exact comparison).
+Build a consensus from pre-aligned reads of equal length with Biopython `dumb_consensus` semantics: per column the gaps '-' and '.' are skipped (every other character, `N` included, is a residue); the unique most frequent residue is emitted if its fraction of the non-gap residues is >= `threshold` (default 0.7, Biopython's), otherwise the ambiguous symbol (default 'N'). Optional `requireMultiple` (Biopython `require_multiple`) and `ignoreCase` (default true; false = Biopython's exact comparison).
 
 ## Core Documentation Reference
 
@@ -66,7 +66,7 @@ Build a consensus from pre-aligned reads of equal length with Biopython `dumb_co
 **Response:**
 ```json
 {
-  "consensus": "ACGT"
+  "consensus": "ACGN"
 }
 ```
 
@@ -94,7 +94,7 @@ Build a consensus from pre-aligned reads of equal length with Biopython `dumb_co
 
 ## Worked Example
 
-For columns `A`,`C`,`G`,`{T,T,A}`, the fourth column has T at 2/3 (>= 0.5) so the consensus is `ACGT`. A 1:1 tie emits `N`. With `threshold: 0.7`, `ACGT, ATGT, ATGT` gives `ANGT` (T = 2/3 < 0.7), and `requireMultiple: true` turns `A-, AC` into `AN` — both identical to Biopython 1.85 `dumb_consensus`.
+For the reads `ACGT`, `ACGT`, `ACGA` the fourth column has T at 2/3, below the default 0.7, so the consensus is `ACGN`; with `threshold: 0.5` it is `ACGT`. A 1:1 tie emits `N`. At the default, `ACGT, ATGT, ATGT` gives `ANGT` (T = 2/3 < 0.7 in column 2), and `requireMultiple: true` turns `A-, AC` into `AN` — both identical to Biopython 1.85 `dumb_consensus`.
 
 ## References
 

@@ -185,3 +185,14 @@ Real-binary evidence outside the stored corpora (not re-runnable offline): 520 g
 ## B10 p29: adjacency order of `--resolve-small` (F5804)
 
 `SequenceAssembler_SpadesSgaAudit22_F5800_Tests.SgaAssemble_ResolveSmallRepeats_KeepsTheAdjacencyOrderWithoutTransitiveReduction`: four reads, four overlaps, `sga assemble -x 0 -l 150 -b 0 -r 20`; the `-graph.asqg` records (without the header) and contigs of the real sga 0.10.15. Fails on the previous code (edge records in the order of a length sort).
+
+## B10 p34: `--transitive-reduction` and `--dust-threshold` (`SequenceAssembler_SgaTransitiveDust_P34_Tests`)
+
+- `AssembleSgaAsqg_TransitiveReduction_EqualsRealSga`: contigs, variants and graph text equal to real sga 0.10.15 on 40 frozen cases, with and (contigs) without the switch.
+- `ProcessSgaAsqg_TransitiveReduction_RemovesTheImpliedEdgeAndClearsTheFlag`: a-b-c triangle loses a-c and its twin; `TE:i:0`.
+- `ProcessSgaAsqg_TransitiveReductionWithContainments_Throws`: the visitor's containment-free precondition.
+- `SgaPreprocess_DustThresholdGiven_SwitchesTheFilterOnAsSga`: a given threshold filters without `DustFilter`, as the program (8 cases).
+
+## B10 P37
+
+- Documented compact-unitig example (`minTipLength: 0`) runs on the real server via `tools/review/oracles/B10/mcp_doc_examples.py`.

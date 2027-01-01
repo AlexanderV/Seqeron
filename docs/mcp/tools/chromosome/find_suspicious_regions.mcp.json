@@ -30,6 +30,29 @@
     { "code": 1001, "message": "Sequences cannot be null" }
   ],
   "examples": [
-    { "name": "Poly-A run flagged", "input": { "sequences": [ { "id": "s", "sequence": "A x 600" } ] }, "output": { "items": [ { "sequenceId": "s", "start": 0, "end": 599, "reason": "Low complexity", "maxGcDeviation": 0.0, "maxNFraction": 0.0, "maxDustScore": 299.0 } ] } }
+    {
+      "name": "Poly-A run flagged",
+      "input": {
+        "sequences": [
+          {
+            "id": "s",
+            "sequence": "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA"
+          }
+        ]
+      },
+      "output": {
+        "items": [
+          {
+            "sequenceId": "s",
+            "start": 0,
+            "end": 119,
+            "reason": "Low complexity",
+            "maxGcDeviation": 0,
+            "maxNFraction": 0,
+            "maxDustScore": 59
+          }
+        ]
+      }
+    }
   ]
 }

@@ -97,15 +97,16 @@
     {
       "name": "Satellite 3",
       "input": {
-        "sequence": "CATTCCATTC…(680×CATTC)"
+        "sequence": "CATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTCCATTC",
+        "minRepeatLength": 100
       },
       "output": {
         "items": [
           {
-            "start": 0,
-            "end": 3400,
+            "start": 30,
+            "end": 200,
             "type": "HumanSatellite3",
-            "repeatLength": 3400
+            "repeatLength": 170
           }
         ]
       }

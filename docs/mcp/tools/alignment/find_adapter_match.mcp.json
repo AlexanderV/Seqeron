@@ -121,7 +121,19 @@
           }
         ]
       },
-      "output": "match: adapterIndex 0, readStart 8, readStop 21, errors 0 (cutadapt semi-global alignment)."
+      "output": {
+        "match": {
+          "adapterIndex": 0,
+          "type": "Back",
+          "removed5Prime": false,
+          "readStart": 8,
+          "readStop": 21,
+          "adapterStart": 0,
+          "adapterStop": 13,
+          "score": 13,
+          "errors": 0
+        }
+      }
     },
     {
       "name": "No match",
@@ -133,7 +145,7 @@
           }
         ]
       },
-      "output": "match: null"
+      "output": {}
     }
   ]
 }

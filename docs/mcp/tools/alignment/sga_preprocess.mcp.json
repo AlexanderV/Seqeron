@@ -36,7 +36,7 @@
       },
       "dustThreshold": {
         "type": "number",
-        "description": "--dust-threshold (default 4.0): a dust score at or above it drops the read. (default: 4.0)"
+        "description": "--dust-threshold (default none = 4.0 when dustFilter): a dust score at or above it drops the read. As in sga, giving it switches the dust filter on, with or without dustFilter."
       },
       "qualityTrim": {
         "type": "integer",

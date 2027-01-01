@@ -29,6 +29,36 @@
     { "code": 1001, "message": "Gaps cannot be null" }
   ],
   "examples": [
-    { "name": "Two gaps", "input": { "gaps": "[{len 5, N}, {len 100, U}]" }, "output": { "count": 2, "meanLength": 52.5, "medianLength": 52.5, "maxLength": 100, "agpComponentTypeCounts": { "Short": 1, "Long": 1 } } }
+    {
+      "name": "Two gaps",
+      "input": {
+        "gaps": [
+          {
+            "sequenceId": "s",
+            "start": 0,
+            "end": 4,
+            "length": 5,
+            "agpComponentType": "N"
+          },
+          {
+            "sequenceId": "s",
+            "start": 10,
+            "end": 109,
+            "length": 100,
+            "agpComponentType": "U"
+          }
+        ]
+      },
+      "output": {
+        "count": 2,
+        "meanLength": 52.5,
+        "medianLength": 52.5,
+        "maxLength": 100,
+        "agpComponentTypeCounts": {
+          "N": 1,
+          "U": 1
+        }
+      }
+    }
   ]
 }

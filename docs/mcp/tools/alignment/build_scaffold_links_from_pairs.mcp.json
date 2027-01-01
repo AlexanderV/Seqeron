@@ -99,21 +99,34 @@
   ],
   "examples": [
     {
-      "name": "Placeholder shape",
+      "name": "One read pair linking two 300-bp contigs",
       "input": {
         "contigs": [
-          "<contig 0 (300 bp)>",
-          "<contig 1 (300 bp)>"
+          "CTTGTCTCCAAGTACCCATTTAGTAGACAAATCGTTCCATCACCAATTCGCTGGTTGTTGAACTATACGACCGGGGCACACTGCACTCAGTTCCCATTTAGAGGATCCTAGCCTAGCTACGCGTTTGCGCATCAGGCTGTCCCATACATCAAGCGGTTCCCCTCAAATTATCCGGACTCGGTAAGGGCAGCGAGTAAATATTTTACAATACGTTTCTTGTCAATCTGCTGCTTTGTACGCGTCACAGTTACTCGGCGAAGGCCCGTCTTTTTGCTGACCAGGAAATTTCACAGCTGAGCC",
+          "CCATCAGACGAGCTAAGGTCCAAGGGCTGCGGCTAGATGGTTCGGTAGTTAATGATTACCTAATCCATGCGGCTAACCAACTACTAATCGTTAGAGAACGAGACTGCAACGACGTACAGATCTGACACTACCTTATTGCCAGACCGAATCGATAGACTCTTCGGGATACGGGCGGCGTTCCTTGATCCAATGCACCGAGAAAAAACGGGTGGACGGACCAAGGAGAATGCCTGTTGCTGCCGATGCACCGCTAGCCATGCTAGCTCTTATTTGCGAAACTACTGCACGCCGTTCTTTGCC"
         ],
         "pairs": [
           {
-            "read1": "<40 bp from the end of contig 0>",
-            "read2": "<reverse complement of 40 bp in contig 1>"
+            "read1": "CTTTGTACGCGTCACAGTTACTCGGCGAAGGCCCGTCTTT",
+            "read2": "CGTTCTCTAACGATTAGTAGTTGGTTAGCCGCATGGATTA"
           }
         ],
         "insertMean": 250,
         "insertStdDev": 25,
         "minLinks": 1
+      },
+      "output": {
+        "links": [
+          {
+            "contig1": 0,
+            "contig2": 1,
+            "gapSize": 80,
+            "contig1Reversed": false,
+            "contig2Reversed": false,
+            "weight": 1,
+            "stdDev": 0
+          }
+        ]
       }
     }
   ]

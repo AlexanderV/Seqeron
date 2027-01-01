@@ -114,11 +114,11 @@
         ]
       },
       "output": {
-        "gap": -72.789,
-        "naiveGap": -84.89,
+        "gap": -72.78905075144422,
+        "naiveGap": -84.88999999999999,
         "observations": 2,
         "usedMaximumLikelihood": true,
-        "stdDevGivenGap": 27.5796
+        "stdDevGivenGap": 27.579553201063202
       }
     }
   ]

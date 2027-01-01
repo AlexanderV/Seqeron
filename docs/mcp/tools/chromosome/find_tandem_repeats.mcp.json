@@ -39,6 +39,31 @@
     { "code": 1005, "message": "Minimum score must be positive" }
   ],
   "examples": [
-    { "name": "CAG triplet array", "input": { "sequences": [ { "id": "s", "sequence": "CAGCAG…(×30)" } ], "minUnitLength": 2, "maxUnitLength": 50, "minCopies": 3 }, "output": { "items": [ { "sequenceId": "s", "start": 0, "end": 89, "unit": "CAG", "copies": 30, "purity": 1.0 } ] } }
+    {
+      "name": "CAG triplet array",
+      "input": {
+        "sequences": [
+          {
+            "id": "s",
+            "sequence": "CAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAGCAG"
+          }
+        ],
+        "minUnitLength": 2,
+        "maxUnitLength": 50,
+        "minCopies": 3
+      },
+      "output": {
+        "items": [
+          {
+            "sequenceId": "s",
+            "start": 0,
+            "end": 89,
+            "unit": "CAG",
+            "copies": 30,
+            "purity": 1
+          }
+        ]
+      }
+    }
   ]
 }

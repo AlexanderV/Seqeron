@@ -97,20 +97,20 @@
         "scaffolds": [
           {
             "id": "s",
-            "sequence": "AAA…(300)NNN…(20)CCC…(250)"
+            "sequence": "ACGTACGTACGTACGTACGTACGTACGTACGTNNNNNNNNNNNNNNNNNNNNGGCCGGCCGGCCGGCCGGCCGGCC"
           }
         ],
-        "minContigLength": 200
+        "minContigLength": 20
       },
       "output": {
         "items": [
           {
             "id": "s_contig1",
-            "sequence": "…(300)"
+            "sequence": "ACGTACGTACGTACGTACGTACGTACGTACGT"
           },
           {
             "id": "s_contig2",
-            "sequence": "…(250)"
+            "sequence": "GGCCGGCCGGCCGGCCGGCCGGCC"
           }
         ]
       }
@@ -121,16 +121,16 @@
         "scaffolds": [
           {
             "id": "s",
-            "sequence": "AAA…(300)NNN…(9)CCC…(300)"
+            "sequence": "ACGTACGTACGTACGTACGTACGTACGTACGTNNNNNNNNNGGCCGGCCGGCCGGCCGGCCGGCC"
           }
         ],
-        "minContigLength": 200
+        "minContigLength": 20
       },
       "output": {
         "items": [
           {
             "id": "s_contig1",
-            "sequence": "…(609)"
+            "sequence": "ACGTACGTACGTACGTACGTACGTACGTACGTNNNNNNNNNGGCCGGCCGGCCGGCCGGCCGGCC"
           }
         ]
       }

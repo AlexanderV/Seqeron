@@ -123,7 +123,59 @@
         "deltaText": "reference.fa query.fa\nNUCMER\n>r0 q3 1930 560\n1371 1930 1 560 0 0 0\n0\n>r0 qchim 1930 500\n526 776 1 251 0 0 0\n0\n1289 1539 250 500 0 0 0\n0\n>r0 q2 1930 334\n1127 1460 1 334 5 5 0\n54\n-77\n0\n>r0 q0 1930 865\n1 865 1 865 10 10 0\n0\n"
       },
       "output": {
-        "text": ">r0 1930 bases\n1\t865\t-340\t865\t100.00\t98.84\t+\tq0\n526\t1025\t101\t500\t100.00\t100.00\t+\tqchim\n1127\t1460\t-90\t334\t100.00\t98.51\t+\tq2\n1371\t1930\t0\t560\t100.00\t100.00\t+\tq3\n"
+        "text": ">r0 1930 bases\n1\t865\t-340\t865\t100.00\t98.84\t+\tq0\n526\t1025\t101\t500\t100.00\t100.00\t+\tqchim\n1127\t1460\t-90\t334\t100.00\t98.51\t+\tq2\n1371\t1930\t0\t560\t100.00\t100.00\t+\tq3\n",
+        "tiles": [
+          {
+            "reference": "r0",
+            "referenceLength": 1930,
+            "query": "q0",
+            "start": 1,
+            "end": 865,
+            "gap": -340,
+            "length": 865,
+            "coverage": 100,
+            "identity": 98.84393,
+            "orientation": "+"
+          },
+          {
+            "reference": "r0",
+            "referenceLength": 1930,
+            "query": "qchim",
+            "start": 526,
+            "end": 1025,
+            "gap": 101,
+            "length": 500,
+            "coverage": 100,
+            "identity": 100,
+            "orientation": "+"
+          },
+          {
+            "reference": "r0",
+            "referenceLength": 1930,
+            "query": "q2",
+            "start": 1127,
+            "end": 1460,
+            "gap": -90,
+            "length": 334,
+            "coverage": 100,
+            "identity": 98.50746,
+            "orientation": "+"
+          },
+          {
+            "reference": "r0",
+            "referenceLength": 1930,
+            "query": "q3",
+            "start": 1371,
+            "end": 1930,
+            "gap": 0,
+            "length": 560,
+            "coverage": 100,
+            "identity": 100,
+            "orientation": "+"
+          }
+        ],
+        "contigList": "##r0 4 1930 bases, 00000000 checksum.\n#q0(0) [] 865 bases, 00000000 checksum. {1 865} <1 865>\n#qchim(525) [] 500 bases, 00000000 checksum. {1 500} <526 1025>\n#q2(1126) [] 334 bases, 00000000 checksum. {1 334} <1127 1460>\n#q3(1370) [] 560 bases, 00000000 checksum. {1 560} <1371 1930>\n",
+        "unusable": ""
       }
     }
   ]

@@ -165,6 +165,19 @@
           11
         ],
         "minContigLength": 0
+      },
+      "output": {
+        "contigs": [
+          "CAAGCTTGCAA",
+          "CAAGCTTGCATGCA",
+          "GCAAGCTTGCA",
+          "TAAGCTTAGCCTGCATGCA"
+        ],
+        "totalReads": 2,
+        "assembledReads": 2,
+        "n50": 14,
+        "longestContig": 19,
+        "totalLength": 55
       }
     }
   ]

@@ -38,14 +38,18 @@
       "input": {
         "p": 0.5
       },
-      "output": "eValue 0.6931471805599453 (ln 2)"
+      "output": {
+        "eValue": 0.6931471805599453
+      }
     },
     {
       "name": "p = 1",
       "input": {
         "p": 1
       },
-      "output": "eValue 2147483647 (INT4_MAX, as BLAST)"
+      "output": {
+        "eValue": 2147483647
+      }
     }
   ]
 }

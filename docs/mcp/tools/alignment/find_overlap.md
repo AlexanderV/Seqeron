@@ -33,7 +33,7 @@ Detect the longest suffix-of-sequence1 / prefix-of-sequence2 overlap satisfying 
 
 | Field | Type | Description |
 |-------|------|-------------|
-| `overlap` | object|null | Overlap descriptor (length, position1, position2) or null if none qualifies. |
+| `overlap` | object\|null | Overlap descriptor (length, position1, position2) or null if none qualifies. |
 
 ## Examples
 

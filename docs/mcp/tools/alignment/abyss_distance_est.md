@@ -61,102 +61,36 @@ This is the ABySS estimator, not the GapEst / BESST model of `estimate_gap_size`
 
 ## Examples
 
-### Example 1
+### Example 1: Example 1
 
 **Tool Call:**
 ```json
 {
   "tool": "abyss_distance_est",
   "arguments": {
-    "contigLengths": [
-      1000,
-      1000
-    ],
+    "contigLengths": [1000, 1000],
     "histogram": [
-      {
-        "size": 290,
-        "count": 1
-      },
-      {
-        "size": 291,
-        "count": 2
-      },
-      {
-        "size": 292,
-        "count": 3
-      },
-      {
-        "size": 293,
-        "count": 5
-      },
-      {
-        "size": 294,
-        "count": 8
-      },
-      {
-        "size": 295,
-        "count": 12
-      },
-      {
-        "size": 296,
-        "count": 16
-      },
-      {
-        "size": 297,
-        "count": 20
-      },
-      {
-        "size": 298,
-        "count": 25
-      },
-      {
-        "size": 299,
-        "count": 28
-      },
-      {
-        "size": 300,
-        "count": 30
-      },
-      {
-        "size": 301,
-        "count": 28
-      },
-      {
-        "size": 302,
-        "count": 25
-      },
-      {
-        "size": 303,
-        "count": 20
-      },
-      {
-        "size": 304,
-        "count": 16
-      },
-      {
-        "size": 305,
-        "count": 12
-      },
-      {
-        "size": 306,
-        "count": 8
-      },
-      {
-        "size": 307,
-        "count": 5
-      },
-      {
-        "size": 308,
-        "count": 3
-      },
-      {
-        "size": 309,
-        "count": 2
-      },
-      {
-        "size": 310,
-        "count": 1
-      }
+      {"size": 290, "count": 1},
+      {"size": 291, "count": 2},
+      {"size": 292, "count": 3},
+      {"size": 293, "count": 5},
+      {"size": 294, "count": 8},
+      {"size": 295, "count": 12},
+      {"size": 296, "count": 16},
+      {"size": 297, "count": 20},
+      {"size": 298, "count": 25},
+      {"size": 299, "count": 28},
+      {"size": 300, "count": 30},
+      {"size": 301, "count": 28},
+      {"size": 302, "count": 25},
+      {"size": 303, "count": 20},
+      {"size": 304, "count": 16},
+      {"size": 305, "count": 12},
+      {"size": 306, "count": 8},
+      {"size": 307, "count": 5},
+      {"size": 308, "count": 3},
+      {"size": 309, "count": 2},
+      {"size": 310, "count": 1}
     ],
     "alignments": [
       {
@@ -281,31 +215,16 @@ This is the ABySS estimator, not the GapEst / BESST model of `estimate_gap_size`
   "records": [
     {
       "contig": 0,
-      "forwardStrand": [
-        {
-          "contig": 1,
-          "reverse": false,
-          "distance": 35,
-          "pairs": 6,
-          "stdDev": 1.5
-        }
-      ],
+      "forwardStrand": [{"contig": 1, "reverse": false, "distance": 35, "pairs": 6, "stdDev": 1.5116828983570547}],
       "reverseStrand": []
     },
     {
       "contig": 1,
       "forwardStrand": [],
-      "reverseStrand": [
-        {
-          "contig": 0,
-          "reverse": false,
-          "distance": 35,
-          "pairs": 6,
-          "stdDev": 1.5
-        }
-      ]
+      "reverseStrand": [{"contig": 0, "reverse": false, "distance": 35, "pairs": 6, "stdDev": 1.5116828983570547}]
     }
   ],
   "dist": "0 1+,35,6,1.5 ;\n1 ; 0+,35,6,1.5\n"
 }
 ```
+

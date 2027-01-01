@@ -1,0 +1,64 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "toolName": "abyss_fatoagp",
+  "serverName": "Alignment",
+  "version": "1.0.0",
+  "stability": "stable",
+  "methodId": "SequenceAssembler.AbyssFatoAgp",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFatoAgp.cs#L33",
+  "description": "ABySS 2.3.7 abyss-fatoagp (abyss-pe goal scaftigs): splits scaffolds at their runs of N into scaftigs (contigSCAFFOLD_n) and describes them in AGP (objects scaffoldSCAFFOLD, gaps N scaffold yes paired-ends). Scaftigs shorter than minScaftigLength are turned into N, terminal N are removed, scaffolds with fewer than minScaffoldLength A, C, G, T are left out. Equal to the real script on 400 generated files. To write AGP from your own parts use format_agp (Chromosome server).",
+  "inputSchema": {
+    "type": "object",
+    "properties": {
+      "fasta": {
+        "type": "string",
+        "description": "Scaffolds, one sequence line per record."
+      },
+      "minScaffoldLength": {
+        "type": "integer",
+        "description": "-s (default 200)."
+      },
+      "minScaftigLength": {
+        "type": "integer",
+        "description": "-S (default 50)."
+      }
+    },
+    "required": [
+      "fasta"
+    ]
+  },
+  "outputSchema": {
+    "type": "object",
+    "properties": {
+      "contigs": {
+        "type": "string",
+        "description": "The scaftig FASTA (-f)"
+      },
+      "agp": {
+        "type": "string",
+        "description": "The AGP rows"
+      }
+    },
+    "required": [
+      "contigs",
+      "agp"
+    ]
+  },
+  "errors": [
+    {
+      "message": "ArgumentException: null input or a record that does not start with a header line"
+    }
+  ],
+  "examples": [
+    {
+      "name": "Two scaftigs",
+      "input": {
+        "fasta": ">0\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTNNNNNNNNNNNNACGTACGTACnnnnnGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCC\n"
+      },
+      "output": {
+        "contigs": ">contig0_0\nACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGTACGT\n>contig0_1\nGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCCGGCC\n",
+        "agp": "scaffold0\t1\t240\t1\tW\tcontig0_0\t1\t240\t+\nscaffold0\t241\t267\t2\tN\t27\tscaffold\tyes\tpaired-ends\nscaffold0\t268\t347\t3\tW\tcontig0_1\t1\t80\t+\n"
+      }
+    }
+  ]
+}

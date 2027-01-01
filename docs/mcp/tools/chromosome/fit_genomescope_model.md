@@ -69,25 +69,85 @@ Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 or any
 
 ## Examples
 
-### Example 1: Diploid spectrum
+### Example 1: Diploid spectrum (shape only; see the algorithm document for the oracle values)
 
 **Tool Call:**
 ```json
 {
-  "histogram": [
-    {
-      "coverage": 1,
-      "frequency": 2000
-    },
-    {
-      "coverage": 2,
-      "frequency": 900
-    },
-    "..."
-  ],
-  "k": 21,
-  "ploidy": 2
+  "tool": "fit_genomescope_model",
+  "arguments": {
+    "histogram": [
+      {"coverage": 1, "frequency": 2000},
+      {"coverage": 2, "frequency": 900},
+      {"coverage": 3, "frequency": 300},
+      {"coverage": 4, "frequency": 120},
+      {"coverage": 5, "frequency": 60},
+      {"coverage": 6, "frequency": 40},
+      {"coverage": 7, "frequency": 30},
+      {"coverage": 8, "frequency": 25},
+      {"coverage": 9, "frequency": 24},
+      {"coverage": 10, "frequency": 26},
+      {"coverage": 11, "frequency": 40},
+      {"coverage": 12, "frequency": 80},
+      {"coverage": 13, "frequency": 150},
+      {"coverage": 14, "frequency": 260},
+      {"coverage": 15, "frequency": 420},
+      {"coverage": 16, "frequency": 600},
+      {"coverage": 17, "frequency": 850},
+      {"coverage": 18, "frequency": 1100},
+      {"coverage": 19, "frequency": 1250},
+      {"coverage": 20, "frequency": 1300},
+      {"coverage": 21, "frequency": 1200},
+      {"coverage": 22, "frequency": 1050},
+      {"coverage": 23, "frequency": 880},
+      {"coverage": 24, "frequency": 700},
+      {"coverage": 25, "frequency": 520},
+      {"coverage": 26, "frequency": 400},
+      {"coverage": 27, "frequency": 300},
+      {"coverage": 28, "frequency": 220},
+      {"coverage": 29, "frequency": 170},
+      {"coverage": 30, "frequency": 130},
+      {"coverage": 31, "frequency": 100},
+      {"coverage": 32, "frequency": 80},
+      {"coverage": 33, "frequency": 60},
+      {"coverage": 34, "frequency": 50},
+      {"coverage": 35, "frequency": 40},
+      {"coverage": 36, "frequency": 35},
+      {"coverage": 37, "frequency": 30},
+      {"coverage": 38, "frequency": 25},
+      {"coverage": 39, "frequency": 20},
+      {"coverage": 40, "frequency": 15},
+      {"coverage": 41, "frequency": 10},
+      {"coverage": 42, "frequency": 5}
+    ],
+    "k": 21,
+    "ploidy": 2
+  }
 }
 ```
 
-The histogram is abbreviated here; the numerical reference (simulated diploid spectrum, genome size, heterozygosity, repeat fraction, error rate compared with the Python oracle) is in the algorithm document.
+**Response:**
+```json
+{
+  "ploidy": 2,
+  "k": 21,
+  "repetitiveness": 0.026371482289519587,
+  "heterozygosities": [1e-05],
+  "heterozygosity": 1e-05,
+  "kmerCoverage": 9.408316454092285,
+  "kmerCoverageStdErr": 1.325461408317741,
+  "bias": 0.1820814217401383,
+  "modelLength": 16691.995628062814,
+  "genomeSize": 13582.256096738765,
+  "repeatLength": 0,
+  "uniqueLength": 13582.256096738765,
+  "repeatFraction": 0,
+  "errorRate": 0.0010322791948724763,
+  "errorKmers": 5603.672962714846,
+  "totalKmers": 261176,
+  "deviance": 2539967.561919877,
+  "round": 3,
+  "topology": 0
+}
+```
+

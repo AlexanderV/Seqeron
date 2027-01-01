@@ -60,11 +60,22 @@ measured tract (length > 0) is shorter than `criticalLength`, also one too short
 | 1005 | Penalty cannot be negative |
 | 1006 | Maximum drop cannot be negative |
 
-## Example
+## Examples
 
-100 tandem copies of `TTAGGG` (600 bp): the 3' end is a pure telomere; the 5' end does not start
-with `CCCTAA` so no 5' telomere is called.
+### Example 1: Pure 3' TTAGGG tract (600 bp)
 
+**Tool Call:**
+```json
+{
+  "tool": "analyze_telomeres",
+  "arguments": {
+    "chromosomeName": "chrT",
+    "sequence": "TTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGGTTAGGG"
+  }
+}
+```
+
+**Response:**
 ```json
 {
   "chromosome": "chrT",
@@ -72,8 +83,30 @@ with `CCCTAA` so no 5' telomere is called.
   "telomereLength5Prime": 0,
   "has3PrimeTelomere": true,
   "telomereLength3Prime": 600,
-  "repeatPurity3Prime": 1.0,
+  "repeatPurity5Prime": 0,
+  "repeatPurity3Prime": 1,
   "isCriticallyShort": true
+}
+```
+
+### Example 2: No telomere
+
+**Tool Call:**
+```json
+{"tool": "analyze_telomeres", "arguments": {"chromosomeName": "chr1", "sequence": "ACGTACGTACGTACGTACGT"}}
+```
+
+**Response:**
+```json
+{
+  "chromosome": "chr1",
+  "has5PrimeTelomere": false,
+  "telomereLength5Prime": 0,
+  "has3PrimeTelomere": false,
+  "telomereLength3Prime": 0,
+  "repeatPurity5Prime": 0,
+  "repeatPurity3Prime": 0,
+  "isCriticallyShort": false
 }
 ```
 

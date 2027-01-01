@@ -57,17 +57,23 @@ Exhaustive local protein alignment (Smith-Waterman-Gotoh) with the NCBI BLOSUM62
 
 **Tool Call:**
 ```json
-{
-  "tool": "protein_local_align",
-  "arguments": {
-    "query": "WWWW",
-    "subject": "WWWW"
-  }
-}
+{"tool": "protein_local_align", "arguments": {"query": "WWWW", "subject": "WWWW"}}
 ```
 
-**Result:**
-score 44 (4 x BLOSUM62 W/W = 11), queryStart 0, queryEnd 3, subjectStart 0, subjectEnd 3, identities 4, positives 4, columns 4, identity 1.0
+**Response:**
+```json
+{
+  "score": 44,
+  "queryStart": 0,
+  "queryEnd": 3,
+  "subjectStart": 0,
+  "subjectEnd": 3,
+  "identities": 4,
+  "positives": 4,
+  "columns": 4,
+  "identity": 1
+}
+```
 
 ## References
 

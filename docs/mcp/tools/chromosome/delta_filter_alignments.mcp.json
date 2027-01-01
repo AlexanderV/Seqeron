@@ -239,12 +239,20 @@
           {
             "reference": "r",
             "query": "q",
+            "referenceLength": 1000,
+            "queryLength": 1000,
             "referenceStart": 1,
             "referenceEnd": 200,
             "queryStart": 1,
             "queryEnd": 200,
             "errors": 2,
-            "identity": 99.0
+            "similarityErrors": 2,
+            "nonAlphas": 0,
+            "delta": [],
+            "isReverse": false,
+            "alignmentLength": 200,
+            "identity": 99,
+            "similarity": 99
           }
         ]
       }

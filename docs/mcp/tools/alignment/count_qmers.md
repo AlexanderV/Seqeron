@@ -45,8 +45,15 @@ Quality-weighted q-mer counts of Quake (Kelley, Schatz & Salzberg 2010; github.c
 
 ### Example 1
 
+**Tool Call:**
 ```json
 {"tool": "count_qmers", "arguments": {"reads": ["ACGT"], "qualities": ["IIII"], "kmerSize": 2}}
 ```
 
+**Response:**
+```json
+{"items": [{"kmer": "AC", "count": 1.9996}, {"kmer": "CG", "count": 0.9998}], "distinct": 2}
+```
+
 `AC` (from AC and GT, which is its reverse complement) counts 2 x 0.9999^2 = 1.9996 and `CG` 0.9998 (Q40 = 'I').
+
