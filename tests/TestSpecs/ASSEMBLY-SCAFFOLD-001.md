@@ -485,3 +485,7 @@ Test files: `Unit/Alignment/SequenceAssembler_AbyssSealer_P35_Tests.cs`, `Seqero
 | P40-3 | `GoalAndInputContradictions_Throw` | no reads; contradictory or unknown goal; invalid SCAFFOLD values |
 | P40-4 | `AbyssRecursion: SimpleGraph_SelfLoopWithFarConstraint_EqualsRealBinaryWithLargeStack` | real SimpleGraph (64 MB stack); 256 KB test thread |
 | P40-5 | `AbyssPe_P40_ToolsTests` | MCP wrapper, values of the real run |
+
+## P41: transitive reduction depth
+
+- `TransitiveReduceLinks` searches alternating paths on an explicit stack: `maxMateEdges` and the contig count no longer bound the process stack (`SequenceAssembler_Recursion_P41_Tests`).

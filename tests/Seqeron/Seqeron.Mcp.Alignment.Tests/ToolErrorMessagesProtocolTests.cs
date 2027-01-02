@@ -48,7 +48,7 @@ public class ToolErrorMessagesProtocolTests
     [Test]
     public Task ArgumentError_ReachesTheClient()
         => AssertRefusal("quality_trim_reads",
-            new() { ["reads"] = new[] { new { sequence = "ACGT", qualityString = "IIII" } }, ["method"] = "x" },
+            new() { ["reads"] = new[] { new { sequence = "ACGT", quality = "IIII" } }, ["method"] = "x" },
             "method must be 'cutadapt' or 'seqtk_trimfq'.");
 
     [Test]
@@ -92,4 +92,41 @@ public class ToolErrorMessagesProtocolTests
 
         Assert.That(isDocumented.Invoke(null, [thrown]), Is.EqualTo(origin == "source"));
     }
+
+    // B10 P41: an argument the SDK cannot bind, and a null the tool cannot take, name the value
+    [Test]
+    public Task NullValueItem_IsNamed()
+        => AssertRefusal("transitive_reduce_links",
+            new() { ["contigLengths"] = new int?[] { 100, null }, ["links"] = Array.Empty<object>() },
+            "Invalid arguments: contigLengths[1] is null (expected integer).");
+
+    [Test]
+    public Task NullRequiredArray_IsNamed()
+        => AssertRefusal("transitive_reduce_links",
+            new() { ["contigLengths"] = new[] { 100 }, ["links"] = null },
+            "Links cannot be null");
+
+    [Test]
+    public Task MissingItemField_IsNamed()
+        => AssertRefusal("transitive_reduce_links",
+            new() { ["contigLengths"] = new[] { 100, 100 }, ["links"] = new[] { new { contig1 = 0, contig2 = "x", gapSize = 1 } } },
+            "Invalid arguments: links[0].contig2 must be integer, got a string.");
+
+    [Test]
+    public Task QualityOfAnotherLength_IsRefused()
+        => AssertRefusal("trim_read_pairs",
+            new() { ["reads1"] = new[] { new { name = "r1", sequence = "ACGT", quality = "" } }, ["adapters1"] = new[] { "-a GGGG" } },
+            "Length of sequence and qualities differ (read 'r1').");
+
+    [TestCase(">")]
+    [TestCase("HT\tVN:i:1\nVT\ta")]
+    [TestCase("H\tVN:Z:1.0\nS\ta")]
+    public Task TruncatedGraphRecord_IsRefused(string graph)
+        => AssertRefusal("abyss_convert_graph", new() { ["graph"] = graph, ["k"] = 21, ["format"] = "dot" }, "graph: truncated record");
+
+    [Test]
+    public Task OversizedArgument_IsExplained()
+        => AssertRefusal("error_correct_reads",
+            new() { ["reads"] = new[] { "ACGTACGT" }, ["kmerSize"] = int.MaxValue, ["minKmerFrequency"] = 2 },
+            "A numeric argument is too large");
 }

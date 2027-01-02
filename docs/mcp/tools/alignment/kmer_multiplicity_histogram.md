@@ -18,7 +18,7 @@ Musket's k-mer multiplicity histogram (main.cpp stage 4, excludeunique): element
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4570](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4570)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4603](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L4603)
 - Algorithm: [Error Correction](../../../algorithms/Assembly/Error_Correction.md)
 
 ## Input Schema

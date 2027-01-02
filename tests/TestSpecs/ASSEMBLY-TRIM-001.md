@@ -315,3 +315,8 @@ MCP (`Seqeron.Mcp.Alignment.Tests`): `TrimReadPairsToolTests` (`TrimReadPairs_Pa
 ## B10 p12: `\N{name}` (F4371)
 
 `PythonUnicodeNames_Tests`: listed names and aliases and all algorithmic names equal CPython 3.12 (count and digest), lookup probes, `re.compile` acceptance and matches (`python_unicode_names_oracle.jsonl.gz`). `LengthTag_WhatPythonRejects_IsRejected(\N{DIGIT ONE})` stays: the name holds the tag, and the template refuses `\N`.
+
+## P41: index depth and quality length
+
+- The cutadapt indel index is built on an explicit stack (depth = adapter length + k).
+- A quality string whose length differs from the sequence is refused (dnaio's behaviour); it crashed with "Index and length must refer to a location within the string".

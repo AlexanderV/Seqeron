@@ -60,6 +60,18 @@ public partial class AlignmentTools
         [Description("FASTA or FASTQ file of mate 2; replaces reads2, qualities2 and comments2.")] string? reads2File = null,
         [Description("The CL field of the @PG header line, e.g. 'bwa mem ref.fa reads.fq'; omit for no CL field.")] string? commandLine = null)
     {
+        RequireItems(referenceNames);
+        RequireItems(referenceSequences);
+        RequireItems(reads);
+        RequireItems(reads2);
+        RequireItems(readNames);
+        RequireItems(qualities);
+        RequireItems(qualities2);
+        RequireItems(altContigs);
+        RequireItems(headerLines);
+        RequireItems(referenceComments);
+        RequireItems(comments);
+        RequireItems(comments2);
         ReadBwaFile(readsFile, nameof(readsFile), ref reads, ref readNames, ref qualities, ref comments);
         string[]? names2 = null;
         ReadBwaFile(reads2File, nameof(reads2File), ref reads2, ref names2, ref qualities2, ref comments2);

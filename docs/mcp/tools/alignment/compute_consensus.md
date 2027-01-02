@@ -18,7 +18,7 @@ Build a consensus from pre-aligned reads of equal length with Biopython `dumb_co
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3798](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3798)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3831](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3831)
 
 ## Input Schema
 
@@ -98,5 +98,5 @@ For the reads `ACGT`, `ACGT`, `ACGA` the fourth column has T at 2/3, below the d
 
 ## References
 
-- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3798](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3798)
+- Algorithm source: [Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3831](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.cs#L3831)
 - Binding: [AlignmentTools.cs](../../../../src/Seqeron/Mcp/Seqeron.Mcp.Alignment/Tools/AlignmentTools.cs)

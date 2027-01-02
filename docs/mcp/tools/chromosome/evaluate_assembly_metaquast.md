@@ -41,6 +41,8 @@ metaQUAST with supplied references (metaquast.py -R): the references are combine
 | `strictNA` | boolean | No | QUAST --strict-NA. |
 | `fragmented` | boolean | No | QUAST --fragmented: a translocation between sequences of the SAME genome near their ends is no misassembly. |
 | `extend` | boolean | No | Use the nucmer anchor extension (real identity; default true) when alignments are computed. |
+| `ambiguityScore` | number | No | QUAST --ambiguity-score in [0.8, 1] (default 0.99). As in metaQUAST, giving it (any value) sets the ambiguity usage to all in the combined and the per-reference runs, also with uniqueMapping. |
+| `keepAmbiguityUsage` | boolean | No | Non-QUAST mode: a given ambiguityScore does not change ambiguityUsage (default false). |
 
 ## Output Schema
 

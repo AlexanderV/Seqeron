@@ -44,6 +44,8 @@ public static partial class ChromosomeAnalyzer
         IEnumerable<(string Chromosome, int Start, string Gene)> genes)
     {
         ArgumentNullException.ThrowIfNull(blocks);
+        if (blocks.Any(b => b.GenePairs.Count == 0))
+            throw new ArgumentException("Every collinear block needs at least one gene pair.", nameof(blocks));
         var (ordered, ranks) = RankAllGenes(genes);
 
         var columns = Array.ConvertAll(ordered, _ => new List<CollinearCell?>());

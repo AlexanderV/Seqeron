@@ -38,6 +38,9 @@ public partial class AlignmentTools
         [Description("-s: memory limit of one search such as 500M (default).")] string searchMemory = "500M",
         [Description("-i: prebuilt Bloom filter files of abyss-bloom build (-t konnector), base64, for the first k-mer sizes in order.")] string[]? bloomFiltersBase64 = null)
     {
+        RequireItems(reads);
+        RequireItems(quality);
+        RequireItems(bloomFiltersBase64);
         if (scaffoldFasta is null) throw new ArgumentException("scaffoldFasta cannot be null", nameof(scaffoldFasta));
         if (reads is null) throw new ArgumentException("reads cannot be null", nameof(reads));
         if (quality != null && quality.Length != reads.Length) throw new ArgumentException("quality must hold one string per read.", nameof(quality));
@@ -72,6 +75,7 @@ public partial class AlignmentTools
         [Description("-k k-mer size.")] int k,
         [Description("--min-gap: distance and standard deviation of every estimate (default 200).")] int minGap = 200)
     {
+        RequireItems(samLines);
         if (samLines is null || samLines.Any(l => l is null)) throw new ArgumentException("samLines cannot be null", nameof(samLines));
         return SequenceAssembler.AbyssLongSeqDist(samLines, k, minGap);
     }

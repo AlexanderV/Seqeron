@@ -242,6 +242,11 @@ public record ProfileCallItem(string ProfileId, string Class, IReadOnlyList<stri
 
 public record ProfileClassificationResult(SourceGa.CompletenessResult Summary, IReadOnlyList<ProfileCallItem> Calls);
 
+/// <summary><c>assess_busco_genome_completeness</c>: a Missing BUSCO has no score (<c>bestScore</c> null; JSON has no NaN).</summary>
+public record BuscoGenomeResult(
+    SourceGa.CompletenessResult Summary, IReadOnlyList<ProfileCallItem> Calls, IReadOnlyList<SourceGa.BuscoMiniprotGene> Genes,
+    double StopCodonPercent, double? AverageIdentity);
+
 public record MixtureCoefficientsResult(bool IsZeroModel, IReadOnlyList<double> Coefficients);
 
 public record AgpTextResult(string Agp, int Objects);

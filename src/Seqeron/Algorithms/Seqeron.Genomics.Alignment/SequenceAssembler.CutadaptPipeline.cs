@@ -216,6 +216,9 @@ public static partial class SequenceAssembler
             if (o.Action == AdapterAction.Crop) throw new ArgumentException("--pair-adapters: the 'crop' action is not available for pairs.", nameof(options));
         }
 
+        // dnaio refuses a record whose quality string and sequence differ in length
+        CheckQualityLengths(reads1, nameof(reads1));
+        if (paired) CheckQualityLengths(reads2!, nameof(reads2));
         CheckCuts(o.Cut1);
         CheckCuts(o.Cut2);
         ArgumentOutOfRangeException.ThrowIfLessThan(o.Times, 1);
@@ -707,6 +710,13 @@ public static partial class SequenceAssembler
             CutadaptPairFilter.Both => p1.Value && p2.Value,
             _ => p1.Value,
         };
+    }
+
+    private static void CheckQualityLengths(IReadOnlyList<SequencingRead> reads, string parameter)
+    {
+        foreach (var r in reads)
+            if (r.Quality is { } quality && quality.Length != r.Sequence?.Length)
+                throw new ArgumentException($"Length of sequence and qualities differ (read '{r.Name}').", parameter);
     }
 
     private static void CheckCuts(IReadOnlyList<int> cuts)

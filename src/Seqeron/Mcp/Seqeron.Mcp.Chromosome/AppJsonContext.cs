@@ -52,7 +52,7 @@ namespace Seqeron.Mcp.Chromosome;
 [JsonSerializable(typeof(GenomeAssemblyAnalyzer.RepeatAnnotation))]
 [JsonSerializable(typeof(IReadOnlyList<GenomeAssemblyAnalyzer.RepeatAnnotation>))]
 [JsonSerializable(typeof(GenomeAssemblyAnalyzer.CompletenessResult))]
-[JsonSerializable(typeof(GenomeAssemblyAnalyzer.BuscoGenomeReport))]
+[JsonSerializable(typeof(BuscoGenomeResult))]
 [JsonSerializable(typeof(GenomeAssemblyAnalyzer.BuscoMiniprotGene))]
 [JsonSerializable(typeof(GenomeAssemblyAnalyzer.ProfileBuscoCall))]
 [JsonSerializable(typeof(GenomeAssemblyAnalyzer.AssemblyComparison))]

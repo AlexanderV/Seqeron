@@ -976,7 +976,9 @@ public partial class ChromosomeTools
         [Description("Treat references as circular (QUAST prokaryote default true).")] bool circularReference = true,
         [Description("QUAST --strict-NA.")] bool strictNA = false,
         [Description("QUAST --fragmented: a translocation between sequences of the SAME genome near their ends is no misassembly.")] bool fragmented = false,
-        [Description("Use the nucmer anchor extension (real identity; default true) when alignments are computed.")] bool extend = true)
+        [Description("Use the nucmer anchor extension (real identity; default true) when alignments are computed.")] bool extend = true,
+        [Description("QUAST --ambiguity-score in [0.8, 1] (default 0.99): alignments scoring at least this fraction of the best are equally good. As in metaQUAST, which passes it to every QUAST run, giving it (any value) sets the ambiguity usage to all in the combined and the per-reference runs (see keepAmbiguityUsage).")] double? ambiguityScore = null,
+        [Description("Non-QUAST mode: a given ambiguityScore does not change ambiguityUsage (default false = QUAST).")] bool keepAmbiguityUsage = false)
     {
         RequireItems(references);
         RequireItems(assembly);
@@ -984,8 +986,8 @@ public partial class ChromosomeTools
         ArgumentNullException.ThrowIfNull(references);
         ArgumentNullException.ThrowIfNull(assembly);
         var options = BuildQuastOptions(extensiveMisassemblySize, localMisassemblySize, scaffoldGapMaxSize, minAlignment, minIdentity,
-            circularReference, strictNA, ambiguityUsage, ambiguityScore: null, unalignedPartSize: unalignedPartSize,
-            fragmented: fragmented) with { MinContig = minContig };
+            circularReference, strictNA, ambiguityUsage, ambiguityScore, unalignedPartSize: unalignedPartSize,
+            fragmented: fragmented, keepAmbiguityUsage: keepAmbiguityUsage) with { MinContig = minContig };
         var refs = references.Select(r => new SourceGa.MetaQuastReference(r?.Name ?? string.Empty,
             r?.Sequences?.Select(s => (s.Id, s.Sequence)).ToList() ?? [])).ToList();
         var asm = assembly.Select(s => (s.Id, s.Sequence)).ToList();
@@ -1378,13 +1380,16 @@ public partial class ChromosomeTools
         return ToClassificationResult(report);
     }
 
-    private static ProfileClassificationResult ToClassificationResult(SourceGa.ProfileCompletenessReport report) => new(report.Summary,
-        report.Calls.Select(c => new ProfileCallItem(c.ProfileId, c.Class.ToString(), c.GeneIds.ToList(), double.IsNaN(c.BestScore) ? null : c.BestScore)).ToList());
+    private static ProfileClassificationResult ToClassificationResult(SourceGa.ProfileCompletenessReport report)
+        => new(report.Summary, report.Calls.Select(ToProfileCallItem).ToList());
+
+    private static ProfileCallItem ToProfileCallItem(SourceGa.ProfileBuscoCall c)
+        => new(c.ProfileId, c.Class.ToString(), c.GeneIds.ToList(), double.IsNaN(c.BestScore) ? null : c.BestScore);
 
     // ---- BUSCO genome mode, default eukaryote (Miniprot) pipeline (B10 R10-WP5, A22-1) ----
     [McpServerTool(Name = "assess_busco_genome_completeness", Title = "Assembly — BUSCO genome mode (Miniprot pipeline)", ReadOnly = true)]
     [Description("BUSCO genome-mode completeness with BUSCO's default eukaryote pipeline (BUSCO >= 5.7: Miniprot; no species training): the lineage reference proteins (refseq_db.faa; ids '<busco id>_<n>...') are mapped to the assembly with the miniprot port (sketch index, chaining, region refinement, nasw alignment; command line 'miniprot --trans -u -I --outs 0.95 --gff': maximum intron from the genome size, hits scoring >= 0.95 x the best kept), the hits are grouped by BUSCO id and a hit overlapping a better hit of its group by > 80 % is dropped (MiniprotAlignRunner.parse_output), the translated protein of every hit (##STA) is searched with that BUSCO's profile HMM (hmmsearch parity: filter cascade, null2, E-value over the BUSCO's proteins), and the domain tables go through BUSCO's hmmer.py (length rule of datasetVersion, duplicate removal, 0.85 x best-score filter), GenomeAnalysis.validate_output (exon-level overlap resolution between different BUSCOs with trimming) and the miniprot branch of consolidate_busco_lists (copies without internal stop preferred). Returns the counts (single-copy, duplicated, fragmented, missing, C:S:D:F:M percentages), per-BUSCO calls with gene ids contig:start-end, the genes, the percentage of Complete BUSCOs with internal stops and the average identity. stopCodonSource 'busco' (default) reproduces BUSCO's stop_codon_count, which reads PAF column 17 (da:i:, distance to the start codon) instead of st:i:; 'miniprot' uses the in-frame stop count.")]
-    public static SourceGa.BuscoGenomeReport AssessBuscoGenomeCompleteness(
+    public static BuscoGenomeResult AssessBuscoGenomeCompleteness(
         [Description("Assembled nucleotide sequences (id, sequence).")] IReadOnlyList<NamedSequence> assembly,
         [Description("Lineage reference proteins (refseq_db.faa): id '<busco id>_<n>[:...]' (the BUSCO id is the text before the first '_'), sequence = amino acids.")] IReadOnlyList<NamedSequence> refseqProteins,
         [Description("Profile HMMs: id = BUSCO id, sequence = HMMER3 text of the model.")] IReadOnlyList<NamedSequence> profiles,
@@ -1423,9 +1428,10 @@ public partial class ChromosomeTools
             MiniprotIndex = new SourceGa.MiniprotIndexOptions { Kmer = miniprotKmer, MinAaLength = miniprotMinOrfLength },
             Filters = hmmerFilters ? null : Seqeron.Genomics.Analysis.Plan7ProfileHmm.Plan7SearchOptions.Max,
         };
-        return SourceGa.AssessBuscoGenomeCompleteness(
+        var report = SourceGa.AssessBuscoGenomeCompleteness(
             assembly.Select(s => (s.Id, s.Sequence)), refseqProteins.Select(s => (s.Id, s.Sequence)), profiles.Select(s => (s.Id, s.Sequence)),
             scoresCutoff, lengthsCutoff, options);
+        return new(report.Summary, report.Calls.Select(ToProfileCallItem).ToList(), report.Genes, report.StopCodonPercent, report.AverageIdentity);
     }
 
     private static SourceGa.BuscoRelease ResolveBuscoRelease(string? name) => (name ?? "busco6").Trim().ToLowerInvariant() switch

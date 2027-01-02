@@ -250,3 +250,7 @@ Evidence: `docs/Evidence/ASSEMBLY-COMPARE-001-Evidence.md` (R20b).
 | P39-3 | minIdentity / local / extensive bounds | as options_parser.py | `IdentityAndMisassemblySizes_FollowQuastBounds` |
 | P39-4 | large with explicit extensive 1000 | kept | `LargePreset_DoesNotOverrideExplicitValues` |
 | P39-5 | null item / null record field in any array argument of a Chromosome tool | ArgumentException naming it | `NullArrayItemTests` (every tool, by reflection) |
+
+## P41: metaQUAST --ambiguity-score
+
+- `evaluate_assembly_metaquast` takes `ambiguityScore` (metaquast.py passes it to every quast.py run, which then uses all equally good alignments) and `keepAmbiguityUsage`. Tests: `EvaluateAssemblyMetaQuast_AmbiguityScore_DecidesWhichGenomesGetTheContig`, `MetaQuastAmbiguityScoreCorpusTests` (400 cases).

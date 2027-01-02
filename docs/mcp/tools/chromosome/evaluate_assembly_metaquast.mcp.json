@@ -95,6 +95,15 @@
         "type": "boolean",
         "description": "Use the nucmer anchor extension (real identity; default true) when alignments are computed.",
         "default": true
+      },
+      "ambiguityScore": {
+        "type": "number",
+        "description": "QUAST --ambiguity-score in [0.8, 1] (default 0.99): alignments scoring at least this fraction of the best are equally good. As in metaQUAST, which passes it to every QUAST run, giving it (any value) sets the ambiguity usage to all in the combined and the per-reference runs (see keepAmbiguityUsage)."
+      },
+      "keepAmbiguityUsage": {
+        "type": "boolean",
+        "description": "Non-QUAST mode: a given ambiguityScore does not change ambiguityUsage (default false = QUAST).",
+        "default": false
       }
     },
     "required": [

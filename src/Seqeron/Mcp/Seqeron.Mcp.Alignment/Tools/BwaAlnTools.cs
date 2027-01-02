@@ -21,6 +21,9 @@ public partial class AlignmentTools
         [Description("Reference sequences.")] string[]? referenceSequences = null,
         [Description("FASTA header comment of each sequence (inline sequences only).")] string[]? referenceComments = null)
     {
+        RequireItems(referenceNames);
+        RequireItems(referenceSequences);
+        RequireItems(referenceComments);
         ArgumentException.ThrowIfNullOrEmpty(prefix);
         var index = BuildBwaIndex(referenceNames, referenceSequences, null, null, null, false, referenceComments, referenceFasta);
         index.Save(prefix);
@@ -72,6 +75,13 @@ public partial class AlignmentTools
         [Description("samse / sampe -r: read group header line, e.g. '@RG\\tID:x'.")] string? readGroupLine = null,
         [Description("The CL field of the @PG header line; omit for no CL field.")] string? commandLine = null)
     {
+        RequireItems(referenceNames);
+        RequireItems(referenceSequences);
+        RequireItems(reads);
+        RequireItems(reads2);
+        RequireItems(readNames);
+        RequireItems(qualities);
+        RequireItems(qualities2);
         var options = new BwaAlnOptions
         {
             MaxDifferences = maxDifferences,

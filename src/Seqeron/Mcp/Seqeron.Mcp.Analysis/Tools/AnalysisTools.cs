@@ -166,6 +166,7 @@ public partial class AnalysisTools
         [Description("The spaced program's reader and word rule: delete non-letter characters (gaps, '*', digits), drop spaced words with a symbol other than A/C/G/T at a match position. Default false (literal words; ev always uses the spaced rule).")] bool acgtOnly = false,
         [Description("spaced's default reverse-complement mode (spaced without -r): seq1 counted on both strands vs seq2 forward. Default false (= spaced -r).")] bool bothStrands = false)
     {
+        RequireItems(patterns);
         if (string.IsNullOrEmpty(seq1))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(seq1));
         if (string.IsNullOrEmpty(seq2))
@@ -697,6 +698,7 @@ public partial class AnalysisTools
         [Description("DNA sequence.")] string sequence,
         [Description("Set of motifs to search.")] string[] motifs)
     {
+        RequireItems(motifs);
         var dna = RequireDna(sequence, nameof(sequence));
         if (motifs is null)
             throw new ArgumentException("Motifs cannot be null", nameof(motifs));
@@ -1331,6 +1333,7 @@ public partial class AnalysisTools
         [Description("Optional background probabilities A,C,G,T (normalised; uniform when omitted).")] double[]? background = null,
         [Description("Use the JASPAR pseudocounts √N·q[b] (Biopython Bio.motifs.jaspar.calculate_pseudocounts) against the background (default false).")] bool jasparPseudocounts = false)
     {
+        RequireItems(sequences);
         if (sequences is null || sequences.Length == 0)
             throw new ArgumentException("At least one sequence is required.", nameof(sequences));
         if (pseudocount < 0)
@@ -1379,6 +1382,7 @@ public partial class AnalysisTools
         [Description("Aligned DNA sequences of equal length.")] string[] sequences,
         [Description("Per-base inclusion threshold in [0, 1]: a base is included when its count is strictly greater than threshold × n (default 0.25).")] double inclusionThreshold = 0.25)
     {
+        RequireItems(sequences);
         if (sequences is null || sequences.Length == 0)
             throw new ArgumentException("At least one sequence is required", nameof(sequences));
         if (double.IsNaN(inclusionThreshold) || inclusionThreshold < 0 || inclusionThreshold > 1)
@@ -1412,6 +1416,7 @@ public partial class AnalysisTools
         [Description("k-mer length (default 6).")] int k = 6,
         [Description("Minimum sequences containing the motif (default 2).")] int minSequences = 2)
     {
+        RequireItems(sequences);
         if (sequences is null || sequences.Length == 0)
             throw new ArgumentException("At least one sequence is required", nameof(sequences));
 
@@ -1443,6 +1448,7 @@ public partial class AnalysisTools
     public static ConsensusResult GenerateCavenerConsensus(
         [Description("Aligned DNA sequences of equal length over A/C/G/T (case-insensitive, no gaps).")] string[] sequences)
     {
+        RequireItems(sequences);
         if (sequences is null || sequences.Length == 0)
             throw new ArgumentException("At least one sequence is required", nameof(sequences));
 
@@ -1462,6 +1468,7 @@ public partial class AnalysisTools
         [Description("Optional per-sequence weights (one per sequence, finite, >= 0; default 1.0 each).")] double[]? weights = null,
         [Description("Pad rows shorter than the longest with trailing '-' gaps (cons ajSeqsetFill) instead of rejecting unequal lengths (default false).")] bool padRaggedRows = false)
     {
+        RequireItems(sequences);
         if (sequences is null || sequences.Length < 2)
             throw new ArgumentException("At least two sequences are required", nameof(sequences));
         var type = (residueType ?? string.Empty).Trim().ToLowerInvariant() switch
@@ -1490,6 +1497,7 @@ public partial class AnalysisTools
         [Description("DECIPHER includeNonLetters (default false: gaps/masks are counted; true: they are left out, as DECIPHER's own examples show).")] bool includeNonLetters = false,
         [Description("Count leading/trailing gaps (default false).")] bool includeTerminalGaps = false)
     {
+        RequireItems(sequences);
         if (sequences is null || sequences.Length == 0)
             throw new ArgumentException("At least one sequence is required", nameof(sequences));
         if (noConsensusChar is null || noConsensusChar.Length != 1)
@@ -1516,6 +1524,7 @@ public partial class AnalysisTools
         [Description("Single-character symbol for columns without consensus (default 'X').")] string ambiguous = "X",
         [Description("When true, a column with a single non-gap residue gives the ambiguous symbol (default false).")] bool requireMultiple = false)
     {
+        RequireItems(sequences);
         if (sequences is null || sequences.Length == 0)
             throw new ArgumentException("At least one sequence is required", nameof(sequences));
         if (ambiguous is null || ambiguous.Length != 1)
@@ -1583,6 +1592,7 @@ public partial class AnalysisTools
         [Description("Maximum size of an exact suffix-score set used for pruning (default 1048576 = 2^20).")] int maxSuffixSet = 1 << 20,
         [Description("Exhaustive mode: resolve an unresolved band by unbounded enumeration, so the result is always exact (default false).")] bool exhaustive = false)
     {
+        RequireItems(markovFrequencies);
         var pwmObj = RequirePwm(pwm);
         if (pwmObj.Matrix.Cast<double>().Any(w => !double.IsFinite(w)))
             throw new ArgumentException("PWM cells must be finite.", nameof(pwm));
@@ -1679,6 +1689,7 @@ public partial class AnalysisTools
         [Description("Maximum suffix-score set size (default 2^20).")] int maxSuffixSet = 1 << 20,
         [Description("Exhaustive mode: always exact (default false).")] bool exhaustive = false)
     {
+        RequireItems(sequences);
         var pwm = BuildAlphabetPwm(sequences, alphabet, pseudocount, pseudocounts, background, ignoreUnknownSymbols);
         if (pwm.GetMatrix().Cast<double>().Any(w => !double.IsFinite(w)))
             throw new ArgumentException("PWM cells must be finite: use a positive pseudocount.", nameof(pseudocount));
@@ -1704,6 +1715,7 @@ public partial class AnalysisTools
         [Description("Target motif false-negative rate in [0,1] (default 0.1).")] double fnr = 0.1,
         [Description("Balanced threshold rate proportion FNR/FPR (default 1.0).")] double rateProportion = 1.0)
     {
+        RequireItems(sequences);
         var pwm = BuildAlphabetPwm(sequences, alphabet, pseudocount, pseudocounts, background, ignoreUnknownSymbols);
         if (pwm.GetMatrix().Cast<double>().Any(w => !double.IsFinite(w)))
             throw new ArgumentException("PWM cells must be finite: use a positive pseudocount.", nameof(pseudocount));
@@ -1775,6 +1787,7 @@ public partial class AnalysisTools
         [Description("Optional background probabilities in alphabet order (> 0, normalised; uniform when omitted). Also used for mean/std.")] double[]? background = null,
         [Description("Skip symbols outside the alphabet (gaps, X) when counting, as Biopython (default false: reject them).")] bool ignoreUnknownSymbols = false)
     {
+        RequireItems(sequences);
         var pwm = BuildAlphabetPwm(sequences, alphabet, pseudocount, pseudocounts, background, ignoreUnknownSymbols);
         var m = pwm.GetMatrix();
         var rows = new double?[alphabet.Length][];
@@ -1801,6 +1814,7 @@ public partial class AnalysisTools
         [Description("Optional background in alphabet order (uniform when omitted).")] double[]? background = null,
         [Description("Skip symbols outside the alphabet when counting the instances (default false).")] bool ignoreUnknownSymbols = false)
     {
+        RequireItems(sequences);
         ArgumentNullException.ThrowIfNull(sequence);
         if (!double.IsFinite(threshold))
             throw new ArgumentOutOfRangeException(nameof(threshold), "threshold must be finite.");
@@ -1887,6 +1901,8 @@ public partial class AnalysisTools
         [Description("Calibration mode: 'set' (-calibN, default) or 'sequence' (-calib1, mean and variance multiplied by the number of sequences).")] string calibrationMode = "set",
         [Description("RSAT -seqtype: 'dna' (default), 'protein' (20-amino-acid alphabet; windows with other residues such as X or * are discarded) or 'other' (any text; alphabet = the observed residues). Protein / other: single strand, no degenerate words or calibration, background input / equiprobable / markov / lexicon; case and white space are folded.")] string sequenceType = "dna")
     {
+        RequireItems(extraSequences);
+        RequireItems(oligoFrequencies);
         var seqType = (sequenceType ?? string.Empty).Trim().ToLowerInvariant() switch
         {
             "dna" => global::Seqeron.Genomics.Analysis.OligoSequenceType.Dna,
@@ -2035,6 +2051,9 @@ public partial class AnalysisTools
         [Description("Monad -> expected frequency, for background 'monad_table'.")] Dictionary<string, double>? monadFrequencies = null,
         [Description("Dyad (RSAT notation, e.g. 'acgn{4}tta') -> expected single-strand frequency, for background 'dyad_table'.")] Dictionary<string, double>? dyadFrequencies = null)
     {
+        RequireItems(sequences);
+        RequireItems(monadFrequencies);
+        RequireItems(dyadFrequencies);
         if (sequences is null || sequences.Length == 0)
             throw new ArgumentException("At least one sequence is required", nameof(sequences));
         if (monadLength < 1)
@@ -2102,6 +2121,8 @@ public partial class AnalysisTools
         [Description("Strands: 'single' (default) or 'both' (reverse-complement pairs).")] string strands = "single",
         [Description("Degenerate words: 'none' (default), 'oneN' (-oneN, one N per word) or 'onedeg' (-onedeg, one IUPAC code R Y W S M K H B V D N per word); a sequence matches a degenerate word when one of its k-mers matches it.")] string degenerate = "none")
     {
+        RequireItems(sequences);
+        RequireItems(oligoFrequencies);
         if (sequences is null || sequences.Length == 0)
             throw new ArgumentException("At least one sequence is required", nameof(sequences));
         if (k < 1)
@@ -2238,6 +2259,8 @@ public partial class AnalysisTools
     {
         if (jagged is null || jagged.Length != rows)
             throw new ArgumentException($"Matrix must have {rows} rows.", nameof(jagged));
+        if (cols < 0)
+            throw new ArgumentException($"PWM length must not be negative, got {cols}.", nameof(jagged));
         var result = new double[rows, cols];
         for (int r = 0; r < rows; r++)
         {
@@ -2334,6 +2357,8 @@ public partial class AnalysisTools
         [Description("ps_scan -f: scan these accessions together with every entry that post-processing (PP) lines link to them, and report only these (and accessions).")] string[]? postProcessingAccessions = null,
         [Description("ps_scan -a: apply the repeat rules also to profiles with cut-off text '!' (weak hits count beside a strong one, or when all scores add up to the cut-off); default false.")] bool repeatRulesForAllProfiles = false)
     {
+        RequireItems(accessions);
+        RequireItems(postProcessingAccessions);
         if (string.IsNullOrEmpty(proteinSequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(proteinSequence));
         if (string.IsNullOrWhiteSpace(databasePath))
@@ -2793,6 +2818,7 @@ public partial class AnalysisTools
         [Description("False: no composition bias filter (--nobias).")] bool biasFilter = true,
         [Description("False: no score correction for biased composition (--nonull2).")] bool null2 = true)
     {
+        RequireItems(targets);
         if (string.IsNullOrWhiteSpace(hmmText))
             throw new ArgumentException("Profile text cannot be null or empty", nameof(hmmText));
         if (targets is null || targets.Length == 0)
@@ -2854,6 +2880,7 @@ public partial class AnalysisTools
         [Description("Text of a HMMER3 ASCII profile file (amino acids) holding exactly one profile.")] string hmmText,
         [Description("Protein sequences to align: { name, sequence }.")] HmmSearchTargetInput[] sequences)
     {
+        RequireItems(sequences);
         if (string.IsNullOrWhiteSpace(hmmText))
             throw new ArgumentException("Profile text cannot be null or empty", nameof(hmmText));
         if (sequences is null || sequences.Length == 0)
@@ -3085,6 +3112,10 @@ public partial class AnalysisTools
         [Description("MCScanX OVERLAP_WINDOW: matches sharing a gene within this many genes are collapsed to one anchor (default 5).")] int overlapWindow = 5,
         [Description("Also return a one-line-per-block text rendering (default false).")] bool includeVisualization = false)
     {
+        RequireItems(genome1Genes);
+        RequireItems(genome2Genes);
+        RequireItems(anchorPairs);
+        RequireItems(orthologMap);
         if (anchorPairs is not null && orthologMap is { Count: > 0 })
             throw new ArgumentException("Give either orthologMap or anchorPairs, not both", nameof(anchorPairs));
 
@@ -3122,10 +3153,13 @@ public partial class AnalysisTools
         [Description("Genes of one genome (with sequence).")] GeneInput[] genes,
         [Description("Minimum 5-mer Jaccard identity (default 0.3).")] double minIdentity = 0.3,
         [Description("Minimum coverage (default 0.5).")] double minCoverage = 0.5)
-        => new(global::Seqeron.Genomics.Analysis.ComparativeGenomics
+    {
+        RequireItems(genes);
+        return new(global::Seqeron.Genomics.Analysis.ComparativeGenomics
             .FindParalogs(ToGenes(genes), minIdentity, minCoverage)
             .Select(MapOrtholog)
             .ToArray());
+    }
 
     [McpServerTool(Name = "search_homology_hits", Title = "Comparative — Homology Search (All Hits)", ReadOnly = true)]
     [Description("Search of every query gene against a database of genes, returning all hits (bit score, E-value, lengths, spans, identities, columns). method 'protein' (default): as blastp (BLOSUM62, 11+k gaps, composition-based statistics), searchAlgorithm 'blastp_sw_tback' (default: word-seeded, Smith-Waterman final alignment, blastp -use_sw_tback), 'blastp' (word-seeded, X-drop, every HSP) or 'exhaustive' (every pair aligned by Smith-Waterman; slow). 'nucleotide': heuristic, word-seeded (11-mers), as blastn -task blastn (+2/-3, gap 5/2, both strands, DUST). The hits feed find_reciprocal_best_hits (method 'hits') and find_inparanoid_groups.")]
@@ -3138,6 +3172,8 @@ public partial class AnalysisTools
         [Description("BLASTN DUST soft masking of the query, method 'nucleotide' only (default true).")] bool dust = true,
         [Description("Protein search, method 'protein' only: 'blastp_sw_tback' (default), 'blastp' or 'exhaustive'.")] string searchAlgorithm = "blastp_sw_tback")
     {
+        RequireItems(queries);
+        RequireItems(database);
         var algorithm = ParseProteinSearchAlgorithm(searchAlgorithm);
         var hits = method switch
         {
@@ -3198,6 +3234,15 @@ public partial class AnalysisTools
         [Description("InParanoid $blast_two_passes for the built-in search (default true).")] bool twoPassBlast = true,
         [Description("Built-in search: 'blastp' (default, every HSP, as InParanoid), 'blastp_sw_tback' or 'exhaustive'.")] string searchAlgorithm = "blastp")
     {
+        RequireItems(speciesA);
+        RequireItems(speciesB);
+        RequireItems(outgroup);
+        RequireItems(hitsAB);
+        RequireItems(hitsBA);
+        RequireItems(hitsAA);
+        RequireItems(hitsBB);
+        RequireItems(hitsAOutgroup);
+        RequireItems(hitsBOutgroup);
         if (speciesA is null || speciesA.Length == 0)
             throw new ArgumentException("Species A must contain at least one protein", nameof(speciesA));
         if (speciesB is null || speciesB.Length == 0)
@@ -3261,6 +3306,10 @@ public partial class AnalysisTools
         [Description("Precomputed hits of genome-2 queries against genome 1, method 'hits' only.")] HomologyHitItem[]? hits2To1 = null,
         [Description("Protein search, method 'protein_alignment' only: 'blastp_sw_tback' (default; word-seeded blastp with Smith-Waterman final alignment), 'blastp' (X-drop) or 'exhaustive'.")] string searchAlgorithm = "blastp_sw_tback")
     {
+        RequireItems(genome1Genes);
+        RequireItems(genome2Genes);
+        RequireItems(hits1To2);
+        RequireItems(hits2To1);
         if (method == "hits")
         {
             if (hits1To2 is null || hits2To1 is null)
@@ -3303,6 +3352,10 @@ public partial class AnalysisTools
         [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null,
         [Description("Also report runs of genes without an ortholog as Deletion (genome 1 only) / Insertion (genome 2 only) events (default false).")] bool includeUnsharedGenes = false)
     {
+        RequireItems(genome1Genes);
+        RequireItems(genome2Genes);
+        RequireItems(circularChromosomes);
+        RequireItems(orthologMap);
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
         if (genome2Genes is null || genome2Genes.Length == 0)
@@ -3336,6 +3389,10 @@ public partial class AnalysisTools
         [Description("Also return one optimal sorting scenario from genome 1 to genome 2 (default false).")] bool includeScenario = false,
         [Description("Count segment insertions and deletions of genes without an ortholog: DCJ-indel distance (default false).")] bool countIndels = false)
     {
+        RequireItems(genome1Genes);
+        RequireItems(genome2Genes);
+        RequireItems(circularChromosomes);
+        RequireItems(orthologMap);
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
         if (genome2Genes is null || genome2Genes.Length == 0)
@@ -3394,6 +3451,10 @@ public partial class AnalysisTools
         [Description("Ortholog pairs to use with orthologMethod 'pairs', one-to-one or many-to-many (e.g. from InParanoid groups). Block identity is null when a pair has no identity.")] OrthologPairInput[]? orthologPairs = null,
         [Description("Protein search, orthologMethod 'alignment' only: 'blastp_sw_tback' (default), 'blastp' or 'exhaustive'.")] string searchAlgorithm = "blastp_sw_tback")
     {
+        RequireItems(genome1Genes);
+        RequireItems(genome2Genes);
+        RequireItems(circularChromosomes);
+        RequireItems(orthologPairs);
         if (genome1Genes is null || genome1Genes.Length == 0)
             throw new ArgumentException("Genome 1 must contain at least one gene", nameof(genome1Genes));
         if (genome2Genes is null || genome2Genes.Length == 0)
@@ -3449,6 +3510,10 @@ public partial class AnalysisTools
         [Description("Predicted proteins of strain B (sequence = amino acids): runs the ssearch36 search (BLOSUM50, gaps 10/2, E() <= 10) natively and adds its alignments to proteinVsProteins (default null: not run).")] GeneInput[]? otherProteins = null,
         [Description("DNA sequences of strain B's genome (chromosomes / contigs): runs natively the fasta36 DNA search of the genes (both strands, +5/-4, gaps 12/4, E() < 2) and the tfasty36 search of the proteins (both strands translated, BLOSUM50, gaps 12/2, frameshift 20, E() < 2) and adds their alignments to geneVsGenome and proteinVsGenome (default null: not run).")] GeneInput[]? otherGenome = null)
     {
+        RequireItems(proteins);
+        RequireItems(genes);
+        RequireItems(otherProteins);
+        RequireItems(otherGenome);
         if (proteins is null || genes is null || proteins.Length + genes.Length == 0)
             throw new ArgumentException("Proteins or genes of strain A are required", nameof(proteins));
 
@@ -3541,6 +3606,9 @@ public partial class AnalysisTools
         [Description("Maximum number of other genes between neighbouring cluster members (default 0 = contiguous).")] int maxGap = 0,
         [Description("genomeId values that are circular chromosomes (default: all linear).")] string[]? circularChromosomes = null)
     {
+        RequireItems(genomes);
+        RequireItems(circularChromosomes);
+        RequireItems(orthologGroups);
         if (genomes is null || genomes.Length == 0)
             throw new ArgumentException("At least one genome is required", nameof(genomes));
         if (orthologGroups is null)
@@ -3569,6 +3637,8 @@ public partial class AnalysisTools
         [Description("Genome 1 as contigs / replicons (instead of genome1Sequence).")] string[]? genome1Contigs = null,
         [Description("Genome 2 as contigs / replicons (instead of genome2Sequence).")] string[]? genome2Contigs = null)
     {
+        RequireItems(genome1Contigs);
+        RequireItems(genome2Contigs);
         if (genome1Contigs is null && string.IsNullOrEmpty(genome1Sequence))
             throw new ArgumentException("Genome 1 sequence cannot be null or empty", nameof(genome1Sequence));
         if (genome2Contigs is null && string.IsNullOrEmpty(genome2Sequence))
@@ -3733,6 +3803,7 @@ public partial class AnalysisTools
         [Description("Annotate the whole sequence (MobiDB-lite --featuresOutsideIdr); not together with disorderedRegions.")] bool wholeSequence = false,
         [Description("MobiDB-lite release whose 7-residue windowing is followed: V4 (4.0 / current main, default) or V3 (3.0).")] string release = "V4")
     {
+        RequireItems(disorderedRegions);
         if (string.IsNullOrEmpty(sequence))
             throw new ArgumentException("Sequence cannot be null or empty", nameof(sequence));
         if (wholeSequence && disorderedRegions is not null)
@@ -4702,6 +4773,7 @@ public partial class AnalysisTools
         [Description("Base pairs forming the stem (5' → 3' order).")] BasePairItem[] basePairs,
         [Description("Absolute temperature in Kelvin (default 310.15 = 37 °C); Turner 2004 parameters rescaled with their enthalpies.")] double temperature = 310.15)
     {
+        RequireItems(basePairs);
         RequireSequence(sequence, nameof(sequence));
         if (basePairs is null)
             throw new ArgumentException("Base pairs cannot be null", nameof(basePairs));
@@ -5054,6 +5126,7 @@ public partial class AnalysisTools
     public static DetectPseudoknotsResult DetectPseudoknots(
         [Description("Base pairs to inspect for crossings.")] BasePairItem[] basePairs)
     {
+        RequireItems(basePairs);
         var bps = (basePairs ?? Array.Empty<BasePairItem>()).Select(FromItem).ToArray();
         var items = RnaSecondaryStructure.DetectPseudoknots(bps).Select(ToItem).ToArray();
         return new DetectPseudoknotsResult(items);
@@ -5065,6 +5138,7 @@ public partial class AnalysisTools
         [Description("Base pairs (0-based positions, either orientation).")] BasePairItem[] basePairs,
         [Description("Structure length (number of positions); every position must be < length.")] int length)
     {
+        RequireItems(basePairs);
         var bps = (basePairs ?? Array.Empty<BasePairItem>()).Select(FromItem).ToArray();
         // Rendered first: it validates every position against length, so an error names [0, length).
         var viennaRna = RnaSecondaryStructure.ToDotBracket(length, bps.Select(b => (b.Position1, b.Position2)));
@@ -5111,6 +5185,7 @@ public partial class AnalysisTools
         [Description("Base pairs as 0-based positions (either orientation).")] BasePairCoord[] basePairs,
         [Description("Structure length (number of positions); every position must be < length.")] int length)
     {
+        RequireItems(basePairs);
         var pairs = (basePairs ?? Array.Empty<BasePairCoord>())
             .Select(b => { RequirePairElement(b); return (b.Position1, b.Position2); });
         return new RnaToDotBracketResult(RnaSecondaryStructure.ToDotBracket(length, pairs));

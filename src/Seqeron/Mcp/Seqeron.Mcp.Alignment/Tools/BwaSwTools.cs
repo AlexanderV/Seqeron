@@ -43,6 +43,15 @@ public partial class AlignmentTools
         [Description("FASTA or FASTQ file of the reads on the server (plain or gzip); replaces reads, readNames, qualities and comments.")] string? readsFile = null,
         [Description("FASTA or FASTQ file of mate 2; replaces reads2, qualities2 and comments2.")] string? reads2File = null)
     {
+        RequireItems(referenceNames);
+        RequireItems(referenceSequences);
+        RequireItems(reads);
+        RequireItems(reads2);
+        RequireItems(readNames);
+        RequireItems(qualities);
+        RequireItems(qualities2);
+        RequireItems(comments);
+        RequireItems(comments2);
         ReadBwaFile(readsFile, nameof(readsFile), ref reads, ref readNames, ref qualities, ref comments);
         string[]? names2 = null;
         ReadBwaFile(reads2File, nameof(reads2File), ref reads2, ref names2, ref qualities2, ref comments2);

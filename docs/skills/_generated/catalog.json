@@ -74,7 +74,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AbyssMergePaths",
     "docPath": "docs/mcp/tools/alignment/abyss_merge_paths.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergePaths.cs#L40"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergePaths.cs#L41"
   },
   {
     "tool": "abyss_overlap",
@@ -172,7 +172,7 @@
     "server": "Alignment",
     "methodId": "SequenceAssembler.AnalyzeSpadesSeries",
     "docPath": "docs/mcp/tools/alignment/analyze_spades_series.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesSeriesAnalysis.cs#L291"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesSeriesAnalysis.cs#L294"
   },
   {
     "tool": "assemble_de_bruijn",
@@ -3798,7 +3798,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments",
     "docPath": "docs/mcp/tools/chromosome/analyze_reference_alignments.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L305"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L316"
   },
   {
     "tool": "analyze_scaffolds",
@@ -4029,7 +4029,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments",
     "docPath": "docs/mcp/tools/chromosome/evaluate_assembly_reference.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L305"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L316"
   },
   {
     "tool": "extract_contigs",
@@ -4127,7 +4127,7 @@
     "server": "Chromosome",
     "methodId": "GenomeAssemblyAnalyzer.FindReferenceAlignments",
     "docPath": "docs/mcp/tools/chromosome/find_reference_alignments.md",
-    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L221"
+    "sourceLink": "../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L232"
   },
   {
     "tool": "find_repetitive_regions",
