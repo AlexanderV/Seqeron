@@ -15,7 +15,7 @@ public record AbyssPeResultDto(string Unitigs, string Contigs, string Scaffolds,
 public record AbyssPeDbRowDto(string Table, Dictionary<string, int> Counters);
 
 /// <summary>A further paired-end or mate-pair library of <c>abyss_pe</c>.</summary>
-public record AbyssPeLibraryDto(string Name, string[] Reads1, string[] Reads2, string[]? Quality1 = null, string[]? Quality2 = null, bool PairedEnd = true, bool MatePair = false, int? S = null, int? N = null, int? L = null);
+public record AbyssPeLibraryDto(string Name, string[] Reads1, string[] Reads2, string[]? Quality1 = null, string[]? Quality2 = null, bool PairedEnd = true, bool MatePair = false, int? S = null, int? N = null, int? L = null, AbyssPeDistanceEstStageOptions? DistanceEst = null);
 
 /// <summary>A <c>long=</c> library of <c>abyss_pe</c>.</summary>
 public record AbyssPeLongLibraryDto(string Name, string[] Sequences);
@@ -43,13 +43,13 @@ public partial class AlignmentTools
         _ => throw new ArgumentException("the graph format must be adj, dot, dot-meancov, gfa1, gfa2, asqg or sam.", name),
     };
 
-    [McpServerTool(Name = "abyss_pe", Title = "Assembly — ABySS abyss-pe (Paired-End Unitigs, Contigs, Scaffolds)", ReadOnly = true)]
-    [Description("The abyss-pe pipeline of ABySS 2.3.7 for paired-end libraries, mate-pair libraries (mp=) and long sequences (long=), with the single-process ABYSS, with np1 mpirun -np 1 ABYSS-P, or with bloomSize (B=) abyss-bloom-dbg and abyss-rresolver-short: ABYSS (FASTQ reads are trimmed with q), AdjList, abyss-filtergraph, MergeContigs, PopBubbles (unitigs), abyss-map, abyss-fixmate, DistanceEst, abyss-todot, Overlap, SimpleGraph, MergePaths, PathOverlap, PathConsensus (contigs), abyss-scaffold (scaffolds), bwa mem and abyss-longseqdist (long scaffolds), abyss-fac and the .md/.html statistics. reads1/reads2 are the first paired-end library; libraries adds further ones. Returns unitigs, contigs, scaffolds, the scaffold graph, the stats table and, with longLibraries, long scaffolds; allFiles also returns every output file. K= without bloomSize assembles with the paired de Bruijn graph (abyss-paired-dbg, abyss-filtergraph --assemble). aligner=kaligner (KAligner, ParseAligns), bwamem, bwa, bowtie or bowtie2 replace abyss-map (aligner=dida is not offered); db=true returns the counters of the SQLite database (11 tables); cs=1 replaces PathConsensus by KAligner and Consensus (use contigsOnly: real abyss-pe cs=1 stops at scaffolding when Consensus writes contigs out of id order). scaftigs=true adds the goal scaftigs (abyss-fatoagp), sealScaffolds the goal seal-scaffolds (abyss-sealer on the scaffolds with the paired-end and single-end reads). Output files were compared byte for byte with real abyss-pe on generated runs; where real abyss-pe stops with an error (empty histogram, forward-forward library, range N for a mate-pair library, no contigs) the tool fails. Intended for small genomes (the k-mer table, the FM-index and all files are held in memory).")]
+    [McpServerTool(Name = "abyss_pe", Title = "Assembly — ABySS abyss-pe (Unitigs, Contigs, Scaffolds)", ReadOnly = true)]
+    [Description("The abyss-pe pipeline of ABySS 2.3.7 for paired-end libraries, mate-pair libraries (mp=), single-end reads only (se=: reads1 and reads2 empty; the default goals are then unitigs and stats, and goal names the others) and long sequences (long=), with the single-process ABYSS, with np1 mpirun -np 1 ABYSS-P, or with bloomSize (B=) abyss-bloom-dbg and abyss-rresolver-short: ABYSS (FASTQ reads are trimmed with q), AdjList, abyss-filtergraph, MergeContigs, PopBubbles (unitigs), abyss-map, abyss-fixmate, DistanceEst, abyss-todot, Overlap, SimpleGraph, MergePaths, PathOverlap, PathConsensus (contigs), abyss-scaffold (scaffolds), bwa mem and abyss-longseqdist (long scaffolds), abyss-fac and the .md/.html statistics. reads1/reads2 are the first paired-end library; libraries adds further ones. Returns unitigs, contigs, scaffolds, the scaffold graph, the stats table and, with longLibraries, long scaffolds; allFiles also returns every output file. K= without bloomSize assembles with the paired de Bruijn graph (abyss-paired-dbg, abyss-filtergraph --assemble). aligner=kaligner (KAligner, ParseAligns), bwamem, bwa, bowtie or bowtie2 replace abyss-map (aligner=dida is not offered); db=true returns the counters of the SQLite database (11 tables); cs=1 replaces PathConsensus by KAligner and Consensus (use contigsOnly: real abyss-pe cs=1 stops at scaffolding when Consensus writes contigs out of id order). scaftigs=true adds the goal scaftigs (abyss-fatoagp), sealScaffolds the goal seal-scaffolds (abyss-sealer on the scaffolds with the paired-end and single-end reads). Output files were compared byte for byte with real abyss-pe on generated runs; stageOptions are the *_OPTIONS variables, typed per stage. Where real abyss-pe stops with an error (empty histogram, forward-forward library, range N for a mate-pair library, no contigs) the tool fails. Intended for small genomes (the k-mer table, the FM-index and all files are held in memory).")]
     public static AbyssPeResultDto AbyssPe(
-        [Description("Read 1 of every pair of the first paired-end library.")] string[] reads1,
+        [Description("Read 1 of every pair of the first paired-end library (empty for single-end reads only).")] string[] reads1,
         [Description("Read 2 of every pair, same order.")] string[] reads2,
         [Description("k: the k-mer size (5-192).")] int k,
-        [Description("se: unpaired reads, used by the k-mer assembly only.")] string[]? singleReads = null,
+        [Description("se: unpaired reads, used by the k-mer assembly only; with empty reads1 and reads2 they are the whole input.")] string[]? singleReads = null,
         [Description("s: minimum seed contig length (default 1000).")] int s = 1000,
         [Description("n: minimum number of pairs (default 10).")] int n = 10,
         [Description("l: minimum alignment length (default 40).")] int l = 40,
@@ -75,7 +75,7 @@ public partial class AlignmentTools
         [Description("q: quality threshold for trimming the ends of FASTQ reads before the assembly (default 3).")] int trimQuality = 3,
         [Description("Q: mask FASTQ bases below this quality as N in the assembly reads (0 = off).")] int maskQuality = 0,
         [Description("The quality offset is 64 (ABYSS_OPTIONS=--illumina-quality).")] bool illuminaQuality = false,
-        [Description("Further libraries: name, reads1, reads2, quality1, quality2, pairedEnd (in lib), matePair (in mp), s, n, l. A mate-pair library needs a single number scaffoldN.")] AbyssPeLibraryDto[]? libraries = null,
+        [Description("Further libraries: name, reads1, reads2, quality1, quality2, pairedEnd (in lib), matePair (in mp), s, n, l, distanceEst (NAME_de: minMapQuality, minDistance, maxDistance, reverseForward, method). A mate-pair library needs a single number scaffoldN or scaffoldDeN.")] AbyssPeLibraryDto[]? libraries = null,
         [Description("long= libraries (name, sequences): long reads or transcripts used to join the scaffolds.")] AbyssPeLongLibraryDto[]? longLibraries = null,
         [Description("L: minimum alignment length of mate-pair-only libraries (default l).")] int? matePairL = null,
         [Description("np=1: assemble unitigs as mpirun -np 1 ABYSS-P does.")] bool np1 = false,
@@ -92,7 +92,11 @@ public partial class AlignmentTools
         [Description("Goal scaftigs: also return the scaftigs and their AGP.")] bool scaftigs = false,
         [Description("FATOAGP_OPTIONS -s: minimum scaffold length of the scaftigs goal (default 200).")] int scaftigsMinScaffoldLength = 200,
         [Description("FATOAGP_OPTIONS -S: minimum scaftig length (default 50).")] int scaftigsMinLength = 50,
-        [Description("Goal seal-scaffolds: SEALER_OPTIONS (bloomSize is required, abyss-pe passes no -b) and sealer_ks (kmerSizes, default 90,80,70,60,50,40,30).")] AbyssPeSealerDto? sealScaffolds = null)
+        [Description("Goal seal-scaffolds: SEALER_OPTIONS (bloomSize is required, abyss-pe passes no -b) and sealer_ks (kmerSizes, default 90,80,70,60,50,40,30).")] AbyssPeSealerDto? sealScaffolds = null,
+        [Description("Goals: default (scaffolds and stats; single-end reads only: unitigs and stats), unitigs (unitigs unitigs-graph), contigs (contigs contigs-graph, as contigsOnly) or scaffolds (scaffolds and stats, also for single-end reads only). scaffoldGraph holds the graph of the last level built.")] string goal = "default",
+        [Description("The *_OPTIONS variables, one object per stage; each value replaces what the pipeline passes: abyss (ABYSS_OPTIONS: chastity, trimMasked), rResolver, filterGraph, popBubbles, map (minAlign), fixMate (minAlign, printAll), distanceEst, scaffoldDistanceEst (SCAFFOLD_DE_OPTIONS, default distanceEst), overlap, simpleGraph, mergePaths, pathConsensus, scaffold (n, s, minGap, maxGap, complex, lineSearch), longSeqDist (minGap), fac (minLength, genomeSize, countAmbiguous, trimMasked).")] AbyssPeStageOptions? stageOptions = null,
+        [Description("SCAFFOLD_DE_S: minimum seed length of DistanceEst for mate-pair-only libraries (default: the start of scaffoldS).")] int? scaffoldDeS = null,
+        [Description("SCAFFOLD_DE_N: minimum number of pairs of DistanceEst for mate-pair-only libraries (default scaffoldN).")] int? scaffoldDeN = null)
     {
         if (reads1 is null) throw new ArgumentException("reads1 cannot be null", nameof(reads1));
         if (reads2 is null || reads2.Length != reads1.Length) throw new ArgumentException("reads2 must hold one read per read1.", nameof(reads2));
@@ -114,11 +118,21 @@ public partial class AlignmentTools
                 "bowtie" => AbyssPeAligner.Bowtie,
                 _ => throw new ArgumentException("aligner must be map, map-ssq, kaligner, bwamem, bwa, bwasw, bowtie or bowtie2.", nameof(aligner)),
             },
+            Goal = goal?.ToLowerInvariant() switch
+            {
+                "default" => AbyssPeGoal.Default,
+                "unitigs" => AbyssPeGoal.Unitigs,
+                "contigs" => AbyssPeGoal.Contigs,
+                "scaffolds" => AbyssPeGoal.Scaffolds,
+                _ => throw new ArgumentException("goal must be default, unitigs, contigs or scaffolds.", nameof(goal)),
+            },
+            Stages = stageOptions, ScaffoldDeS = scaffoldDeS, ScaffoldDeN = scaffoldDeN,
             Cs = cs, ContigsOnly = contigsOnly, Db = db, XTip = xtip, SimpleGraphMaxCost = ToMaxCost(simpleGraphMaxCost, nameof(simpleGraphMaxCost)),
             Scaftigs = scaftigs ? new AbyssFatoAgpOptions { MinScaffoldLength = scaftigsMinScaffoldLength, MinScaftigLength = scaftigsMinLength } : null,
             Sealer = sealScaffolds is null ? null : ToAbyssSealerOptions(sealScaffolds, illuminaQuality),
         };
-        var all = new List<AbyssPeLibrary> { ToAbyssPeLibrary(new AbyssPeLibraryDto(options.Library, reads1, reads2, quality1, quality2), "q") };
+        var all = new List<AbyssPeLibrary>();
+        if (reads1.Length > 0) all.Add(ToAbyssPeLibrary(new AbyssPeLibraryDto(options.Library, reads1, reads2, quality1, quality2), "q"));
         foreach (var library in libraries ?? [])
         {
             if (library is null) throw new ArgumentException("libraries cannot hold null", nameof(libraries));
@@ -159,7 +173,7 @@ public partial class AlignmentTools
         var pairs = library.Reads1.Select((r, i) => (new AbyssPeRead(r, library.Quality1?[i]), new AbyssPeRead(library.Reads2[i], library.Quality2?[i]))).ToList();
         return new AbyssPeLibrary(library.Name, pairs)
         {
-            PairedEnd = library.PairedEnd, MatePair = library.MatePair, S = library.S, N = library.N, L = library.L,
+            PairedEnd = library.PairedEnd, MatePair = library.MatePair, S = library.S, N = library.N, L = library.L, DistanceEst = library.DistanceEst,
             PairNames = Enumerable.Range(0, pairs.Count).Select(i => pairPrefix + i.ToString(System.Globalization.CultureInfo.InvariantCulture)).ToList(),
         };
     }

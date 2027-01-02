@@ -475,3 +475,13 @@ Test files: `Unit/Alignment/SequenceAssembler_AbyssSealer_P35_Tests.cs`, `Seqero
 | P35-4 | `AbyssPe_ScaftigsAndSealScaffolds_MatchRealAbyssPe` | 24 real pipeline runs |
 | P35-5 | `AbyssSealer_RejectsWhatTheBinaryRejects` | missing -b / -k / reads, filter under 2000 B, over-large -P, `-nan%` without gaps |
 | P35-6 | `AbyssSealerToolsTests` | MCP wrappers; the 64-bp gap closed as by the binary |
+
+## B10 P40: `abyss-pe` single-end input, goals, stage options
+
+| ID | Test | Expected (source) |
+|----|------|-------------------|
+| P40-1 | `SequenceAssembler_AbyssPeGoalsOptions_P40_Tests.EveryRunOfRealAbyssPe_IsReproducedFileByFile` | 61 real runs: every file and failure |
+| P40-2 | `SingleEndReadsOnly_DefaultGoalsAreUnitigsAndStats` | abyss-pe default goals without `lib` |
+| P40-3 | `GoalAndInputContradictions_Throw` | no reads; contradictory or unknown goal; invalid SCAFFOLD values |
+| P40-4 | `AbyssRecursion: SimpleGraph_SelfLoopWithFarConstraint_EqualsRealBinaryWithLargeStack` | real SimpleGraph (64 MB stack); 256 KB test thread |
+| P40-5 | `AbyssPe_P40_ToolsTests` | MCP wrapper, values of the real run |

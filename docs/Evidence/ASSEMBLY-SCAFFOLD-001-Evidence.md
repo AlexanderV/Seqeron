@@ -621,3 +621,18 @@ Oracle (installed apt abyss 2.3.7 binaries; scripts `tools/review/oracles/B10/ab
 Committed corpora: `abyss_sealer_real_oracle.jsonl.gz` (110 sealer runs, 24 `abyss-bloom build` files), `abyss_goals_real_oracle.jsonl.gz` (150 script runs, 24 pipeline runs). The trace column `mem_usage` (the binary's estimate from hash-table sizes) is reproduced, so `-s` aborts the same searches.
 
 Binary behaviour observed: `-P nolimit` and `-n` abort with `std::bad_alloc`; `-b` below 2000 bytes ends with SIGFPE (lock window 0); lower-case ends are trimmed although `--help` calls no-trim the default; without gaps the log prints `-nan%`.
+
+## B10 P40: `abyss-pe` with single-end reads only, goals and `*_OPTIONS` (apt abyss 2.3.7)
+
+Oracle: `tools/review/oracles/B10/abyss_pe_goals_options_real_oracle.py` (real `abyss-pe`, `j=1`, Bloom and single-process `ABYSS` modes; every written file and the exit status compared).
+
+| Runs | Content | Result |
+|------|---------|--------|
+| 2000 (seed 5000000) and 2000 (seed 7000000) | se only, se + mp, pe, pe + mp; goals default/unitigs/contigs/scaffolds; 0-3 stage options, `NAME_de`, `SCAFFOLD_DE_S/N`, `long=` | equal after the fixes below |
+| 3000 (seed 8000000, `--single`) | exactly one stage option per run, with the run without it | equal |
+
+Found by the comparison and fixed: extra `-10.dot` with se only and `long=`; `/1` of a CASAVA read name missing with `--no-chastity`; empty graph after `POPBUBBLES_OPTIONS=-c` rejected; `DistanceEst` abort with `--all` and one contig not reproduced.
+
+Options that changed no file of the real pipeline on these inputs (equality then shows only that they are accepted): `abyss-fac --trim-masked`, `filtergraph --assemble` / `--shim`, `MergePaths -G` / `--greedy`, `Overlap --no-merge-repeat` / `--no-scaffold`, `PathConsensus -d`, `rresolver -f`, `abyss-scaffold --complex` / `--line` / `--max-gap`, `SCAFFOLD_DE_OPTIONS=--maxd`. Their effect is covered, where at all, by the per-stage oracles.
+
+Frozen: `abyss_pe_goals_options_real_oracle.jsonl.gz` (61 runs: the smallest effective run of every option and each goal / input mode). MCP example: `abyss-pe name=x k=21 j=1 B=100k se=se.fa FAC_OPTIONS=-t0` on 14 reads of a 90 bp genome gives one 90 bp unitig (`>0 90 280 read:s1`), equal in the tool.

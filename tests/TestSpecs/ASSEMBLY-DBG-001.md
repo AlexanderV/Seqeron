@@ -1276,3 +1276,17 @@ The argument tests that expected 0 to throw (`PebbleVelvetResidual`, `Pebble`, `
 - `SequenceAssembler_SpadesInputValidation_P38_Tests`: no (k+1)-mer, no A/C/G/T (per library), RNA graph without edges, skipped repeat resolution, every path filtered out, corrector library validation.
 - `SpadesFuzzAbort.NoKmers`: the three random-read SPAdes fuzz tests assert the k-mer error where no read has k + 1 consecutive A/C/G/T.
 - MCP `P38SpadesInputValidationToolsTests`: null / invalid libraries and the placeholder reads give `ArgumentException`.
+
+## B10 P39 addendum: unequal mate counts, negative sample counts
+
+| ID | Case | Expected | Test |
+|----|------|----------|------|
+| P39-6 | odd number of reads, paired library without explicit pairs (de Bruijn, rna, series) | ArgumentException "Unequal number of read-pairs" | `SpadesUnequalMatesTests` |
+| P39-7 | odd number of reads, explicit pairs | accepted | `OddReads_WithExplicitPairs_AreAccepted` |
+| P39-8 | negative sampleKmerCounts count | ArgumentException | `SeriesAnalysis_NegativeSampleCount_IsRejected` |
+
+## B10 P40: Bloom filter branch search on an explicit stack
+
+| ID | Test | Expected (source) |
+|----|------|-------------------|
+| P40-D1 | `SequenceAssembler_AbyssRecursion_P40_Tests.BloomDbg_SaturatedFilter_EqualsRealBinaryWithLargeStack` | 92 contigs, SHA-256 of real `abyss-bloom-dbg` with a 1 GB stack (with 8 MB it segfaults); run on a 256 KB thread |
