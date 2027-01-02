@@ -70,8 +70,8 @@
         "default": null
       },
       "matchScore": {
+        "description": "-A match score (1-127). Without readType it also scales every one of -B -T -O -E -d -L -U that is not given; with readType the preset values stay. Default 1.",
         "type": "integer",
-        "description": "-A match score; scales -B -T -O -E -d -L -U (ignored with readType). Default 1.",
         "default": 1
       },
       "allAlignments": {
@@ -105,8 +105,11 @@
         "default": false
       },
       "minScore": {
-        "type": "integer",
-        "description": "-T minimum score to output (omit for 30 times the match score).",
+        "description": "-T minimum score to output (omit for 30 times the match score; 30 with readType).",
+        "type": [
+          "integer",
+          "null"
+        ],
         "default": null
       },
       "insertMean": {
@@ -228,6 +231,155 @@
         "type": "string",
         "description": "The CL field of the @PG header line, e.g. 'bwa mem ref.fa reads.fq'; omit for no CL field.",
         "default": null
+      },
+      "minSeedLength": {
+        "description": "-k minimum seed length (default 19; presets 17 / 14).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "bandWidth": {
+        "description": "-w band width (default 100).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "zDropoff": {
+        "description": "-d off-diagonal X-dropoff (default 100).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "reseedFactor": {
+        "description": "-r re-seed inside seeds longer than minSeedLength * reseedFactor (default 1.5; pacbio / ont2d 10).",
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null
+      },
+      "maxMemIntv": {
+        "description": "-y seed occurrence limit of the third seeding round (default 20; 0 disables it).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "maxSeedOccurrences": {
+        "description": "-c skip seeds with more occurrences than this (default 500).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "maxChainGap": {
+        "description": "-G maximal gap between chained seeds (default 10000).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "chainDropRatio": {
+        "description": "-D drop chains shorter than this fraction of the longest overlapping chain (default 0.5).",
+        "type": [
+          "number",
+          "null"
+        ],
+        "default": null
+      },
+      "minChainWeight": {
+        "description": "-W discard a chain with fewer seeded bases than this (default 0; pacbio 40, ont2d 20).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "maxMateRescues": {
+        "description": "-m at most this many rounds of mate rescue per read (default 50; paired-end only).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "mismatchPenalty": {
+        "description": "-B mismatch penalty, 0-127 (default 4 times matchScore).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "gapOpen": {
+        "description": "-O gap open penalty of deletions and, unless gapOpenInsertion is given, insertions (default 6 times matchScore).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "gapOpenInsertion": {
+        "description": "-O second value: gap open penalty of insertions (default gapOpen).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "gapExtension": {
+        "description": "-E gap extension penalty (at least 1) of deletions and, unless gapExtensionInsertion is given, insertions (default 1 times matchScore).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "gapExtensionInsertion": {
+        "description": "-E second value: gap extension penalty of insertions (default gapExtension).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "clipPenalty": {
+        "description": "-L clipping penalty of the 5' end and, unless clipPenalty3 is given, the 3' end (default 5 times matchScore).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "clipPenalty3": {
+        "description": "-L second value: clipping penalty of the 3' end (default clipPenalty).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "unpairedPenalty": {
+        "description": "-U penalty for an unpaired read pair (default 17 times matchScore; paired-end only).",
+        "type": [
+          "integer",
+          "null"
+        ],
+        "default": null
+      },
+      "keepSupplementaryMapq": {
+        "description": "-q: keep the mapQ of supplementary alignments (default: capped at the primary's).",
+        "type": "boolean",
+        "default": false
       }
     },
     "required": [

@@ -56,7 +56,7 @@ Verified against apt abyss 2.3.7 on 700 generated branching graphs (forks, repea
 
 | Code | Message |
 |------|---------|
-| - | ArgumentException / InvalidOperationException: null input, invalid option, unknown contig name or an input the real binary aborts on |
+| - | ArgumentException / InvalidOperationException: null input, invalid option, unknown contig name or an input the real binary aborts on; a `-n` range of more than 100000 values is refused (each value is one whole trial) |
 
 ## Change History
 
