@@ -174,8 +174,7 @@ public static partial class SequenceAssembler
         if (options.SmoothingRounds > 0)
         {
             var smoothing = new StringGraphOptions { MaxBubbleDivergence = options.MaxBubbleDivergence, MaxBubbleGapDivergence = options.MaxBubbleGapDivergence, MaxBubbleIndelLength = options.MaxBubbleIndelLength };
-            for (int round = 0; round < options.SmoothingRounds; round++)
-                g.SmoothingVisitor(smoothing); // assemble.cpp: while (numSmooth-- > 0) pGraph->visit(smoothingVisit)
+            g.SmoothingRounds(options.SmoothingRounds, smoothing); // assemble.cpp: while (numSmooth-- > 0) pGraph->visit(smoothingVisit)
             g.Simplify();
         }
 
@@ -189,8 +188,7 @@ public static partial class SequenceAssembler
     private static void RunSgaAssembleTail(SgaGraph g, SgaGraphOptions options)
     {
         g.Simplify();
-        for (int round = 0; round < options.TrimRounds; round++)
-            g.TrimVisitor(options.TrimLength);
+        g.TrimRounds(options.TrimRounds, options.TrimLength);
         if (options.ResolveSmallRepeatLength > 0)
         {
             bool modified;
@@ -203,8 +201,7 @@ public static partial class SequenceAssembler
         if (options.SmoothingRounds > 0)
         {
             var smoothing = new StringGraphOptions { MaxBubbleDivergence = options.MaxBubbleDivergence, MaxBubbleGapDivergence = options.MaxBubbleGapDivergence, MaxBubbleIndelLength = options.MaxBubbleIndelLength };
-            for (int round = 0; round < options.SmoothingRounds; round++)
-                g.SmoothingVisitor(smoothing);
+            g.SmoothingRounds(options.SmoothingRounds, smoothing);
             g.Simplify();
         }
 
@@ -1141,6 +1138,28 @@ public static partial class SequenceAssembler
             foreach (var v in _vertices.Values())
                 if (v.Color == SgColor.Black) TipReads += v.Coverage;
             SweepVertices();
+        }
+
+        /// <summary><c>-x</c> trim rounds; a round that removes no vertex leaves the graph unchanged, so the remaining rounds are skipped.</summary>
+        public void TrimRounds(int rounds, int minLength)
+        {
+            for (int round = 0; round < rounds; round++)
+            {
+                int before = _vertices.Count;
+                TrimVisitor(minLength);
+                if (_vertices.Count == before) break;
+            }
+        }
+
+        /// <summary><c>-b</c> smoothing rounds; a round that removes no vertex and writes no variant is a fixed point, so the remaining rounds are skipped.</summary>
+        public void SmoothingRounds(int rounds, StringGraphOptions opt)
+        {
+            for (int round = 0; round < rounds; round++)
+            {
+                int before = _vertices.Count, variants = Variants.Length;
+                SmoothingVisitor(opt);
+                if (_vertices.Count == before && Variants.Length == variants) break;
+            }
         }
 
         /// <summary><c>Bigraph::renameVertices</c>.</summary>

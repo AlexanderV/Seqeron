@@ -129,4 +129,11 @@ public class ToolErrorMessagesProtocolTests
         => AssertRefusal("error_correct_reads",
             new() { ["reads"] = new[] { "ACGTACGT" }, ["kmerSize"] = int.MaxValue, ["minKmerFrequency"] = 2 },
             "A numeric argument is too large");
+
+    // B10 p42: a missing input file is reported, not replaced by the SDK's bare text
+    [Test]
+    public Task MissingInputFile_IsNamed()
+        => AssertRefusal("bwa_mem",
+            new() { ["referenceNames"] = new[] { "c" }, ["referenceSequences"] = new[] { "ACGTACGTAC" }, ["readsFile"] = "/nonexistent/reads.fq" },
+            "/nonexistent/reads.fq");
 }

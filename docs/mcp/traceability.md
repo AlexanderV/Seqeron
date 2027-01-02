@@ -549,7 +549,7 @@
 | align_read_pair | Alignment | SequenceAssembler.AlignReadPair | Alignment/SequenceAssembler.Bowtie2Paired.cs | 0/0 | – | – | Build-Ready |
 | align_read_multi | Alignment | SequenceAssembler.AlignReadMulti | Alignment/SequenceAssembler.Bowtie2Multi.cs | 0/0 | – | – | Build-Ready |
 | bowtie_min_score | Alignment | SequenceAssembler.BowtieMinScore | Alignment/SequenceAssembler.cs#L3476 | 0/0 | – | – | Build-Ready |
-| clean_string_graph | Alignment | SequenceAssembler.CleanStringGraph | Alignment/SequenceAssembler.StringGraphCleanup.cs#L84 | 0/0 | – | – | Build-Ready |
+| clean_string_graph | Alignment | SequenceAssembler.CleanStringGraph | Alignment/SequenceAssembler.StringGraphCleanup.cs#L85 | 0/0 | – | – | Build-Ready |
 | gap_observation_std_dev | Alignment | SequenceAssembler.GapObservationStdDev | Alignment/SequenceAssembler.BesstEstimators.cs#L26 | 0/0 | – | – | Build-Ready |
 | place_read_pairs | Alignment | SequenceAssembler.PlaceReadPairs | Alignment/SequenceAssembler.ReadPairs.cs#L30 | 0/0 | – | – | Build-Ready |
 | transitive_reduce_string_graph | Alignment | SequenceAssembler.TransitiveReduceStringGraph | Alignment/SequenceAssembler.StringGraph.cs#L171 | 0/0 | – | – | Build-Ready |
@@ -579,7 +579,7 @@
 | merge_sequences | Alignment | SequenceAssembler.MergeSequences | Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L147 | 0/0 | – | – | Build-Ready |
 | resolve_repeats_with_long_reads | Alignment | SequenceAssembler.ResolveRepeatsWithLongReads | Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L40 | 0/0 | – | – | Build-Ready |
 | resolve_repeats_with_read_pairs | Alignment | SequenceAssembler.ResolveRepeatsWithReadPairs | Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L114 | 0/0 | – | – | Build-Ready |
-| abyss_pe | Alignment | SequenceAssembler.AbyssPeWithLibraries | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L428 | 0/0 | – | – | Build-Ready |
+| abyss_pe | Alignment | SequenceAssembler.AbyssPeWithLibraries | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L430 | 0/0 | – | – | Build-Ready |
 | abyss_adj_list | Alignment | SequenceAssembler.AbyssAdjList | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssAdjList.cs#L29 | 0/0 | – | – | Build-Ready |
 | abyss_convert_graph | Alignment | SequenceAssembler.ConvertAbyssGraph | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssGraphIO.cs#L42 | 0/0 | – | – | Build-Ready |
 | abyss_merge_contigs | Alignment | SequenceAssembler.AbyssMergeContigs | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergeContigs.cs#L38 | 0/0 | – | – | Build-Ready |
@@ -590,7 +590,7 @@
 | abyss_merge_paths | Alignment | SequenceAssembler.AbyssMergePaths | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergePaths.cs#L41 | 0/0 | – | – | Build-Ready |
 | abyss_path_consensus | Alignment | SequenceAssembler.AbyssPathConsensus | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPathConsensus.cs#L34 | 0/0 | – | – | Build-Ready |
 | abyss_pop_bubbles | Alignment | SequenceAssembler.AbyssPopBubbles | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPopBubbles.cs#L39 | 0/0 | – | – | Build-Ready |
-| abyss_scaffold | Alignment | SequenceAssembler.AbyssScaffold | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssScaffold.cs#L50 | 0/0 | – | – | Build-Ready |
+| abyss_scaffold | Alignment | SequenceAssembler.AbyssScaffold | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssScaffold.cs#L53 | 0/0 | – | – | Build-Ready |
 | abyss_filter_graph | Alignment | SequenceAssembler.AbyssFilterGraph | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFilterGraph.cs#L40 | 0/0 | – | – | Build-Ready |
 | abyss_fixmate | Alignment | SequenceAssembler.AbyssFixMate | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssFixMate.cs#L129 | 0/0 | – | – | Build-Ready |
 | estimate_idba_insert_distance | Alignment | SequenceAssembler.EstimateIdbaInsertDistance | Seqeron.Genomics.Alignment/SequenceAssembler.IdbaLocal.cs#L25 | 0/0 | – | – | Build-Ready |

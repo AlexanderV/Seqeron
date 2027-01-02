@@ -33,14 +33,14 @@ Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and re
 | `qualities` | array | No | Phred+33 qualities of the reads; omit for FASTA input (QUAL *). (default: null) |
 | `qualities2` | array | No | Phred+33 qualities of reads2. (default: null) |
 | `readType` | string | No | -x read type: omit, 'pacbio', 'ont2d' or 'intractg'. (default: null) |
-| `matchScore` | integer | No | -A match score; scales -B -T -O -E -d -L -U (ignored with readType). Default 1. (default: 1) |
+| `matchScore` | integer | No | -A match score (1-127). Without readType it also scales every one of -B -T -O -E -d -L -U that is not given; with readType the preset values stay. Default 1. (default: 1) |
 | `allAlignments` | boolean | No | -a: also output secondary alignments as records. (default: false) |
 | `softClipSupplementary` | boolean | No | -Y: soft clipping for supplementary alignments (default hard clipping). (default: false) |
 | `markSplitAsSecondary` | boolean | No | -M: mark shorter split hits as secondary. (default: false) |
 | `primaryIsLeftmost` | boolean | No | -5: the split alignment with the smallest read coordinate is primary. (default: false) |
 | `noRescue` | boolean | No | -S: skip mate rescue. (default: false) |
 | `noPairing` | boolean | No | -P: skip pairing. (default: false) |
-| `minScore` | integer | No | -T minimum score to output (omit for 30 times the match score). (default: null) |
+| `minScore` | integer | No | -T minimum score to output (omit for 30 times the match score; 30 with readType). (default: null) |
 | `insertMean` | number | No | -I mean insert size (FR); omit to estimate it from the reads. (default: null) |
 | `insertStandardDeviation` | number | No | -I standard deviation (10 % of the mean if omitted). (default: null) |
 | `batchBases` | integer | No | -K bases per batch for the insert-size estimate (default 10000000). (default: 10000000) |
@@ -62,6 +62,25 @@ Aligns reads to reference sequences as `bwa mem` 0.7.17 does (one thread) and re
 | `readsFile` | string | No | FASTA or FASTQ file of the reads on the server (plain or gzip); replaces reads, readNames, qualities and comments. (default: null) |
 | `reads2File` | string | No | FASTA or FASTQ file of mate 2; replaces reads2, qualities2 and comments2. (default: null) |
 | `commandLine` | string | No | The CL field of the @PG header line, e.g. 'bwa mem ref.fa reads.fq'; omit for no CL field. (default: null) |
+| `minSeedLength` | integer | No | -k minimum seed length (default 19; presets 17 / 14). (default: null) |
+| `bandWidth` | integer | No | -w band width (default 100). (default: null) |
+| `zDropoff` | integer | No | -d off-diagonal X-dropoff (default 100). (default: null) |
+| `reseedFactor` | number | No | -r re-seed inside seeds longer than minSeedLength * reseedFactor (default 1.5; pacbio / ont2d 10). (default: null) |
+| `maxMemIntv` | integer | No | -y seed occurrence limit of the third seeding round (default 20; 0 disables it). (default: null) |
+| `maxSeedOccurrences` | integer | No | -c skip seeds with more occurrences than this (default 500). (default: null) |
+| `maxChainGap` | integer | No | -G maximal gap between chained seeds (default 10000). (default: null) |
+| `chainDropRatio` | number | No | -D drop chains shorter than this fraction of the longest overlapping chain (default 0.5). (default: null) |
+| `minChainWeight` | integer | No | -W discard a chain with fewer seeded bases than this (default 0; pacbio 40, ont2d 20). (default: null) |
+| `maxMateRescues` | integer | No | -m at most this many rounds of mate rescue per read (default 50; paired-end only). (default: null) |
+| `mismatchPenalty` | integer | No | -B mismatch penalty, 0-127 (default 4 times matchScore). (default: null) |
+| `gapOpen` | integer | No | -O gap open penalty of deletions and, unless gapOpenInsertion is given, insertions (default 6 times matchScore). (default: null) |
+| `gapOpenInsertion` | integer | No | -O second value: gap open penalty of insertions (default gapOpen). (default: null) |
+| `gapExtension` | integer | No | -E gap extension penalty (at least 1) of deletions and, unless gapExtensionInsertion is given, insertions (default 1 times matchScore). (default: null) |
+| `gapExtensionInsertion` | integer | No | -E second value: gap extension penalty of insertions (default gapExtension). (default: null) |
+| `clipPenalty` | integer | No | -L clipping penalty of the 5' end and, unless clipPenalty3 is given, the 3' end (default 5 times matchScore). (default: null) |
+| `clipPenalty3` | integer | No | -L second value: clipping penalty of the 3' end (default clipPenalty). (default: null) |
+| `unpairedPenalty` | integer | No | -U penalty for an unpaired read pair (default 17 times matchScore; paired-end only). (default: null) |
+| `keepSupplementaryMapq` | boolean | No | -q: keep the mapQ of supplementary alignments (default: capped at the primary's). (default: false) |
 
 ## Output Schema
 

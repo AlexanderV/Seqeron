@@ -1734,3 +1734,9 @@ Series analysis: a negative `sampleKmerCounts` count (k-mer counter output canno
 ## B10 P40: recursion of `abyss-bloom-dbg` on a saturated Bloom filter
 
 `tools/review/oracles/B10/abyss_recursion_real_oracle.py`: 60 reads of 50 bp (600 bp genome), `-k31 -b1200 -H1 -j1`: apt `abyss-bloom-dbg` 2.3.7 ends with SIGSEGV with an 8 MB stack and writes 92 contigs (4752 bytes) with 1 GB; the port writes the same bytes. The audit reproducer (3116 reads of 64 bp, `-k51 -b50000 -H1`) segfaults with 8 MB and 64 MB; with 1 GB it had not finished after 1500 s (5318 contigs). The port no longer overflows and wrote the same first 327 contigs (ids, lengths, coverages, seed reads) before it was stopped; it is slower than the binary on this input.
+
+## B10 p42: `bwa mem` options over MCP; assembly argument robustness
+
+- `bwa_mem` MCP now passes `-k -w -d -r -y -c -D -W -m -G -B -O -E -L -U -q` (the library had them) and applies `-A` together with `-x`, as `bwa mem` 0.7.17 does (`-x pacbio -A2`: AS about twice that of `-x pacbio`). Explicit values are never scaled by `-A` or replaced by a preset.
+- Oracle `tools/review/oracles/B10/bwa_mem_mcp_options_oracle.py` (real bwa 0.7.17, seed 42003): 600 runs, 16,819 SAM lines, 0 differences.
+- Fresh-input differential over MCP, all equal: velvet 100, ABYSS 60, abyss-pe 38 (7 more fail in both), sga index/overlap/assemble 100, SPAdes 3.15.5 `--only-assembler` 25, Bowtie 2 60 runs of 100 reads, WindowMasker `-mk_counts` 80.

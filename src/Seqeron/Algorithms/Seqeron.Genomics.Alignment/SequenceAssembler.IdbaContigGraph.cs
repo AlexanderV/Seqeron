@@ -373,7 +373,7 @@ public static partial class SequenceAssembler
             {
                 if (IsPalindromicKmerContig(v))
                     continue;
-                if ((v.Info.In == 0 || v.Info.Out == 0) && v.Contig.Length < minLength + K - 1 && BitCount(v.Info.In) + BitCount(v.Info.Out) <= 1)
+                if ((v.Info.In == 0 || v.Info.Out == 0) && v.Contig.Length - K + 1 < minLength && BitCount(v.Info.In) + BitCount(v.Info.Out) <= 1)
                     v.Dead = true;
             }
 
@@ -387,7 +387,7 @@ public static partial class SequenceAssembler
             int l = 1;
             while (true)
             {
-                l = Math.Min(2 * l, minLength);
+                l = (int)Math.Min(2L * l, minLength);
                 Trim(l);
                 if (l == minLength)
                     break;
@@ -402,7 +402,7 @@ public static partial class SequenceAssembler
             foreach (var v in Vertices)
             {
                 int i = BitCount(v.Info.In), o = BitCount(v.Info.Out);
-                if (v.Contig.Length < minLength + K - 1 && ((i <= 1 && o <= 1) || i == 0 || o == 0) && v.Coverage < minCover)
+                if (v.Contig.Length - K + 1 < minLength && ((i <= 1 && o <= 1) || i == 0 || o == 0) && v.Coverage < minCover)
                 {
                     changed = true;
                     v.Dead = true;
@@ -435,7 +435,7 @@ public static partial class SequenceAssembler
             foreach (var v in Vertices)
             {
                 int i = BitCount(v.Info.In), o = BitCount(v.Info.Out);
-                if (v.Contig.Length < minLength + K - 1 && ((i <= 1 && o <= 1) || i == 0 || o == 0))
+                if (v.Contig.Length - K + 1 < minLength && ((i <= 1 && o <= 1) || i == 0 || o == 0))
                 {
                     if (changed && v.Coverage > minCover)
                         continue;

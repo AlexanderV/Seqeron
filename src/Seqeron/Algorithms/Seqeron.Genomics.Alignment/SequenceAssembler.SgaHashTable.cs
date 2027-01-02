@@ -246,6 +246,8 @@ public static partial class SequenceAssembler
         private readonly SortedDictionary<string, SgaVertex>? _sorted;
         private readonly SgaHashVertexTable? _hash;
 
+        public int Count => _sorted?.Count ?? _hash!.Count;
+
         public SgaVertexTable(bool hashOrder)
         {
             if (hashOrder)

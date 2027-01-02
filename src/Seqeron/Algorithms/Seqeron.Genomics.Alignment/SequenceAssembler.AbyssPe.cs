@@ -342,8 +342,10 @@ public static partial class SequenceAssembler
             if (line.StartsWith('@')) continue;
             var f = line.Split('\t');
             if (f[2] == "*") continue;
-            int contig = index[f[2]];
-            int mate = f[6] switch { "=" => contig, "*" => -1, var m => index[m] };
+            int Contig(string name) => index.TryGetValue(name, out int i) ? i
+                : throw new InvalidOperationException($"A SAM record names the contig '{name}', which no @SQ header line declares.");
+            int contig = Contig(f[2]);
+            int mate = f[6] switch { "=" => contig, "*" => -1, var m => Contig(m) };
             alignments.Add(new AbyssAlignedRead(contig, int.Parse(f[3], CultureInfo.InvariantCulture) - 1, int.Parse(f[1], CultureInfo.InvariantCulture),
                 int.Parse(f[4], CultureInfo.InvariantCulture), f[5], mate, int.Parse(f[8], CultureInfo.InvariantCulture)));
         }
@@ -477,6 +479,9 @@ public static partial class SequenceAssembler
         var scaffoldPairs = stages.Scaffold?.N is { } pairsText ? ParseAbyssRange(pairsText, "options: SCAFFOLD_OPTIONS -n") : (Start: scaffoldN, End: scaffoldNEnd);
         var scaffoldSeed = stages.Scaffold?.S is { } seedText ? ParseAbyssRange(seedText, "options: SCAFFOLD_OPTIONS -s") : (Start: scaffoldS, End: scaffoldSEnd);
         string x = o.Name;
+        // name= is a make variable used as a file prefix and as a column of the statistics
+        if (string.IsNullOrEmpty(x) || x.Any(c => char.IsWhiteSpace(c) || char.IsControl(c)))
+            throw new ArgumentException("options: name must not be empty or contain blanks or control characters.", nameof(options));
         string ext = o.Graph switch { AbyssGraphFormat.Gfa1 => "gfa1", AbyssGraphFormat.Gfa2 => "gfa2", AbyssGraphFormat.Adj => "adj", _ => "dot" };
         string graphOption = "--" + ext;
         var files = new Dictionary<string, string>(StringComparer.Ordinal);
