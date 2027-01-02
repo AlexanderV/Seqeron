@@ -5,14 +5,14 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AbyssPeWithLibraries",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L396",
-  "description": "The abyss-pe pipeline of ABySS 2.3.7 for paired-end libraries, mate-pair libraries (mp=) and long sequences (long=), with the single-process ABYSS, with np1 mpirun -np 1 ABYSS-P, or with bloomSize (B=) abyss-bloom-dbg and abyss-rresolver-short: ABYSS (FASTQ reads are trimmed with q), AdjList, abyss-filtergraph, MergeContigs, PopBubbles (unitigs), abyss-map, abyss-fixmate, DistanceEst, abyss-todot, Overlap, SimpleGraph, MergePaths, PathOverlap, PathConsensus (contigs), abyss-scaffold (scaffolds), bwa mem and abyss-longseqdist (long scaffolds), abyss-fac and the .md/.html statistics. reads1/reads2 are the first paired-end library; libraries adds further ones. Returns unitigs, contigs, scaffolds, the scaffold graph, the stats table and, with longLibraries, long scaffolds; allFiles also returns every output file. K= without bloomSize assembles with the paired de Bruijn graph (abyss-paired-dbg, abyss-filtergraph --assemble). aligner=kaligner (KAligner, ParseAligns), bwamem, bwa, bowtie or bowtie2 replace abyss-map (aligner=dida is not offered); db=true returns the counters of the SQLite database (11 tables); cs=1 replaces PathConsensus by KAligner and Consensus (use contigsOnly: real abyss-pe cs=1 stops at scaffolding when Consensus writes contigs out of id order). scaftigs=true adds the goal scaftigs (abyss-fatoagp), sealScaffolds the goal seal-scaffolds (abyss-sealer on the scaffolds with the paired-end and single-end reads). Output files were compared byte for byte with real abyss-pe on generated runs; where real abyss-pe stops with an error (empty histogram, forward-forward library, range N for a mate-pair library, no contigs) the tool fails. Intended for small genomes (the k-mer table, the FM-index and all files are held in memory).",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L428",
+  "description": "The abyss-pe pipeline of ABySS 2.3.7 for paired-end libraries, mate-pair libraries (mp=), single-end reads only (se=: reads1 and reads2 empty; the default goals are then unitigs and stats, and goal names the others) and long sequences (long=), with the single-process ABYSS, with np1 mpirun -np 1 ABYSS-P, or with bloomSize (B=) abyss-bloom-dbg and abyss-rresolver-short: ABYSS (FASTQ reads are trimmed with q), AdjList, abyss-filtergraph, MergeContigs, PopBubbles (unitigs), abyss-map, abyss-fixmate, DistanceEst, abyss-todot, Overlap, SimpleGraph, MergePaths, PathOverlap, PathConsensus (contigs), abyss-scaffold (scaffolds), bwa mem and abyss-longseqdist (long scaffolds), abyss-fac and the .md/.html statistics. reads1/reads2 are the first paired-end library; libraries adds further ones. Returns unitigs, contigs, scaffolds, the scaffold graph, the stats table and, with longLibraries, long scaffolds; allFiles also returns every output file. K= without bloomSize assembles with the paired de Bruijn graph (abyss-paired-dbg, abyss-filtergraph --assemble). aligner=kaligner (KAligner, ParseAligns), bwamem, bwa, bowtie or bowtie2 replace abyss-map (aligner=dida is not offered); db=true returns the counters of the SQLite database (11 tables); cs=1 replaces PathConsensus by KAligner and Consensus (use contigsOnly: real abyss-pe cs=1 stops at scaffolding when Consensus writes contigs out of id order). scaftigs=true adds the goal scaftigs (abyss-fatoagp), sealScaffolds the goal seal-scaffolds (abyss-sealer on the scaffolds with the paired-end and single-end reads). Output files were compared byte for byte with real abyss-pe on generated runs; stageOptions are the *_OPTIONS variables, typed per stage. Where real abyss-pe stops with an error (empty histogram, forward-forward library, range N for a mate-pair library, no contigs) the tool fails. Intended for small genomes (the k-mer table, the FM-index and all files are held in memory).",
   "inputSchema": {
     "type": "object",
     "properties": {
       "reads1": {
         "type": "array",
-        "description": "Read 1 of every pair of the first paired-end library.",
+        "description": "Read 1 of every pair of the first paired-end library (empty for single-end reads only).",
         "items": {
           "type": "string"
         }
@@ -30,7 +30,7 @@
       },
       "singleReads": {
         "type": "array",
-        "description": "se: unpaired reads, used by the k-mer assembly only.",
+        "description": "se: unpaired reads, used by the k-mer assembly only; with empty reads1 and reads2 they are the whole input.",
         "items": {
           "type": "string"
         }
@@ -143,7 +143,7 @@
       },
       "libraries": {
         "type": "array",
-        "description": "Further libraries: name, reads1, reads2, quality1, quality2, pairedEnd (in lib), matePair (in mp), s, n, l. A mate-pair library needs a single number scaffoldN.",
+        "description": "Further libraries: name, reads1, reads2, quality1, quality2, pairedEnd (in lib), matePair (in mp), s, n, l, distanceEst (NAME_de: minMapQuality, minDistance, maxDistance, reverseForward, method). A mate-pair library needs a single number scaffoldN or scaffoldDeN.",
         "items": {
           "type": "object"
         }
@@ -218,6 +218,22 @@
       "sealScaffolds": {
         "type": "object",
         "description": "Goal seal-scaffolds: SEALER_OPTIONS (bloomSize required) and sealer_ks (kmerSizes)."
+      },
+      "goal": {
+        "type": "string",
+        "description": "Goals: default (scaffolds and stats; single-end reads only: unitigs and stats), unitigs (unitigs unitigs-graph), contigs (contigs contigs-graph, as contigsOnly) or scaffolds (scaffolds and stats, also for single-end reads only). scaffoldGraph holds the graph of the last level built."
+      },
+      "stageOptions": {
+        "type": "object",
+        "description": "The *_OPTIONS variables, one object per stage; each value replaces what the pipeline passes: abyss (ABYSS_OPTIONS: chastity, trimMasked), rResolver, filterGraph, popBubbles, map (minAlign), fixMate (minAlign, printAll), distanceEst, scaffoldDistanceEst (SCAFFOLD_DE_OPTIONS, default distanceEst), overlap, simpleGraph, mergePaths, pathConsensus, scaffold (n, s, minGap, maxGap, complex, lineSearch), longSeqDist (minGap), fac (minLength, genomeSize, countAmbiguous, trimMasked)."
+      },
+      "scaffoldDeS": {
+        "type": "integer",
+        "description": "SCAFFOLD_DE_S: minimum seed length of DistanceEst for mate-pair-only libraries (default: the start of scaffoldS)."
+      },
+      "scaffoldDeN": {
+        "type": "integer",
+        "description": "SCAFFOLD_DE_N: minimum number of pairs of DistanceEst for mate-pair-only libraries (default scaffoldN)."
       }
     },
     "required": [
@@ -281,5 +297,45 @@
       "scaffoldGraph",
       "stats"
     ]
-  }
+  },
+  "examples": [
+    {
+      "name": "single-end reads only with FAC_OPTIONS=-t0",
+      "input": {
+        "reads1": [],
+        "reads2": [],
+        "k": 21,
+        "singleReads": [
+          "CCGTAATGCCTTTCCCTAACAGAGTTTTTCGAACTCGTGT",
+          "CCTTTCCCTAACAGAGTTTTTCGAACTCGTGTTGTCGAGC",
+          "TAACAGAGTTTTTCGAACTCGTGTTGTCGAGCGACGGAAT",
+          "TTTTTCGAACTCGTGTTGTCGAGCGACGGAATTAGATCAG",
+          "ACTCGTGTTGTCGAGCGACGGAATTAGATCAGTTAAATGG",
+          "TGTCGAGCGACGGAATTAGATCAGTTAAATGGCAGAAAAC",
+          "CGGAATTAGATCAGTTAAATGGCAGAAAACTGGCAGGGCT",
+          "CCGTAATGCCTTTCCCTAACAGAGTTTTTCGAACTCGTGT",
+          "CCTTTCCCTAACAGAGTTTTTCGAACTCGTGTTGTCGAGC",
+          "TAACAGAGTTTTTCGAACTCGTGTTGTCGAGCGACGGAAT",
+          "TTTTTCGAACTCGTGTTGTCGAGCGACGGAATTAGATCAG",
+          "ACTCGTGTTGTCGAGCGACGGAATTAGATCAGTTAAATGG",
+          "TGTCGAGCGACGGAATTAGATCAGTTAAATGGCAGAAAAC",
+          "CGGAATTAGATCAGTTAAATGGCAGAAAACTGGCAGGGCT"
+        ],
+        "bloomSize": "100k",
+        "name": "x",
+        "stageOptions": {
+          "fac": {
+            "minLength": 0
+          }
+        }
+      },
+      "output": {
+        "unitigs": ">0 90 280 read:s1\nCCGTAATGCCTTTCCCTAACAGAGTTTTTCGAACTCGTGTTGTCGAGCGACGGAATTAGATCAGTTAAATGGCAGAAAACTGGCAGGGCT\n",
+        "contigs": "",
+        "scaffolds": "",
+        "scaffoldGraph": "digraph adj {\ngraph [k=21]\nedge [d=-20]\n\"0+\" [l=90 C=280]\n\"0-\" [l=90 C=280]\n}\n",
+        "stats": "n\tn:0\tL50\tmin\tN75\tN50\tN25\tE-size\tmax\tsum\tname\n1\t1\t1\t90\t90\t90\t90\t90\t90\t90\tx-unitigs.fa\n"
+      }
+    }
+  ]
 }

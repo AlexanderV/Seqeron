@@ -57,7 +57,7 @@
             "insertSize"
           ]
         },
-        "description": "Paired libraries {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (paired-end default|hq-mate-pairs)}."
+        "description": "Paired libraries {insertSize, insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list, an even number of reads), type? (paired-end default|hq-mate-pairs)}."
       },
       "coverageBound": {
         "type": "number",

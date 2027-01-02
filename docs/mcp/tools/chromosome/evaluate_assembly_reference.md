@@ -18,7 +18,7 @@ Port of ablab/quast `analyze_contigs.py` / `analyze_misassemblies.py` / `best_se
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L305](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L305)
+- Source: [GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L316](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L316)
 
 ## Input Schema
 
@@ -27,21 +27,21 @@ Port of ablab/quast `analyze_contigs.py` / `analyze_misassemblies.py` / `best_se
 | `reference` | array | Yes | Reference sequences `{ id, sequence }`. |
 | `assembly` | array | Yes | Contigs/scaffolds `{ id, sequence }`. |
 | `alignments` | array | No | `{ reference, contig, referenceStart, referenceEnd, contigStart, contigEnd, identity }`; omitted = nucmer-model blocks. |
-| `extensiveMisassemblySize` | integer | No | QUAST `--extensive-mis-size` (default 1000). |
-| `localMisassemblySize` | integer | No | QUAST `--local-mis-size` (default 200). |
+| `extensiveMisassemblySize` | integer | No | QUAST `--extensive-mis-size` (default 1000; 7000 with `large`); must be at least `localMisassemblySize` and `fragmentedMaxIndent`. |
+| `localMisassemblySize` | integer | No | QUAST `--local-mis-size` (default 200); above 5 and at most `extensiveMisassemblySize`. |
 | `scaffoldGapMaxSize` | integer | No | QUAST `--scaffold-gap-max-size` (default 10000). |
-| `minAlignment` | integer | No | QUAST `--min-alignment` (default 65). |
-| `minIdentity` | number | No | QUAST `--min-identity` percent (default 95). |
+| `minAlignment` | integer | No | QUAST `--min-alignment` (default 65; 500 with `large`). |
+| `minIdentity` | number | No | QUAST `--min-identity` in percent, in [80, 100] (default 95). |
 | `circularReference` | boolean | No | Circular references (QUAST prokaryote default true). |
 | `strictNA` | boolean | No | QUAST `--strict-NA`. |
 | `unalignedPartSize` | integer | No | QUAST `--unaligned-part-size` (`qconfig.unaligned_part_size`, default 500): a contig with an unaligned non-N part of at least this length is partially unaligned. |
 | `unalignedMisassemblyThreshold` | number | No | QUAST `unaligned_mis_threshold` (default 0.5, in [0, 1]): a misassembled contig aligned below this fraction counts as unaligned, not misassembled. |
 | `nsBreakThreshold` | integer | No | QUAST `Ns_break_threshold` (default 10): an N run of at least this length is a scaffold gap. |
 | `extend` | boolean | No | Use the full nucmer pipeline with anchor extension (`nucmer_align_assemblies`) so every alignment carries its real identity and `minIdentity` is effective (default true, as QUAST <= 4.x runs nucmer with extension (QUAST >= 5 uses minimap2; both give real identity); false = `nucmer --noextend` mode, MUM-cluster blocks with identity 100). Ignored when `alignments` are supplied. |
-| `ambiguityUsage` | string | No | QUAST --ambiguity-usage none\|one\|all (default one): contigs with several equally good alignments/sets are skipped (none), use only the best one/set (one) or all of them with the extra aligned bases counted (all). Above 100 alignments per contig QUAST skips the ambiguity check unless all. |
-| `ambiguityScore` | number | No | QUAST --ambiguity-score in [0, 1] (default 0.99): alignments scoring at least this fraction of the best are equally good. |
-| `large` | boolean | No | QUAST `--large` (QUAST-LG preset, `qconfig.large_genome`): extensive size 7000 (`LARGE_EXTENSIVE_MIS_THRESHOLD`), min alignment 500 (`LARGE_MIN_ALIGNMENT`), min contig 3000 (`LARGE_MIN_CONTIG`), linear references (`prokaryote = False`) and the possible-transposable-element rule (`detect_potential_mge`); a parameter given a non-default value overrides the preset. |
-| `minContig` | integer | No | QUAST `--min-contig`: contigs shorter than this are dropped before the analysis (default 0 = none; QUAST 500, large 3000). |
+| `ambiguityUsage` | string | No | QUAST `--ambiguity-usage` none, one or all (default one; all whenever `ambiguityScore` is given): contigs with several equally good alignments/sets are skipped, use only the best, or use all of them. |
+| `ambiguityScore` | number | No | QUAST `--ambiguity-score` in [0.8, 1] (default 0.99). As in QUAST (options_parser.py), giving it, with any value, sets the ambiguity usage to all (see `keepAmbiguityUsage`). |
+| `large` | boolean | No | QUAST `--large` (QUAST-LG preset, `qconfig.large_genome`): extensive size 7000 (`LARGE_EXTENSIVE_MIS_THRESHOLD`), min alignment 500 (`LARGE_MIN_ALIGNMENT`), min contig 3000 (`LARGE_MIN_CONTIG`), linear references (`prokaryote = False`) and the possible-transposable-element rule (`detect_potential_mge`); a parameter that is given overrides the preset. |
+| `minContig` | integer | No | QUAST `--min-contig`: contigs shorter than this are dropped before the analysis (default 0 = none, 3000 with `large`; QUAST 500). |
 | `fragmented` | boolean | No | QUAST `--fragmented`: the reference may be fragmented; a translocation whose alignments lie within `fragmentedMaxIndent` of the fragment ends is no misassembly (counted in `fragmentedMisassemblies` when both border gaps are 0; disables `circularReference`). |
 | `fragmentedMaxIndent` | integer | No | QUAST `--fragmented-max-indent` (default 200); in [0, `extensiveMisassemblySize`]. |
 | `svBed` | string | No | QUAST `--sv-bed`: text of a tab-separated `chr1 start1 end1 chr2 start2 end2 type` file; extensive misassemblies matching a variation (confidence interval 100, 250 for `QuastDEL`) are counted in `matchedStructuralVariations`. |
@@ -49,6 +49,7 @@ Port of ablab/quast `analyze_contigs.py` / `analyze_misassemblies.py` / `best_se
 | `featureType` | string | No | Feature type to take from a GFF features file (default all). |
 | `featureFormat` | string | No | auto (QUAST detection: TXT then GFF), gff, bed or txt. |
 | `featureMinOverlap` | integer | No | QUAST `min_gene_overlap` (default 100): minimum overlap of a partially covered feature. |
+| `keepAmbiguityUsage` | boolean | No | Non-QUAST mode: a given `ambiguityScore` leaves `ambiguityUsage` as requested (default false = QUAST). |
 
 ## Output Schema
 
@@ -79,6 +80,7 @@ Port of ablab/quast `analyze_contigs.py` / `analyze_misassemblies.py` / `best_se
 
 | Code | Message |
 |------|---------|
+| 1004 | an option outside QUAST bounds (minIdentity [80, 100], ambiguityScore [0.8, 1], localMisassemblySize above 5 and at most extensiveMisassemblySize, fragmentedMaxIndent in [0, extensiveMisassemblySize]), a negative size threshold, or ambiguityUsage not none/one/all |
 | 1001 | Reference cannot be null / Assembly cannot be null / Size thresholds must be non-negative |
 
 ## Example

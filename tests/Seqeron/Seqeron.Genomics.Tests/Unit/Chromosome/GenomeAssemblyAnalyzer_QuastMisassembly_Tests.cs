@@ -285,6 +285,13 @@ public class GenomeAssemblyAnalyzer_QuastMisassembly_Tests
         Assert.Throws<ArgumentException>(() => AnalyzeReferenceAlignments(new[] { ("r", "AC"), ("r", "AC") }, ctgs, Array.Empty<ReferenceAlignment>()));
         Assert.Throws<ArgumentOutOfRangeException>(() => AnalyzeReferenceAlignments(refs, ctgs, Array.Empty<ReferenceAlignment>(), new QuastOptions { LocalMisassemblySize = -1 }));
         Assert.Throws<ArgumentOutOfRangeException>(() => AnalyzeReferenceAlignments(refs, ctgs, Array.Empty<ReferenceAlignment>(), new QuastOptions { AmbiguityScore = 1.5 }));
+        foreach (var bad in new[]
+        {
+            new QuastOptions { AmbiguityScore = 0 }, new QuastOptions { AmbiguityScore = 0.79 }, new QuastOptions { MinIdentity = 79 },
+            new QuastOptions { MinIdentity = 101 }, new QuastOptions { LocalMisassemblySize = 5 }, new QuastOptions { ExtensiveMisassemblySize = 199 },
+        })
+            Assert.Throws<ArgumentOutOfRangeException>(() => AnalyzeReferenceAlignments(refs, ctgs, Array.Empty<ReferenceAlignment>(), bad), bad.ToString());
+        Assert.That(new QuastOptions().WithAmbiguityScore(0.9), Is.EqualTo(new QuastOptions { AmbiguityScore = 0.9, AmbiguityUsage = QuastAmbiguityUsage.All }));
         Assert.Throws<ArgumentOutOfRangeException>(() => FindReferenceAlignments(refs, ctgs, identity: 0));
     }
 

@@ -5,13 +5,13 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "SequenceAssembler.AnalyzeSpadesSeries",
-  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesSeriesAnalysis.cs#L291",
+  "docRef": "Seqeron.Genomics.Alignment/SequenceAssembler.SpadesSeriesAnalysis.cs#L294",
   "description": "Per-edge abundance profiles across a series of samples, as the SeriesAnalysis stage of SPAdes 3.15.5 (`spades.py --meta --series-analysis <yaml>`): the reads are assembled up to the graph on which pair information is counted and every canonical edge (and every fragmentSize piece) gets, per sample, the winsorised mean of the multiplicities of its k-mers (none when fewer than 70 % of its k-mers have a profile). Returns edges_sqn (FASTA), edges_mpl and edge_fragments_mpl (lines 'id length a1 ... an '). The profiles are either the .kmm / .bpr files of SPAdes' kmer_multiplicity_counter (base64) or per-sample k-mer counts combined by its rules. Verified file for file against spades-core. In memory and single-threaded.",
   "inputSchema": {
     "type": "object",
     "properties": {
       "reads": {
-        "description": "Reads of the assembled sample: consecutive mates (read 2i, read 2i + 1) of one paired library unless libraries gives readIndices.",
+        "description": "Reads of the assembled sample: consecutive mates (read 2i, read 2i + 1; an even number of reads, as spades.py) of one paired library unless libraries gives readIndices.",
         "type": "array",
         "items": {
           "type": "string"
@@ -30,7 +30,7 @@
         "type": "integer"
       },
       "sampleKmerCounts": {
-        "description": "One object per sample {kmer: count} (both strands are added up). Give this or kmmBase64 + bprBase64.",
+        "description": "One object per sample {kmer: count} (counts >= 0; both strands are added up). Give this or kmmBase64 + bprBase64.",
         "type": [
           "array",
           "null"

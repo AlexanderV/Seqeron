@@ -35,13 +35,14 @@ public enum SpadesLibraryType
 
 /// <summary>
 /// A paired-end library for <see cref="SequenceAssembler.AssembleDeBruijnSpades"/> (SPAdes <c>--pe1-1/--pe1-2</c>, library type <c>paired-end</c>). The pairs are
-/// the reads of the assembly input: by default the reads are consecutive mates (read 2i and read 2i + 1, an odd last read is unpaired), otherwise the explicit
+/// the reads of the assembly input: by default the reads are consecutive mates (read 2i and read 2i + 1), otherwise the explicit
 /// index <paramref name="Pairs"/>. Only a paired-end library activates the pair-dependent stages (SPAdes <c>GapClosing::run</c> skips itself without one).
 /// </summary>
 /// <param name="InsertSize">Mean insert size (&gt; 0), SPAdes <c>--pe1-ins</c>/library <c>insert size</c>; read by the later pair-info stages, not by the gap closer.</param>
 /// <param name="InsertSizeDeviation">Insert size standard deviation (≥ 0), SPAdes library <c>insert size deviation</c>.</param>
 /// <param name="Orientation">Library orientation (default <c>fr</c>).</param>
-/// <param name="Pairs">Explicit (mate 1, mate 2) indices into the read list; <c>null</c> = consecutive mates.</param>
+/// <param name="Pairs">Explicit (mate 1, mate 2) indices into the read list; <c>null</c> = consecutive mates: an odd number of reads is then rejected (spades.py "Unequal number of read-pairs") unless the last read is
+/// listed in <see cref="SingleReadIndices"/>. With explicit pairs the reads in no pair are unpaired reads.</param>
 /// <param name="Type">Library type (default paired-end); <see cref="SpadesLibraryType.HighQualityMatePairs"/> libraries take part in the pair-info and PathExtend stages only (graph construction uses their reads like any other).</param>
 public sealed record SpadesPairedLibrary(
     double InsertSize, double InsertSizeDeviation = 0, SpadesLibraryOrientation Orientation = SpadesLibraryOrientation.ForwardReverse,
@@ -246,6 +247,12 @@ public static partial class SequenceAssembler
             if (libraries.SelectMany(l => l.MergedReadIndices ?? Array.Empty<int>()).Any(i => !taken.Add(i)))
                 throw new ArgumentException("A merged read must not also be a mate, a single read or a merged read of another library.", nameof(pairedLibrary));
         }
+
+        // spades.py: paired_readers.cpp stops with "Unequal number of read-pairs detected" (an odd --12 file crashes spades-core, 3.15.5)
+        if (readCount % 2 != 0 && libraries.Any(l => l.Type != SpadesLibraryType.SingleReads && l.Pairs == null)
+            && !libraries.Any(l => l.SingleReadIndices?.Contains(readCount - 1) ?? false))
+            throw new ArgumentException($"Unequal number of read-pairs: a paired library without explicit pairs takes the reads as consecutive mates, but {readCount} is odd. "
+                + "Give every mate pair explicitly (the reads in no pair are then unpaired reads) or an even number of reads.", nameof(pairedLibrary));
 
         RequireSpadesNonMatePairLibrary(libraries, readCount);
         return libraries;

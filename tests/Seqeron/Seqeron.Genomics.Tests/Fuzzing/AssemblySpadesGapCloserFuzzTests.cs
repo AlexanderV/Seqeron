@@ -70,6 +70,8 @@ public class AssemblySpadesGapCloserFuzzTests
             IReadOnlyList<(int, int)>? pairs = null;
             if (rng.Next(4) == 0 && reads.Count > 1)
                 pairs = Enumerable.Range(0, rng.Next(0, reads.Count)).Select(_ => (rng.Next(reads.Count), rng.Next(reads.Count))).ToList();
+            if (pairs == null && reads.Count % 2 != 0)        // consecutive mates of an odd number of reads are rejected (spades.py): list them, the last read is unpaired
+                pairs = Enumerable.Range(0, reads.Count / 2).Select(i => (2 * i, 2 * i + 1)).ToList();
             var library = new SpadesPairedLibrary(50 + rng.Next(0, 200), rng.Next(0, 30), orientation, pairs);
             double? bound = rng.Next(0, 3) == 0 ? null : rng.Next(0, 3) * 1.0;
             double? mean = rng.Next(0, 3) == 0 ? null : rng.Next(0, 2) * 20.0;

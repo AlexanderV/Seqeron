@@ -13,11 +13,11 @@ public partial class AlignmentTools
     [McpServerTool(Name = "analyze_spades_series", Title = "Assembly — SPAdes Series Analysis (spades.py --series-analysis)", ReadOnly = true)]
     [Description("Per-edge abundance profiles across a series of samples, as the SeriesAnalysis stage of SPAdes 3.15.5 (`spades.py --meta --series-analysis <yaml>`): the reads are assembled up to the graph on which pair information is counted and every canonical edge (and every fragmentSize piece) gets, per sample, the winsorised mean of the multiplicities of its k-mers (none when fewer than 70 % of its k-mers have a profile). Returns edges_sqn (FASTA), edges_mpl and edge_fragments_mpl (lines 'id length a1 ... an '). The profiles are either the .kmm / .bpr files of SPAdes' kmer_multiplicity_counter (base64) or per-sample k-mer counts combined by its rules. Verified file for file against spades-core. In memory and single-threaded.")]
     public static SpadesSeriesResultDto AnalyzeSpadesSeries(
-        [Description("Reads of the assembled sample: consecutive mates (read 2i, read 2i + 1) of one paired library unless libraries gives readIndices.")] string[] reads,
+        [Description("Reads of the assembled sample: consecutive mates (read 2i, read 2i + 1) of one paired library unless libraries gives readIndices (consecutive mates need an even number of reads, as spades.py).")] string[] reads,
         [Description("k of the multiplicity index (2..128; independent of the assembly k).")] int profileK,
         [Description("min_len of the config: shorter edges and trailing pieces are skipped.")] int minLength,
         [Description("frag_size of the config (> 0).")] int fragmentSize,
-        [Description("One object per sample {kmer: count} (both strands are added up). Give this or kmmBase64 + bprBase64.")] Dictionary<string, long>[]? sampleKmerCounts = null,
+        [Description("One object per sample {kmer: count} (counts >= 0; both strands are added up). Give this or kmmBase64 + bprBase64.")] Dictionary<string, long>[]? sampleKmerCounts = null,
         [Description("<kmer_mult>.kmm, base64.")] string? kmmBase64 = null,
         [Description("<kmer_mult>.bpr, base64.")] string? bprBase64 = null,
         [Description("sample_cnt of the config; required with kmmBase64.")] int? sampleCount = null,

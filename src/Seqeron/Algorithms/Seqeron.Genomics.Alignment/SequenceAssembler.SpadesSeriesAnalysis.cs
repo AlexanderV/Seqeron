@@ -56,7 +56,7 @@ public sealed class SpadesKmerProfiles
     /// a k-mer is kept when at least <paramref name="minSamples"/> samples hold it and either more than one sample holds it or its total count exceeds <paramref name="minMultiplicity"/>;
     /// the stored multiplicity is the count modulo 65536 (<c>uint16</c>).
     /// </summary>
-    /// <param name="sampleCounts">One dictionary per sample: k-mer -> count (both strands of a k-mer are added up).</param>
+    /// <param name="sampleCounts">One dictionary per sample: k-mer -> count (&gt;= 0; 0 = absent; both strands of a k-mer are added up).</param>
     /// <param name="k">k-mer size (2..128).</param>
     /// <param name="minSamples"><c>-s</c>.</param>
     /// <param name="minMultiplicity"><c>-m</c> (default 5).</param>
@@ -67,12 +67,15 @@ public sealed class SpadesKmerProfiles
         var totals = new Dictionary<string, long[]>(StringComparer.Ordinal);
         for (int s = 0; s < sampleCounts.Count; s++)
         {
-            foreach (var (kmer, count) in sampleCounts[s])
+            var sample = sampleCounts[s] ?? throw new ArgumentException($"Sample {s + 1} is null.", nameof(sampleCounts));
+            foreach (var (kmer, count) in sample)
             {
                 string key = kmer.ToUpperInvariant();
                 if (key.Length != k || key.AsSpan().IndexOfAnyExcept("ACGT") >= 0)
                     throw new ArgumentException($"Sample {s + 1}: '{kmer}' is not a k-mer of {k.ToString(CultureInfo.InvariantCulture)} nucleotides.", nameof(sampleCounts));
-                if (count <= 0) continue;
+                if (count < 0)
+                    throw new ArgumentException($"Sample {s + 1}: the count of '{kmer}' is negative.", nameof(sampleCounts));
+                if (count == 0) continue;
                 key = Canonical(key);
                 if (!totals.TryGetValue(key, out var v))
                 {

@@ -29,11 +29,11 @@ metaQUAST with supplied references (metaquast.py -R): the references are combine
 | `assembly` | array | Yes | Assembly contigs/scaffolds. |
 | `alignments` | array | No | Optional alignments to the combined reference {reference: '<name>_<sequence id>', contig, referenceStart, referenceEnd, contigStart, contigEnd, identity}; omitted = nucmer alignments. |
 | `uniqueMapping` | boolean | No | QUAST --unique-mapping: do not use all alignments of ambiguously mapped contigs in the combined run (then ambiguityUsage applies). |
-| `minIdentity` | number | No | QUAST --min-identity in percent (metaQUAST default 90). |
+| `minIdentity` | number | No | QUAST `--min-identity` in percent, in [80, 100] (metaQUAST default 90). |
 | `minContig` | integer | No | QUAST --min-contig (default 500). |
 | `minAlignment` | integer | No | QUAST --min-alignment (default 65). |
-| `extensiveMisassemblySize` | integer | No | QUAST --extensive-mis-size (default 1000). |
-| `localMisassemblySize` | integer | No | QUAST --local-mis-size (default 200). |
+| `extensiveMisassemblySize` | integer | No | QUAST `--extensive-mis-size` (default 1000); must be at least `localMisassemblySize` (and 200, the fragmented-max-indent). |
+| `localMisassemblySize` | integer | No | QUAST `--local-mis-size` (default 200); above 5 and at most `extensiveMisassemblySize`. |
 | `scaffoldGapMaxSize` | integer | No | QUAST --scaffold-gap-max-size (default 10000). |
 | `unalignedPartSize` | integer | No | QUAST --unaligned-part-size (default 500). |
 | `ambiguityUsage` | string | No | QUAST --ambiguity-usage none\|one\|all of the per-reference runs (and of the combined run with uniqueMapping); default one. |
@@ -58,6 +58,7 @@ metaQUAST with supplied references (metaquast.py -R): the references are combine
 
 | Code | Message |
 |------|---------|
+| 1004 | an option outside QUAST bounds (minIdentity [80, 100], ambiguityScore [0.8, 1], localMisassemblySize above 5 and at most extensiveMisassemblySize, fragmentedMaxIndent in [0, extensiveMisassemblySize]), a negative size threshold, or ambiguityUsage not none/one/all |
 | 4001 | references or assembly is null |
 | 4002 | no reference, a reference without name or sequences, duplicate names, or an alignment naming an unknown sequence |
 

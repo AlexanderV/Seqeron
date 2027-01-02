@@ -37,6 +37,7 @@ public partial class ChromosomeTools
         [Description("Score penalty of a k-mer that is not the repeat (>= 1, default 1).")] int penalty = 1,
         [Description("Variant repeats that count as the repeat, same length and orientation, e.g. TCAGGG (default none).")] IReadOnlyList<string>? variantRepeats = null)
     {
+        RequireItems(variantRepeats);
         RequireSequence(sequence);
         return new(SourceCa.FindInterstitialTelomericRepeats(sequence, telomereRepeat, minRepeats, penalty, variantRepeats));
     }
@@ -52,6 +53,7 @@ public partial class ChromosomeTools
         [Description("Largest gap in bp between two arrays of one region (default 50,000).")] int maxGap = 50_000,
         [Description("Shortest region reported in bp (default 100,000).")] int minRegionLength = 100_000)
     {
+        RequireItems(chromosomes);
         ArgumentNullException.ThrowIfNull(chromosomes);
         return new(SourceCa.FindCentromereCandidates(chromosomes.Select(c => (c.Id, c.Sequence)), new()
         {
@@ -91,6 +93,7 @@ public partial class ChromosomeTools
         [Description("Leave out monomers less identical than this percentage to their reference (0-100, default 65); 0 returns the complete decomposition.")] double minIdentityPercent = 65,
         [Description("Reference monomers instead of the 37 bundled human ones: { name, sequence, boxType (A, B, None), family (optional) }.")] IReadOnlyList<AlphaSatelliteReferenceInput>? reference = null)
     {
+        RequireItems(reference);
         RequireSequence(sequence);
         return new(ToItems(SourceCa.DecomposeAlphaSatellite(sequence, ToReference(reference), minIdentityPercent)));
     }
@@ -115,6 +118,7 @@ public partial class ChromosomeTools
         [Description("Longest unit in monomers, nested repeats counted once (default 40).")] int maxUnitMonomers = 40,
         [Description("Reference monomers instead of the 37 bundled human ones: { name, sequence, boxType (A, B, None), family (optional) }.")] IReadOnlyList<AlphaSatelliteReferenceInput>? reference = null)
     {
+        RequireItems(reference);
         RequireSequence(sequence);
         var annotation = SourceCa.AnnotateHigherOrderRepeats(
             sequence, typeSimilarityPercent, maxUnitMonomers, ToReference(reference));
@@ -128,6 +132,7 @@ public partial class ChromosomeTools
         [Description("Type of every monomer, from annotate_higher_order_repeats.")] IReadOnlyList<int> monomerTypes,
         [Description("canonicalUnit of the repeat: the monomer types of one copy.")] IReadOnlyList<int> canonicalUnit)
     {
+        RequireItems(monomers);
         ArgumentNullException.ThrowIfNull(monomers);
         ArgumentNullException.ThrowIfNull(monomerTypes);
         ArgumentNullException.ThrowIfNull(canonicalUnit);
@@ -148,6 +153,7 @@ public partial class ChromosomeTools
         [Description("Alpha-satellite array or single monomer.")] string sequence,
         [Description("Reference monomers instead of the 37 bundled human ones: { name, sequence, boxType (A, B, None), family (optional) }. Without families only A/B patterns are used, and SF1 or SF2 needs the Permissive limitation mode.")] IReadOnlyList<AlphaSatelliteReferenceInput>? reference = null)
     {
+        RequireItems(reference);
         RequireSequence(sequence);
         var r = SourceCa.AssignSuprachromosomalFamily(sequence, ToReference(reference));
         return new(r.IsAlphaSatellite, r.Family.ToString(), r.MonomersPerUnit,

@@ -261,3 +261,10 @@ Sources read as text (ablab/quast master): `metaquast.py`, `quast.py`, `quast_li
 
 MUMmer 3.23 `delta-filter`: an alignment ending past the declared sequence length passes `-i -l -q -r -g -m -1` unchanged and segfaults `-u` (return code -11); a coordinate below 1 is a parse error.
 `DeltaFilter` now does the same, with `ArgumentException` for both failures (the `-u` one only for alignments that survive `-i` / `-l`).
+
+
+## B10 P39 addendum: QUAST option bounds
+
+Source (read as text): ablab/quast `quast_libs/options_parser.py` — `check_arg_value` for `--min-identity` (80..100) and `--ambiguity-score` (0.8..1.0); `set_extensive_mis_size` / `set_local_mis_size` (`SHORT_INDEL_THRESHOLD` 5 < local <= extensive); `check_fragmented_max_indent`; `if parser.values.ambiguity_score:` forces `ambiguity_usage = 'all'`.
+Former behaviour: `ambiguityScore = 0` raised "Index was out of range" in `BestSets`; out-of-range values were accepted; a given score kept usage `one`.
+Worked case (two 600 bp repeat copies in a 2700 bp reference, contig = repeat): usage one genome fraction 600/2700, score given (usage all) 1200/2700.

@@ -438,6 +438,14 @@ Verification (apt abyss 2.3.7, bwa 0.7.17; source of tag 2.3.7 and `btllib` 1.4.
 
 `SequenceAssembler.AbyssFatoAgp` ports the Perl script: scaftigs shorter than `-S` (50) are masked with `N`, terminal `N` removed, scaffolds with fewer than `-s` (200) A, C, G, T skipped; AGP objects `scaffold<id>`, components `contig<id>_<n>`, gap rows `N len scaffold yes paired-ends`. Oracle: `abyss_goals_real_oracle.py` (400 script runs and 100 `abyss-pe ... scaftigs seal-scaffolds` runs, equal).
 
+### 5.23 `abyss-pe`: single-end reads only, the goals and the `*_OPTIONS` variables (B10 P40)
+
+Without `lib`, `pe` and `mp` are empty: the default goals of the make file are `unitigs` and `stats` (`stats` also depends on `long-scaffs` with `long=`, so every level is then built), and the other goals can be named. `contigs` then runs `abyss-todot` without estimates; `scaffolds` runs `abyss-scaffold` on the contig graph alone. `stats` has a contigs row only with paired-end input and a scaffolds row only with `mp` (which defaults to `pe`). The `*-graph` files of `-8` / `-10` are written only when the graph goals are requested (default goals only with `mp`). `AbyssPeOptions.Goal` and empty `libraries` express this.
+
+`AbyssPeOptions.Stages` (`AbyssPeStageOptions`) holds the `*_OPTIONS` variables as typed values. The make file appends each after its own arguments (`DISTANCEEST_OPTIONS`, `SCAFFOLD_DE_OPTIONS` and `NAME_de` before `-l -s -n`); `SCAFFOLD_DE_OPTIONS` defaults to `DISTANCEEST_OPTIONS`; `-n`/`-s` of `SCAFFOLD_OPTIONS` apply to the long scaffolds too. Three behaviours of the binaries showed in the comparison: the FASTA reader appends `/1` or `/2` of a CASAVA comment to a read name of more than two characters that has none (visible with `--no-chastity`); a stage that removes every contig (`POPBUBBLES_OPTIONS=-c`) leaves a graph file with the format header only; `DistanceEst` asserts on any alignment record when there is one contig (`FIXMATE_OPTIONS=--all`).
+
+Two searches of the ports recursed without a useful bound and could overflow the stack of the calling process; both now use an explicit stack and give the same results: `trueBranch` of `abyss-bloom-dbg` (its depth restarts at every change of direction; with a saturated filter the real binary dies with a segmentation fault at the default stack) and `constrainedSearch` of `SimpleGraph` / `DistanceEst` (up to `--max-cost` frames). A branch search of `abyss-bloom-dbg` longer than 2^21 k-mers fails with `InvalidOperationException`. The tail recursion of `identifySubsumedPaths` is a loop, and the recursion of the `MergePaths` aligner over ambiguous nodes checks the remaining stack.
+
 ## 7. Examples and Related Material
 
 ### 7.1 Worked Example

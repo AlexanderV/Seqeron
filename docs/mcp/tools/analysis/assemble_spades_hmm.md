@@ -47,7 +47,7 @@ Hits that cover less than a tenth of the model are skipped.
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `reads` | array of string | Yes | All reads: with `insertSize` consecutive mates of one library; with `libraries` the reads the libraries index; unpaired otherwise |
+| `reads` | array of string | Yes | All reads: with `insertSize` consecutive mates of one library (an even number); with `libraries` the reads the libraries index; unpaired otherwise |
 | `hmmText` | string | No | HMMER3 ASCII profiles (amino acids or DNA, calibrated), each ending with `//`; needed unless queries are given |
 | `insertSize` | number | No | Insert size of the paired library (checked only; SPAdes estimates it) |
 | `hmmMode` | string | No | `custom` (default), `corona` or `bio` |

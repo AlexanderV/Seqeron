@@ -21,8 +21,8 @@ De novo transcriptome assembly of RNA-Seq reads as rnaSPAdes of SPAdes 3.15.5 (`
 
 | Parameter | Type | Required | Description |
 |-----------|------|----------|-------------|
-| `reads` | array | Yes | Reads of all libraries. Paired library: consecutive mates (read 2i, read 2i + 1) unless libraries gives readIndices. Every read is cut to its longest stretch of A/C/G/T. |
-| `libraries` | array | No | Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list), type? (paired-end; single with readIndices)}; insertSize is only checked (SPAdes estimates it). Omitted or empty = all reads are unpaired (spades.py -s). Mate-pair libraries are refused, as by spades.py --rna. |
+| `reads` | array | Yes | Reads of all libraries. Paired library: consecutive mates (read 2i, read 2i + 1; an even number of reads, as spades.py) unless libraries gives readIndices. Every read is cut to its longest stretch of A/C/G/T. |
+| `libraries` | array | No | Paired-end libraries {insertSize, insertSizeDeviation?, orientation? (fr default\|rf\|ff\|rr), readIndices? (flat mate pairs; omitted = consecutive mates of the whole read list, an even number of reads), type? (paired-end; single with readIndices)}; insertSize is only checked (SPAdes estimates it). Omitted or empty = all reads are unpaired (spades.py -s). Mate-pair libraries are refused, as by spades.py --rna. |
 | `kSizes` | array | No | Strictly increasing odd k sizes (each >= 3); omitted = the rnaSPAdes choice from the read length. |
 | `strandSpecificity` | string | No | spades.py --ss: none (default), fr (first read in the transcript orientation) or rf (first read antisense): splits edges by strand coverage and orients every transcript. |
 | `coverageCutoff` | string | No | spades.py --cov-cutoff: off (default, omitted), auto or a positive coverage value. |

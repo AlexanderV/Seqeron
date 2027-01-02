@@ -1,4 +1,5 @@
 using System.Globalization;
+using System.Runtime.CompilerServices;
 using System.Text;
 
 namespace Seqeron.Genomics.Alignment;
@@ -301,6 +302,14 @@ public static partial class SequenceAssembler
 
         private int IdentifySubsumedPaths(int path1Key, PathMap paths, SortedSet<int> outSet, HashSet<int> overlaps)
         {
+            // the tail recursion of identifySubsumedPaths (a larger path becomes the seed) as a loop
+            while (FindLargerPath(path1Key, paths, outSet, overlaps) is { } larger) path1Key = larger;
+            return path1Key;
+        }
+
+        /// <summary>One pass of <see cref="IdentifySubsumedPaths"/> over the seed: the larger path that replaces it, or null.</summary>
+        private int? FindLargerPath(int path1Key, PathMap paths, SortedSet<int> outSet, HashSet<int> overlaps)
+        {
             outSet.Clear();
             int id = path1Key;
             var path = paths.Get(path1Key);
@@ -318,7 +327,7 @@ public static partial class SequenceAssembler
                 else if (EqualIgnoreAmbiguous(consensus, path2))
                 {
                     // This path is larger. Use it as the seed.
-                    return IdentifySubsumedPaths(pivot / 2, paths, outSet, overlaps);
+                    return pivot / 2;
                 }
                 else if (IsCycle(consensus))
                 {
@@ -339,7 +348,7 @@ public static partial class SequenceAssembler
                 }
             }
 
-            return id;
+            return null;
         }
 
         private HashSet<int> RemoveSubsumedPaths(PathMap paths)
@@ -740,6 +749,8 @@ public static partial class SequenceAssembler
         private bool AlignAmbiguous(int[] a1, ref int it1, int last1, int[] a2, ref int it2, int last2, int[] buf, ref int o)
         {
             if (it1 == last1 || a1[it1] >= 0 || it1 + 1 == last1 || it2 == last2) throw Assertion("alignAmbiguous preconditions");
+            // one level of recursion per ambiguous node: fail with InsufficientExecutionStackException instead of overflowing the stack
+            RuntimeHelpers.EnsureSufficientExecutionStack();
             for (int it1e = it1; it1e != last1; ++it1e)
             {
                 if (a1[it1e] < 0) continue;

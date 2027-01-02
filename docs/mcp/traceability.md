@@ -579,7 +579,7 @@
 | merge_sequences | Alignment | SequenceAssembler.MergeSequences | Seqeron.Genomics.Alignment/SequenceAssembler.GappedOverlap.cs#L147 | 0/0 | – | – | Build-Ready |
 | resolve_repeats_with_long_reads | Alignment | SequenceAssembler.ResolveRepeatsWithLongReads | Seqeron.Genomics.Alignment/SequenceAssembler.RockBand.cs#L40 | 0/0 | – | – | Build-Ready |
 | resolve_repeats_with_read_pairs | Alignment | SequenceAssembler.ResolveRepeatsWithReadPairs | Seqeron.Genomics.Alignment/SequenceAssembler.Pebble.cs#L114 | 0/0 | – | – | Build-Ready |
-| abyss_pe | Alignment | SequenceAssembler.AbyssPeWithLibraries | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L396 | 0/0 | – | – | Build-Ready |
+| abyss_pe | Alignment | SequenceAssembler.AbyssPeWithLibraries | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L428 | 0/0 | – | – | Build-Ready |
 | abyss_adj_list | Alignment | SequenceAssembler.AbyssAdjList | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssAdjList.cs#L29 | 0/0 | – | – | Build-Ready |
 | abyss_convert_graph | Alignment | SequenceAssembler.ConvertAbyssGraph | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssGraphIO.cs#L42 | 0/0 | – | – | Build-Ready |
 | abyss_merge_contigs | Alignment | SequenceAssembler.AbyssMergeContigs | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergeContigs.cs#L38 | 0/0 | – | – | Build-Ready |
@@ -587,7 +587,7 @@
 | abyss_overlap | Alignment | SequenceAssembler.AbyssOverlap | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssOverlapTool.cs#L137 | 0/0 | – | – | Build-Ready |
 | abyss_simple_graph | Alignment | SequenceAssembler.AbyssSimpleGraph | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssSimpleGraph.cs#L32 | 0/0 | – | – | Build-Ready |
 | abyss_path_overlap | Alignment | SequenceAssembler.AbyssPathOverlap | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPathOverlap.cs#L48 | 0/0 | – | – | Build-Ready |
-| abyss_merge_paths | Alignment | SequenceAssembler.AbyssMergePaths | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergePaths.cs#L40 | 0/0 | – | – | Build-Ready |
+| abyss_merge_paths | Alignment | SequenceAssembler.AbyssMergePaths | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssMergePaths.cs#L41 | 0/0 | – | – | Build-Ready |
 | abyss_path_consensus | Alignment | SequenceAssembler.AbyssPathConsensus | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPathConsensus.cs#L34 | 0/0 | – | – | Build-Ready |
 | abyss_pop_bubbles | Alignment | SequenceAssembler.AbyssPopBubbles | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPopBubbles.cs#L39 | 0/0 | – | – | Build-Ready |
 | abyss_scaffold | Alignment | SequenceAssembler.AbyssScaffold | Seqeron.Genomics.Alignment/SequenceAssembler.AbyssScaffold.cs#L50 | 0/0 | – | – | Build-Ready |
@@ -715,11 +715,11 @@
 | extract_contigs | Chromosome | GenomeAssemblyAnalyzer.ExtractContigs | GenomeAssemblyAnalyzer.cs#L904 | 0/0 | – | – | Build-Ready |
 | filter_by_length | Chromosome | GenomeAssemblyAnalyzer.FilterByLength | GenomeAssemblyAnalyzer.cs#L3370 | 0/0 | – | – | Build-Ready |
 | find_gaps | Chromosome | GenomeAssemblyAnalyzer.FindGaps | GenomeAssemblyAnalyzer.cs#L744 | 0/0 | – | – | Build-Ready |
-| find_reference_alignments | Chromosome | GenomeAssemblyAnalyzer.FindReferenceAlignments | GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L221 | 0/0 | – | – | Build-Ready |
+| find_reference_alignments | Chromosome | GenomeAssemblyAnalyzer.FindReferenceAlignments | GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L232 | 0/0 | – | – | Build-Ready |
 | parse_busco_score_cutoffs | Chromosome | GenomeAssemblyAnalyzer.ParseBuscoScoreCutoffs | GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L107 | 0/0 | – | – | Build-Ready |
 | parse_busco_length_cutoffs | Chromosome | GenomeAssemblyAnalyzer.ParseBuscoLengthCutoffs | GenomeAssemblyAnalyzer.ProfileCompleteness.cs#L125 | 0/0 | – | – | Build-Ready |
 | agp_component_type_of | Chromosome | GenomeAssemblyAnalyzer.AgpComponentTypeOf | GenomeAssemblyAnalyzer.cs#L772 | 0/0 | – | – | Build-Ready |
-| analyze_reference_alignments | Chromosome | GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments | GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L305 | 0/0 | – | – | Build-Ready |
+| analyze_reference_alignments | Chromosome | GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments | GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L316 | 0/0 | – | – | Build-Ready |
 | find_heterochromatin_regions | Chromosome | ChromosomeAnalyzer.FindHeterochromatinRegions | ChromosomeAnalyzer.Heterochromatin.cs#L126 | 0/0 | – | – | Build-Ready |
 | find_marker_hits | Chromosome | GenomeAssemblyAnalyzer.FindMarkerHits | GenomeAssemblyAnalyzer.cs#L1065 | 0/0 | – | – | Build-Ready |
 | find_repetitive_regions | Chromosome | GenomeAssemblyAnalyzer.FindRepetitiveRegions | GenomeAssemblyAnalyzer.cs#L1570 | 0/0 | – | – | Build-Ready |
@@ -759,7 +759,7 @@
 | compare_assemblies_minhash | Chromosome | GenomeAssemblyAnalyzer.CompareAssembliesMinHash | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.MinHashSketch.cs#L63 | 0/0 | – | – | Build-Ready |
 | delta_filter_alignments | Chromosome | GenomeAssemblyAnalyzer.DeltaFilter | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.AnchorExtension.cs#L1493 | 0/0 | – | – | Build-Ready |
 | dnadiff_assemblies | Chromosome | GenomeAssemblyAnalyzer.Dnadiff | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L324 | 0/0 | – | – | Build-Ready |
-| evaluate_assembly_reference | Chromosome | GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L305 | 0/0 | – | – | Build-Ready |
+| evaluate_assembly_reference | Chromosome | GenomeAssemblyAnalyzer.AnalyzeReferenceAlignments | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ReferenceMisassembly.cs#L316 | 0/0 | – | – | Build-Ready |
 | evaluate_assembly_metaquast | Chromosome | GenomeAssemblyAnalyzer.AnalyzeAssemblyAgainstReferences | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.MetaQuast.cs#L71 | 0/0 | – | – | Build-Ready |
 | find_protein_marker_hits | Chromosome | GenomeAssemblyAnalyzer.FindProteinMarkerHits | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ProteinMarkers.cs#L157 | 0/0 | – | – | Build-Ready |
 | find_spliced_protein_hits | Chromosome | GenomeAssemblyAnalyzer.FindSplicedProteinHits | Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.SplicedProteinAlignment.cs#L500 | 0/0 | – | – | Build-Ready |

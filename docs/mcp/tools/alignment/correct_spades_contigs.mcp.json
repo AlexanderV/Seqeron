@@ -29,7 +29,7 @@
         "items": {
           "type": "object"
         },
-        "description": "Read libraries over reads {insertSize (> 0; only checked, bwa estimates it), insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of all reads), type? (paired-end default|hq-mate-pairs|mate-pairs|single, with readIndices = its reads), separateSingleReads?, mergedReadIndices?}; reads of no library are the unpaired reads (-s). Omitted = all reads are unpaired."
+        "description": "Read libraries over reads {insertSize (> 0; only checked, bwa estimates it), insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of all reads, an even number of reads), type? (paired-end default|hq-mate-pairs|mate-pairs|single, with readIndices = its reads), separateSingleReads?, mergedReadIndices?}; reads of no library are the unpaired reads (-s). Omitted = all reads are unpaired."
       },
       "threads": {
         "type": "integer",
