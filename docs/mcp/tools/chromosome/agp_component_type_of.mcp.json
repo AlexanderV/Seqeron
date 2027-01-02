@@ -5,7 +5,7 @@
   "version": "1.0.0",
   "stability": "stable",
   "methodId": "GenomeAssemblyAnalyzer.AgpComponentTypeOf",
-  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L772",
+  "docRef": "Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L773",
   "description": "AGP v2.1 column-5 component type of a gap of the given length: 'U' (gap of unknown size) for exactly 100 (NCBI AGP specification, column 6b), 'N' (specified size) otherwise.",
   "inputSchema": {
     "type": "object",

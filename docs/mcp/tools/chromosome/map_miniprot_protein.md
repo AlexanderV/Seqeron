@@ -36,6 +36,15 @@ miniprot's search layer for one protein (lh3/miniprot mp_idx_build / mp_map up t
 | `spliced` | boolean | No | Spliced chaining (default true; false = --no-splice). |
 | `preChain` | boolean | No | Block-level pre-chaining (default true; false = --no-pre-chain). |
 | `geneticCode` | integer | No | NCBI genetic code (translation table) number, default 1 = Standard (miniprot -T). |
+| `maxOccurrence` | integer | No | miniprot -c: maximum occurrence of an indexed k-mer used as a seed (default 20000). |
+| `maxGap` | integer | No | miniprot -g: maximum gap on the protein in residues (default 1000). |
+| `maxExtension` | integer | No | miniprot -e: maximum extension at the ends (omit for 10000). |
+| `minChainCount` | integer | No | miniprot -n: minimum anchors per chain (default 3). |
+| `minChainScore` | integer | No | miniprot -m: minimum chain score (default 0). |
+| `maxChainSkip` | integer | No | miniprot --max-skip: chaining predecessors skipped before stopping (default 25). |
+| `chainLogCoefficient` | number | No | miniprot -w: weight of the log gap penalty of chaining (default 0.75). |
+| `primaryRatio` | number | No | miniprot -p: a secondary chain must score at least this fraction of its primary (default 0.7). |
+| `maxSecondary` | integer | No | miniprot -N: secondary chains kept (default 30). |
 
 ## Output Schema
 

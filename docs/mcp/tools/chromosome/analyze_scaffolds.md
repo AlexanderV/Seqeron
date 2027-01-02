@@ -22,7 +22,7 @@ Splits each scaffold at every maximal run of gap symbols (`N`/`n` and, by defaul
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L843](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L843)
+- Source: [GenomeAssemblyAnalyzer.cs#L844](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L844)
 
 ## Input Schema
 
@@ -111,4 +111,4 @@ Splits each scaffold at every maximal run of gap symbols (`N`/`n` and, by defaul
 
 - QUAST `qutils.split_by_ns`, NCBI Gapped Format for Genome Submissions, AGP v2.1 — see `docs/Evidence/ASSEMBLY-GAPS-001-Evidence.md`.
 
-- [GenomeAssemblyAnalyzer.AnalyzeScaffolds](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L843)
+- [GenomeAssemblyAnalyzer.AnalyzeScaffolds](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L844)

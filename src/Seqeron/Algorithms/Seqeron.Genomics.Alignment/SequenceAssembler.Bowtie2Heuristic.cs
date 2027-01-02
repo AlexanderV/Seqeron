@@ -729,9 +729,8 @@ public static partial class SequenceAssembler
         }
 
         // multiseed rounds
-        for (int roundi = 0; roundi < h.Rounds && !done; roundi++)
+        for (int roundi = 0; roundi < nrounds && !done; roundi++) // nrounds = min(-R, interval): later rounds do nothing
         {
-            if (roundi >= nrounds) continue;
             if (interval <= roundi) continue;
             int offset = interval * roundi / nrounds;
             if (offset > 0 && h.EffectiveSeedLength(local) + offset > L) continue;

@@ -18,7 +18,7 @@ public static partial class SequenceAssembler
         private readonly int _n;
         private readonly int _wordLength;
         private readonly int _maxReadLength;
-        private readonly int _maxNodeLength;
+        private readonly long _maxNodeLength;
         private readonly double _maxDivergence;
         private readonly int _maxGaps;
         private readonly double[] _times;
@@ -36,14 +36,15 @@ public static partial class SequenceAssembler
             _n = graph.NodeCount;
             _wordLength = graph.WordLength;
             _maxReadLength = maxReadLength;
-            _maxNodeLength = 2 * maxReadLength;
+            _maxNodeLength = 2L * maxReadLength;
             _maxDivergence = maxDivergence;
             _maxGaps = maxGaps;
             _times = new double[2 * _n + 1];
             Array.Fill(_times, -1.0);
             _previous = new Node?[2 * _n + 1];
             _dheapNodes = new VelvetFibHeap.Entry?[2 * _n + 1];
-            _fmatrix = new int[maxReadLength + 1, maxReadLength + 1];
+            int compared = graph.ComparedSequenceBound(maxReadLength);
+            _fmatrix = new int[compared + 1, compared + 1];
         }
 
         private int Ix(Node node) => node.Id + _n;

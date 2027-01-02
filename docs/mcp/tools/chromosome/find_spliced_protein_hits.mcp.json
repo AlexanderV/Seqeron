@@ -151,6 +151,62 @@
       "miniprotDebugAlignFilterOff": {
         "type": "boolean",
         "description": "miniprot --dbg-aflt: debugging flag of mp_align, no seed filter and one global DP over the whole region instead of patching the gaps between anchors (miniprot search only). (default: false)"
+      },
+      "miniprotMaxOccurrence": {
+        "type": "integer",
+        "description": "miniprot -c: maximum occurrence of an indexed k-mer used as a seed (default 20000; miniprot search only)."
+      },
+      "miniprotMaxGap": {
+        "type": "integer",
+        "description": "miniprot -g: maximum gap on the protein in residues (default 1000; miniprot search only)."
+      },
+      "miniprotMaxExtension": {
+        "type": "integer",
+        "description": "miniprot -e: maximum extension at the ends (omit for 10000, 1000 with miniprotNoSplicing; miniprot search only)."
+      },
+      "miniprotMinChainCount": {
+        "type": "integer",
+        "description": "miniprot -n: minimum anchors per chain (default 3; miniprot search only)."
+      },
+      "miniprotMinChainScore": {
+        "type": "integer",
+        "description": "miniprot -m: minimum chain score (default 0; miniprot search only)."
+      },
+      "miniprotMaxChainSkip": {
+        "type": "integer",
+        "description": "miniprot --max-skip: chaining predecessors skipped before stopping (default 25; miniprot search only)."
+      },
+      "miniprotChainLogCoefficient": {
+        "type": "number",
+        "description": "miniprot -w: weight of the log gap penalty of chaining (default 0.75; miniprot search only)."
+      },
+      "miniprotPrimaryRatio": {
+        "type": "number",
+        "description": "miniprot -p: a secondary hit must score at least this fraction of its primary (default 0.7; miniprot search only)."
+      },
+      "miniprotMaxSecondary": {
+        "type": "integer",
+        "description": "miniprot -N: secondary hits kept (default 30; miniprot search only)."
+      },
+      "miniprotOutCoverage": {
+        "type": "number",
+        "description": "miniprot --outc: minimum fraction of the protein an output hit covers (default 0.1; miniprot search only)."
+      },
+      "miniprotOutCount": {
+        "type": "integer",
+        "description": "miniprot --outn: maximum number of output hits (default 1000; miniprot search only)."
+      },
+      "miniprotSpliceScale": {
+        "type": "number",
+        "description": "miniprot -C: weight of the splice-signal scores (default 1; miniprot search only)."
+      },
+      "miniprotIntronExtensionCoefficient": {
+        "type": "number",
+        "description": "miniprot --ie-coef: coefficient of the log(extension) intron penalty of the end extensions (default 0.5; miniprot search only)."
+      },
+      "miniprotPreChain": {
+        "type": "boolean",
+        "description": "false = miniprot --no-pre-chain (default true; miniprot search only)."
       }
     },
     "required": [

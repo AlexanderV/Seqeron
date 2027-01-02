@@ -964,6 +964,9 @@ public static partial class GenomeAssemblyAnalyzer
         ArgumentNullException.ThrowIfNull(reference);
         ArgumentNullException.ThrowIfNull(query);
         var o = options ?? new ShowAlignsOptions();
+        // -w / the marker gap are printed as that many blanks per line
+        if (o.ScreenWidth > 1 << 20 || o.MarkerWidth > 1 << 20)
+            throw new ArgumentOutOfRangeException(nameof(options), "ScreenWidth and MarkerWidth must be at most 1048576.");
         var warn = new List<string>();
         bool v323 = o.Mummer323Layout;
         int pre = v323 ? SaLinePrefixLen323 : SaLinePrefixLen;

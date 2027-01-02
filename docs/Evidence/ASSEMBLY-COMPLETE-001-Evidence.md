@@ -667,3 +667,12 @@ Internal exceptions replaced by argument errors: protein-marker searches on an a
 and the record did not allow named floating-point literals, so serialization threw. Reproduction: marker = 93-residue protein,
 contig = `ACGTTGCA` + 150 coding bases + a 38-base GT-AG intron + the rest + `TTGACCAG`. Fixed by writing both fields as `"NaN"`
 (same convention as `SyntenyBlock.SequenceIdentity`); the call now returns one hit, exons [8,157] and [196,324], intron GT-AG.
+
+## B10 audit p43 — extreme numeric arguments and miniprot option parity
+
+- tblastn two-hit window: near 2^30 the diagonal-array sizing loop never ended, near `int.MaxValue` `sOff - (-window)` wrapped and hits
+  were dropped. The window is bounded by query + subject length (a larger one selects the same hit pairs).
+- WindowMasker unit sizes beyond every sequence no longer allocate a unit-sized buffer; `FromNcbiPattern` refuses unit sizes above 16.
+- GenomeScope histograms with a coverage above 10 000 000 are refused (every gap row is materialised).
+- MCP `map_miniprot_protein` / `find_spliced_protein_hits` expose miniprot `-c -g -e -n -m --max-skip -w -p -N` (spliced hits also
+  `--outc --outn -C --ie-coef --no-pre-chain`). No miniprot binary is packaged for this distribution: the tools are tested against the library calls.

@@ -392,3 +392,8 @@ Evidence: `docs/Evidence/ASSEMBLY-COVER-001-Evidence.md` (R21b).
 - `SequenceAssembler_Bowtie2P33_F6201_Tests.Records_EqualRealBowtie2` (315 rows of real bowtie2 2.5.2, incl. end-of-reference `-N 1` seeds (F6210), the finished-mate and mate-order cases (F6211, F6212), `bowtie2_p33_real.jsonl.gz`): every record field equal.
 - `ZeroFailStreakAndRounds_AreAccepted_NegativeRejected`.
 - MCP `Bowtie2ZeroEffortMcpTests.AlignReadAndPair_AcceptZeroFailStreakAndReseeds`.
+
+## B10 audit p43
+
+- `SequenceAssembler_ExtremeNumericArguments_P43_Tests`: huge `-R`, overflowing penalties.
+- `AlignReadPairScoringOptionsToolsTests` (MCP): `--rdg`, `--ma`, `--score-min` of `align_read_pair`.

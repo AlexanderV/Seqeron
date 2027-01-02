@@ -969,6 +969,7 @@ public static partial class GenomeAssemblyAnalyzer
             throw new ArgumentException("Percentile thresholds are derived while counting; with a counts table use the counts' own thresholds or minCopies/extendCopies.", nameof(options));
         var shape = ParsePattern(options?.Pattern);
         int us = counts.UnitSize;
+        CheckUnitSize(us);
         if (shape is not null && shape.Kept.Length != us)
             throw new ArgumentException($"The pattern keeps {shape.Kept.Length} positions but the counts table has unit size {us} (CSeqMaskerWindowPattern).", nameof(options));
         int span = shape?.Span ?? us;

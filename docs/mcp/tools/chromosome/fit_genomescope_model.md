@@ -18,7 +18,7 @@ Fit the GenomeScope 2.0 negative-binomial mixture (ploidy 1-6, topology 0 or any
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L94](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L94)
+- Source: [GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L97](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.GenomeScopeFit.cs#L97)
 - Algorithm: [Assembly Completeness](../../../algorithms/Assembly/Assembly_Completeness.md)
 
 ## Input Schema

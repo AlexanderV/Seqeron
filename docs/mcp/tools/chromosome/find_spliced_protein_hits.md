@@ -50,6 +50,20 @@ Aligns one protein marker to an assembly with splicing (miniprot model): tblastn
 | `spliceScores` | array<object> | No | miniprot --spsc: external splice-site scores (contig, 0-based position, strand '+'/'-', type 'D'/'A', score); null = none (miniprot search only). |
 | `miniprotNoSplicing` | boolean | No | miniprot -S: no splicing (non-spliced chaining, no pre-chaining; -G 1000 -e 1000 -J 10000 --J2 10000). A miniprotMaxIntron other than 200000 and an explicit miniprotIntronOpen / miniprotIntronOpenEnd override it as options after -S do (miniprot search only). (default: false) |
 | `miniprotDebugAlignFilterOff` | boolean | No | miniprot --dbg-aflt: debugging flag of mp_align, no seed filter and one global DP over the whole region instead of patching the gaps between anchors (miniprot search only). (default: false) |
+| `miniprotMaxOccurrence` | integer | No | miniprot -c: maximum occurrence of an indexed k-mer used as a seed (default 20000; miniprot search only). |
+| `miniprotMaxGap` | integer | No | miniprot -g: maximum gap on the protein in residues (default 1000; miniprot search only). |
+| `miniprotMaxExtension` | integer | No | miniprot -e: maximum extension at the ends (omit for 10000, 1000 with miniprotNoSplicing; miniprot search only). |
+| `miniprotMinChainCount` | integer | No | miniprot -n: minimum anchors per chain (default 3; miniprot search only). |
+| `miniprotMinChainScore` | integer | No | miniprot -m: minimum chain score (default 0; miniprot search only). |
+| `miniprotMaxChainSkip` | integer | No | miniprot --max-skip: chaining predecessors skipped before stopping (default 25; miniprot search only). |
+| `miniprotChainLogCoefficient` | number | No | miniprot -w: weight of the log gap penalty of chaining (default 0.75; miniprot search only). |
+| `miniprotPrimaryRatio` | number | No | miniprot -p: a secondary hit must score at least this fraction of its primary (default 0.7; miniprot search only). |
+| `miniprotMaxSecondary` | integer | No | miniprot -N: secondary hits kept (default 30; miniprot search only). |
+| `miniprotOutCoverage` | number | No | miniprot --outc: minimum fraction of the protein an output hit covers (default 0.1; miniprot search only). |
+| `miniprotOutCount` | integer | No | miniprot --outn: maximum number of output hits (default 1000; miniprot search only). |
+| `miniprotSpliceScale` | number | No | miniprot -C: weight of the splice-signal scores (default 1; miniprot search only). |
+| `miniprotIntronExtensionCoefficient` | number | No | miniprot --ie-coef: coefficient of the log(extension) intron penalty of the end extensions (default 0.5; miniprot search only). |
+| `miniprotPreChain` | boolean | No | false = miniprot --no-pre-chain (default true; miniprot search only). |
 
 ## Output Schema
 

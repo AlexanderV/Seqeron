@@ -57,6 +57,19 @@ public static partial class SequenceAssembler
         private Node?[] _nodes;
 
         public int NodeCount { get; private set; }
+
+        /// <summary>
+        /// Size of the Tour Bus alignment buffers: <paramref name="maxLength"/> (<c>-max_branch_length</c>), but no more than the
+        /// longest sequence a path of this graph can spell (every node and its twin once), so that a huge limit does not
+        /// allocate <c>(limit + 1)^2</c> cells.
+        /// </summary>
+        public int ComparedSequenceBound(int maxLength)
+        {
+            long total = 2L * WordLength;
+            foreach (var node in LiveNodes())
+                total += 2L * node.Length;
+            return (int)Math.Min(maxLength, total);
+        }
         public int WordLength { get; }
 
         public VelvetGraph(int nodeCount, int wordLength)

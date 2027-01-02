@@ -68,6 +68,42 @@
       "geneticCode": {
         "type": "integer",
         "description": "NCBI genetic code (translation table) number, default 1 = Standard (miniprot -T)."
+      },
+      "maxOccurrence": {
+        "type": "integer",
+        "description": "miniprot -c: maximum occurrence of an indexed k-mer used as a seed (default 20000)."
+      },
+      "maxGap": {
+        "type": "integer",
+        "description": "miniprot -g: maximum gap on the protein in residues (default 1000)."
+      },
+      "maxExtension": {
+        "type": "integer",
+        "description": "miniprot -e: maximum extension at the ends (omit for 10000)."
+      },
+      "minChainCount": {
+        "type": "integer",
+        "description": "miniprot -n: minimum anchors per chain (default 3)."
+      },
+      "minChainScore": {
+        "type": "integer",
+        "description": "miniprot -m: minimum chain score (default 0)."
+      },
+      "maxChainSkip": {
+        "type": "integer",
+        "description": "miniprot --max-skip: chaining predecessors skipped before stopping (default 25)."
+      },
+      "chainLogCoefficient": {
+        "type": "number",
+        "description": "miniprot -w: weight of the log gap penalty of chaining (default 0.75)."
+      },
+      "primaryRatio": {
+        "type": "number",
+        "description": "miniprot -p: a secondary chain must score at least this fraction of its primary (default 0.7)."
+      },
+      "maxSecondary": {
+        "type": "integer",
+        "description": "miniprot -N: secondary chains kept (default 30)."
       }
     },
     "required": [

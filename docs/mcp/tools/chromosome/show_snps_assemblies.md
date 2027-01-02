@@ -25,7 +25,7 @@ symbols (`-` beyond a sequence end). Flags: `-C` `omitAmbiguous`, `-I` `omitInde
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.QuastSnps.cs#L106](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.QuastSnps.cs#L106)
+- Source: [GenomeAssemblyAnalyzer.QuastSnps.cs#L109](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.QuastSnps.cs#L109)
 - Algorithm: [Assembly_Comparison.md](../../../algorithms/Assembly/Assembly_Comparison.md) section 6.6
 
 ## Input Schema

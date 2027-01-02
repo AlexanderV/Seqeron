@@ -18,7 +18,7 @@ Sorts sequences by length, descending by default; stable (equal lengths keep the
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L3391](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3391)
+- Source: [GenomeAssemblyAnalyzer.cs#L3395](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L3395)
 - Algorithm: [Assembly Statistics](../../../algorithms/Assembly/Assembly_Statistics.md)
 
 ## Input Schema

@@ -23,7 +23,7 @@ is an N, i.e. a gap symbol, unless `nonAcgtAsGap = false` (then only `N`/`n` is 
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.cs#L389](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L389)
+- Source: [GenomeAssemblyAnalyzer.cs#L390](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L390)
 
 ## Input Schema
 
@@ -79,4 +79,4 @@ Fields: `totalSequences`, `totalLength`, `totalLengthNoGaps`, `n50`, `l50`, `n90
 
 ## References
 
-- [GenomeAssemblyAnalyzer.CalculateStatistics](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L389)
+- [GenomeAssemblyAnalyzer.CalculateStatistics](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.cs#L390)

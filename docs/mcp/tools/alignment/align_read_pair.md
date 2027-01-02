@@ -61,6 +61,16 @@ Aligns a read pair with the Bowtie 2 paired-end heuristic: both mates are search
 | `noForward` | boolean | No | --nofw: do not align the forward version of the reads; for a pair it is applied to each mate through its orientation (mate 1 forward in --fr: --nofw skips mate 1's forward strand and mate 2's reverse strand). (default: false) |
 | `noReverse` | boolean | No | --norc: do not align the reverse-complement version of the reads (applied to each mate through its orientation). (default: false) |
 | `seedMismatches` | integer | No | -N seed mismatches, 0 (default) or 1. (default: 0) |
+| `readGapOpen` | integer | No | --rdg constant, read gap (deletion) open penalty (default 5). |
+| `readGapExtend` | integer | No | --rdg linear term per deleted reference base (default 3). |
+| `refGapOpen` | integer | No | --rfg constant, reference gap (insertion) open penalty (default 5). |
+| `refGapExtend` | integer | No | --rfg linear term per inserted read base (default 3). |
+| `matchBonus` | integer | No | --ma match bonus (local only; default 2). Omit for the mode default. |
+| `scoreMin` | string | No | --score-min function (see align_read); omit for the mode default. |
+| `gapBarrier` | integer | No | --gbar: gap-free columns at each read end (default 4, >= 1). |
+| `dpad` | integer | No | --dpad: extra reference columns of the DP rectangle (omit for the default 15). |
+| `exactUpFront` | boolean | No | false = --no-exact-upfront (default true). |
+| `oneMismatchUpFront` | boolean | No | false = --no-1mm-upfront (default true). |
 
 ## Output Schema
 

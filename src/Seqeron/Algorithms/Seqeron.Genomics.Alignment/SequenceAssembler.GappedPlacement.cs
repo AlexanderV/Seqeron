@@ -176,6 +176,9 @@ public static partial class SequenceAssembler
         /// <summary>End-to-end (default) or local alignment.</summary>
         public PlacementMode Mode { get; init; } = PlacementMode.EndToEnd;
 
+        /// <summary>Largest accepted penalty / bonus: larger values overflow the <c>int</c> scores.</summary>
+        private const int MaxPlacementPenalty = short.MaxValue;
+
         /// <summary><c>--rdg</c> constant: read gap = a gap in the read (a reference base the read lacks, SAM <c>D</c>).</summary>
         public int ReadGapOpen { get; init; } = 5;
 
@@ -313,6 +316,9 @@ public static partial class SequenceAssembler
             if (MinMismatchPenalty < 1 || MaxMismatchPenalty < MinMismatchPenalty)
                 throw new ArgumentException("MaxMismatchPenalty: Mismatch penalties must satisfy 1 <= min <= max.");
             if (NPenalty < 0) throw new ArgumentException("NPenalty: The N penalty must be >= 0.");
+            if (ReadGapOpen > MaxPlacementPenalty || ReadGapExtend > MaxPlacementPenalty || RefGapOpen > MaxPlacementPenalty
+                || RefGapExtend > MaxPlacementPenalty || MaxMismatchPenalty > MaxPlacementPenalty || NPenalty > MaxPlacementPenalty || MatchBonus > MaxPlacementPenalty)
+                throw new ArgumentException($"ReadGapOpen: Penalties and the match bonus must be <= {MaxPlacementPenalty} (int score arithmetic).");
             if (MatchBonus is < 0) throw new ArgumentException("MatchBonus: The match bonus must be >= 0.");
             if (GapBarrier < 1) throw new ArgumentException("GapBarrier: The gap barrier must be >= 1.");
             if (double.IsNaN(NCeilFraction) || NCeilFraction < 0) throw new ArgumentException("NCeilFraction: The N ceiling fraction must be >= 0.");

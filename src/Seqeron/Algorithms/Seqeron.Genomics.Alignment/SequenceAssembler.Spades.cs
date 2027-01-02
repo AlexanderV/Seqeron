@@ -432,6 +432,7 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegative(minContigLength);
         ArgumentNullException.ThrowIfNull(options.GapCloser);
         ArgumentOutOfRangeException.ThrowIfLessThan(options.KmerIndexSegments, 1);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(options.KmerIndexSegments, 1 << 20); // 10 * threads in SPAdes; one counter per segment is allocated
         ArgumentOutOfRangeException.ThrowIfNegative(options.ReadCoverageThreshold);
         if (options.EdgeIdOrder == SpadesEdgeIdOrder.KmerIndex && kSizes[^1] > 127)
             throw new ArgumentOutOfRangeException(nameof(kSizes), "SpadesEdgeIdOrder.KmerIndex supports k up to 127 (SPAdes limit).");

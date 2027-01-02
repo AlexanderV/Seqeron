@@ -615,3 +615,11 @@ F6210 on the binary (`--met-file`, single 22-mers, `-N 1`): `NRange` 0 for a see
 
 Differential runs after F6210-F6212 (all 0 differences): the four paired sets above (20,000 audit runs, 6,300 generated pairs); 20,000 audit runs on new seeds (2000-2399); tandem pairs seeds 7-24 (18,900);
 reads at the two ends of the reference with `-N 1` / `-k` / `-a` / `--local` (28,800 single, 28,800 paired records; the library of 1b58df9f5 differs on 3 and 55 of the first 9,600 each).
+
+## B10 audit p43 — paired scoring options and extreme arguments
+
+- `align_read_pair` now takes `--rdg --rfg --ma --score-min --gbar --dpad --no-exact-upfront --no-1mm-upfront`.
+  Differential against `bowtie2` 2.5.2: `tools/review/oracles/B10/bowtie2_paired_scoring_mcp_oracle.py`, seed 43001, 600 runs,
+  1200 mate records (991 aligned), 0 differing runs (position, CIGAR, AS, MAPQ, TLEN, FLAG).
+- `-R` far beyond the seed interval looped over every round (bt2_search.cpp bounds it: `nrounds = min(-R, interval)`).
+- Penalties / match bonus above 32767 are refused (`open + extend` wrapped `int`).

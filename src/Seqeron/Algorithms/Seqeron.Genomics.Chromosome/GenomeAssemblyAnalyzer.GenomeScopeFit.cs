@@ -49,6 +49,9 @@ public static partial class GenomeAssemblyAnalyzer
         double RepeatLength, double UniqueLength, double ErrorRate, double ErrorKmers, double TotalKmers,
         double Deviance, int Round, int Topology = 0);
 
+    /// <summary>Largest histogram coverage accepted by the fit (jellyfish / KMC histograms end at 10 000 - 1 000 000).</summary>
+    private const int MaxGenomeScopeCoverage = 10_000_000;
+
     /// <summary>
     /// Fits the GenomeScope 2.0 negative-binomial mixture to a k-mer count histogram and reports genome size,
     /// heterozygosity, repeat fraction (RepeatLength/GenomeSize) and sequencing-error rate. Returns null when no model
@@ -130,6 +133,8 @@ public static partial class GenomeAssemblyAnalyzer
                 continue;
             if (coverage <= previous)
                 throw new ArgumentException("Histogram coverages must be strictly ascending.", nameof(histogram));
+            if (coverage > MaxGenomeScopeCoverage) // every gap row is materialised
+                throw new ArgumentException($"Histogram coverages must be at most {MaxGenomeScopeCoverage}.", nameof(histogram));
             while (previous + 1 < coverage)
             {
                 previous++;

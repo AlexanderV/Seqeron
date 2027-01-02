@@ -18,7 +18,7 @@ MUMmer 4.0.1 show-aligns: the pairwise alignments of one (reference id, query id
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L1242](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L1242)
+- Source: [Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L1245](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L1245)
 - Algorithm: [Assembly Comparison](../../../algorithms/Assembly/Assembly_Comparison.md) section 6.8
 
 ## Input Schema
@@ -53,5 +53,5 @@ MUMmer 4.0.1 show-aligns: the pairwise alignments of one (reference id, query id
 
 ## References
 
-- [GenomeAssemblyAnalyzer.ShowAligns](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L1242)
+- [GenomeAssemblyAnalyzer.ShowAligns](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.ShowCoords.cs#L1245)
 - Sources: mummer4 v4.0.1 `src/tigr/show-coords.cc`, `src/tigr/show-aligns.cc`, `src/tigr/delta.cc`, `src/tigr/tigrinc.cc`, `src/tigr/translate.cc`, `include/mummer/translate.hh`, `include/mummer/sw_alignscore.hh`; oracle `tools/review/oracles/B10/show_coords_oracle.py` (206 show-coords and 160 show-aligns documents).

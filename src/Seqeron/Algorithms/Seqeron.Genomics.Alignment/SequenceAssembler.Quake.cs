@@ -390,13 +390,16 @@ public static partial class SequenceAssembler
     {
         ArgumentNullException.ThrowIfNull(counts);
         ArgumentOutOfRangeException.ThrowIfLessThan(k, 3);
-        var bins = new List<KeyValuePair<string, double>>[k + 1];
-        for (int a = 0; a <= k; a++) bins[a] = [];
         foreach (var kv in counts)
         {
             if (kv.Key.Length != k) throw new ArgumentException($"k-mer '{kv.Key}' does not have length {k}.", nameof(counts));
-            bins[QuakeAtCount(kv.Key)].Add(kv);
         }
+        if (counts.Count == 0) // before the k + 1 bins are allocated: k is bounded by a real k-mer only when there is one
+            throw new InvalidOperationException("No k-mers with 1 A/T bases: Quake's per-AT coverage model fails (empty sample).");
+        var bins = new List<KeyValuePair<string, double>>[k + 1];
+        for (int a = 0; a <= k; a++) bins[a] = [];
+        foreach (var kv in counts)
+            bins[QuakeAtCount(kv.Key)].Add(kv);
 
         var cutoffs = new List<double>();
         for (int at = 1; at < k; at++)
@@ -858,7 +861,7 @@ public static partial class SequenceAssembler
             for (int i = 0; i + k <= n; i++)
                 if (!QuakeTrusted(iseq, i, ctx)) untrusted.Add(i);
             // quick_trim (edit.cpp): BWA 3' trim on the raw quality
-            int cur = 0, max = 0;
+            long cur = 0, max = 0; // -t near int.MaxValue overflows an int sum
             trimLength = n;
             for (int i = n - 1; i >= 0; i--)
             {

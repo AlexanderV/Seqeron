@@ -20,7 +20,7 @@ Port of ablab/spades v3.15.5 `common/modules/coverage_model/kmer_coverage_model.
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCoverageModel.cs#L82](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCoverageModel.cs#L82)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCoverageModel.cs#L89](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.SpadesCoverageModel.cs#L89)
 - Algorithm: [De Bruijn Graph Assembly](../../../algorithms/Assembly/De_Bruijn_Graph_Assembly.md) (section 5.3.4)
 
 ## Input Schema

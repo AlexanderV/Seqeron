@@ -14,6 +14,9 @@ public static partial class GenomeAssemblyAnalyzer
 {
     #region show-snps
 
+    /// <summary>Largest <see cref="ShowSnpsOptions.Context"/>: the context is built and padded symbol by symbol, <c>2·context + 1</c> per row.</summary>
+    private const int MaxShowSnpsContext = 1 << 20;
+
     /// <summary>
     /// <c>show-snps</c> options (flags of <c>show-snps.cc</c> <c>ParseArgs</c>): defaults = no flag (sorted by reference as with
     /// <c>-r</c>, conflicts and indels reported, no context, header printed, human layout).
@@ -26,7 +29,7 @@ public static partial class GenomeAssemblyAnalyzer
         public bool OmitAmbiguous { get; init; }
         /// <summary><c>-I</c>: do not report indels.</summary>
         public bool OmitIndels { get; init; }
-        /// <summary><c>-x</c>: characters of surrounding context on each side (≥ 0).</summary>
+        /// <summary><c>-x</c>: characters of surrounding context on each side (0..1048576).</summary>
         public int Context { get; init; }
         /// <summary><c>-l</c>: print the sequence lengths ([LEN R] [LEN Q]).</summary>
         public bool ShowLength { get; init; }
@@ -114,6 +117,7 @@ public static partial class GenomeAssemblyAnalyzer
         ArgumentNullException.ThrowIfNull(query);
         var o = options ?? new ShowSnpsOptions();
         ArgumentOutOfRangeException.ThrowIfNegative(o.Context);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(o.Context, MaxShowSnpsContext);
         var refSeqs = reference.ToDictionary(e => e.Id, e => e.Sequence, StringComparer.Ordinal);
         var qrySeqs = query.ToDictionary(e => e.Id, e => e.Sequence, StringComparer.Ordinal);
         return ShowSnpsCore(alignments, refSeqs, qrySeqs, o);
@@ -420,6 +424,7 @@ public static partial class GenomeAssemblyAnalyzer
     {
         ArgumentNullException.ThrowIfNull(snps);
         var o = options ?? new ShowSnpsOptions();
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(o.Context, MaxShowSnpsContext);
         var ci = CultureInfo.InvariantCulture;
         var sb = new StringBuilder();
         bool conflict = !o.OmitAmbiguous;

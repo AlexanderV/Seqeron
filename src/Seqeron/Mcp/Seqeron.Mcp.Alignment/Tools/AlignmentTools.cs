@@ -4070,7 +4070,17 @@ public partial class AlignmentTools
         [Description("-a: report all alignments (overrides reportLimit).")] bool reportAll = false,
         [Description("--nofw: do not align the forward version of the reads; for a pair it is applied to each mate through its orientation (mate 1 forward in --fr: --nofw skips mate 1's forward strand and mate 2's reverse strand).")] bool noForward = false,
         [Description("--norc: do not align the reverse-complement version of the reads (applied to each mate through its orientation).")] bool noReverse = false,
-        [Description("-N seed mismatches, 0 (default) or 1.")] int seedMismatches = 0)
+        [Description("-N seed mismatches, 0 (default) or 1.")] int seedMismatches = 0,
+        [Description("--rdg constant, read gap (deletion) open penalty (default 5).")] int readGapOpen = 5,
+        [Description("--rdg linear term per deleted reference base (default 3).")] int readGapExtend = 3,
+        [Description("--rfg constant, reference gap (insertion) open penalty (default 5).")] int refGapOpen = 5,
+        [Description("--rfg linear term per inserted read base (default 3).")] int refGapExtend = 3,
+        [Description("--ma match bonus (local only; default 2). Omit for the mode default.")] int? matchBonus = null,
+        [Description("--score-min function (see align_read); omit for the mode default.")] string? scoreMin = null,
+        [Description("--gbar: gap-free columns at each read end (default 4, >= 1).")] int gapBarrier = 4,
+        [Description("--dpad: extra reference columns of the DP rectangle (omit for the default 15).")] int? dpad = null,
+        [Description("false = --no-exact-upfront (default true).")] bool exactUpFront = true,
+        [Description("false = --no-1mm-upfront (default true).")] bool oneMismatchUpFront = true)
     {
         if (reference is null)
             throw new ArgumentException("Reference cannot be null", nameof(reference));
@@ -4089,18 +4099,11 @@ public partial class AlignmentTools
         string mode = (placementMode ?? "end-to-end").Trim().ToLowerInvariant();
         if (mode is not ("end-to-end" or "local"))
             throw new ArgumentException("placementMode must be 'end-to-end' or 'local'.", nameof(placementMode));
-        var placement = new global::Seqeron.Genomics.Alignment.SequenceAssembler.ReadPlacementOptions
+        var placement = BuildPlacement(mode, readGapOpen, readGapExtend, refGapOpen, refGapExtend, maxMismatchPenalty,
+            minMismatchPenalty, nPenalty, gapBarrier, matchBonus, scoreMin, false, null, nCeil, ignoreQuals)! with
         {
-            Mode = mode == "local"
-                ? global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.Local
-                : global::Seqeron.Genomics.Alignment.SequenceAssembler.PlacementMode.EndToEnd,
-            IgnoreQualities = ignoreQuals,
-            MaxMismatchPenalty = maxMismatchPenalty,
-            MinMismatchPenalty = minMismatchPenalty,
-            NPenalty = nPenalty,
-            NCeil = nCeil is null ? null : global::Seqeron.Genomics.Alignment.SequenceAssembler.BowtieFunction.ParseNCeil(nCeil),
             Heuristic = BuildHeuristic(seedLength, failStreak, reseeds, globalSeed, seedIntervalCoefficient, checkpointMinLength, checkpointPow2, checkpointTriangles,
-                preset, seedInterval, noForward, mode == "local", seedMismatches, reportLimit, reportAll) with { NoReverse = noReverse },
+                preset, seedInterval, noForward, mode == "local", seedMismatches, reportLimit, reportAll, dpad, exactUpFront, oneMismatchUpFront) with { NoReverse = noReverse },
         };
         var policy = new global::Seqeron.Genomics.Alignment.SequenceAssembler.Bowtie2PairedEndPolicy
         {

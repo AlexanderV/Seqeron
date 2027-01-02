@@ -283,6 +283,8 @@ public static partial class GenomeAssemblyAnalyzer
     /// <summary>C <c>printf("%.{digits}f")</c> of a finite or special double: the exact binary value rounded half-to-even in decimal (culture-independent).</summary>
     public static string PrintfF(double v, int digits)
     {
+        ArgumentOutOfRangeException.ThrowIfNegative(digits);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(digits, 1100); // a double has at most 1074 fraction digits
         if (double.IsNaN(v)) return "nan";
         if (double.IsInfinity(v)) return v > 0 ? "inf" : "-inf";
         bool neg = v < 0 || (v == 0 && double.IsNegative(v));

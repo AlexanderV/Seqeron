@@ -1170,6 +1170,8 @@ public static partial class SequenceAssembler
         ArgumentNullException.ThrowIfNull(reads);
         if (index.ReadCount != reads.Count) throw new ArgumentException("The index was built over a different number of reads.", nameof(reads));
         ArgumentOutOfRangeException.ThrowIfLessThan(minOverlap, 2);
+        if (double.IsNaN(errorRate) || errorRate < 0 || errorRate >= 1)
+            throw new ArgumentOutOfRangeException(nameof(errorRate), errorRate, "The error rate must be in [0, 1).");
         return FmSearchReads(index, reads, minOverlap, errorRate, options ?? new FmOverlapOptions(), queriesAreTargets: true);
     }
 

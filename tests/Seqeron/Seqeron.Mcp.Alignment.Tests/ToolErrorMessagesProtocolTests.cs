@@ -126,8 +126,9 @@ public class ToolErrorMessagesProtocolTests
 
     [Test]
     public Task OversizedArgument_IsExplained()
-        => AssertRefusal("error_correct_reads",
-            new() { ["reads"] = new[] { "ACGTACGT" }, ["kmerSize"] = int.MaxValue, ["minKmerFrequency"] = 2 },
+        // error_correct_reads with a huge kmerSize is no longer oversized (p43: nothing is allocated); a node array still is
+        => AssertRefusal("transitive_reduce_string_graph",
+            new() { ["edges"] = Array.Empty<object>(), ["nodeCount"] = int.MaxValue },
             "A numeric argument is too large");
 
     // B10 p42: a missing input file is reported, not replaced by the SDK's bare text

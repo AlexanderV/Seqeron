@@ -153,6 +153,46 @@
       "seedMismatches": {
         "type": "integer",
         "description": "-N seed mismatches, 0 (default) or 1. (default: 0)"
+      },
+      "readGapOpen": {
+        "type": "integer",
+        "description": "--rdg constant, read gap (deletion) open penalty (default 5)."
+      },
+      "readGapExtend": {
+        "type": "integer",
+        "description": "--rdg linear term per deleted reference base (default 3)."
+      },
+      "refGapOpen": {
+        "type": "integer",
+        "description": "--rfg constant, reference gap (insertion) open penalty (default 5)."
+      },
+      "refGapExtend": {
+        "type": "integer",
+        "description": "--rfg linear term per inserted read base (default 3)."
+      },
+      "matchBonus": {
+        "type": "integer",
+        "description": "--ma match bonus (local only; default 2). Omit for the mode default."
+      },
+      "scoreMin": {
+        "type": "string",
+        "description": "--score-min function (see align_read); omit for the mode default."
+      },
+      "gapBarrier": {
+        "type": "integer",
+        "description": "--gbar: gap-free columns at each read end (default 4, >= 1)."
+      },
+      "dpad": {
+        "type": "integer",
+        "description": "--dpad: extra reference columns of the DP rectangle (omit for the default 15)."
+      },
+      "exactUpFront": {
+        "type": "boolean",
+        "description": "false = --no-exact-upfront (default true)."
+      },
+      "oneMismatchUpFront": {
+        "type": "boolean",
+        "description": "false = --no-1mm-upfront (default true)."
       }
     },
     "required": [

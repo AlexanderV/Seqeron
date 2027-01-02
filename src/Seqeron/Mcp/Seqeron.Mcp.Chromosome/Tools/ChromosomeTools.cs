@@ -1517,7 +1517,21 @@ public partial class ChromosomeTools
         [Description("miniprot -j: splice-signal model, 0 none, 1 generic (default), 2 mammal (miniprot search only).")] int miniprotSpliceModel = 1,
         [Description("miniprot --spsc: external splice-site scores (contig, 0-based position, strand '+'/'-', type 'D'/'A', score); null = none (miniprot search only).")] IReadOnlyList<SpliceSiteScore>? spliceScores = null,
         [Description("miniprot -S: no splicing (non-spliced chaining, no pre-chaining; -G 1000 -e 1000 -J 10000 --J2 10000). A miniprotMaxIntron other than 200000 and an explicit miniprotIntronOpen / miniprotIntronOpenEnd override it as options after -S do (miniprot search only).")] bool miniprotNoSplicing = false,
-        [Description("miniprot --dbg-aflt: debugging flag of mp_align, no seed filter and one global DP over the whole region instead of patching the gaps between anchors (miniprot search only).")] bool miniprotDebugAlignFilterOff = false)
+        [Description("miniprot --dbg-aflt: debugging flag of mp_align, no seed filter and one global DP over the whole region instead of patching the gaps between anchors (miniprot search only).")] bool miniprotDebugAlignFilterOff = false,
+        [Description("miniprot -c: maximum occurrence of an indexed k-mer used as a seed (default 20000; miniprot search only).")] int miniprotMaxOccurrence = 20000,
+        [Description("miniprot -g: maximum gap on the protein in residues (default 1000; miniprot search only).")] int miniprotMaxGap = 1000,
+        [Description("miniprot -e: maximum extension at the ends (omit for 10000, 1000 with miniprotNoSplicing; miniprot search only).")] int? miniprotMaxExtension = null,
+        [Description("miniprot -n: minimum anchors per chain (default 3; miniprot search only).")] int miniprotMinChainCount = 3,
+        [Description("miniprot -m: minimum chain score (default 0; miniprot search only).")] int miniprotMinChainScore = 0,
+        [Description("miniprot --max-skip: chaining predecessors skipped before stopping (default 25; miniprot search only).")] int miniprotMaxChainSkip = 25,
+        [Description("miniprot -w: weight of the log gap penalty of chaining (default 0.75; miniprot search only).")] double miniprotChainLogCoefficient = 0.75,
+        [Description("miniprot -p: a secondary hit must score at least this fraction of its primary (default 0.7; miniprot search only).")] double miniprotPrimaryRatio = 0.7,
+        [Description("miniprot -N: secondary hits kept (default 30; miniprot search only).")] int miniprotMaxSecondary = 30,
+        [Description("miniprot --outc: minimum fraction of the protein an output hit covers (default 0.1; miniprot search only).")] double miniprotOutCoverage = 0.1,
+        [Description("miniprot --outn: maximum number of output hits (default 1000; miniprot search only).")] int miniprotOutCount = 1000,
+        [Description("miniprot -C: weight of the splice-signal scores (default 1; miniprot search only).")] double miniprotSpliceScale = 1.0,
+        [Description("miniprot --ie-coef: coefficient of the log(extension) intron penalty of the end extensions (default 0.5; miniprot search only).")] double miniprotIntronExtensionCoefficient = 0.5,
+        [Description("false = miniprot --no-pre-chain (default true; miniprot search only).")] bool miniprotPreChain = true)
     {
         RequireItems(assembly);
         RequireItems(spliceScores);
@@ -1532,6 +1546,16 @@ public partial class ChromosomeTools
         if (!(seedMaxEValue > 0))
             throw new ArgumentException("Seed E-value cut-off must be positive", nameof(seedMaxEValue));
 
+        RequireMiniprotChainOptions(miniprotMaxOccurrence, miniprotMaxGap, miniprotMaxExtension, miniprotMinChainCount, miniprotMinChainScore,
+            miniprotMaxChainSkip, miniprotChainLogCoefficient, miniprotPrimaryRatio, miniprotMaxSecondary);
+        if (!(miniprotOutCoverage >= 0 && miniprotOutCoverage <= 1))
+            throw new ArgumentException("miniprotOutCoverage must be in [0, 1]", nameof(miniprotOutCoverage));
+        if (miniprotOutCount < 0)
+            throw new ArgumentException("miniprotOutCount must be non-negative", nameof(miniprotOutCount));
+        if (!(miniprotSpliceScale >= 0) || !(miniprotIntronExtensionCoefficient >= 0))
+            throw new ArgumentException("miniprotSpliceScale and miniprotIntronExtensionCoefficient must be non-negative", nameof(miniprotSpliceScale));
+        var basis = miniprotNoSplicing ? SourceGa.MiniprotMapOptions.NoSplicing() : new SourceGa.MiniprotMapOptions();
+
         var mode = ResolveSplicedSearch(search);
         var code = ResolveGeneticCode(geneticCode);
         if (mode == SourceGa.SplicedSearch.Seeds)
@@ -1540,8 +1564,13 @@ public partial class ChromosomeTools
         return new(SourceGa.FindSplicedProteinHits(markerSequence, assembly.Select(s => (s.Id, s.Sequence)), minIntron, maxIntron, seedMaxEValue,
             geneticCode: code, search: mode,
             miniprotIndex: new SourceGa.MiniprotIndexOptions { Kmer = miniprotKmer, ModBit = miniprotModBit, BlockBits = miniprotBlockBits, MinAaLength = miniprotMinOrfLength, GeneticCode = code },
-            miniprotMap: (miniprotNoSplicing ? SourceGa.MiniprotMapOptions.NoSplicing() : new SourceGa.MiniprotMapOptions()) with
+            miniprotMap: basis with
             {
+                MaxOccurrence = miniprotMaxOccurrence, MaxGap = miniprotMaxGap, MaxExtension = miniprotMaxExtension ?? basis.MaxExtension,
+                MinChainCount = miniprotMinChainCount, MinChainScore = miniprotMinChainScore, MaxChainSkip = miniprotMaxChainSkip,
+                ChainLogCoefficient = (float)miniprotChainLogCoefficient, PrimaryRatio = (float)miniprotPrimaryRatio, BestN = miniprotMaxSecondary,
+                OutCoverage = (float)miniprotOutCoverage, OutCount = miniprotOutCount, SpliceScale = (float)miniprotSpliceScale,
+                IntronExtensionCoefficient = (float)miniprotIntronExtensionCoefficient, PreChain = miniprotPreChain,
                 MaxIntron = miniprotNoSplicing && miniprotMaxIntron == 200000 ? 1000 : miniprotMaxIntron, Kmer2 = miniprotKmer2, OutSimilarity = (float)miniprotOutSimilarity,
                 GapOpen = miniprotGapOpen, GapExtend = miniprotGapExtend,
                 IntronOpen = miniprotIntronOpen ?? (miniprotNoSplicing ? 10000 : 29), IntronOpenEnd = miniprotIntronOpenEnd ?? (miniprotNoSplicing ? 10000 : 19),
@@ -1551,6 +1580,18 @@ public partial class ChromosomeTools
                 SpliceScores = spliceScores?.Select(x => new SourceGa.MiniprotSpliceScore(x.Contig, x.Position, string.IsNullOrEmpty(x.Strand) ? '+' : x.Strand[0],
                     string.IsNullOrEmpty(x.Type) ? 'D' : char.ToUpperInvariant(x.Type[0]), x.Score)).ToList(),
             }));
+    }
+
+    // miniprot's seeding / chaining options (main.c); negative values and non-finite weights have no meaning there.
+    private static void RequireMiniprotChainOptions(int maxOccurrence, int maxGap, int? maxExtension, int minChainCount, int minChainScore,
+        int maxChainSkip, double chainLogCoefficient, double primaryRatio, int maxSecondary)
+    {
+        if (maxOccurrence < 0 || maxGap < 0 || maxExtension < 0 || minChainCount < 0 || minChainScore < 0 || maxChainSkip < 0 || maxSecondary < 0)
+            throw new ArgumentException("The miniprot chaining options (-c, -g, -e, -n, -m, --max-skip, -N) must be non-negative");
+        if (!(chainLogCoefficient >= 0 && double.IsFinite(chainLogCoefficient)))
+            throw new ArgumentException("The miniprot -w weight must be a non-negative number", nameof(chainLogCoefficient));
+        if (!(primaryRatio >= 0 && primaryRatio <= 1))
+            throw new ArgumentException("The miniprot -p ratio must be in [0, 1]", nameof(primaryRatio));
     }
 
     private static SourceGa.SplicedSearch ResolveSplicedSearch(string? search) => (search ?? "seeds").Trim().ToLowerInvariant() switch
@@ -1574,9 +1615,19 @@ public partial class ChromosomeTools
         [Description("k-mer size of the refinement round, -l (default 5).")] int kmer2 = 5,
         [Description("Spliced chaining (default true; false = --no-splice).")] bool spliced = true,
         [Description("Block-level pre-chaining (default true; false = --no-pre-chain).")] bool preChain = true,
-        [Description("NCBI genetic code (translation table) number, default 1 = Standard (miniprot -T).")] int geneticCode = 1)
+        [Description("NCBI genetic code (translation table) number, default 1 = Standard (miniprot -T).")] int geneticCode = 1,
+        [Description("miniprot -c: maximum occurrence of an indexed k-mer used as a seed (default 20000).")] int maxOccurrence = 20000,
+        [Description("miniprot -g: maximum gap on the protein in residues (default 1000).")] int maxGap = 1000,
+        [Description("miniprot -e: maximum extension at the ends (omit for 10000).")] int? maxExtension = null,
+        [Description("miniprot -n: minimum anchors per chain (default 3).")] int minChainCount = 3,
+        [Description("miniprot -m: minimum chain score (default 0).")] int minChainScore = 0,
+        [Description("miniprot --max-skip: chaining predecessors skipped before stopping (default 25).")] int maxChainSkip = 25,
+        [Description("miniprot -w: weight of the log gap penalty of chaining (default 0.75).")] double chainLogCoefficient = 0.75,
+        [Description("miniprot -p: a secondary chain must score at least this fraction of its primary (default 0.7).")] double primaryRatio = 0.7,
+        [Description("miniprot -N: secondary chains kept (default 30).")] int maxSecondary = 30)
     {
         RequireItems(assembly);
+        RequireMiniprotChainOptions(maxOccurrence, maxGap, maxExtension, minChainCount, minChainScore, maxChainSkip, chainLogCoefficient, primaryRatio, maxSecondary);
         if (protein is null)
             throw new ArgumentException("Protein cannot be null", nameof(protein));
         if (string.IsNullOrWhiteSpace(protein))
@@ -1587,7 +1638,12 @@ public partial class ChromosomeTools
         var mi = SourceGa.BuildMiniprotIndex(assembly.Select(s => (s.Id, s.Sequence)),
             new SourceGa.MiniprotIndexOptions { Kmer = kmer, ModBit = modBit, BlockBits = blockBits, MinAaLength = minOrfLength, GeneticCode = code });
         var map = SourceGa.MapMiniprotProtein(mi, protein.Trim().ToUpperInvariant(),
-            new SourceGa.MiniprotMapOptions { MaxIntron = maxIntron, Kmer2 = kmer2, Spliced = spliced, PreChain = preChain });
+            new SourceGa.MiniprotMapOptions
+            {
+                MaxIntron = maxIntron, Kmer2 = kmer2, Spliced = spliced, PreChain = preChain, MaxOccurrence = maxOccurrence, MaxGap = maxGap,
+                MaxExtension = maxExtension ?? new SourceGa.MiniprotMapOptions().MaxExtension, MinChainCount = minChainCount, MinChainScore = minChainScore,
+                MaxChainSkip = maxChainSkip, ChainLogCoefficient = (float)chainLogCoefficient, PrimaryRatio = (float)primaryRatio, BestN = maxSecondary,
+            });
         var regions = new List<MiniprotRegionItem>();
         for (int i = 0; i < map.Regions.Count; i++)
         {

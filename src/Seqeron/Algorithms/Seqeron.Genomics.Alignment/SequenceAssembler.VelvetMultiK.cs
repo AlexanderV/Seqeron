@@ -23,15 +23,15 @@ public static partial class SequenceAssembler
         int hashLengthMax = Math.Min(last.Value, VelvetMaxHashEnd);
         if (hashLengthMax <= hashLength)
             throw new ArgumentOutOfRangeException(nameof(last), last, "hashLengthMin < hashLengthMax is required.");
-        int hashLengthStep = step ?? 2;
+        long hashLengthStep = step ?? 2;
         if (hashLengthStep <= 0)
             hashLengthStep = 2;
         if (hashLengthStep % 2 == 1)
             hashLengthStep++;
 
         var lengths = new List<int>();
-        for (int h = hashLength; h < hashLengthMax; h += hashLengthStep)
-            lengths.Add(h);
+        for (long h = hashLength; h < hashLengthMax; h += hashLengthStep)
+            lengths.Add((int)h);
         return lengths;
     }
 

@@ -25,7 +25,7 @@ symbols (`AG`; `A.` = reference base missing in the query, `.T` = extra query ba
 
 ## Core Documentation Reference
 
-- Source: [GenomeAssemblyAnalyzer.Dnadiff.cs#L324](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L324)
+- Source: [GenomeAssemblyAnalyzer.Dnadiff.cs#L326](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L326)
 
 ## Input Schema
 
@@ -62,5 +62,5 @@ A 3000-bp reference and a query with one substituted base: `totalSnps = 1`, `tot
 
 ## References
 
-- [GenomeAssemblyAnalyzer.Dnadiff](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L324)
+- [GenomeAssemblyAnalyzer.Dnadiff](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Chromosome/GenomeAssemblyAnalyzer.Dnadiff.cs#L326)
 - Marcais G et al. 2018, PLoS Comput Biol 14:e1005944 (MUMmer4); mummer4/mummer `scripts/dnadiff.pl`, `src/tigr/show-coords.cc`, `show-snps.cc`, `show-diff.cc`.

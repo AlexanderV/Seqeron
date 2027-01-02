@@ -147,12 +147,13 @@ public static partial class GenomeAssemblyAnalyzer
         /// (<paramref name="unitSize"/> = number of positions kept); the span is
         /// <c>unitSize + BitCount(pattern)</c> (<c>CSeqMasker::DoMask</c>).
         /// </summary>
-        /// <exception cref="ArgumentOutOfRangeException"><paramref name="unitSize"/> &lt; 1.</exception>
+        /// <exception cref="ArgumentOutOfRangeException"><paramref name="unitSize"/> is outside 1..16.</exception>
         /// <exception cref="ArgumentException">A set bit lies beyond the span (the toolkit would ignore it and build
         /// units of a different size).</exception>
         public static string FromNcbiPattern(uint pattern, int unitSize)
         {
             ArgumentOutOfRangeException.ThrowIfLessThan(unitSize, 1);
+            ArgumentOutOfRangeException.ThrowIfGreaterThan(unitSize, 16); // CSeqMasker units are 32-bit words
             int span = unitSize + System.Numerics.BitOperations.PopCount(pattern);
             if (span < 32 && (pattern >> span) != 0)
                 throw new ArgumentException("The pattern has bits beyond unitSize + BitCount(pattern).", nameof(pattern));
@@ -1868,6 +1869,9 @@ public static partial class GenomeAssemblyAnalyzer
     {
         var histogram = new Dictionary<int, long>();
         void Add(int count, long units) => histogram[count] = histogram.GetValueOrDefault(count) + units;
+
+        if (forward.Count == 0) // a unit longer than every sequence: nothing to count (and no k-sized buffer to allocate)
+            return histogram;
 
         if (!bothStrands)
         {

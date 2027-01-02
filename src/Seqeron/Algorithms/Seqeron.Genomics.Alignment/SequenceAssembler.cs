@@ -4567,7 +4567,7 @@ public static partial class SequenceAssembler
         Dictionary<string, int> spectrum = BuildKmerSpectrum(reads, kmerSize, options.CountReverseComplement, options.VerbatimMusket11);
         int cutoff = minKmerFrequency
             ?? EstimateKmerCutoff(BuildMultiplicityHistogram(spectrum, options.CountReverseComplement));
-        var corrector = new MusketCorrector(spectrum, kmerSize, cutoff, options);
+        var corrector = new MusketCorrector(spectrum, kmerSize, cutoff, options, LongestRead(reads));
 
         var corrected = new string[reads.Count];
         for (int i = 0; i < reads.Count; i++)
@@ -4745,6 +4745,14 @@ public static partial class SequenceAssembler
         return canonical;
     }
 
+    private static int LongestRead(IReadOnlyList<string> reads)
+    {
+        int longest = 0;
+        foreach (string read in reads)
+            longest = Math.Max(longest, read.Length);
+        return longest;
+    }
+
     /// <summary>Per-call state of the Musket corrector (spectrum, parameters, scratch buffers).</summary>
     private sealed partial class MusketCorrector
     {
@@ -4762,7 +4770,7 @@ public static partial class SequenceAssembler
         private readonly (int Base, int Multiplicity)[] _bases = new (int, int)[4];
         private readonly (int Base, int Multiplicity)[] _leftBases = new (int, int)[4];
 
-        public MusketCorrector(Dictionary<string, int> spectrum, int k, int watershed, ErrorCorrectionOptions options)
+        public MusketCorrector(Dictionary<string, int> spectrum, int k, int watershed, ErrorCorrectionOptions options, int longestRead)
         {
             _spectrum = spectrum.GetAlternateLookup<ReadOnlySpan<char>>();
             _k = k;
@@ -4771,10 +4779,11 @@ public static partial class SequenceAssembler
             _verbatim = options.VerbatimMusket11;
             _maxIterations = options.MaxIterations;
             _maxErrorsPerKmer = options.MaxErrorsPerKmer;
-            _twin = new char[k];
-            _alternative = new char[k];
-            _lookAhead = new char[k];
-            _verbatimLeft = new char[k];
+            int buffer = Math.Min(k, longestRead); // no k-mer exists in a read shorter than k
+            _twin = new char[buffer];
+            _alternative = new char[buffer];
+            _lookAhead = new char[buffer];
+            _verbatimLeft = new char[buffer];
         }
 
         /// <summary>Musket <c>ParaCorrect</c> on one read.</summary>
