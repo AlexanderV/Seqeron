@@ -738,7 +738,7 @@ public static partial class SequenceAssembler
         public void PerformTrim(int trimLen)
         {
             if (trimLen == 0) return;
-            for (int trim = 1; trim < trimLen; trim *= 2) Pruned += TrimSequences((uint)trim);
+            for (long trim = 1; trim < trimLen; trim *= 2) Pruned += TrimSequences((uint)trim);
             int removed;
             do
             {

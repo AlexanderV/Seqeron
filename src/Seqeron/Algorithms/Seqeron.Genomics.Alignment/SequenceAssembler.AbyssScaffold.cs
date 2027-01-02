@@ -42,6 +42,9 @@ public static partial class SequenceAssembler
     /// <param name="BestSeedLength">The value of <c>s</c> that was used.</param>
     public sealed record AbyssScaffoldResult(IReadOnlyList<(string Id, string Path)> Paths, string Stderr, string GraphDot, int BestPairs, int BestSeedLength);
 
+    /// <summary>The largest number of <c>-n</c> values one <see cref="AbyssScaffold"/> search tries.</summary>
+    public const int AbyssScaffoldMaxPairTrials = 100_000;
+
     /// <summary>
     /// Runs <c>abyss-scaffold -k K [options] FAI|ADJ DIST...</c>. <paramref name="inputs"/> are the graph files in the order of the command line: the first defines the contigs (a <c>.fai</c>-style file <c>name length ...</c>
     /// or an ADJ file), the others add edges (<c>DistanceEst</c> <c>.dist</c> files, or GraphViz dot files with <c>"a+" -> "b+" [d=... e=... n=...]</c> edges). Missing complementary edges are added.
@@ -54,6 +57,9 @@ public static partial class SequenceAssembler
         if (inputs.Count == 0) throw new ArgumentException("inputs: at least one graph file is required.", nameof(inputs));
         if (options.K < 1) throw new ArgumentException("options: K (-k) must be at least 1.", nameof(options));
         if (options.MinPairs < 0 || options.MinPairsStep < 1) throw new ArgumentException("options: MinPairs (-n) must not be negative and its step must be positive.", nameof(options));
+        // every value of the -n range is one whole scaffolding trial with a line of output
+        if (options.MinPairsEnd >= 0 && ((long)options.MinPairsEnd - options.MinPairs) / options.MinPairsStep >= AbyssScaffoldMaxPairTrials)
+            throw new ArgumentException($"options: the -n range has more than {AbyssScaffoldMaxPairTrials} values to try.", nameof(options));
         if (options.SeedLength < 0) throw new ArgumentException("options: SeedLength (-s) must not be negative.", nameof(options));
         return new ScRun(options).Run(inputs);
     }
@@ -394,12 +400,14 @@ public static partial class SequenceAssembler
                 if (line.StartsWith("edge", StringComparison.Ordinal))
                 {
                     int o = line.IndexOf('['), c = line.IndexOf(']');
+                    if (c < o + 1) throw Assertion("dot line");
                     defaultEp = ParseGraphvizEp(line[(o + 1)..c], _g0.DefaultEp);
                     continue;
                 }
 
                 if (!line.StartsWith('"')) throw Assertion("dot line");
                 int q1 = line.IndexOf('"', 1);
+                if (q1 < 0) throw Assertion("dot line");
                 string uname = line[1..q1];
                 string rest = line[(q1 + 1)..].TrimStart();
                 if (!rest.StartsWith("->", StringComparison.Ordinal))
@@ -423,10 +431,16 @@ public static partial class SequenceAssembler
                 }
 
                 int v1 = rest.IndexOf('"', 1);
+                if (v1 < 0) throw Assertion("dot line");
                 int vv = FindVertex(rest[1..v1]);
                 var ep = defaultEp;
                 int ob = rest.IndexOf('[');
-                if (ob >= 0) ep = ParseGraphvizEp(rest[(ob + 1)..rest.IndexOf(']')], defaultEp);
+                if (ob >= 0)
+                {
+                    int close = rest.IndexOf(']');
+                    if (close < ob + 1) throw Assertion("dot line");
+                    ep = ParseGraphvizEp(rest[(ob + 1)..close], defaultEp);
+                }
                 AddEdgeBetter(u, vv, ep);
             }
         }

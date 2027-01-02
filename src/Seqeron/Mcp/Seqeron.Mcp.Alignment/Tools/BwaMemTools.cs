@@ -30,14 +30,14 @@ public partial class AlignmentTools
         [Description("Phred+33 qualities of the reads; omit for FASTA input (QUAL *).")] string[]? qualities = null,
         [Description("Phred+33 qualities of reads2.")] string[]? qualities2 = null,
         [Description("-x read type: omit, 'pacbio', 'ont2d' or 'intractg'.")] string? readType = null,
-        [Description("-A match score; scales -B -T -O -E -d -L -U (ignored with readType). Default 1.")] int matchScore = 1,
+        [Description("-A match score (1-127). Without readType it also scales every one of -B -T -O -E -d -L -U that is not given; with readType the preset values stay. Default 1.")] int matchScore = 1,
         [Description("-a: also output secondary alignments as records.")] bool allAlignments = false,
         [Description("-Y: soft clipping for supplementary alignments (default hard clipping).")] bool softClipSupplementary = false,
         [Description("-M: mark shorter split hits as secondary.")] bool markSplitAsSecondary = false,
         [Description("-5: the split alignment with the smallest read coordinate is primary.")] bool primaryIsLeftmost = false,
         [Description("-S: skip mate rescue.")] bool noRescue = false,
         [Description("-P: skip pairing.")] bool noPairing = false,
-        [Description("-T minimum score to output (omit for 30 times the match score).")] int? minScore = null,
+        [Description("-T minimum score to output (omit for 30 times the match score; 30 with readType).")] int? minScore = null,
         [Description("-I mean insert size (FR); omit to estimate it from the reads.")] double? insertMean = null,
         [Description("-I standard deviation (10 % of the mean if omitted).")] double? insertStandardDeviation = null,
         [Description("-K bases per batch for the insert-size estimate (default 10000000).")] long batchBases = 10_000_000,
@@ -58,7 +58,26 @@ public partial class AlignmentTools
         [Description("FASTA file of the reference on the server (plain or gzip); replaces referenceNames / referenceSequences / referenceComments.")] string? referenceFasta = null,
         [Description("FASTA or FASTQ file of the reads on the server (plain or gzip); replaces reads, readNames, qualities and comments.")] string? readsFile = null,
         [Description("FASTA or FASTQ file of mate 2; replaces reads2, qualities2 and comments2.")] string? reads2File = null,
-        [Description("The CL field of the @PG header line, e.g. 'bwa mem ref.fa reads.fq'; omit for no CL field.")] string? commandLine = null)
+        [Description("The CL field of the @PG header line, e.g. 'bwa mem ref.fa reads.fq'; omit for no CL field.")] string? commandLine = null,
+        [Description("-k minimum seed length (default 19; presets 17 / 14).")] int? minSeedLength = null,
+        [Description("-w band width (default 100).")] int? bandWidth = null,
+        [Description("-d off-diagonal X-dropoff (default 100).")] int? zDropoff = null,
+        [Description("-r re-seed inside seeds longer than minSeedLength * reseedFactor (default 1.5; pacbio / ont2d 10).")] double? reseedFactor = null,
+        [Description("-y seed occurrence limit of the third seeding round (default 20; 0 disables it).")] long? maxMemIntv = null,
+        [Description("-c skip seeds with more occurrences than this (default 500).")] int? maxSeedOccurrences = null,
+        [Description("-G maximal gap between chained seeds (default 10000).")] int? maxChainGap = null,
+        [Description("-D drop chains shorter than this fraction of the longest overlapping chain (default 0.5).")] double? chainDropRatio = null,
+        [Description("-W discard a chain with fewer seeded bases than this (default 0; pacbio 40, ont2d 20).")] int? minChainWeight = null,
+        [Description("-m at most this many rounds of mate rescue per read (default 50; paired-end only).")] int? maxMateRescues = null,
+        [Description("-B mismatch penalty, 0-127 (default 4 times matchScore).")] int? mismatchPenalty = null,
+        [Description("-O gap open penalty of deletions and, unless gapOpenInsertion is given, insertions (default 6 times matchScore).")] int? gapOpen = null,
+        [Description("-O second value: gap open penalty of insertions (default gapOpen).")] int? gapOpenInsertion = null,
+        [Description("-E gap extension penalty (at least 1) of deletions and, unless gapExtensionInsertion is given, insertions (default 1 times matchScore).")] int? gapExtension = null,
+        [Description("-E second value: gap extension penalty of insertions (default gapExtension).")] int? gapExtensionInsertion = null,
+        [Description("-L clipping penalty of the 5' end and, unless clipPenalty3 is given, the 3' end (default 5 times matchScore).")] int? clipPenalty = null,
+        [Description("-L second value: clipping penalty of the 3' end (default clipPenalty).")] int? clipPenalty3 = null,
+        [Description("-U penalty for an unpaired read pair (default 17 times matchScore; paired-end only).")] int? unpairedPenalty = null,
+        [Description("-q: keep the mapQ of supplementary alignments (default: capped at the primary's).")] bool keepSupplementaryMapq = false)
     {
         RequireItems(referenceNames);
         RequireItems(referenceSequences);
@@ -89,9 +108,52 @@ public partial class AlignmentTools
         if (smartPairing && reads2 is not null) throw new ArgumentException("smartPairing takes one interleaved read list; omit reads2.", nameof(reads2));
         if (smartPairing && readNames is null) throw new ArgumentException("smartPairing pairs reads by name; give readNames.", nameof(readNames));
 
+        // bwa's matrix is int8 and its DP scores are int, so the scores are bounded
+        CheckBwaRange(matchScore, 1, 127, nameof(matchScore));
+        CheckBwaRange(mismatchPenalty, 0, 127, nameof(mismatchPenalty));
+        CheckBwaRange(minSeedLength, 1, int.MaxValue, nameof(minSeedLength));
+        CheckBwaRange(bandWidth, 0, 1_000_000, nameof(bandWidth));
+        CheckBwaRange(zDropoff, 0, 1_000_000, nameof(zDropoff));
+        CheckBwaRange(maxSeedOccurrences, 1, 1_000_000, nameof(maxSeedOccurrences));
+        CheckBwaRange(maxChainGap, 0, 1_000_000, nameof(maxChainGap));
+        CheckBwaRange(minChainWeight, 0, int.MaxValue, nameof(minChainWeight));
+        CheckBwaRange(maxMateRescues, 0, 10_000, nameof(maxMateRescues));
+        CheckBwaRange(gapOpen, 0, 10_000, nameof(gapOpen));
+        CheckBwaRange(gapOpenInsertion, 0, 10_000, nameof(gapOpenInsertion));
+        CheckBwaRange(gapExtension, 1, 10_000, nameof(gapExtension));
+        CheckBwaRange(gapExtensionInsertion, 1, 10_000, nameof(gapExtensionInsertion));
+        CheckBwaRange(clipPenalty, 0, 10_000, nameof(clipPenalty));
+        CheckBwaRange(clipPenalty3, 0, 10_000, nameof(clipPenalty3));
+        CheckBwaRange(unpairedPenalty, 0, 10_000, nameof(unpairedPenalty));
+        if (maxMemIntv is < 0) throw new ArgumentOutOfRangeException(nameof(maxMemIntv), maxMemIntv, "maxMemIntv must not be negative.");
+        if (reseedFactor is { } rf && !(rf > 0 && rf <= 1e6)) throw new ArgumentOutOfRangeException(nameof(reseedFactor), rf, "reseedFactor must be in (0, 1e6].");
+        if (chainDropRatio is { } dr && !(dr >= 0 && dr <= 1e6)) throw new ArgumentOutOfRangeException(nameof(chainDropRatio), dr, "chainDropRatio must be in [0, 1e6].");
+
+        // as fastmap.c: the -x preset and the -A scaling only touch the values that were not given
         var options = BwaMemOptions.ForReadType(readType);
-        if (string.IsNullOrEmpty(readType) && matchScore != 1) options = options.WithMatchScore(matchScore);
-        if (minScore is { } t) options = options with { MinOutputScore = t };
+        if (matchScore != 1) options = string.IsNullOrEmpty(readType) ? options.WithMatchScore(matchScore) : options with { MatchScore = matchScore };
+        options = options with
+        {
+            MinOutputScore = minScore ?? options.MinOutputScore,
+            MinSeedLength = minSeedLength ?? options.MinSeedLength,
+            BandWidth = bandWidth ?? options.BandWidth,
+            ZDrop = zDropoff ?? options.ZDrop,
+            SplitFactor = (float?)reseedFactor ?? options.SplitFactor,
+            MaxMemIntv = maxMemIntv ?? options.MaxMemIntv,
+            MaxOcc = maxSeedOccurrences ?? options.MaxOcc,
+            MaxChainGap = maxChainGap ?? options.MaxChainGap,
+            DropRatio = (float?)chainDropRatio ?? options.DropRatio,
+            MinChainWeight = minChainWeight ?? options.MinChainWeight,
+            MaxMateRescues = maxMateRescues ?? options.MaxMateRescues,
+            MismatchPenalty = mismatchPenalty ?? options.MismatchPenalty,
+            GapOpenDeletion = gapOpen ?? options.GapOpenDeletion,
+            GapOpenInsertion = gapOpenInsertion ?? gapOpen ?? options.GapOpenInsertion,
+            GapExtendDeletion = gapExtension ?? options.GapExtendDeletion,
+            GapExtendInsertion = gapExtensionInsertion ?? gapExtension ?? options.GapExtendInsertion,
+            ClipPenalty5 = clipPenalty ?? options.ClipPenalty5,
+            ClipPenalty3 = clipPenalty3 ?? clipPenalty ?? options.ClipPenalty3,
+            UnpairedPenalty = unpairedPenalty ?? options.UnpairedPenalty,
+        };
         if (maxXaHits is { } xa) options = options with { MaxXaHits = xa, MaxXaHitsAlt = maxXaHitsAlt ?? xa };
         else if (maxXaHitsAlt is { } xaAlt) options = options with { MaxXaHitsAlt = xaAlt };
         var sam = new BwaMemSamOptions
@@ -109,6 +171,7 @@ public partial class AlignmentTools
             ReferenceCommentTag = referenceCommentTag,
             AppendComment = appendComment,
             CommandLine = commandLine,
+            KeepSupplementaryMapq = keepSupplementaryMapq,
         };
         var index = BuildBwaIndex(referenceNames, referenceSequences, indexPrefix, altContigs, altFile, ignoreAlt, referenceComments, referenceFasta);
         BwaMemRead Read(string[] seqs, string[]? quals, string[]? notes, int i) => new(readNames?[i] ?? $"read{i + 1}", seqs[i], quals?[i], notes?[i]);
@@ -190,6 +253,12 @@ public partial class AlignmentTools
 
     private static BwaMemInsertSizeDto[] ToDtos(IReadOnlyList<IReadOnlyList<BwaMemInsertSizeStats>> batches) =>
         batches.SelectMany((batch, b) => batch.Select(s => new BwaMemInsertSizeDto(b, s.Orientation, s.Failed, s.Low, s.High, s.Mean, s.StandardDeviation))).ToArray();
+
+    private static void CheckBwaRange(int? value, int min, int max, string name)
+    {
+        if (value is { } v && (v < min || v > max))
+            throw new ArgumentOutOfRangeException(name, v, $"{name} must be between {min} and {max}.");
+    }
 
     private static void CheckLength(string[]? values, int expected, string name)
     {

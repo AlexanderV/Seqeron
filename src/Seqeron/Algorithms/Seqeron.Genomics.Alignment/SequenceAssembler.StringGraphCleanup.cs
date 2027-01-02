@@ -15,6 +15,7 @@ public static partial class SequenceAssembler
         public int Total;
 
         public string Text => _fasta.ToString();
+        public int Length => _fasta.Length;
 
         /// <summary><c>writeFastaRecord(&amp;m_outFile, id, seq)</c> with the default 80-column line length.</summary>
         public void Write(string id, string seq)
@@ -98,6 +99,9 @@ public static partial class SequenceAssembler
         {
             if (e.From < 0 || e.From >= total || e.To < 0 || e.To >= total)
                 throw new ArgumentOutOfRangeException(nameof(edges), e, "Edge endpoint outside the node range.");
+            // the overhang is the part of To that the edge appends, so it cannot be longer than To
+            if (e.Overhang < 0 || e.Overlap < 0 || e.Overhang > (nodeSequences[e.To]?.Length ?? 0))
+                throw new ArgumentOutOfRangeException(nameof(edges), e, "An edge needs overlap >= 0 and 0 <= overhang <= length of the target node.");
         }
 
         var oriented = nodeSequences.ToList();

@@ -31,6 +31,7 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfNegative(o.MinAlign);
         var index = new AbyssFmIndex(targetFasta.ToUpperInvariant());
         var targets = IndexAbyssFasta(targetFasta);
+        if (targets.All(t => t.Size == 0)) throw new ArgumentException("abyss-map: the target sequences are all empty.", nameof(targetFasta));
         var sam = new List<string> { "@HD\tVN:1.4", $"@PG\tID:abyss-map\tPN:abyss-map\tVN:{AbyssVersionText}\tCL:{o.CommandLine}" };
         sam.AddRange(targets.Select(t => $"@SQ\tSN:{t.Id}\tLN:{t.Size.ToString(CultureInfo.InvariantCulture)}"));
         var offsets = targets.Select(t => t.Offset).ToArray();

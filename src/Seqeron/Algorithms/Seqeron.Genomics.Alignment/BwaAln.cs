@@ -615,8 +615,10 @@ public sealed partial class BwaMemIndex
         o.Validate();
         var list = AlnReadSequences(reads, o);
         var result = new List<IReadOnlyList<BwaAlnHit>>(list.Count);
-        var seedWidth = new long[o.SeedLength + 1];
-        var seedBid = new int[o.SeedLength + 1];
+        // only reads longer than -l are seeded, so -l beyond the longest read (seeding off) needs no table
+        int seedSize = Math.Min(o.SeedLength, list.Count == 0 ? 0 : list.Max(r => r.Length)) + 1;
+        var seedWidth = new long[seedSize];
+        var seedBid = new int[seedSize];
         for (int from = 0; from < list.Count; from += AlnChunk)
         {
             // the stacks are sized for the longest read of the chunk

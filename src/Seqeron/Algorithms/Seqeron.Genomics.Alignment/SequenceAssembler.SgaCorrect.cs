@@ -325,8 +325,12 @@ public static partial class SequenceAssembler
                 maf.Add(match, overlap);
             maf.FilterByCount(opt.ConflictCutoff);
             string next = maf.Consensus(opt.BaseThreshold, opt.MinCountMaxBase);
-            if (round == opt.OverlapRounds - 1)
+            // an unchanged sequence is a fixed point: every later round would return it again
+            if (round == opt.OverlapRounds - 1 || next == current)
+            {
                 consensus = next;
+                break;
+            }
             else
                 current = next;
         }
