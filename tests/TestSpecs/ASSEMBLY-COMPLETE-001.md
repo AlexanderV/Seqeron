@@ -438,3 +438,8 @@ HSP on both sides of the BLAST+ 2.12.0 switch points `-evalue` 989/990 and 911/9
 ## P41: genome mode over MCP
 
 - `assess_busco_genome_completeness` returns `bestScore` null and `class` as a string for every call; before, any run with a Missing BUSCO failed because NaN cannot be written as JSON (`BuscoGenomeMode_WithAMissingBusco_ReturnsANullScore`).
+
+## B10 audit p43
+
+- `SequenceAssembler_ExtremeNumericArguments_P43_Tests`: huge two-hit window, WindowMasker unit size, GenomeScope coverage, miniprot block bits / region ids.
+- `MiniprotChainOptionsToolsTests` (MCP): miniprot chaining / output options.

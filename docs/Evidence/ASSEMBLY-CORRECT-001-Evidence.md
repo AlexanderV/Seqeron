@@ -290,3 +290,9 @@ MCP `correct_reads_bayes_hammer` takes `libraries` (several libraries, one k-mer
 `EstimateQuakeCutoff` raised `IndexOutOfRangeException` for a count of -1 and allocated one histogram bin per unit of the largest count (1e9: no answer). Counts must now be finite and in
 [0, 2^31 - 3], `sampleSize` >= 1 (`ArgumentException`). The histogram of `est.cov` and the error-component bins of `cov_model_qmer.r` / `cov_model.r` are computed for occupied bins only
 (same floating-point operations); one 1e9 count added to a data set leaves the fitted model identical, as the script drops counts above 1.25 * 30 * est.cov.
+
+## B10 audit p43 — extreme numeric arguments
+
+- `ErrorCorrectReads` with `kmerSize` 2^30 / `int.MaxValue` allocated four k-sized work buffers; they are now bounded by the longest read (output unchanged).
+- Quake `quick_trim` summed `TrimQuality - q` in `int`: with `-t` = `int.MaxValue` the sum wrapped. Now 64-bit; equal to `-t 1000000`.
+- `EstimateQuakeCutoffPerAt(empty, k = int.MaxValue)` allocated k + 1 bins before reporting the empty sample.

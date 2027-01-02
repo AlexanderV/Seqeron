@@ -42,9 +42,16 @@ public static partial class SequenceAssembler
     public static IReadOnlyList<long> SpadesKmerCoverageHistogram(IReadOnlyList<string> reads, int k)
     {
         ArgumentNullException.ThrowIfNull(reads);
+        ArgumentOutOfRangeException.ThrowIfNegative(k);
         var folded = new List<string>(reads.Count);
+        int longest = 0;
         foreach (string? read in reads)
+        {
             folded.Add(SpadesLongestValidRead(read));
+            longest = Math.Max(longest, folded[^1].Length);
+        }
+        if (k >= longest)
+            return new List<long>(); // no (k+1)-mer exists (and k + 1 would overflow near int.MaxValue)
         return BuildSpadesHistogram(CountCanonicalKPlusOneMers(folded, k));
     }
 

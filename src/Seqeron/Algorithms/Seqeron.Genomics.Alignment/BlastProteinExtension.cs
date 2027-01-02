@@ -283,6 +283,9 @@ public static class BlastProteinExtension
 
     private static List<InitHsp> TwoHitScan(byte[] q, byte[] s, IEnumerable<(int S, int Q)> wordHits, int window, int xdrop, int cutoff, int wordSize)
     {
+        // No two hits of one diagonal are farther apart than the subject is long, so a larger window selects the same pairs;
+        // bounding it keeps the diagonal array finite and `sOff - (-window)` inside int.
+        window = (int)Math.Min(window, (long)q.Length + s.Length + wordSize);
         int size = 1;
         while (size < q.Length + window) size <<= 1;
         int mask = size - 1;

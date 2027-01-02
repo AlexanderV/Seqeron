@@ -291,3 +291,7 @@ MCP `BayesHammerLibrariesToolTests`: `CorrectReadsBayesHammer_Libraries_MatchRea
 ## B10 P31: Quake input validation
 
 - `SequenceAssembler_UnnamedReadSeed_Tests.EstimateQuakeCutoff_RejectsImpossibleInputs`, `EstimateQuakeCutoff_HugeOutlierCount_DoesNotChangeTheFit`.
+
+## B10 audit p43
+
+- `SequenceAssembler_ExtremeNumericArguments_P43_Tests`: huge k-mer size, empty per-AT sample with huge k, huge `TrimQuality`.

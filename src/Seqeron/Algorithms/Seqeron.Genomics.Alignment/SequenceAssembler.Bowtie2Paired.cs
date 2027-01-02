@@ -561,7 +561,7 @@ public static partial class SequenceAssembler
         sts[1].RedCells = sts[0].RedCells;
         // prm.reset() is per pair too (F6204): nExIters / nExDps / nExUgs / nMateDps count both mates
         sts[1].Effort = sts[0].Effort;
-        int nr = both ? (h.Rounds + 1) / 2 : h.Rounds;
+        int nr = both ? (int)((h.Rounds + 1L) / 2) : h.Rounds;
         bool local = options.IsLocal;
         int[] intervals = [IntervalFor(h, sts[0].L, local, both), IntervalFor(h, sts[1].L, local, both)];
         int[] nrounds = [Math.Min(nr, intervals[0]), Math.Min(nr, intervals[1])];
@@ -614,7 +614,7 @@ public static partial class SequenceAssembler
             if (!done[m] && sts[m].MinSc == sts[m].Perfect) done[m] = true;
         }
 
-        for (int roundi = 0; roundi < h.Rounds; roundi++)
+        for (int roundi = 0; roundi < Math.Max(nrounds[0], nrounds[1]); roundi++) // later rounds do nothing for either mate
         {
             var shs = new List<HeuristicSeedHit>?[2];
             foreach (int m in matemap)

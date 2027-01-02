@@ -165,6 +165,8 @@ public static partial class GenomeAssemblyAnalyzer
     {
         ArgumentNullException.ThrowIfNull(dna);
         ValidateMiniprotSketch(kmer, modBit);
+        ArgumentOutOfRangeException.ThrowIfNegative(blockBits);
+        ArgumentOutOfRangeException.ThrowIfGreaterThan(blockBits, 30);
         return MiniprotSketchNt4(MiniprotEncode(dna), MiniprotCodonTable(geneticCode), minAaLength, kmer, modBit, blockBits, blockOffset);
     }
 
@@ -706,10 +708,8 @@ public static partial class GenomeAssemblyAnalyzer
     private static void SyncRegions(List<MiniprotRegion> regs, int n)
     {
         if (n <= 0) return;
-        int maxId = -1;
-        for (int i = 0; i < n; i++) maxId = Math.Max(maxId, regs[i].Id);
-        var tmp = new int[maxId + 1];
-        Array.Fill(tmp, -1);
+        // C indexes an array of max(id) + 1; a map gives the same links for any caller-supplied ids.
+        var tmp = new Dictionary<int, int>(n);
         for (int i = 0; i < n; i++)
             if (regs[i].Id >= 0) tmp[regs[i].Id] = i;
         for (int i = 0; i < n; i++)
@@ -717,7 +717,7 @@ public static partial class GenomeAssemblyAnalyzer
             var r = regs[i];
             r.Id = i;
             if (r.Parent == -2) r.Parent = i;
-            else if (r.Parent >= 0 && tmp[r.Parent] >= 0) r.Parent = tmp[r.Parent];
+            else if (r.Parent >= 0 && tmp.TryGetValue(r.Parent, out int parent)) r.Parent = parent;
             else r.Parent = -1;
         }
     }

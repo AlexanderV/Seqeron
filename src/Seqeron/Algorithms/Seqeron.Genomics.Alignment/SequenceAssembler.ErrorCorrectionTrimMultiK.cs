@@ -102,7 +102,7 @@ public static partial class SequenceAssembler
             int cutoff = multi is null && minKmerFrequency is { } explicitCutoff
                 ? explicitCutoff
                 : EstimateKmerCutoff(BuildMultiplicityHistogram(spectrum, options.CountReverseComplement));
-            correctors.Add(new MusketCorrector(spectrum, k, cutoff, options));
+            correctors.Add(new MusketCorrector(spectrum, k, cutoff, options, LongestRead(reads)));
         }
 
         var corrected = new string[reads.Count];
