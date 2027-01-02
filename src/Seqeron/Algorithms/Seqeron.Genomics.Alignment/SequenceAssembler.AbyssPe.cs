@@ -78,6 +78,8 @@ public sealed record AbyssPeOptions(int K)
     /// <summary>Stop after the goals <c>contigs contigs-graph</c> (no scaffolding and no statistics; <see cref="AbyssPeResult.Scaffolds"/> is empty). With
     /// <c>cs=1</c> the real pipeline can only reach this goal when <c>Consensus</c> writes several contigs out of id order (<c>DistanceEst</c> then stops).</summary>
     public bool ContigsOnly { get; init; }
+    /// <summary>The goals of the run (<see cref="AbyssPeGoal"/>; default: the <c>abyss-pe</c> default for the reads given).</summary>
+    public AbyssPeGoal Goal { get; init; }
     /// <summary><c>db=FILE</c>: collect the statistics the tools write to SQLite (<see cref="AbyssPeResult.Database"/>). As in the real pipeline, not with
     /// <c>aligner=kaligner</c>, <c>bwa</c>, <c>bwamem</c>, <c>bwasw</c>, <c>bowtie</c> or <c>bowtie2</c> (their programs or wrappers refuse <c>--db</c>).</summary>
     public bool Db { get; init; }
@@ -88,6 +90,26 @@ public sealed record AbyssPeOptions(int K)
     /// <c>se</c> (<c>-scaffolds-sealed.fa</c>, <c>-8_*</c> files). The value is <c>sealer_ks</c> (<c>abyss-pe</c>: <see cref="AbyssSealerOptions.AbyssPeKmerSizes"/>) and
     /// <c>SEALER_OPTIONS</c>, which must give <c>-b</c> (<see cref="AbyssSealerOptions.BloomSize"/>): <c>abyss-pe</c> passes none.</summary>
     public AbyssSealerOptions? Sealer { get; init; }
+    /// <summary>The <c>*_OPTIONS</c> variables: options of single stages, which replace what the pipeline passes.</summary>
+    public AbyssPeStageOptions? Stages { get; init; }
+    /// <summary><c>SCAFFOLD_DE_S</c>: minimum seed contig length of <c>DistanceEst</c> for the libraries that are only mate-pair (default: the start of <c>S</c>).</summary>
+    public int? ScaffoldDeS { get; init; }
+    /// <summary><c>SCAFFOLD_DE_N</c>: minimum number of pairs of <c>DistanceEst</c> for the libraries that are only mate-pair (default: <c>N</c>).</summary>
+    public int? ScaffoldDeN { get; init; }
+}
+
+/// <summary>The goals of an <c>abyss-pe</c> run.</summary>
+public enum AbyssPeGoal
+{
+    /// <summary>No goal named: <c>scaffolds scaffolds-graph stats</c> (and <c>long-scaffs</c> with <c>long=</c>) with paired-end or mate-pair libraries;
+    /// with single-end reads only <c>unitigs stats</c> (with <c>long=</c>, <c>stats</c> still needs <c>long-scaffs</c>, so every level is built).</summary>
+    Default,
+    /// <summary><c>unitigs unitigs-graph</c>: no alignments and no statistics.</summary>
+    Unitigs,
+    /// <summary><c>contigs contigs-graph</c> (the same as <see cref="AbyssPeOptions.ContigsOnly"/>).</summary>
+    Contigs,
+    /// <summary><c>scaffolds scaffolds-graph stats</c>, also with single-end reads only (the scaffolding stages then see the contig graph alone).</summary>
+    Scaffolds,
 }
 
 /// <summary>The <c>aligner</c> variable of <c>abyss-pe</c>.</summary>
@@ -142,6 +164,8 @@ public sealed record AbyssPeLibrary(string Name, IReadOnlyList<(AbyssPeRead Read
     public int? S { get; init; }
     /// <summary><c>NAME_n</c>: minimum number of pairs (default <c>n</c>; mate-pair only: <c>N</c>, which must then be a single number, as in the real pipeline).</summary>
     public int? N { get; init; }
+    /// <summary><c>NAME_de</c>: further <c>DistanceEst</c> options of this library (after <c>DISTANCEEST_OPTIONS</c> / <c>SCAFFOLD_DE_OPTIONS</c>).</summary>
+    public AbyssPeDistanceEstStageOptions? DistanceEst { get; init; }
 }
 
 /// <summary>One long-sequence library of <c>abyss-pe</c> (<c>long=NAME NAME=file</c>): contigs, long reads or assembled transcripts aligned to the scaffolds.</summary>
@@ -154,7 +178,8 @@ public sealed record AbyssPeLongLibrary(string Name, IReadOnlyList<(string Id, s
 /// <param name="Unitigs"><c>name-unitigs.fa</c>.</param>
 /// <param name="Contigs"><c>name-contigs.fa</c>.</param>
 /// <param name="Scaffolds"><c>name-scaffolds.fa</c>.</param>
-/// <param name="ScaffoldGraph"><c>name-scaffolds.dot</c> (or the chosen graph format).</param>
+/// <param name="ScaffoldGraph"><c>name-scaffolds.dot</c> (or the chosen graph format); when the run stops earlier, the graph of the last level built
+/// (<c>name-contigs.dot</c> or <c>name-unitigs.dot</c>).</param>
 /// <param name="Stats"><c>name-stats.tab</c>.</param>
 public sealed record AbyssPeResult(IReadOnlyDictionary<string, string> Files, string Unitigs, string Contigs, string Scaffolds, string ScaffoldGraph, string Stats)
 {
@@ -249,6 +274,9 @@ public static partial class SequenceAssembler
         var targets = IndexAbyssFasta(targetFasta);
         var names = targets.Select(t => t.Id).ToList();
         var aligner = o.StrandSpecific && o.Aligner != AbyssPeAligner.MapSsq ? AbyssPeAligner.Map : o.Aligner; // other aligners do not support ss=1
+        int mapMinAlign = o.Stages?.Map?.MinAlign ?? distance.MinAlign;
+        if (o.Stages?.Map?.MinAlign != null && aligner is not (AbyssPeAligner.Map or AbyssPeAligner.MapSsq))
+            throw new ArgumentException($"options: MAP_OPTIONS is offered for abyss-map only, not for the {aligner} aligner.", nameof(o));
         if (o.Db && aligner is not (AbyssPeAligner.Map or AbyssPeAligner.MapSsq))
             throw new InvalidOperationException($"db: the {aligner} aligner of abyss-pe does not accept --db, so the pipeline fails as the real one does.");
         IReadOnlyList<string> output;
@@ -267,11 +295,11 @@ public static partial class SequenceAssembler
                 AbyssPeAligner.Bwa => AbyssBwaAln(AbyssToFastq(reads, extra, interleave: true), targetFasta),
                 AbyssPeAligner.Bowtie2 => AbyssBowtie2(AbyssToFastq(reads, extra, interleave: true), targetFasta),
                 AbyssPeAligner.Bowtie => AbyssBowtieWrapper(AbyssToFastq(reads, extra, interleave: true), targetFasta),
-                _ => AbyssMap(reads, targetFasta, new AbyssMapOptions(distance.MinAlign, o.StrandSpecific)),
+                _ => AbyssMap(reads, targetFasta, new AbyssMapOptions(mapMinAlign, o.StrandSpecific)),
             };
-            var fix = AbyssFixMate(sam, new AbyssFixMateOptions(MinAlign: distance.MinAlign));
+            var fix = AbyssFixMate(sam, new AbyssFixMateOptions(MinAlign: o.Stages?.FixMate?.MinAlign ?? distance.MinAlign, PrintAll: o.Stages?.FixMate?.PrintAll ?? false));
             if (fix.Error != null) throw new InvalidOperationException(fix.Error);
-            database.Insert("abyss_map", ("K", distance.MinAlign), ("SS", o.StrandSpecific ? 1 : 0), ("readContigs", targets.Count));
+            database.Insert("abyss_map", ("K", mapMinAlign), ("SS", o.StrandSpecific ? 1 : 0), ("readContigs", targets.Count));
             var s = fix.Stats;
             database.Insert("abyss_fixmate", ("read_alignments_initial", sam.Count(l => !l.StartsWith('@'))), ("Mateless", s.Mateless), ("Unaligned", s.Unaligned),
                 ("Singleton", s.Singleton), ("FR", s.FR), ("RF", s.RF), ("FF", s.FF), ("Different", s.Different), ("Total", s.Total));
@@ -281,7 +309,8 @@ public static partial class SequenceAssembler
         if (histogram.Length == 0) throw new InvalidOperationException("error: the fragment-size histogram is empty");
         if (names.Count == 1)
         {
-            // DistanceEst exits before reading the alignments, and with db= before adding a counter
+            // DistanceEst asserts that the header is all there is (only FIXMATE_OPTIONS=--all passes records on), then exits; with db= before adding a counter
+            if (output.Any(l => !l.StartsWith('@'))) throw new InvalidOperationException("DistanceEst: Assertion `in.eof()' failed (one contig, but alignments).");
             if (o.Db) database.Insert("DistanceEst", new AbyssDbCounters());
             return (histogram, [], names, 1);
         }
@@ -371,13 +400,14 @@ public static partial class SequenceAssembler
     {
         ArgumentNullException.ThrowIfNull(pairs);
         ArgumentNullException.ThrowIfNull(options);
-        if (pairs.Count == 0) throw new ArgumentException("pairs: at least one read pair is required.", nameof(pairs));
+        if (pairs.Count == 0 && (singleReads?.Count ?? 0) == 0)
+            throw new ArgumentException("pairs: at least one read pair or single-end read is required.", nameof(pairs));
         if (pairNames != null && pairNames.Count != pairs.Count) throw new ArgumentException("pairNames: one name per pair.", nameof(pairNames));
         var library = new AbyssPeLibrary(options.Library, pairs.Select(p => (new AbyssPeRead(p.Read1), new AbyssPeRead(p.Read2))).ToList())
         {
             PairNames = pairNames ?? Enumerable.Range(0, pairs.Count).Select(i => "q" + i.ToString(CultureInfo.InvariantCulture)).ToList(),
         };
-        return AbyssPeWithLibraries([library], options, singleReads?.Select(r => new AbyssPeRead(r)).ToList());
+        return AbyssPeWithLibraries(pairs.Count == 0 ? [] : [library], options, singleReads?.Select(r => new AbyssPeRead(r)).ToList());
     }
 
     /// <summary>
@@ -387,6 +417,8 @@ public static partial class SequenceAssembler
     /// SimpleGraph, MergePaths, PathOverlap, PathConsensus, MergeContigs, PathOverlap (contigs); per mate-pair library abyss-map, abyss-fixmate, DistanceEst, then abyss-scaffold,
     /// PathConsensus, MergeContigs, PathOverlap (scaffolds); abyss-fac and abyss-tabtomd / pandoc (<c>-stats.tab/.csv/.md/.html</c>). Where the real pipeline stops with an error (an
     /// empty fragment-size histogram, a library that is forward-forward, a range <c>N</c> for a mate-pair library, ...) this method throws. <c>v=-v</c> only adds diagnostics on stderr.
+    /// With <paramref name="singleReads"/> only (<c>se=</c> without <c>lib</c>) the default goals are the unitigs and their statistics;
+    /// <see cref="AbyssPeOptions.Goal"/> names the others.
     /// </summary>
     /// <param name="libraries">The libraries, in the order of <c>lib</c> / <c>mp</c>.</param>
     /// <param name="options">The pipeline variables.</param>
@@ -405,7 +437,7 @@ public static partial class SequenceAssembler
         ArgumentOutOfRangeException.ThrowIfLessThan(options.L, 1);
         if (options.Graph is not (AbyssGraphFormat.Adj or AbyssGraphFormat.Dot or AbyssGraphFormat.Gfa1 or AbyssGraphFormat.Gfa2))
             throw new ArgumentException("options: the graph format must be adj, dot, gfa1 or gfa2 (MergeContigs has no --asqg).", nameof(options));
-        if (libraries.Count == 0 || libraries.Any(l => l?.Pairs == null || l.Pairs.Count == 0 || string.IsNullOrEmpty(l.Name)))
+        if (libraries.Any(l => l?.Pairs == null || l.Pairs.Count == 0 || string.IsNullOrEmpty(l.Name)))
             throw new ArgumentException("libraries: every library needs a name and at least one read pair.", nameof(libraries));
         if (libraries.Select(l => l.Name).Distinct(StringComparer.Ordinal).Count() != libraries.Count) throw new ArgumentException("libraries: library names must be distinct.", nameof(libraries));
         if (libraries.Any(l => !l.PairedEnd && !l.MatePair)) throw new ArgumentException("libraries: a library must be paired-end, mate-pair or both.", nameof(libraries));
@@ -419,13 +451,31 @@ public static partial class SequenceAssembler
         var peLibraries = libraries.Where(l => l.PairedEnd).ToList();
         bool mpProvided = libraries.Any(l => l.MatePair);
         var mpLibraries = mpProvided ? libraries.Where(l => l.MatePair).ToList() : peLibraries;
-        if (peLibraries.Count == 0) throw new ArgumentException("libraries: at least one paired-end library is required.", nameof(libraries));
+        if (peLibraries.Count == 0 && (singleReads?.Count ?? 0) == 0)
+            throw new ArgumentException("libraries: a paired-end library or single-end reads are required.", nameof(libraries));
         int k = options.K;
         var o = options;
-        if (o.ContigsOnly && (o.Scaftigs != null || o.Sealer != null))
-            throw new ArgumentException("options: the goals scaftigs and seal-scaffolds need the scaffolds (not with contigsOnly).", nameof(options));
+        var goal = o.Goal;
+        if (goal is < AbyssPeGoal.Default or > AbyssPeGoal.Scaffolds) throw new ArgumentOutOfRangeException(nameof(options), "options: unknown goal.");
+        if (o.ContigsOnly)
+        {
+            if (goal is not (AbyssPeGoal.Default or AbyssPeGoal.Contigs)) throw new ArgumentException("options: contigsOnly contradicts the goal.", nameof(options));
+            goal = AbyssPeGoal.Contigs;
+        }
+
+        bool stopEarly = goal is AbyssPeGoal.Unitigs or AbyssPeGoal.Contigs;
+        if (stopEarly && (o.Scaftigs != null || o.Sealer != null))
+            throw new ArgumentException("options: the goals scaftigs and seal-scaffolds need the scaffolds (not with the goals unitigs or contigs).", nameof(options));
+        if (stopEarly && longs.Count > 0) throw new ArgumentException("longLibraries: long= libraries need the scaffolding goals.", nameof(longLibraries));
+        // abyss-pe without a named goal and without paired or mate-pair reads: unitigs and stats (long=, scaftigs and seal-scaffolds pull in the scaffolds)
+        bool unitigStatsOnly = goal == AbyssPeGoal.Default && libraries.Count == 0 && longs.Count == 0 && o.Scaftigs == null && o.Sealer == null;
         var (scaffoldS, scaffoldSEnd) = ParseAbyssRange(o.ScaffoldS, nameof(o.ScaffoldS));
         var (scaffoldN, scaffoldNEnd) = ParseAbyssRange(o.ScaffoldN, nameof(o.ScaffoldN));
+        if (o.ScaffoldDeS < 0 || o.ScaffoldDeN < 1) throw new ArgumentException("options: SCAFFOLD_DE_S must be non-negative and SCAFFOLD_DE_N positive.", nameof(options));
+        var stages = o.Stages ?? new AbyssPeStageOptions();
+        // SCAFFOLD_OPTIONS -n / -s stand after -s$S -n$N (and after -n1 for the long sequences)
+        var scaffoldPairs = stages.Scaffold?.N is { } pairsText ? ParseAbyssRange(pairsText, "options: SCAFFOLD_OPTIONS -n") : (Start: scaffoldN, End: scaffoldNEnd);
+        var scaffoldSeed = stages.Scaffold?.S is { } seedText ? ParseAbyssRange(seedText, "options: SCAFFOLD_OPTIONS -s") : (Start: scaffoldS, End: scaffoldSEnd);
         string x = o.Name;
         string ext = o.Graph switch { AbyssGraphFormat.Gfa1 => "gfa1", AbyssGraphFormat.Gfa2 => "gfa2", AbyssGraphFormat.Adj => "adj", _ => "dot" };
         string graphOption = "--" + ext;
@@ -458,7 +508,8 @@ public static partial class SequenceAssembler
 
         AbyssPathConsensusResult PathConsensus(string fasta, string graph, string paths)
         {
-            var consensus = AbyssPathConsensus(fasta, graph, paths, new AbyssPathConsensusOptions(k, Identity: (float)o.P, WriteGraph: true) { Branches = o.A ?? 4 });
+            var consensus = AbyssPathConsensus(fasta, graph, paths, new AbyssPathConsensusOptions(k, stages.PathConsensus?.DistanceError ?? 6,
+                stages.PathConsensus?.Branches ?? o.A ?? 4, stages.PathConsensus?.Identity ?? (float)o.P, WriteGraph: true));
             if (o.Db)
             {
                 string report = consensus.Stderr;
@@ -471,7 +522,10 @@ public static partial class SequenceAssembler
             return consensus;
         }
 
-        string Graph(string adj) => ConvertAbyssGraph(adj, k, o.Graph, "abyss-pe", "abyss-pe " + graphOption);
+        // a stage that removes every contig (POPBUBBLES_OPTIONS=-c) leaves an empty graph: its file holds the header of the format only
+        string Graph(string adj) => adj.Length == 0
+            ? new PoGraph { K = k }.Write(o.Graph, "abyss-pe", "abyss-pe " + graphOption)
+            : ConvertAbyssGraph(adj, k, o.Graph, "abyss-pe", "abyss-pe " + graphOption);
         static string Paths(IEnumerable<(string Id, string Path)> paths) => string.Concat(paths.Select(p => p.Id + "\t" + p.Path + "\n"));
 
         // the reads of each library in the interleaved order of abyss-map (which neither trims nor filters them)
@@ -495,13 +549,14 @@ public static partial class SequenceAssembler
         }
 
         // ABYSS reads each paired-end library file by file (all first reads, then all second reads), then the single-end reads
+        bool chastity = stages.Abyss?.Chastity ?? true, trimMasked = stages.Abyss?.TrimMasked ?? true;
         var assemblyIds = new List<string>();
         var trimmed = new List<string>();
         void Assemble(string id, AbyssPeRead r)
         {
-            if (r.Unchaste) return;
-            assemblyIds.Add(id);
-            trimmed.Add(TrimAbyssRead(r.Sequence, r.Quality, o.TrimQuality, o.MaskQuality, o.QualityOffset));
+            if (r.Unchaste && chastity) return;
+            assemblyIds.Add(AbyssAssemblyId(id, r));
+            trimmed.Add(TrimAbyssRead(r.Sequence, r.Quality, o.TrimQuality, o.MaskQuality, o.QualityOffset, trimMasked));
         }
 
         foreach (var library in peLibraries)
@@ -552,7 +607,8 @@ public static partial class SequenceAssembler
                 counters.Add(o.Np1 ? "K" : "k", k); // ABYSS-P names the column K
                 if (!o.Np1) counters.Add("singleK", o.SingleKmer);
                 counters.Add("numProc", 1);
-                assemblyOptions = assemblyOptions with { Db = counters, DbFirstFile = AbyssFirstFileCounts(peLibraries[0], o) };
+                assemblyOptions = assemblyOptions with { Db = counters, DbFirstFile = AbyssFirstFileCounts(
+                    peLibraries.Count > 0 ? peLibraries[0].Pairs.Select(p => p.Read1) : singleReads!, o) };
             }
 
             var assembly = AssembleAbyss(trimmed, k, assemblyOptions,
@@ -596,8 +652,16 @@ public static partial class SequenceAssembler
             }
 
             if (singleReads is { Count: > 0 }) readFiles.Add(singleReads.Select(r => r.Sequence).ToList());
-            var resolved = AbyssRResolver(f1, g1, readFiles,
-                new AbyssRResolverOptions(k, o.BloomSize!.Value) { BloomFactor = 0.8, HistogramPrefix = $"{x}-1-rr", GraphFormat = o.Graph });
+            var rresolver = stages.RResolver;
+            var rrDefaults = new AbyssRResolverOptions(k, o.BloomSize!.Value);
+            var resolved = AbyssRResolver(f1, g1, readFiles, rrDefaults with
+            {
+                BloomFactor = rresolver?.BloomFactor ?? 0.8, HistogramPrefix = $"{x}-1-rr", GraphFormat = o.Graph,
+                Threshold = rresolver?.Threshold ?? rrDefaults.Threshold, Extract = rresolver?.Extract ?? rrDefaults.Extract,
+                MinTests = rresolver?.MinTests ?? rrDefaults.MinTests, MaxTests = rresolver?.MaxTests ?? rrDefaults.MaxTests,
+                Branching = rresolver?.Branching ?? rrDefaults.Branching, MaxReadSize = rresolver?.MaxReadSize ?? rrDefaults.MaxReadSize,
+                RValues = rresolver?.RValues, ApproxFactors = rresolver?.ApproxFactors,
+            });
             foreach (var histogram in resolved.Histograms) files[histogram.Key] = histogram.Value;
             f1 = resolved.Fasta;
             g1 = resolved.Graph;
@@ -608,6 +672,15 @@ public static partial class SequenceAssembler
         var filterOptions = new AbyssFilterGraphOptions(k);
         if (!bloom && o.SingleKmer > 0) filterOptions = filterOptions with { Assemble = true, ShimMaxDegree = 2 };
         if (o.XTip) filterOptions = filterOptions with { TipLength = 2 * k };
+        if (stages.FilterGraph is { } fg)
+            filterOptions = filterOptions with
+            {
+                MinCoverage = fg.MinCoverage ?? filterOptions.MinCoverage, MaxCoverage = fg.MaxCoverage ?? filterOptions.MaxCoverage,
+                MinLength = fg.MinLength ?? filterOptions.MinLength, MaxLength = fg.MaxLength ?? filterOptions.MaxLength,
+                MinOverlap = fg.MinOverlap ?? filterOptions.MinOverlap, IslandLength = fg.IslandLength ?? filterOptions.IslandLength,
+                TipLength = fg.TipLength ?? filterOptions.TipLength, Shim = fg.Shim ?? filterOptions.Shim,
+                ShimMaxDegree = fg.ShimMaxDegree ?? filterOptions.ShimMaxDegree, Assemble = fg.Assemble ?? filterOptions.Assemble,
+            };
         var filtered = AbyssFilterGraph(g1, filterOptions, fastaText: f1);
         files[$"{x}-1-rr.path"] = filtered.Stdout;
         string g21 = Graph(filtered.GraphAdj);
@@ -616,7 +689,9 @@ public static partial class SequenceAssembler
         files[$"{x}-2.fa"] = fasta2;
         string g2 = Graph(graph2);
         files[$"{x}-2.{ext}"] = g2;
-        var popped = AbyssPopBubbles(fasta2, g2, new AbyssPopBubblesOptions(k, Identity: (float)o.P, StrandSpecific: o.StrandSpecific, WriteGraph: true) { MaxBranches = o.A ?? 2, BubbleLength = o.B ?? 10000 });
+        var pb = stages.PopBubbles;
+        var popped = AbyssPopBubbles(fasta2, g2, new AbyssPopBubblesOptions(k, pb?.MaxBranches ?? o.A ?? 2, pb?.BubbleLength ?? o.B ?? 10000,
+            pb?.Identity ?? (float)o.P, pb?.MinCoverage ?? 0f, pb?.Scaffold ?? false, o.StrandSpecific, WriteGraph: true));
         files[$"{x}-2.path"] = popped.Stdout;
         string g3 = Graph(popped.GraphAdj);
         files[$"{x}-3.{ext}"] = g3;
@@ -624,12 +699,40 @@ public static partial class SequenceAssembler
         files[$"{x}-3.fa"] = unitigs;
         files[$"{x}-indel.fa"] = AbyssIndelContigs(popped.Stdout, f1);
 
+        // the statistics of the levels that abyss-fac reads (<name>-stats.tab/.csv/.md/.html)
+        string WriteStats(IEnumerable<(string Name, string Fasta)> levels)
+        {
+            var stats = new StringBuilder();
+            foreach (var (name, fasta) in levels)
+            {
+                int minLength = stages.Fac?.MinLength ?? 500;
+                var contiguity = CalculateAbyssContiguity(ReadAbyssFasta(fasta).Select(r => r.Sequence), minLength, stages.Fac?.GenomeSize ?? o.GenomeSize,
+                    stages.Fac?.CountAmbiguous ?? false, stages.Fac?.TrimMasked ?? false);
+                stats.Append(FormatAbyssContiguity(contiguity, minLength, name, header: stats.Length == 0));
+            }
+
+            files[$"{x}-stats.tab"] = stats.ToString();
+            files[$"{x}-stats.csv"] = stats.ToString().Replace('\t', ',');
+            string markdown = AbyssTabToMd(stats.ToString());
+            files[$"{x}-stats.md"] = markdown;
+            files[$"{x}-stats.html"] = PandocAbyssTableHtml(stats.ToString(), markdown);
+            return stats.ToString();
+        }
+
+        if (goal == AbyssPeGoal.Unitigs || unitigStatsOnly)
+        {
+            string unitigStats = unitigStatsOnly ? WriteStats([($"{x}-unitigs.fa", unitigs)]) : "";
+            return new AbyssPeResult(files, unitigs, "", "", g3, unitigStats) { Database = o.Db ? database.Rows : [] };
+        }
+
         // contigs: the estimates of every paired-end library, merged by abyss-todot
         var libraryDists = new List<string>();
         List<string> names3 = [];
         foreach (var library in peLibraries)
         {
             var distance = new AbyssDistanceOptions { Kmer = k, SeedLength = Math.Max(1, library.S ?? o.S), MinPairs = library.N ?? o.N, MinAlign = library.L ?? o.L };
+            if (stages.DistanceEst is { } de) distance = de.Apply(distance);
+            if (library.DistanceEst is { } own) distance = own.Apply(distance);
             var (hist3, records3, names, _) = AbyssAlignAndEstimate(mapped[library.Name], extras[library.Name], unitigs, o, distance, database);
             names3 = names;
             files[$"{library.Name}-3.hist"] = hist3;
@@ -640,11 +743,14 @@ public static partial class SequenceAssembler
 
         string dist3 = AbyssMergeDist(libraryDists, names3);
         files[$"{x}-3.dist"] = dist3;
-        var overlap = AbyssOverlap(unitigs, g3, dist3, new AbyssOverlapOptions(k, StrandSpecific: o.StrandSpecific));
+        var overlap = AbyssOverlap(unitigs, g3, dist3, new AbyssOverlapOptions(k, stages.Overlap?.MinOverlap ?? 5, stages.Overlap?.Scaffold ?? true,
+            stages.Overlap?.MaskRepeat ?? true, o.StrandSpecific));
         files[$"{x}-4.fa"] = overlap.Fasta;
         string g4 = Graph(overlap.Graph);
         files[$"{x}-4.{ext}"] = g4;
-        var simple = AbyssSimpleGraph(g4, dist3, new AbyssSimpleGraphOptions(k, o.N, o.S, o.D, MaxCost: o.SimpleGraphMaxCost ?? AbyssMaxCost));
+        var sg = stages.SimpleGraph;
+        var simple = AbyssSimpleGraph(g4, dist3, new AbyssSimpleGraphOptions(k, sg?.MinPairs ?? o.N, sg?.SeedLength ?? o.S, sg?.DistanceError ?? o.D,
+            sg?.Scaffold ?? true, sg?.Extend ?? false, o.SimpleGraphMaxCost ?? AbyssMaxCost));
         if (o.Db)
         {
             var degrees = Degrees(g4);
@@ -667,7 +773,8 @@ public static partial class SequenceAssembler
         var pathCounters = o.Db ? new AbyssDbCounters() : null;
         pathCounters?.Add("K", k);
         var mergePaths = AbyssMergePaths(files[$"{x}-3.fa.fai"] + files[$"{x}-4.fa.fai"], path1,
-            new AbyssMergePathsOptions(k, o.S, o.GenomeSize, OutName: $"{x}-4.path2") { Db = pathCounters });
+            new AbyssMergePathsOptions(k, stages.MergePaths?.SeedLength ?? o.S, stages.MergePaths?.GenomeSize ?? o.GenomeSize, stages.MergePaths?.Greedy ?? false,
+                OutName: $"{x}-4.path2") { Db = pathCounters });
         if (pathCounters != null) database.Insert("MergePaths", pathCounters);
         string path2 = Paths(mergePaths.Paths);
         files[$"{x}-4.path2"] = path2;
@@ -697,26 +804,32 @@ public static partial class SequenceAssembler
         files[$"{x}-6.fa"] = contigs;
         files[$"{x}-6.{ext}"] = graph6;
 
-        if (o.ContigsOnly)
+        if (goal == AbyssPeGoal.Contigs)
         {
-            if (longs.Count > 0) throw new ArgumentException("longLibraries: long= libraries need the scaffolding goals.", nameof(longLibraries));
             return new AbyssPeResult(files, unitigs, contigs, "", graph6, "") { Database = o.Db ? database.Rows : [] };
         }
+
+        AbyssScaffoldOptions ScaffoldStage(int pairs, int pairsEnd, AbyssDbCounters? counters) =>
+            new(k, MinPairs: pairs, MinPairsEnd: pairsEnd, SeedLength: scaffoldSeed.Start, SeedLengthEnd: scaffoldSeed.End, LineSearch: stages.Scaffold?.LineSearch ?? false,
+                GenomeSize: o.GenomeSize, MinGap: stages.Scaffold?.MinGap ?? 50, MaxGap: stages.Scaffold?.MaxGap ?? -1, Complex: stages.Scaffold?.Complex ?? false,
+                StrandSpecific: o.StrandSpecific, WriteGraph: true) { Db = counters };
 
         // scaffolds
         var dots = new List<string> { graph6 };
         foreach (var library in mpLibraries)
         {
             bool alsoPaired = library.PairedEnd; // make sets NAME_l/_s/_n from pe first, so a library in both keeps the paired-end values
-            if (library.N == null && !alsoPaired && scaffoldNEnd >= 0)
+            if (library.N == null && !alsoPaired && o.ScaffoldDeN == null && scaffoldNEnd >= 0)
                 throw new InvalidOperationException($"DistanceEst: invalid option: `-n{o.ScaffoldN}' (a mate-pair library needs a single number N)");
-            int minPairs = library.N ?? (alsoPaired ? o.N : scaffoldN);
-            int seed = library.S ?? (alsoPaired ? o.S : scaffoldS);
+            int minPairs = library.N ?? (alsoPaired ? o.N : o.ScaffoldDeN ?? scaffoldN);
+            int seed = library.S ?? (alsoPaired ? o.S : o.ScaffoldDeS ?? scaffoldS);
             var distance = new AbyssDistanceOptions
             {
                 Kmer = k, SeedLength = Math.Max(1, seed), MinPairs = minPairs, MinAlign = library.L ?? (alsoPaired ? null : o.MatePairL) ?? o.L,
                 Method = AbyssDistanceMethod.Median,
             };
+            if ((stages.ScaffoldDistanceEst ?? stages.DistanceEst) is { } de) distance = de.Apply(distance);
+            if (library.DistanceEst is { } own) distance = own.Apply(distance);
             var (hist6, records6, names6, n6) = AbyssAlignAndEstimate(mapped[library.Name], extras[library.Name], contigs, o, distance, database);
             files[$"{library.Name}-6.hist"] = hist6;
             string dot = n6 == 1 ? "" : FormatAbyssDistancesDot(records6, names6, k, seed, minPairs); // DistanceEst calls exit() before its header is flushed
@@ -725,8 +838,7 @@ public static partial class SequenceAssembler
         }
 
         var scaffoldCounters = o.Db ? new AbyssDbCounters() : null;
-        var scaffold = AbyssScaffold(dots, new AbyssScaffoldOptions(k, MinPairs: scaffoldN, MinPairsEnd: scaffoldNEnd, SeedLength: scaffoldS, SeedLengthEnd: scaffoldSEnd,
-            GenomeSize: o.GenomeSize, StrandSpecific: o.StrandSpecific, WriteGraph: true) { Db = scaffoldCounters });
+        var scaffold = AbyssScaffold(dots, ScaffoldStage(scaffoldPairs.Start, scaffoldPairs.End, scaffoldCounters));
         if (scaffoldCounters != null) database.Insert("abyss_scaffold", scaffoldCounters);
         string path6 = Paths(scaffold.Paths);
         files[$"{x}-6.path"] = path6;
@@ -739,10 +851,16 @@ public static partial class SequenceAssembler
         string scaffolds = MergeContigs(contigs + consensus7.ConsensusFasta, g7, consensus7.OutPath, new AbyssMergeContigsOptions(k), out _);
         files[$"{x}-8.fa"] = scaffolds;
         string graph8 = Graph(PathOverlap(g7, consensus7.OutPath, AbyssPathOverlapMode.Overlap, false).GraphAdj);
-        files[$"{x}-8.{ext}"] = graph8;
+        // the graph goals (scaffolds-graph, long-scaffs-graph) are default goals only with mp; long= needs -8 for abyss-scaffold
+        bool graphGoals = goal == AbyssPeGoal.Scaffolds || libraries.Count > 0;
+        if (graphGoals || longs.Count > 0) files[$"{x}-8.{ext}"] = graph8;
 
         // long sequence scaffolding
-        var levels = new List<(string Name, string Fasta)> { ($"{x}-unitigs.fa", unitigs), ($"{x}-contigs.fa", contigs), ($"{x}-scaffolds.fa", scaffolds) };
+        // stats depends on the contigs only with paired-end input and on the scaffolds only with mp (which is pe unless given)
+        var levels = new List<(string Name, string Fasta)> { ($"{x}-unitigs.fa", unitigs) };
+        if (peLibraries.Count > 0) levels.Add(($"{x}-contigs.fa", contigs));
+        if (mpLibraries.Count > 0) levels.Add(($"{x}-scaffolds.fa", scaffolds));
+        string longScaffolds = "";
         if (longs.Count > 0)
         {
             var targets = IndexAbyssFasta(scaffolds);
@@ -755,15 +873,15 @@ public static partial class SequenceAssembler
                 var alignments = bwa.AlignSingleEnd(queries, new BwaMemOptions { MinSeedLength = o.L },
                     new BwaMemSamOptions { AllAlignments = true, NoPairing = true, NoRescue = true });
                 var sam = bwa.SamHeader().Concat(alignments.SelectMany(a => a).Select(a => a.ToSamLine()));
-                string dot = string.Concat(AbyssLongSeqDist(sam, k).Split('\n', StringSplitOptions.RemoveEmptyEntries)
+                string dot = string.Concat(AbyssLongSeqDist(sam, k, stages.LongSeqDist?.MinGap ?? 200).Split('\n', StringSplitOptions.RemoveEmptyEntries)
                     .Where(line => !line.Contains("l=", StringComparison.Ordinal)).Select(line => line + "\n"));
                 files[$"{library.Name}-8.dist.dot"] = dot;
                 dists.Add(dot);
             }
 
             var longCounters = o.Db ? new AbyssDbCounters() : null;
-            var longScaffold = AbyssScaffold(dists, new AbyssScaffoldOptions(k, MinPairs: 1, SeedLength: scaffoldS, SeedLengthEnd: scaffoldSEnd,
-                GenomeSize: o.GenomeSize, StrandSpecific: o.StrandSpecific, WriteGraph: true) { Db = longCounters });
+            var longPairs = stages.Scaffold?.N != null ? scaffoldPairs : (Start: 1, End: -1);
+            var longScaffold = AbyssScaffold(dists, ScaffoldStage(longPairs.Start, longPairs.End, longCounters));
             if (longCounters != null) database.Insert("abyss_scaffold", longCounters);
             string path8 = Paths(longScaffold.Paths);
             files[$"{x}-8.path"] = path8;
@@ -773,25 +891,13 @@ public static partial class SequenceAssembler
             files[$"{x}-9.fa"] = consensus9.ConsensusFasta;
             string g9 = Graph(consensus9.GraphAdj);
             files[$"{x}-9.{ext}"] = g9;
-            string longScaffolds = MergeContigs(scaffolds + consensus9.ConsensusFasta, g9, consensus9.OutPath, new AbyssMergeContigsOptions(k), out _);
+            longScaffolds = MergeContigs(scaffolds + consensus9.ConsensusFasta, g9, consensus9.OutPath, new AbyssMergeContigsOptions(k), out _);
             files[$"{x}-10.fa"] = longScaffolds;
-            files[$"{x}-10.{ext}"] = Graph(PathOverlap(g9, consensus9.OutPath, AbyssPathOverlapMode.Overlap, false).GraphAdj);
+            if (graphGoals) files[$"{x}-10.{ext}"] = Graph(PathOverlap(g9, consensus9.OutPath, AbyssPathOverlapMode.Overlap, false).GraphAdj);
             levels.Add(($"{x}-long-scaffs.fa", longScaffolds));
         }
 
-        // stats
-        var stats = new StringBuilder();
-        foreach (var (name, fasta) in levels)
-        {
-            var contiguity = CalculateAbyssContiguity(ReadAbyssFasta(fasta).Select(r => r.Sequence), genomeSize: o.GenomeSize);
-            stats.Append(FormatAbyssContiguity(contiguity, name: name, header: stats.Length == 0));
-        }
-
-        files[$"{x}-stats.tab"] = stats.ToString();
-        files[$"{x}-stats.csv"] = stats.ToString().Replace('\t', ',');
-        string markdown = AbyssTabToMd(stats.ToString());
-        files[$"{x}-stats.md"] = markdown;
-        files[$"{x}-stats.html"] = PandocAbyssTableHtml(stats.ToString(), markdown);
+        string statsTab = WriteStats(levels);
 
         AbyssFatoAgpResult? scaftigs = null;
         if (o.Scaftigs is { } agpOptions)
@@ -814,9 +920,9 @@ public static partial class SequenceAssembler
             files[$"{x}-8_flanks_2.fa"] = sealing.Flanks2;
         }
 
-        return new AbyssPeResult(files, unitigs, contigs, scaffolds, graph8, stats.ToString())
+        return new AbyssPeResult(files, unitigs, contigs, scaffolds, graph8, statsTab)
         {
-            LongScaffolds = longs.Count > 0 ? levels[^1].Fasta : null,
+            LongScaffolds = longs.Count > 0 ? longScaffolds : null,
             Database = o.Db ? database.Rows : [],
             Scaftigs = scaftigs?.Contigs,
             ScaftigsAgp = scaftigs?.Agp,
@@ -824,15 +930,15 @@ public static partial class SequenceAssembler
         };
     }
 
-    /// <summary>The reads of the first file <c>ABYSS</c> loads (the first reads of the first paired-end library): those reverse complemented by <c>--SS</c>, and
+    /// <summary>The reads of the first file <c>ABYSS</c> loads (the first reads of the first paired-end library, else the single-end reads): those reverse complemented by <c>--SS</c>, and
     /// those discarded: unchaste, shorter than k after trimming, or without a k-mer of A, C, G and T only.</summary>
-    private static (int Reversed, int Discarded) AbyssFirstFileCounts(AbyssPeLibrary library, AbyssPeOptions o)
+    private static (int Reversed, int Discarded) AbyssFirstFileCounts(IEnumerable<AbyssPeRead> firstFile, AbyssPeOptions o)
     {
         int reversed = 0, discarded = 0;
-        foreach (var (read, _) in library.Pairs)
+        foreach (var read in firstFile)
         {
-            if (read.Unchaste) { discarded++; continue; }
-            string s = TrimAbyssRead(read.Sequence, read.Quality, o.TrimQuality, o.MaskQuality, o.QualityOffset);
+            if (read.Unchaste && (o.Stages?.Abyss?.Chastity ?? true)) { discarded++; continue; }
+            string s = TrimAbyssRead(read.Sequence, read.Quality, o.TrimQuality, o.MaskQuality, o.QualityOffset, o.Stages?.Abyss?.TrimMasked ?? true);
             if (s.Length < o.K) { discarded++; continue; }
             if (o.StrandSpecific) reversed++; // the names of the first reads end in /1
             int run = 0, longest = 0;
@@ -863,6 +969,15 @@ public static partial class SequenceAssembler
         return sb.ToString();
     }
 
+    /// <summary>The name <c>ABYSS</c> knows a read by: its FASTA reader appends <c>/1</c> or <c>/2</c> of a CASAVA comment (<c>1:N:0:...</c>; an unchaste read without
+    /// <see cref="AbyssPeRead.Comment"/> is a first read) to a name of more than two characters that has neither.</summary>
+    private static string AbyssAssemblyId(string id, AbyssPeRead r)
+    {
+        if (id.Length <= 2 || id[^2] == '/') return id;
+        if (r.Comment is { Length: >= 4 } comment && comment[1] == ':' && comment[3] == ':') return id + "/" + comment[0];
+        return r.Unchaste ? id + "/1" : id;
+    }
+
     private static void CheckAbyssRead(AbyssPeRead? read, string parameter)
     {
         if (string.IsNullOrEmpty(read?.Sequence)) throw new ArgumentException(parameter + ": empty read.", parameter);
@@ -880,13 +995,15 @@ public static partial class SequenceAssembler
     /// <param name="trimQuality"><c>-q</c> (0 = off).</param>
     /// <param name="maskQuality"><c>-Q</c> (0 = off).</param>
     /// <param name="qualityOffset">33, or 64 for <c>--illumina-quality</c>.</param>
-    public static string TrimAbyssRead(string sequence, string? quality = null, int trimQuality = 3, int maskQuality = 0, int qualityOffset = 33)
+    /// <param name="trimMasked">Remove the lower-case ends (false = <c>--no-trim-masked</c>).</param>
+    public static string TrimAbyssRead(string sequence, string? quality = null, int trimQuality = 3, int maskQuality = 0, int qualityOffset = 33,
+        bool trimMasked = true)
     {
         ArgumentNullException.ThrowIfNull(sequence);
         if (quality != null && quality.Length != sequence.Length) throw new ArgumentException("sequence and quality must be the same length.", nameof(quality));
         int start = 0, end = sequence.Length;
-        while (start < end && char.IsAsciiLetterLower(sequence[start])) start++;
-        while (end > start && char.IsAsciiLetterLower(sequence[end - 1])) end--;
+        while (trimMasked && start < end && char.IsAsciiLetterLower(sequence[start])) start++;
+        while (trimMasked && end > start && char.IsAsciiLetterLower(sequence[end - 1])) end--;
         string s = sequence[start..end].ToUpperInvariant();
         if (quality == null || s.Length == 0) return s;
         string q = quality[start..end];
