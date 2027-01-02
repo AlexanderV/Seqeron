@@ -63,7 +63,7 @@ A `B=` run on a saturated Bloom filter can take very long (so does the real `aby
 
 ## Core Documentation Reference
 
-- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L396](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L396)
+- Source: [Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L428](../../../../src/Seqeron/Algorithms/Seqeron.Genomics.Alignment/SequenceAssembler.AbyssPe.cs#L428)
 - Algorithm: [Scaffolding](../../../algorithms/Extended_Assembly/Scaffolding.md) (sections 5.16-5.20)
 
 ## Input Schema
