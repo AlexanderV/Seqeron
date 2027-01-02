@@ -171,3 +171,7 @@ full tool table.
 
 Traceability from each tool back to its algorithm and validation unit:
 [`traceability.md`](traceability.md).
+
+## Argument errors
+
+Every server reports an argument that cannot be bound (a null or a wrong JSON kind where the input schema does not allow it) with the path of the first such value, e.g. `Invalid arguments: contigLengths[1] is null (expected integer).`; a size or count too large for an array or integer is reported as such. The Alignment, Analysis and Chromosome servers refuse a null item, or a null non-nullable field of an item, of an array argument (`links[0] is null: items must not be null.`).

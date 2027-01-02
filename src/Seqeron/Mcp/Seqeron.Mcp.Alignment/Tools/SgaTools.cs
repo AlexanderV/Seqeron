@@ -75,6 +75,8 @@ public partial class AlignmentTools
         [Description("Read ids (default r0, r1, ...).")] string[]? readIds = null,
         [Description("-e: mismatch fraction allowed between duplicates (default 0 = exact).")] double errorRate = 0.0)
     {
+        RequireItems(reads);
+        RequireItems(readIds);
         var input = SgaNamedReads(reads, readIds, null, nameof(reads));
         var r = SgaRun(() => SequenceAssembler.SgaRmdup(input, errorRate));
         return new SgaRmdupToolResult(r.Reads.Select(x => x.Id).ToArray(), r.Reads.Select(x => x.Sequence).ToArray(), r.Reads.Select(x => x.NumDuplicates).ToArray(),
@@ -87,6 +89,7 @@ public partial class AlignmentTools
         [Description("Reads in file order (A, C, G, T).")] string[] reads,
         [Description("-m: minimum overlap (default 45).")] int minOverlap = 45)
     {
+        RequireItems(reads);
         var input = SgaNamedReads(reads, null, null, nameof(reads));
         var r = SgaRun(() => SequenceAssembler.SgaFmMerge(input, minOverlap));
         return new SgaFmMergeToolResult(r.Sequences.ToArray(), r.Fasta, r.ReadCount);
@@ -115,6 +118,10 @@ public partial class AlignmentTools
         [Description("--metrics: also return the metrics text (default false).")] bool metrics = false,
         [Description("Reads to build the index from when they differ from the corrected reads (-p).")] string[]? indexReads = null)
     {
+        RequireItems(reads);
+        RequireItems(readIds);
+        RequireItems(qualities);
+        RequireItems(indexReads);
         var input = SgaNamedReads(reads, readIds, qualities, nameof(reads));
         var index = indexReads is null ? null : SgaNamedReads(indexReads, null, null, nameof(indexReads));
         if (!Enum.TryParse(algorithm, ignoreCase: true, out SgaCorrectionAlgorithm parsed) || !Enum.IsDefined(parsed))
@@ -146,6 +153,10 @@ public partial class AlignmentTools
         [Description("--remove-conflicting (default false).")] bool removeConflicting = false,
         [Description("--strict (default false).")] bool strict = false)
     {
+        RequireItems(contigs);
+        RequireItems(contigIds);
+        RequireItems(pairedEndEstimates);
+        RequireItems(matePairEstimates);
         ArgumentNullException.ThrowIfNull(contigIds);
         var input = SgaNamedReads(contigs, contigIds, null, nameof(contigs));
         if ((pairedEndEstimates?.Length ?? 0) + (matePairEstimates?.Length ?? 0) == 0)
@@ -175,6 +186,8 @@ public partial class AlignmentTools
         [Description("--write-names (default false).")] bool writeNames = false,
         [Description("-m shortest unplaced contig written (default 200).")] int minLength = 200)
     {
+        RequireItems(contigs);
+        RequireItems(contigIds);
         ArgumentNullException.ThrowIfNull(scaffolds);
         if ((contigs is null) != (contigIds is null))
             throw new ArgumentException("contigs and contigIds go together.", nameof(contigIds));
@@ -198,6 +211,7 @@ public partial class AlignmentTools
         [Description("-s first k-mer size (default 91).")] int startKmer = 91,
         [Description("-e last k-mer size (default 51).")] int endKmer = 51)
     {
+        RequireItems(reads);
         ArgumentNullException.ThrowIfNull(scaffolds);
         ArgumentNullException.ThrowIfNull(reads);
         if (reads.Any(r => r is null))
@@ -217,6 +231,7 @@ public partial class AlignmentTools
         [Description("-g: genome size; 0 (default) estimates it.")] long genomeSize = 0,
         [Description("--no-duplicates: count consecutive alignments at one position once.")] bool noDuplicates = false)
     {
+        RequireItems(samLines);
         ArgumentNullException.ThrowIfNull(samLines);
         var options = new SgaAStatOptions
         {
@@ -236,6 +251,7 @@ public partial class AlignmentTools
         [Description("--mina: minimum alignment length (default 100).")] int minAlign = 100,
         [Description("-k passed to DistanceEst (default 99).")] int kmer = 99)
     {
+        RequireItems(samLines);
         ArgumentNullException.ThrowIfNull(samLines);
         var options = new SgaBamToDeOptions
         {
@@ -257,6 +273,8 @@ public partial class AlignmentTools
         [Description("-p: reads of the FM-index for the depth filter.")] string[]? indexReads = null,
         [Description("-x: largest 31-mer depth (default -1 = off).")] int maxKmerDepth = -1)
     {
+        RequireItems(samLines);
+        RequireItems(indexReads);
         if ((samLines is null) == string.IsNullOrEmpty(bamFile))
             throw new ArgumentException("Give exactly one of samLines and bamFile.", nameof(samLines));
         if (indexReads is not null && indexReads.Any(r => r is null))
@@ -294,6 +312,9 @@ public partial class AlignmentTools
         [Description("--max-contig-length (default 50000).")] int maxContigLength = 50000,
         [Description("--reference: sequences for the reference GC proportions.")] string[]? reference = null)
     {
+        RequireItems(reads);
+        RequireItems(qualities);
+        RequireItems(reference);
         var input = SgaNamedReads(reads, null, qualities, nameof(reads));
         var options = new SgaPreqcOptions { Simple = simple, DiploidReferenceMode = diploidReferenceMode, ForceEm = forceEm, MaxContigLength = maxContigLength, Reference = reference };
         return new SgaPreqcToolResult(SgaRun(() => SequenceAssembler.SgaPreqc(input, options)));

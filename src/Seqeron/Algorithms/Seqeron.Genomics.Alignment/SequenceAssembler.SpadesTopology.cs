@@ -77,22 +77,30 @@ public static partial class SequenceAssembler
         /// </summary>
         private long PlausiblePathLength(int e, bool forward, int bound)
         {
-            (long length, int edge) Find(int edge, long length)
+            // DFS::find: the first edge in pre-order with the greatest cumulative length. An explicit stack: on a loop the walk runs until
+            // the length reaches the bound, so its depth is bounded only by the bound (ttc.plausibility_length).
+            (long length, int edge) Find(int first)
             {
-                length += Length(edge);
-                var result = (length, edge);
-                SpadesVertex cross = DirEnd(edge, forward);
-                if (length < bound && DirIn(cross, forward).Count == 1)
-                    foreach (int next in DirOut(cross, forward))
+                var result = (length: 0L, edge: first);
+                var stack = new Stack<(int Edge, long Length)>();
+                stack.Push((first, 0));
+                while (stack.Count > 0)
+                {
+                    var (edge, length) = stack.Pop();
+                    length += Length(edge);
+                    if (length > result.length) result = (length, edge);
+                    SpadesVertex cross = DirEnd(edge, forward);
+                    if (length < bound && DirIn(cross, forward).Count == 1)
                     {
-                        var candidate = Find(next, length);
-                        if (candidate.length > result.length) result = candidate;
+                        var next = DirOut(cross, forward);
+                        for (int i = next.Count - 1; i >= 0; i--) stack.Push((next[i], length));
                     }
+                }
 
                 return result;
             }
 
-            int end = Find(e, 0).edge;
+            int end = Find(e).edge;
             long total = Length(e);
             while (end != e)
             {
@@ -278,7 +286,7 @@ public static partial class SequenceAssembler
             return new PredicateClipper(this,
                 e => TipCondition(e) && Length(e) <= bound
                     && UniquenessPlausibility(e, (x, _) => UniquePathLengthLowerBound(x, o.TtcUniquenessLength),
-                        x => PlausiblePathLengthLowerBound(x, 2 * o.TtcPlausibilityLength, o.TtcPlausibilityLength)),
+                        x => PlausiblePathLengthLowerBound(x, (int)Math.Min(2L * o.TtcPlausibilityLength, int.MaxValue), o.TtcPlausibilityLength)),
                 false);
         }
 

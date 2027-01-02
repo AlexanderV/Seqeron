@@ -1290,3 +1290,8 @@ The argument tests that expected 0 to throw (`PebbleVelvetResidual`, `Pebble`, `
 | ID | Test | Expected (source) |
 |----|------|-------------------|
 | P40-D1 | `SequenceAssembler_AbyssRecursion_P40_Tests.BloomDbg_SaturatedFilter_EqualsRealBinaryWithLargeStack` | 92 contigs, SHA-256 of real `abyss-bloom-dbg` with a 1 GB stack (with 8 MB it segfaults); run on a 256 KB thread |
+
+## P41: recursion depth and ABySS graph input
+
+- `SequenceAssembler_Recursion_P41_Tests`: on a 256 KB thread, transitive reduction over a 20,000-contig path, a 100,000-link containment chain, two 4,000 nt anchored cutadapt adapters and the SPAdes plausible-path walk with `TtcPlausibilityLength` 10,000,000 complete (each was an uncatchable stack overflow). The rewrites give identical output to the recursive versions on random inputs (20,000 link graphs, 500 edit environments, 5,000 containment forests).
+- A header or record with fields missing (`>`, `VT a`, `S a`) in a graph given to the ABySS graph tools is an `ArgumentException` (was `IndexOutOfRangeException`).

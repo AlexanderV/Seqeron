@@ -210,42 +210,47 @@ public static partial class SequenceAssembler
         var chars = new char[n + k];
         const string Acgt = "ACGT";
 
-        void Visit(int i, int minCost)
+        void Record(int i)
         {
-            if (costs[i][n] <= k)
-            {
-                result.Add((new string(chars, 0, i), costs[i][n], matches[i][n]));
-                if (result.Count > AdapterIndexMaxStrings)
-                    throw new ArgumentException(AdapterIndexTooLarge);
-            }
-
-            if (minCost > k || i >= n + k) return;
-            foreach (char ch in Acgt)
-            {
-                chars[i] = ch;
-                int row = i + 1, min = int.MaxValue;
-                var cur = costs[row];
-                var prev = costs[i];
-                // banded as the Cython code: cells outside the band hold k + 1
-                for (int j = 1; j <= n; j++) { cur[j] = k + 1; matches[row][j] = 0; }
-                for (int j = Math.Max(1, row - k); j < Math.Min(n + 1, row + k + 1); j++)
-                {
-                    int match = t[j - 1] == ch ? 0 : 1;
-                    int diag = prev[j - 1] + match, left = cur[j - 1] + 1, up = prev[j] + 1;
-                    int c, m;
-                    if (diag <= left && diag <= up) (c, m) = (diag, matches[i][j - 1] + (1 - match));
-                    else if (left <= up) (c, m) = (left, matches[row][j - 1]);
-                    else (c, m) = (up, matches[i][j]);
-                    cur[j] = c;
-                    matches[row][j] = m;
-                    min = Math.Min(min, c);
-                }
-
-                Visit(row, min);
-            }
+            if (costs[i][n] > k) return;
+            result.Add((new string(chars, 0, i), costs[i][n], matches[i][n]));
+            if (result.Count > AdapterIndexMaxStrings)
+                throw new ArgumentException(AdapterIndexTooLarge);
         }
 
-        Visit(0, 0);
+        // Depth-first over the strings in ACGT order. An explicit stack: the depth is the adapter length + k.
+        var stack = new Stack<(int Row, int Next)>();
+        Record(0);
+        if (n + k > 0) stack.Push((0, 0));
+        while (stack.Count > 0)
+        {
+            var (i, next) = stack.Pop();
+            if (next == Acgt.Length) continue;
+            stack.Push((i, next + 1));
+            char ch = Acgt[next];
+            chars[i] = ch;
+            int row = i + 1, min = int.MaxValue;
+            var cur = costs[row];
+            var prev = costs[i];
+            // banded as the Cython code: cells outside the band hold k + 1
+            for (int j = 1; j <= n; j++) { cur[j] = k + 1; matches[row][j] = 0; }
+            for (int j = Math.Max(1, row - k); j < Math.Min(n + 1, row + k + 1); j++)
+            {
+                int match = t[j - 1] == ch ? 0 : 1;
+                int diag = prev[j - 1] + match, left = cur[j - 1] + 1, up = prev[j] + 1;
+                int c, m;
+                if (diag <= left && diag <= up) (c, m) = (diag, matches[i][j - 1] + (1 - match));
+                else if (left <= up) (c, m) = (left, matches[row][j - 1]);
+                else (c, m) = (up, matches[i][j]);
+                cur[j] = c;
+                matches[row][j] = m;
+                min = Math.Min(min, c);
+            }
+
+            Record(row);
+            if (min <= k && row < n + k) stack.Push((row, 0));
+        }
+
         return result;
     }
 }

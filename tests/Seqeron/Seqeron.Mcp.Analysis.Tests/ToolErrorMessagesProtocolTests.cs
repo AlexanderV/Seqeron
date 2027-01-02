@@ -59,4 +59,20 @@ public class ToolErrorMessagesProtocolTests
 
         Assert.That(result.IsError, Is.Not.True, result.Content.OfType<TextContentBlock>().FirstOrDefault()?.Text);
     }
+
+    private async Task AssertRefusal(string tool, Dictionary<string, object?> arguments, string message)
+    {
+        CallToolResult result = await _client.CallToolAsync(tool, arguments);
+
+        string text = result.Content.OfType<TextContentBlock>().First().Text;
+        Assert.That(result.IsError, Is.True, text);
+        Assert.That(text, Does.Contain(message), text);
+    }
+
+    // B10 P41
+    [Test]
+    public Task NegativePwmLength_IsRefused()
+        => AssertRefusal("scan_with_pwm",
+            new() { ["sequence"] = "ATGC", ["pwm"] = new { matrix = new[] { new[] { 1.0 }, new[] { 1.0 }, new[] { 1.0 }, new[] { 1.0 } }, length = -1 } },
+            "PWM length must not be negative, got -1.");
 }

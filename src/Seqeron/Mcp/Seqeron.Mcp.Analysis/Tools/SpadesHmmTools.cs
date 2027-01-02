@@ -43,6 +43,9 @@ public partial class AnalysisTools
         [Description("spades.py --assembly-graph: the text of a GFA 1 file. The graph is loaded instead of constructed and simplified from the reads (which only give pair information): segments need sequences (raw coverage KC:i), links one common odd overlap k such as 55M; kSizes omitted = that k. With hmmMode bio / assemblyMode meta only one paired library.")] string? assemblyGraph = null,
         [Description("spades.py --read-cov-threshold (default 0 = off): the graph is built only from the reads whose median (k+1)-mer multiplicity is at least this.")] int readCovThreshold = 0)
     {
+        RequireItems(reads);
+        RequireItems(libraries);
+        RequireItems(contigLibraries);
         if (reads is null || reads.Length == 0)
             throw new ArgumentException("At least one read is required", nameof(reads));
         if (string.IsNullOrWhiteSpace(hmmText) && string.IsNullOrWhiteSpace(proteinQueries) && string.IsNullOrWhiteSpace(dnaQueries))

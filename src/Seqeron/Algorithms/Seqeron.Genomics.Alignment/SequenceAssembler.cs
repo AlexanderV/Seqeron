@@ -885,26 +885,44 @@ public static partial class SequenceAssembler
     /// Each contained read resolved to its non-contained root (container chains composed): the orientation
     /// (true = reverse complement) and start of the read in the root's forward frame, grouped by root read.
     /// </summary>
-    private static Dictionary<int, List<(int Read, bool Reversed, int Offset)>> PlaceContainedReads(
+    internal static Dictionary<int, List<(int Read, bool Reversed, int Offset)>> PlaceContainedReads(
         IReadOnlyList<string> reads,
         (int Container, int Offset, bool Reversed)?[] containedIn,
         int[] nodeOf)
     {
         int n = reads.Count;
+        // Iterative (a containment chain can be as long as the read set) and memoised (every link is composed once).
+        var resolved = new (int Root, bool Reversed, int Offset)?[n];
+        var chain = new Stack<int>();
         (int Root, bool Reversed, int Offset) ResolveRoot(int j)
         {
-            var (c, off, rev) = containedIn[j]!.Value;
-            int len = reads[j].Length;
-            // Placement in the container's forward frame.
-            bool orient = rev;
-            int offset = rev ? reads[c].Length - off - len : off;
-            if (!containedIn[c].HasValue)
-                return (c, orient, offset);
+            for (int x = j; !resolved[x].HasValue; x = containedIn[x]!.Value.Container)
+            {
+                chain.Push(x);
+                if (!containedIn[containedIn[x]!.Value.Container].HasValue) break;
+            }
 
-            var (root, cRev, cOff) = ResolveRoot(c);
-            return cRev
-                ? (root, !orient, cOff + reads[c].Length - offset - len)
-                : (root, orient, cOff + offset);
+            while (chain.Count > 0)
+            {
+                int x = chain.Pop();
+                var (c, off, rev) = containedIn[x]!.Value;
+                int len = reads[x].Length;
+                // Placement in the container's forward frame.
+                bool orient = rev;
+                int offset = rev ? reads[c].Length - off - len : off;
+                if (!containedIn[c].HasValue)
+                {
+                    resolved[x] = (c, orient, offset);
+                    continue;
+                }
+
+                var (root, cRev, cOff) = resolved[c]!.Value;
+                resolved[x] = cRev
+                    ? (root, !orient, cOff + reads[c].Length - offset - len)
+                    : (root, orient, cOff + offset);
+            }
+
+            return resolved[j]!.Value;
         }
 
         var placedByRoot = new Dictionary<int, List<(int Read, bool Reversed, int Offset)>>();
@@ -2917,15 +2935,30 @@ public static partial class SequenceAssembler
             var visited = new HashSet<int> { endA[e] };
             int eBlock = block == null ? 0 : block[e];
             if (eBlock < 0) continue;                       // a self-loop closes no path
-            if (!FindReduction(endA[e], endB[e], 0, 0.0, 0.0)) continue;
+            if (!FindReduction(endA[e], endB[e])) continue;
             removed[e] = true;
             foreach (int m in path) weight[m] = Math.Min(weight[m] + weight[e], int.MaxValue);
 
-            // depth-first over alternating paths: mate-edge, then contig edge, then mate-edge, ...
-            bool FindReduction(int node, int target, int used, double length, double variance)
+            // Depth-first over alternating paths: mate-edge, then contig edge, then mate-edge, ...
+            // An explicit stack: the depth is bounded only by maxMateEdges and the number of contigs.
+            bool FindReduction(int start, int target)
             {
-                foreach (int m in adjacency[node])
+                var stack = new Stack<(int Node, int Used, double Length, double Variance, int Next)>();
+                stack.Push((start, 0, 0.0, 0.0, 0));
+                while (stack.Count > 0)
                 {
+                    var (node, used, length, variance, next) = stack.Pop();
+                    if (next == adjacency[node].Count)
+                    {
+                        if (stack.Count == 0) break;
+                        visited.Remove(node ^ 1);                   // undo the contig edge and the mate-edge that led here
+                        visited.Remove(node);
+                        path.RemoveAt(path.Count - 1);
+                        continue;
+                    }
+
+                    stack.Push((node, used, length, variance, next + 1));
+                    int m = adjacency[node][next];
                     if (m == e || removed[m]) continue;
                     if (block != null && block[m] != eBlock) continue;
                     int other = endA[m] == node ? endB[m] : endA[m];
@@ -2946,8 +2979,8 @@ public static partial class SequenceAssembler
                             && (block == null || block[links.Count + other / 2] == eBlock))
                         {
                             visited.Add(other); visited.Add(far);
-                            if (FindReduction(far, target, used + 1, len + contigLengths[other / 2], varSum)) return true;
-                            visited.Remove(other); visited.Remove(far);
+                            stack.Push((far, used + 1, len + contigLengths[other / 2], varSum, 0));
+                            continue;
                         }
                     }
 

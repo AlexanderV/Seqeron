@@ -55,12 +55,19 @@ public static partial class SequenceAssembler
         private static PoGraph ReadForeign(string text, int k)
         {
             var g = new PoGraph { K = k };
-            if (text[0] == '@') g.ReadSamHeader(text);
-            else if (text[0] is 'd' or 'g') g.ReadDot(text);
-            else if (text[0] == '>') g.ReadFastaVertices(text);
-            else if (text.StartsWith("HT", StringComparison.Ordinal)) g.ReadAsqg(text);
-            else if (text.StartsWith("H\t", StringComparison.Ordinal)) g.ReadGfa(text);
-            else throw new ArgumentException($"Unknown graph file format: `{text[..Math.Min(2, text.Length)]}'.");
+            try
+            {
+                if (text[0] == '@') g.ReadSamHeader(text);
+                else if (text[0] is 'd' or 'g') g.ReadDot(text);
+                else if (text[0] == '>') g.ReadFastaVertices(text);
+                else if (text.StartsWith("HT", StringComparison.Ordinal)) g.ReadAsqg(text);
+                else if (text.StartsWith("H\t", StringComparison.Ordinal)) g.ReadGfa(text);
+                else throw new ArgumentException($"Unknown graph file format: `{text[..Math.Min(2, text.Length)]}'.");
+            }
+            catch (IndexOutOfRangeException e) // a record or header line with fields missing
+            {
+                throw new ArgumentException("graph: truncated record (a line has fewer fields than its record type needs).", e);
+            }
             if (g.NumVertices == 0) throw new ArgumentException("The graph has no vertices.");
             return g;
         }

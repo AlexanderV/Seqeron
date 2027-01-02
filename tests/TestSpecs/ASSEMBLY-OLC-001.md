@@ -282,3 +282,7 @@ Evidence: `docs/Evidence/ASSEMBLY-OLC-001-Evidence.md` (R4-WP11b).
 | F6106 | `SequenceAssembler_AssemblerOptions_F6104_Tests.SgaOverlapAsqg_TargetFile_EqualsRealSgaOverlap` (39 rows) | ASQG of `sga overlap -f`; abort rows throw |
 | F6106 | `...SgaOverlapAsqg_EmptyTargetFile_Throws` | `sga index` cannot index an empty file |
 | F6106 MCP | `AssemblyOptionsF6104ToolsTests.Binding_SgaOverlapTargetReads_ReachesTheCore` | `sga_overlap_asqg` `targetReads`; bad reads / ids without reads throw |
+
+## P41: containment chains
+
+- Contained reads are placed iteratively (chains as long as the read set; OLC layout and string graph).

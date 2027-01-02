@@ -268,3 +268,7 @@ MUMmer 3.23 `delta-filter`: an alignment ending past the declared sequence lengt
 Source (read as text): ablab/quast `quast_libs/options_parser.py` — `check_arg_value` for `--min-identity` (80..100) and `--ambiguity-score` (0.8..1.0); `set_extensive_mis_size` / `set_local_mis_size` (`SHORT_INDEL_THRESHOLD` 5 < local <= extensive); `check_fragmented_max_indent`; `if parser.values.ambiguity_score:` forces `ambiguity_usage = 'all'`.
 Former behaviour: `ambiguityScore = 0` raised "Index was out of range" in `BestSets`; out-of-range values were accepted; a given score kept usage `one`.
 Worked case (two 600 bp repeat copies in a 2700 bp reference, contig = repeat): usage one genome fraction 600/2700, score given (usage all) 1200/2700.
+
+## P41: metaQUAST --ambiguity-score
+
+Source: `metaquast.py` appends `--ambiguity-usage all` to the combined run (unless `--unique-mapping`) and forwards the remaining arguments to every `quast.py` run; `quast_libs/options_parser.py` sets the usage to `all` whenever `--ambiguity-score` is given. QUAST has no distribution package, so the numeric check is against the independent Python port: `tools/review/oracles/B10/metaquast_ambiguity_score_oracle.py 41 400` (scores 0.8, 0.9, 0.95, 0.99, 1.0; 191 cases with ambiguous contigs), 400/400 equal in ambiguous counts, extra bases, aligned block lengths, genome fraction, duplication ratio and partition.

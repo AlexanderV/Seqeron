@@ -434,3 +434,7 @@ HSP on both sides of the BLAST+ 2.12.0 switch points `-evalue` 989/990 and 911/9
 - MCP `FindSplicedProteinHits_Result_SerializesWithServerJsonOptions`: a spliced result serializes with the server's JSON
   options and reports `hit.bitScore` / `hit.eValue` as `"NaN"`.
 - `tools/review/oracles/B10/mcp_doc_examples.py` / `mcp_doc_prose_examples.py`: the documented examples run on the real servers.
+
+## P41: genome mode over MCP
+
+- `assess_busco_genome_completeness` returns `bestScore` null and `class` as a string for every call; before, any run with a Missing BUSCO failed because NaN cannot be written as JSON (`BuscoGenomeMode_WithAMissingBusco_ReturnsANullScore`).

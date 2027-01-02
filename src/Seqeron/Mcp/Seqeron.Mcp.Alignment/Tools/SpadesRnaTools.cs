@@ -26,6 +26,9 @@ public partial class AlignmentTools
         [Description("Also return the files spades.py --rna writes (default false): 'files' [{name, content}]: transcripts.fasta, transcripts.paths, soft_filtered_transcripts.fasta, hard_filtered_transcripts.fasta, before_rr.fasta, assembly_graph.fastg, assembly_graph_with_scaffolds.gfa and assembly_graph_after_simplification.gfa; with strandSpecificity they are those of spades.py --ss.")] bool outputFiles = false,
         [Description("spades.py --read-cov-threshold (default 0 = off): the graph is built only from the reads whose median (k+1)-mer multiplicity is at least this.")] int readCovThreshold = 0)
     {
+        RequireItems(reads);
+        RequireItems(libraries);
+        RequireItems(contigLibraries);
         var strand = strandSpecificity?.Trim().ToLowerInvariant() switch
         {
             null or "" or "none" => SpadesStrandSpecificity.None,

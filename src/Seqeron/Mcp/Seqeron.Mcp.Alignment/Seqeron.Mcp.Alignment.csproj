@@ -36,4 +36,8 @@
     <Compile Include="..\Seqeron.Mcp.Population\ToolErrorMessages.cs" Link="ToolErrorMessages.cs" />
   </ItemGroup>
 
+  <ItemGroup>
+    <Using Include="Seqeron.Mcp.Shared.ItemGuards" Static="true" />
+  </ItemGroup>
+
 </Project>

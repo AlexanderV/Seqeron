@@ -92,4 +92,35 @@ public class MetaQuastAndNucmerAnchorToolsTests
                 Is.EqualTo(method.GetCustomAttribute<System.ComponentModel.DescriptionAttribute>()!.Description));
         });
     }
+    // B10 P41: metaquast.py passes --ambiguity-score to every quast.py run, and quast.py then uses all equally good alignments.
+    // A contig that aligns to reference "a" with identity 100 % and to "b" with 97 %: 0.97 is below the default score 0.99
+    // (only "a" is used) and above 0.95 (both are used).
+    [Test]
+    public void EvaluateAssemblyMetaQuast_AmbiguityScore_DecidesWhichGenomesGetTheContig()
+    {
+        var rng = new Random(41);
+        string Dna() => new(Enumerable.Range(0, 1000).Select(_ => "ACGT"[rng.Next(4)]).ToArray());
+        string contig = Dna();
+        var references = new[] { new MetaReference("a", [new NamedSequence("s", contig)]), new MetaReference("b", [new NamedSequence("s", Dna())]) };
+        var assembly = new[] { new NamedSequence("c", contig) };
+        SourceGa.ReferenceAlignment[] alignments =
+        [
+            new("a_s", "c", 1, 1000, 1, 1000, 100.0),
+            new("b_s", "c", 1, 1000, 1, 1000, 97.0),
+        ];
+        string[] Contigs(double? score, bool uniqueMapping)
+            => ChromosomeTools.EvaluateAssemblyMetaQuast(references, assembly, alignments, uniqueMapping, ambiguityScore: score)
+                .PerReference.Select(r => string.Join(",", r.ContigIds)).ToArray();
+
+        Assert.Multiple(() =>
+        {
+            Assert.That(Contigs(null, false), Is.EqualTo(new[] { "c", "" }));
+            Assert.That(Contigs(0.95, false), Is.EqualTo(new[] { "c", "c" }));
+            Assert.That(Contigs(0.95, true), Is.EqualTo(new[] { "c", "c" }), "the score forces usage all also with unique mapping");
+            Assert.That(
+                ChromosomeTools.EvaluateAssemblyMetaQuast(references, assembly, alignments, uniqueMapping: true, ambiguityScore: 0.95, keepAmbiguityUsage: true)
+                    .PerReference.Select(r => r.ContigIds.Count), Is.EqualTo(new[] { 1, 0 }));
+            Assert.That(() => Contigs(0.5, false), Throws.InstanceOf<ArgumentException>());
+        });
+    }
 }

@@ -27,6 +27,9 @@ public partial class AlignmentTools
         [Description("Strictly increasing odd k sizes of the assembly; omitted = the choice of spades.py for the mode.")] int[]? kSizes = null,
         [Description("spades.py assembly mode: meta (default), default, sc, isolate, plasmid or rnaviral.")] string? mode = "meta")
     {
+        RequireItems(reads);
+        RequireItems(sampleKmerCounts);
+        RequireItems(libraries);
         if (reads is null || reads.Length == 0)
             throw new ArgumentException("At least one read is required.", nameof(reads));
         bool files = kmmBase64 is not null || bprBase64 is not null;

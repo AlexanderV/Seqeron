@@ -38,7 +38,7 @@ BUSCO genome-mode completeness with BUSCO's default eukaryote pipeline (BUSCO >=
 
 ## Output Schema
 
-`summary` (as [assess_protein_completeness](assess_protein_completeness.md): `totalGenes`, `complete`, `completeSingleCopy`, `completeDuplicated`, `fragmented`, `missing`, `completenessPercent`, `duplicationPercent`, `buscoNotation`), `calls` (`profileId`, `class` = Single / Duplicated / Fragmented / Missing, `geneIds` = BUSCO short ids `contig:start-end`, `bestScore`), `genes` (the miniprot genes after BUSCO's 80 % overlap filter: `geneId` = `protein|contig:start-end|strand`, `buscoId`, `exons`, `protein` (##STA), `stopCodonCount`, `identity`, `score`, ...), `stopCodonPercent` (BUSCO `e_percent`), `averageIdentity`.
+`summary` (as [assess_protein_completeness](assess_protein_completeness.md): `totalGenes`, `complete`, `completeSingleCopy`, `completeDuplicated`, `fragmented`, `missing`, `completenessPercent`, `duplicationPercent`, `buscoNotation`), `calls` (`profileId`, `class` = Single / Duplicated / Fragmented / Missing, `geneIds` = BUSCO short ids `contig:start-end`, `bestScore`, null for a Missing BUSCO), `genes` (the miniprot genes after BUSCO's 80 % overlap filter: `geneId` = `protein|contig:start-end|strand`, `buscoId`, `exons`, `protein` (##STA), `stopCodonCount`, `identity`, `score`, ...), `stopCodonPercent` (BUSCO `e_percent`), `averageIdentity`.
 
 ## Notes
 

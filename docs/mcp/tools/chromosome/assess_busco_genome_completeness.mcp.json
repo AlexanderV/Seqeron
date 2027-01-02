@@ -176,7 +176,7 @@
               }
             },
             "bestScore": {
-              "type": "number"
+              "type": ["number", "null"]
             }
           }
         }

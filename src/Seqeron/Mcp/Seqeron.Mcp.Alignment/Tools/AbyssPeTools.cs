@@ -98,6 +98,13 @@ public partial class AlignmentTools
         [Description("SCAFFOLD_DE_S: minimum seed length of DistanceEst for mate-pair-only libraries (default: the start of scaffoldS).")] int? scaffoldDeS = null,
         [Description("SCAFFOLD_DE_N: minimum number of pairs of DistanceEst for mate-pair-only libraries (default scaffoldN).")] int? scaffoldDeN = null)
     {
+        RequireItems(reads1);
+        RequireItems(reads2);
+        RequireItems(singleReads);
+        RequireItems(quality1);
+        RequireItems(quality2);
+        RequireItems(libraries);
+        RequireItems(longLibraries);
         if (reads1 is null) throw new ArgumentException("reads1 cannot be null", nameof(reads1));
         if (reads2 is null || reads2.Length != reads1.Length) throw new ArgumentException("reads2 must hold one read per read1.", nameof(reads2));
         var options = new AbyssPeOptions(k)
@@ -229,6 +236,8 @@ public partial class AlignmentTools
         [Description("-l minimum match length (default 1).")] int minAlign = 1,
         [Description("--SS: strand from the read name (/1 reverse).")] bool strandSpecific = false)
     {
+        RequireItems(readNames);
+        RequireItems(reads);
         if (reads is null) throw new ArgumentException("reads cannot be null", nameof(reads));
         if (readNames is null || readNames.Length != reads.Length) throw new ArgumentException("readNames must hold one name per read.", nameof(readNames));
         if (targetFasta is null) throw new ArgumentException("targetFasta cannot be null", nameof(targetFasta));

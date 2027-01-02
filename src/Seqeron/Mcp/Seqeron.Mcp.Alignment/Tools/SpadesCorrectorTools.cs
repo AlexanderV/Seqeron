@@ -18,6 +18,9 @@ public partial class AlignmentTools
         [Description("Read libraries over reads {insertSize (> 0; only checked, bwa estimates it), insertSizeDeviation?, orientation? (fr default|rf|ff|rr), readIndices? (flat mate pairs; omitted = consecutive mates of all reads), type? (paired-end default|hq-mate-pairs|mate-pairs|single, with readIndices = its reads), separateSingleReads?, mergedReadIndices?}; reads of no library are the unpaired reads (-s). Omitted = all reads are unpaired.")] SpadesLibraryInput[]? libraries = null,
         [Description("spades.py -t (default 16): sets the bwa mem batch size (10,000,000 bases per thread) and so the reads of one insert-size estimate; the computation itself is not parallelised by it.")] int threads = 16)
     {
+        RequireItems(contigs);
+        RequireItems(reads);
+        RequireItems(libraries);
         if (contigs is null || contigs.Length == 0)
             throw new ArgumentException("At least one contig is required.", nameof(contigs));
         if (contigs.Any(c => c is null))

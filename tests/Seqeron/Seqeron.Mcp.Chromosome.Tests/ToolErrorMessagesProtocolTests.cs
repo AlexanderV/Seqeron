@@ -69,4 +69,57 @@ public class ToolErrorMessagesProtocolTests
         Assert.That(result.IsError, Is.True, text);
         Assert.That(text, Does.Contain("Can not find parameters to satisfy memory requirements."), text);
     }
+
+    private async Task AssertRefusal(string tool, Dictionary<string, object?> arguments, string message)
+    {
+        CallToolResult result = await _client.CallToolAsync(tool, arguments);
+
+        string text = result.Content.OfType<TextContentBlock>().First().Text;
+        Assert.That(result.IsError, Is.True, text);
+        Assert.That(text, Does.Contain(message), text);
+    }
+
+    // B10 P41
+    [Test]
+    public Task CollinearBlockWithoutGenePairs_IsRefused()
+        => AssertRefusal("align_collinear_blocks",
+            new()
+            {
+                ["blocks"] = new[]
+                {
+                    new
+                    {
+                        block = new { species1Chromosome = "a", species2Chromosome = "b", species1Start = 0, species1End = 5, species2Start = 0, species2End = 5, isInverted = false, geneCount = 1 },
+                        score = 1.0, eValue = 1.0, genePairs = Array.Empty<object>(),
+                    },
+                },
+                ["genes"] = new[] { new { chromosome = "a", start = 0, end = 5, gene = "g" } },
+            },
+            "Every collinear block needs at least one gene pair.");
+
+    // B10 P41: a Missing BUSCO has no score; the NaN of the library record could not be written as JSON, so every such call failed.
+    [Test]
+    public async Task BuscoGenomeMode_WithAMissingBusco_ReturnsANullScore()
+    {
+        using var stream = typeof(global::Seqeron.Genomics.Analysis.Plan7ProfileHmm).Assembly
+            .GetManifestResourceStream("Seqeron.Genomics.Analysis.Resources.PF00018_SH3_1.hmm")!;
+        string hmm = new StreamReader(stream).ReadToEnd();
+
+        CallToolResult result = await _client.CallToolAsync("assess_busco_genome_completeness",
+            new Dictionary<string, object?>
+            {
+                ["assembly"] = new[] { new { id = "c", sequence = new string('A', 400) } },
+                ["refseqProteins"] = new[] { new { id = "1at1_0:1", sequence = "MKQVALYDYEAEESDELSFKKGDVIIVLEKSEDGWWKGRLKDGGKEGLIPS" } },
+                ["profiles"] = new[] { new { id = "1at1", sequence = hmm } },
+                ["scoresCutoff"] = "1at1 15\n",
+                ["lengthsCutoff"] = "1at1 0 4 48\n",
+            });
+
+        string text = result.Content.OfType<TextContentBlock>().First().Text;
+        Assert.That(result.IsError, Is.Not.True, text);
+        using var json = System.Text.Json.JsonDocument.Parse(text);
+        var call = json.RootElement.GetProperty("calls")[0];
+        Assert.That(call.GetProperty("class").GetString(), Is.EqualTo("Missing"));
+        Assert.That(!call.TryGetProperty("bestScore", out var score) || score.ValueKind == System.Text.Json.JsonValueKind.Null, Is.True, text);
+    }
 }
